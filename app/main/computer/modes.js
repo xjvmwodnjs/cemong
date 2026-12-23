@@ -105,11 +105,12 @@ function validateAction(raw) {
     if (typeof handle !== 'string' || !/^[1-9]\d{0,18}$/u.test(handle)) return invalid;
     action.handle = handle;
   }
-  for (const field of ['expectWindow', 'window', 'control', 'color', 'summary']) {
+  for (const field of ['expectWindow', 'expect', 'window', 'control', 'color', 'summary']) {
     if (raw[field] === undefined) continue;
     if (!literal(raw[field], field === 'expectWindow' ? 32767 : 512)) return invalid;
     action[field] = raw[field];
   }
+  if (action.expect !== undefined && (!action.expectWindow || !input.includes(type))) return invalid;
   if (raw.box !== undefined) {
     if (!Array.isArray(raw.box) || raw.box.length !== 4 ||
         !Array.from(raw.box).every((n) => bounded(n, 0, 1000))) return invalid;

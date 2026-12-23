@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { spawn: spawnProcess } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
+const { performance } = require('node:perf_hooks');
 const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require('./modes');
 
 const unavailable = 'Windows 도우미를 실행할 수 없어. PowerShell 설치와 실행 정책을 확인해 줘.';
@@ -87,8 +88,8 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   }
 
   // 실패를 빈 목록으로 오해하지 않게 한다.
-  async function listWindows() {
-    const result = await request({ type: 'list', selfPid });
+  async function listWindows({ signal } = {}) {
+    const result = await request({ type: 'list', selfPid }, 5000, signal);
     if (!result.ok || !Array.isArray(result.windows)) {
       throw new Error('창 목록을 읽을 수 없어. Windows 세션을 확인해 줘.');
     }
@@ -102,6 +103,41 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       throw new Error('활성 창의 글자를 읽을 수 없어. 읽을 창을 앞에 열어 줘.');
     }
     return result.window;
+  }
+
+  // 창 번호는 도우미에 구조화된 데이터로만 전달한다.
+  function readElements({ handle, title, expect, timeout = 2500, signal }) {
+    if (!/^[1-9]\d{0,18}$/u.test(String(handle))) throw new Error('올바른 창 번호가 필요해.');
+    return request({ type: 'elements', selfPid, handle: String(handle), title, expect }, timeout, signal);
+  }
+
+  async function findElements({ handle, title, signal }) {
+    const result = await readElements({ handle, title, signal });
+    if (!result.ok || !Array.isArray(result.elements)) throw new Error('창의 요소를 읽을 수 없어. 승인한 창이 열려 있는지 확인해 줘.');
+    return result.elements.slice(0, 150);
+  }
+
+  // 조회가 막히거나 불완전하면 글자가 없었다는 근거로 쓰지 않는다.
+  async function observe(options) {
+    try {
+      return await readElements(options);
+    } catch {
+      options.signal.throwIfAborted();
+      return null;
+    }
+  }
+
+  async function verifyText({ handle, expect, signal, before, deadline }) {
+    while (performance.now() < deadline) {
+      const remaining = deadline - performance.now();
+      const after = await observe({ handle, expect, signal, timeout: Math.min(2500, remaining) });
+      if (performance.now() >= deadline) break;
+      if (after?.ok && after.owner !== before.owner) break;
+      if (after?.ok && after.owner === before.owner && after.matched === true) return true;
+      const pause = Math.min(150, deadline - performance.now());
+      if (pause > 0) await delay(pause, undefined, { signal });
+    }
+    return false;
   }
 
   // 주소는 브라우저에 맡기고 앱은 바로가기가 가리키는 로컬 실행 파일만 연다.
@@ -152,14 +188,31 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     }
     const restore = await yieldFocus?.();
     if (signal.aborted) { restore?.(); throw new Error(stopped); }
-    const bound = handle ? { ...action, boundHandle: String(handle) } : action;
-    const result = await request(bound, 5000, signal).finally(() => restore?.());
+    const { expect, ...input } = action;
+    const bound = handle ? { ...input, boundHandle: String(handle) } : input;
+    let verifiedText = false;
+    let result;
+    try {
+      const before = expect && handle
+        ? await observe({ handle, title: action.expectWindow, expect, signal }) : null;
+      if (before?.ok && before.owner > 0) bound.boundOwner = before.owner;
+      result = await request(bound, 5000, signal);
+      if (result.ok && before?.ok && before.owner > 0 && before.complete === true && before.matched === false) {
+        verifiedText = await verifyText({ handle, expect, signal, before, deadline: performance.now() + 3000 });
+      }
+    } finally {
+      restore?.();
+    }
     if (!result.ok) {
       const summary = result.code === 'window_changed'
         ? '활성 창이 바뀌어서 입력을 멈췄어. 대상 창을 앞에 열고 다시 승인해 줘.'
         : 'Windows가 동작을 처리하지 못했어. 대상 창과 입력값을 확인해 줘.';
       return { ok: false, verified: false, summary };
     }
+    if (expect) return {
+      ok: true, verified: verifiedText,
+      summary: verifiedText ? '동작 뒤 같은 창에 확인할 글자가 나타났어.' : '동작 요청을 보냈어. 확인할 글자가 새로 나타났는지는 확인하지 못했어.',
+    };
     return {
       ok: true, verified: action.type === 'focus' && result.verified === true,
       summary: action.type === 'focus' && result.verified === true
@@ -193,7 +246,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, listWindows, readActiveWindow, perform, stop };
+  return { id: 'windows', available, listWindows, readActiveWindow, findElements, perform, stop };
 }
 
 const localErrors = new Set([

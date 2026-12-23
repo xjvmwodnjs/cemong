@@ -171,6 +171,36 @@ test('Windows 도우미 차단과 중단을 표면에 알린다', async () => {
   assert.equal((await adapter.perform({ type: 'wait', ms: 0 })).verified, true);
 });
 
+test('같은 창에 새로 나타난 글만 검증에 쓴다', async () => {
+  for (const scenario of ['existing', 'new', 'differentOwner', 'incomplete']) {
+    const requests = [];
+    const elements = [{ name: '저장 완료', type: 'Button', enabled: true, x: 15, y: 15, box: [10, 10, 20, 20] }];
+    let sent = false;
+    const adapter = createWindowsAdapter({
+      spawn: mockSpawn((cmd) => {
+        if (cmd.type === 'elements') {
+          return {
+            ok: true, elements, owner: sent && scenario === 'differentOwner' ? 102 : 101,
+            matched: scenario === 'existing' || sent, complete: scenario !== 'incomplete',
+          };
+        }
+        sent = true;
+        return { ok: true };
+      }, requests),
+    });
+    assert.deepEqual(await adapter.findElements({ handle: '42' }), elements);
+    const result = await adapter.perform({ ...click, expectWindow: '업무', expect: '저장 완료' }, { handle: '42' });
+    assert.equal(result.ok, true);
+    assert.equal(result.verified, scenario === 'new');
+    assert.equal(requests[2].boundHandle, '42');
+    assert.equal(requests[2].boundOwner, 101);
+    assert.equal(requests[2].expect, undefined);
+    assert.equal(requests[1].handle, '42');
+    if (['new', 'differentOwner'].includes(scenario)) assert.equal(requests[3].handle, '42');
+    else assert.equal(requests.length, 3);
+  }
+});
+
 test('바로가기의 실제 실행 파일과 원래 파일명을 차단한다', async () => {
   const requests = [];
   const adapter = createWindowsAdapter({
