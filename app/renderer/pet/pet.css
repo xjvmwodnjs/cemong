@@ -1,0 +1,177 @@
+/* 바탕화면 CE몽 창: 300x340 투명 배경, 위/아래 말풍선 배치 */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pet-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pet-stage.is-down {
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 12px 12px 10px;
+}
+
+/* 말풍선 */
+.pet-bubble {
+  position: relative;
+  width: fit-content;
+  max-width: 268px;
+  min-width: 120px;
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: var(--cream-soft);
+  border: 1.5px solid var(--mint-border);
+  box-shadow: 0 6px 18px rgba(34, 59, 58, 0.16);
+  color: var(--ink);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.pet-bubble.is-drop {
+  background: var(--mint-soft);
+  border-color: var(--mint-deep);
+}
+
+.pet-bubble.is-error {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+
+.pet-bubble-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.pet-bubble-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pet-bubble-btn {
+  flex: 1 1 auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--mint-border);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.pet-bubble-btn:first-child {
+  background: var(--mint-btn);
+  border-color: var(--mint-btn);
+  color: var(--mint-btn-ink);
+}
+
+.pet-bubble-btn:hover {
+  filter: brightness(0.95);
+}
+
+/* 말풍선 꼬리 */
+.pet-bubble-tail {
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border-right: 1.5px solid var(--mint-border);
+  border-bottom: 1.5px solid var(--mint-border);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.pet-bubble.is-drop .pet-bubble-tail {
+  border-color: var(--mint-deep);
+}
+
+.pet-bubble.is-error .pet-bubble-tail {
+  border-color: var(--danger-border);
+}
+
+.pet-stage.is-up .pet-bubble-tail {
+  bottom: -7px;
+}
+
+.pet-stage.is-down .pet-bubble-tail {
+  top: -7px;
+  transform: translateX(-50%) rotate(225deg);
+}
+
+/* 캐릭터 영역 */
+.pet-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.pet-wrap:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.pet-wrap.is-dragging {
+  cursor: grabbing;
+}
+
+.pet-canvas {
+  display: block;
+  pointer-events: none;
+}
+
+/* 파일·글자 끌어올 때 반짝이는 링 */
+.pet-drop-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 2.5px dashed var(--mint-deep);
+  background: rgba(139, 214, 189, 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  transform: scale(0.94);
+}
+
+.pet-wrap.is-drop-hover .pet-drop-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pet-bubble {
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+}

@@ -1,0 +1,263 @@
+/* 설정 화면 공통 필드 빌더 및 정책 잠금 도우미 */
+(function (root) {
+  'use strict';
+
+  const ui = root.CEmongUI;
+
+  const CAPABILITY_ITEMS = [
+    { key: 'todo', label: '할 일 관리', desc: '할 일을 추가하고 마감일에 알려줘.' },
+    { key: 'memory', label: '개인 기억', desc: '내 선호나 자주 쓰는 맥락을 기억해 둬.' },
+    { key: 'feed', label: '먹인 자료 검색', desc: '내가 끌어다 놓거나 붙여넣은 자료를 찾아봐.' },
+    { key: 'files', label: '허용 폴더 읽기', desc: '아래에서 직접 고른 폴더 안의 파일만 읽어.' },
+    { key: 'clipboard', label: '클립보드 읽기', desc: '복사해 둔 글자를 필요할 때 승인받고 읽어.' },
+    { key: 'window', label: '지금 창 글자 읽기', desc: '열려 있는 창 내용을 승인받고 참고해.' },
+    { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },
+    { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀 폴더에 이슈를 올려.' },
+    { key: 'computer', label: 'PC 도와주기', desc: '선택한 PC 도움 모드 범위 안에서 도와줘.' }
+  ];
+
+  // 점 표기 경로(예: 'llm.baseUrl')로 중첩 객체 값을 안전하게 읽는다.
+  function getPath(obj, dotPath, fallback) {
+    if (!obj) return fallback;
+    let cur = obj;
+    for (const part of dotPath.split('.')) {
+      if (cur === null || cur === undefined || typeof cur !== 'object') return fallback;
+      cur = cur[part];
+    }
+    return cur === undefined ? fallback : cur;
+  }
+
+  // 점 표기 경로와 값으로 cemong.settings.set에 넘길 중첩 패치 객체를 만든다.
+  function makePatch(dotPath, value) {
+    const parts = dotPath.split('.');
+    const rootObj = {};
+    let cur = rootObj;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      cur[parts[i]] = {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = value;
+    return rootObj;
+  }
+
+  // policy().locked가 중첩 객체·점 경로·배열 어떤 형태든 잠금 여부를 판별한다.
+  function isLocked(policy, dotPath) {
+    if (!policy || !policy.locked) return false;
+    const locked = policy.locked;
+    if (Array.isArray(locked)) return locked.includes(dotPath);
+    if (Object.prototype.hasOwnProperty.call(locked, dotPath)) return true;
+    const nested = getPath(locked, dotPath, undefined);
+    return nested !== undefined;
+  }
+
+  // 잠금 배지('팀에서 정한 값이야') 요소를 만든다.
+  function lockBadge() {
+    return ui.el('span', { className: 'lock-badge' },
+      ui.icon('lock', 12),
+      ui.el('span', { text: '팀에서 정한 값이야' })
+    );
+  }
+
+  // 글자/숫자/시간 입력 필드를 만들고 즉시 저장(짧은 디바운스)을 연결한다.
+  function textField(ctx, opts) {
+    const locked = isLocked(ctx.policy, opts.path);
+    const id = 'field-' + opts.path.replace(/\./g, '-');
+    const val = getPath(ctx.settings, opts.path, '');
+    let timer = null;
+
+    const input = ui.el('input', {
+      id: id,
+      type: opts.type || 'text',
+      className: 'input',
+      value: val === null || val === undefined ? '' : String(val),
+      placeholder: opts.placeholder || '',
+      min: opts.min !== undefined ? String(opts.min) : null,
+      max: opts.max !== undefined ? String(opts.max) : null,
+      step: opts.step !== undefined ? String(opts.step) : null,
+      disabled: locked,
+      onInput: () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const parsed = opts.type === 'number' ? Number(input.value) : input.value;
+          if (opts.type === 'number' && Number.isNaN(parsed)) return;
+          ctx.savePatch(makePatch(opts.path, parsed));
+        }, 320);
+      }
+    });
+
+    const labelBar = ui.el('div', { className: 'field-label-bar' },
+      ui.el('label', { className: 'field-label', for: id, text: opts.label }),
+      locked ? lockBadge() : null
+    );
+
+    return ui.el('div', { className: 'field-row' },
+      labelBar,
+      input,
+      opts.help ? ui.el('p', { className: 'field-help', text: opts.help }) : null
+    );
+  }
+
+  // 켜기/끄기 스위치 행을 만든다.
+  function toggleField(ctx, opts) {
+    const locked = isLocked(ctx.policy, opts.path);
+    const id = 'toggle-' + opts.path.replace(/\./g, '-');
+    const checked = Boolean(getPath(ctx.settings, opts.path, false));
+
+    const input = ui.el('input', {
+      id: id,
+      type: 'checkbox',
+      className: 'switch-input',
+      checked: checked,
+      disabled: locked,
+      onChange: () => ctx.savePatch(makePatch(opts.path, input.checked))
+    });
+
+    return ui.el('div', { className: 'field-row-inline' },
+      ui.el('div', null,
+        ui.el('div', { className: 'field-label-bar' },
+          ui.el('label', { className: 'field-label', for: id, text: opts.label }),
+          locked ? lockBadge() : null
+        ),
+        opts.desc ? ui.el('p', { className: 'field-help', text: opts.desc }) : null
+      ),
+      ui.el('span', { className: 'switch' }, input)
+    );
+  }
+
+  // 카드형 라디오 선택 그룹을 만든다.
+  function radioCardsField(ctx, opts) {
+    const locked = isLocked(ctx.policy, opts.path);
+    const current = getPath(ctx.settings, opts.path, opts.options[0].value);
+    const name = 'radio-' + opts.path.replace(/\./g, '-');
+    const cards = [];
+
+    const grid = ui.el('div', { className: 'radio-grid', role: 'radiogroup', 'aria-label': opts.label });
+
+    for (const item of opts.options) {
+      const selected = current === item.value;
+      const radio = ui.el('input', {
+        type: 'radio',
+        name: name,
+        value: item.value,
+        checked: selected,
+        disabled: locked,
+        onChange: () => {
+          for (const c of cards) c.el.classList.toggle('is-selected', c.value === item.value);
+          ctx.savePatch(makePatch(opts.path, item.value));
+        }
+      });
+
+      const cardEl = ui.el(
+        'label',
+        { className: 'radio-card' + (selected ? ' is-selected' : '') + (item.warn ? ' is-warn' : '') },
+        radio,
+        ui.el('span', null,
+          ui.el('span', { className: 'radio-title', text: item.label }),
+          item.desc ? ui.el('span', { className: 'radio-desc', text: item.desc }) : null
+        )
+      );
+      cards.push({ value: item.value, el: cardEl });
+      grid.appendChild(cardEl);
+    }
+
+    return ui.el('div', { className: 'field-row' },
+      ui.el('div', { className: 'field-label-bar' },
+        ui.el('span', { className: 'field-label', text: opts.label }),
+        locked ? lockBadge() : null
+      ),
+      grid,
+      opts.help ? ui.el('p', { className: 'field-help', text: opts.help }) : null
+    );
+  }
+
+  // 비밀번호 형식 API 키 칸을 만든다(저장 후 값은 다시 보여주지 않고 '저장돼 있어'만 표시).
+  function apiKeyField(ctx) {
+    const locked = isLocked(ctx.policy, 'llm.apiKey');
+    const id = 'field-llm-apikey-' + (ctx.keySuffix || 'main');
+    const input = ui.el('input', {
+      id: id,
+      type: 'password',
+      className: 'input',
+      autocomplete: 'off',
+      placeholder: ctx.hasApiKey ? '새 키를 넣으면 바뀌어 (비워두면 유지)' : '사내 AI API 키 입력',
+      disabled: locked
+    });
+
+    const savedBadge = ui.el('span', {
+      className: 'badge' + (ctx.hasApiKey ? '' : ' hidden'),
+      text: '저장돼 있어'
+    });
+
+    const saveBtn = ui.el('button', {
+      type: 'button',
+      className: 'btn btn-primary btn-sm',
+      text: '키 저장',
+      disabled: locked,
+      onClick: async () => {
+        const val = input.value.trim();
+        if (!val) {
+          ctx.toast('저장할 API 키를 먼저 적어줘.', 'warn');
+          return;
+        }
+        const ok = await ctx.saveApiKey(val);
+        if (ok) {
+          input.value = '';
+          input.placeholder = '새 키를 넣으면 바뀌어 (비워두면 유지)';
+          savedBadge.classList.remove('hidden');
+        }
+      }
+    });
+
+    return ui.el('div', { className: 'field-row' },
+      ui.el('div', { className: 'field-label-bar' },
+        ui.el('label', { className: 'field-label', for: id, text: 'API 키' }),
+        savedBadge,
+        locked ? lockBadge() : null
+      ),
+      ui.el('div', { className: 'input-row' }, input, saveBtn),
+      ui.el('p', { className: 'field-help', text: '키는 Windows 암호화 저장소에 따로 보관하고 화면에 다시 보여주지 않아.' })
+    );
+  }
+
+  // 사내 AI 연결 확인 버튼과 결과 박스를 만든다.
+  function llmTestControl(ctx) {
+    const resultBox = ui.el('div', { className: 'status-box hidden', role: 'status', 'aria-live': 'polite' });
+    const testBtn = ui.el('button', {
+      type: 'button',
+      className: 'btn btn-sm',
+      text: '연결 확인',
+      onClick: async () => {
+        testBtn.disabled = true;
+        resultBox.className = 'status-box';
+        resultBox.textContent = '사내 AI랑 인사해 보는 중...';
+        const res = await ctx.testLlm();
+        testBtn.disabled = false;
+        if (res && res.ok) {
+          resultBox.className = 'status-box is-ok';
+          resultBox.textContent = res.message || '연결 잘 됐어! 이제 바로 대화할 수 있어.';
+        } else {
+          resultBox.className = 'status-box is-error';
+          resultBox.textContent = (res && res.error) || '연결이 안 됐어. 주소랑 모델 이름, API 키를 한 번 더 확인해 봐.';
+        }
+      }
+    });
+
+    return ui.el('div', { className: 'field-row' },
+      ui.el('div', { className: 'input-row' }, testBtn),
+      resultBox
+    );
+  }
+
+  root.CEmongSettingsFields = {
+    CAPABILITY_ITEMS: CAPABILITY_ITEMS,
+    getPath: getPath,
+    makePatch: makePatch,
+    isLocked: isLocked,
+    lockBadge: lockBadge,
+    textField: textField,
+    toggleField: toggleField,
+    radioCardsField: radioCardsField,
+    apiKeyField: apiKeyField,
+    llmTestControl: llmTestControl
+  };
+})(window);
