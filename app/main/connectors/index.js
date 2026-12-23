@@ -1,0 +1,67 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+// 연결 하나가 로드에 실패해도 나머지를 사용할 수 있게 따로 기록한다.
+function loadConnectors() {
+  const connectors = [];
+  const errors = [];
+  for (const entry of fs.readdirSync(__dirname, { withFileTypes: true })) {
+    if (!entry.isFile() || entry.name.startsWith('_') || entry.name === 'index.js'
+      || !entry.name.endsWith('.js')) continue;
+    try {
+      const connector = require(path.join(__dirname, entry.name));
+      if (!connector.id || typeof connector.isConfigured !== 'function' || typeof connector.poll !== 'function') {
+        throw new Error('연결 형식이 맞지 않아.');
+      }
+      connectors.push(connector);
+    } catch {
+      errors.push('연결 모듈을 열 수 없어. 연결 구성을 확인해 줘.');
+    }
+  }
+  return { connectors, errors };
+}
+
+// 같은 설정 읽기를 공유하되 연결마다 실패를 따로 처리한다.
+function createConnectors({ store, feeder, getConfig }) {
+  const { connectors, errors } = loadConnectors();
+
+  // 화면에서 쓸 연결 정보만 반환한다.
+  function list() {
+    const config = getConfig();
+    return connectors.map(({ id, label, description, isConfigured }) => {
+      let configured = false;
+      try {
+        configured = Boolean(isConfigured(config));
+      } catch {
+        // 설정을 확인할 수 없는 연결도 목록에서 확인할 수 있게 한다.
+      }
+      return { id, label, description, configured };
+    });
+  }
+
+  // 취소하거나 실패한 연결이 있어도 이미 수집한 결과는 남긴다.
+  async function pollAll({ signal } = {}) {
+    const result = { added: [], skipped: 0, errors: [...errors] };
+    if (signal?.aborted) return result;
+    const config = getConfig();
+    for (const connector of connectors) {
+      if (signal?.aborted) break;
+      try {
+        if (!connector.isConfigured(config)) continue;
+        const polled = await connector.poll({ config, store, feeder, signal });
+        result.added = result.added.concat(polled.added);
+        result.skipped += polled.skipped;
+        result.errors = result.errors.concat(polled.errors);
+      } catch {
+        if (!signal?.aborted) result.errors.push(connector.label + ' 연결에 실패했어. 설정을 확인하고 다시 읽어 줘.');
+      }
+    }
+    return result;
+  }
+
+  return { list, pollAll };
+}
+
+module.exports = { createConnectors };
