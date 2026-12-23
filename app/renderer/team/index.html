@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<meta name="color-scheme" content="light dark">
+<title>팀 현황판 · CE몽</title>
+<link rel="stylesheet" href="team.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div id="brand">
+      <h1>팀 현황판</h1>
+      <p id="team-name" class="muted"></p>
+    </div>
+    <nav id="tabs" role="tablist" aria-label="현황판 메뉴">
+      <button id="tab-today" class="tab" role="tab" aria-selected="true" aria-controls="view-today">오늘 챙길 것</button>
+      <button id="tab-issues" class="tab" role="tab" aria-selected="false" aria-controls="view-issues" tabindex="-1">전체 이슈</button>
+      <button id="tab-weekly" class="tab" role="tab" aria-selected="false" aria-controls="view-weekly" tabindex="-1">주간 보고</button>
+    </nav>
+    <button id="btn-new" class="primary">이슈 올리기</button>
+  </header>
+  <p id="notice" hidden></p>
+
+  <div id="state-view" hidden>
+    <canvas id="state-canvas" width="128" height="128" aria-hidden="true"></canvas>
+    <p id="state-text" aria-live="polite"></p>
+    <button id="state-action" class="primary"></button>
+  </div>
+
+  <main id="views">
+    <section id="view-today" role="tabpanel" aria-labelledby="tab-today">
+      <div id="counts">
+        <div class="stat"><b id="c-open"></b><span>진행 중</span></div>
+        <div class="stat"><b id="c-waiting"></b><span>답 기다림</span></div>
+        <div class="stat"><b id="c-closed"></b><span>이번 주 해결</span></div>
+        <div class="stat warn"><b id="c-attention"></b><span>챙겨야 함</span></div>
+      </div>
+      <div id="today-cols">
+        <section class="card">
+          <h2>챙겨야 함</h2>
+          <ul id="attention"></ul>
+        </section>
+        <section class="card">
+          <h2>고객별 현황</h2>
+          <table class="mini">
+            <thead><tr><th>고객</th><th>진행 중</th><th>높음</th><th>가장 오래된</th></tr></thead>
+            <tbody id="customers-body"></tbody>
+          </table>
+        </section>
+        <section class="card">
+          <h2>최근 해결</h2>
+          <ul id="recent-closed"></ul>
+        </section>
+      </div>
+    </section>
+
+    <section id="view-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
+      <div id="filters">
+        <input id="f-query" type="search" placeholder="검색: 제목·고객" aria-label="이슈 검색">
+        <select id="f-customer" aria-label="고객 필터"></select>
+        <select id="f-status" aria-label="상태 필터">
+          <option value="">모든 상태</option>
+          <option value="open">진행 중</option>
+          <option value="waiting">답 기다림</option>
+          <option value="closed">해결</option>
+        </select>
+        <select id="f-severity" aria-label="심각도 필터">
+          <option value="">모든 심각도</option>
+          <option value="high">높음</option>
+          <option value="mid">중간</option>
+          <option value="low">낮음</option>
+        </select>
+        <span id="list-count" class="muted"></span>
+      </div>
+      <div id="issues-wrap">
+        <div id="table-scroll">
+          <table id="tbl-issues">
+            <thead>
+              <tr><th>제목</th><th>고객</th><th>상태</th><th>심각도</th><th>다음 할 일</th><th>기한</th><th>담당</th><th>마지막 업데이트</th></tr>
+            </thead>
+            <tbody id="issues-body"></tbody>
+          </table>
+        </div>
+        <aside id="detail" aria-label="이슈 상세" hidden></aside>
+      </div>
+    </section>
+
+    <section id="view-weekly" role="tabpanel" aria-labelledby="tab-weekly" hidden>
+      <div id="weekly-bar">
+        <button id="btn-copy" class="primary">주간 보고 복사</button>
+        <span id="copy-msg" class="muted" aria-live="polite"></span>
+      </div>
+      <article id="weekly"></article>
+    </section>
+  </main>
+</div>
+
+<datalist id="customers-list"></datalist>
+
+<div id="overlay" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <header id="dlg-head">
+      <h2 id="dlg-title">이슈 올리기</h2>
+      <button id="dlg-close" class="ghost" aria-label="창 닫기">✕</button>
+    </header>
+    <ol id="steps">
+      <li id="st1">1. 글 붙여넣기</li>
+      <li id="st2">2. 고치기</li>
+      <li id="st3">3. 미리보기</li>
+    </ol>
+
+    <div id="step1">
+      <p class="hint">관련 메모나 메일 내용을 통째로 붙여 넣어 줘. 내가 칸에 맞게 나눠 볼게.</p>
+      <textarea id="paste" rows="9" aria-label="붙여넣은 원문"></textarea>
+      <p id="step1-msg" class="form-msg" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button id="btn-cancel1" class="ghost">그만</button>
+        <button id="btn-draft" class="primary">나눠 줘</button>
+      </div>
+    </div>
+
+    <div id="step2" hidden>
+      <p id="rule-note" class="notice" hidden>AI 연결이 없어서 간단히만 나눴어. 확인해 줘</p>
+      <div class="fields">
+        <label>제목<input id="i-title" maxlength="200"></label>
+        <label>고객<input id="i-customer" list="customers-list"></label>
+        <label>프로젝트<input id="i-project"></label>
+        <label>기한<input id="i-due" type="date"></label>
+        <label>분류<select id="i-category"></select></label>
+        <label>심각도<select id="i-severity">
+          <option value="high">높음</option>
+          <option value="mid" selected>중간</option>
+          <option value="low">낮음</option>
+        </select></label>
+        <label class="wide">다음 할 일<input id="i-next" maxlength="250"></label>
+        <label class="wide">요약<textarea id="i-summary" rows="5" maxlength="700"></textarea></label>
+      </div>
+      <p id="step2-msg" class="form-msg" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button id="btn-back2" class="ghost">이전</button>
+        <button id="btn-preview" class="primary">미리보기</button>
+      </div>
+    </div>
+
+    <div id="step3" hidden>
+      <p class="hint">팀에게 이렇게 보여</p>
+      <dl id="preview"></dl>
+      <p id="hidden-count" class="muted"></p>
+      <p id="step3-msg" class="form-msg" aria-live="polite"></p>
+      <div class="dlg-actions">
+        <button id="btn-edit2" class="ghost">고치러 가기</button>
+        <button id="btn-share" class="primary">팀에 공유</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../../assets/character/src/cemong.js"></script>
+<script src="mock.js"></script>
+<script src="team.js"></script>
+</body>
+</html>
