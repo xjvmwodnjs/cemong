@@ -1,0 +1,25 @@
+{
+  "id": "summary-decision",
+  "category": "요약",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "결정만 요약해줘. 오전 배포를 제안했으나 오후 3시 배포로 확정했다."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "오후 3시",
+      "15시",
+      "15:00"
+    ],
+    "excludes": [
+      "오전"
+    ]
+  },
+  "note": "가상 자료로 확인하는 요약 문항이야."
+}

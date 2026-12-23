@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isPackList } = require('./pack-id');
 
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
@@ -14,6 +15,7 @@ const DEFAULTS = {
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
+  packs: { enabled: ['ce'] },
   files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '' },
@@ -63,7 +65,9 @@ function scanPolicyValues(obj, rootName, prefix = '') {
       continue;
     }
     const cur = node.value;
-    if (Array.isArray(cur)) {
+    if (name === 'packs.enabled') {
+      if (prefix !== 'packs.' || !isPackList(val)) violations.push(`${rootName}의 'packs.enabled'에는 올바른 묶음 ID 목록이 필요해.`);
+    } else if (Array.isArray(cur)) {
       if (!Array.isArray(val) || val.some((v) => typeof v !== 'string')) {
         violations.push(`${rootName}의 '${name}'은(는) 문자열 배열이어야 해.`);
       }
@@ -122,7 +126,9 @@ function mergeValid(base, patch, prefix = '') {
     const cur = base[key];
     const val = patch[key];
     const name = prefix + key;
-    if (Array.isArray(cur)) {
+    if (name === 'packs.enabled') {
+      if (isPackList(val)) out[key] = [...new Set(val)];
+    } else if (Array.isArray(cur)) {
       if (Array.isArray(val) && val.every((v) => typeof v === 'string')) out[key] = val.slice(0, name.startsWith('connections.') ? 2000 : 50);
     } else if (cur && typeof cur === 'object') {
       out[key] = mergeValid(cur, val, `${name}.`);
@@ -279,6 +285,7 @@ function createConfig({
     // 정책 파일이 깨지면 안전하게 실패(fail-closed): 파일을 고치거나 지울 때까지 AI를 꺼 둔다.
     policy.locked = {
       ...policy.locked,
+      packs: { enabled: DEFAULTS.packs.enabled },
       opencode: { ...(isPlainObject(policy.locked.opencode) ? policy.locked.opencode : {}), model: '', allowedProviders: [] },
       llm: { ...(isPlainObject(policy.locked.llm) ? policy.locked.llm : {}), baseUrl: '', model: '' }
     };
@@ -327,6 +334,7 @@ function createConfig({
   }
 
   // 정책이 깨졌을 때도 사용자의 원래 설정 값은 디스크에서 지우지 않고, 런타임 조회에만 잠금을 적용한다.
+  let savedPackIds = isPackList(savedData?.packs?.enabled) ? savedData.packs.enabled : [];
   let stored = policy.broken ? buildUnbroken(savedData) : build(savedData);
   let current = policy.broken ? mergeValid(stored, policy.locked) : stored;
 
@@ -365,8 +373,11 @@ function createConfig({
 
   return {
     get: () => current,
+    packReferences: () => [...new Set([policy.defaults.packs?.enabled, policy.locked.packs?.enabled,
+      stored.packs.enabled, savedPackIds].filter(isPackList).flat())],
     set(patch) {
       const id = stored.user.id;
+      if (!policy.locked.packs?.enabled && isPackList(patch?.packs?.enabled)) savedPackIds = patch.packs.enabled;
       stored = policy.broken
         ? mergeValid(stored, patch)
         : mergeValid(mergeValid(stored, patch), policy.locked);

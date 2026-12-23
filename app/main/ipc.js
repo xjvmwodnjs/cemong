@@ -14,7 +14,7 @@ function flatten(obj, prefix = '', out = {}) {
 const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
 
 function registerIpc(d) {
-  const { store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations } = d;
+  const { store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations, packStatus } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -101,7 +101,9 @@ function registerIpc(d) {
   });
   on('team:list', withTeam(async (t, f) => ({ ok: true, issues: await t.list(f), me: teamService.me() })));
   on('team:overview', withTeam(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
-  on('team:weekly', withTeam(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), { now: new Date(), days: p.days || 7 }) })));
+  on('team:weekly', withTeam(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), {
+    now: new Date(), days: p.days || 7, issueTerm: packStatus().terms.issue
+  }) })));
   on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));
   let previewDir = null; // 미리보기를 본 팀 폴더에만 올린다
   on('team:preview', (issue) => { previewDir = config.get().team.dir; return teamService.prepare(issue); });
@@ -131,8 +133,8 @@ function registerIpc(d) {
   on('connections:reload', () => integrations.reload());
 
   // 설정과 앱
-  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has() }));
-  on('settings:set', ({ connections: _connections, ...patch }) => ({ ok: true, item: actions.applySettings(patch) }));
+  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has(), packs: packStatus() }));
+  on('settings:set', ({ connections: _connections, ...patch }) => ({ ok: true, item: actions.applySettings(patch), packs: packStatus() }));
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());

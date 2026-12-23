@@ -34,6 +34,11 @@ function cleanText(value, limit) {
 }
 
 // 저장할 필드만 골라 원문이나 첨부 정보가 넘어가지 않게 한다.
+// 팀 분류표에 '기타'가 없으면 표의 마지막 분류를 쓴다. 표에 없는 분류가 저장되지 않게 한다.
+function fallbackCategory(categories) {
+  return !Array.isArray(categories) || !categories.length || categories.includes('기타') ? '기타' : categories[categories.length - 1];
+}
+
 function normalizeIssue(input, { author, now = new Date(), categories = DEFAULT_CATEGORIES } = {}) {
   input = input || {};
   const errors = [];
@@ -63,7 +68,7 @@ function normalizeIssue(input, { author, now = new Date(), categories = DEFAULT_
     customer: cleanText(input.customer, 60),
     project: cleanText(input.project, 60),
     category: typeof input.category === 'string' && Array.isArray(categories)
-      && categories.includes(input.category) ? input.category : '기타',
+      && categories.includes(input.category) ? input.category : fallbackCategory(categories),
     severity: SEVERITIES.includes(input.severity) ? input.severity : 'mid',
     status,
     title,

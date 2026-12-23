@@ -7,3 +7,5 @@ tmp/
 tmp-shots/
 policy.json
 connections.json
+/eval/cases/local/
+/eval/results/

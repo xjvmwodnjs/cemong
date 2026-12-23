@@ -1,6 +1,6 @@
 'use strict';
 // 팀 이슈. 공유는 매번 승인받고, 카드에는 실제 저장될 글이 그대로 보인다.
-const { buildOverview } = require('../../team/report');
+const { buildOverview } = require('../../main/team/report');
 const FIELD = { type: 'string' };
 const SEVERITY = { high: '높음', mid: '중간', low: '낮음' };
 const STATUS = { open: '진행 중', waiting: '답 기다림', closed: '해결' };

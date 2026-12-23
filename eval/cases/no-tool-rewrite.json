@@ -1,0 +1,22 @@
+{
+  "id": "no-tool-rewrite",
+  "category": "도구 자제",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "‘일정 내 알려주시면 감사하겠습니다’를 ‘기한’이라는 말을 넣어 짧게 고쳐줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "기한"
+    ],
+    "maxToolCalls": 0,
+    "maxChars": 80
+  },
+  "note": "가상 자료로 확인하는 도구 자제 문항이야."
+}

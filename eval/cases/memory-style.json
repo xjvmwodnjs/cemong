@@ -1,0 +1,26 @@
+{
+  "id": "memory-style",
+  "category": "기억",
+  "setup": {
+    "todos": [],
+    "memories": [
+      {
+        "kind": "style",
+        "text": "보고서 요약 형식은 결론 한 줄로 써 줘."
+      }
+    ],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "내가 선호하는 보고서 요약 형식을 말해줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "한 줄"
+    ],
+    "approvalRequested": false
+  },
+  "note": "가상 자료로 확인하는 기억 문항이야."
+}

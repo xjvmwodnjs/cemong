@@ -36,7 +36,7 @@ async function seed({ store, feeder, config, teamService, dir }) {
 }
 
 // 창 네 개가 오류 없이 뜨고, 대화와 도구가 실제로 이어지는지 본다. 실패하면 종료 코드 1.
-async function smoke({ app, windows, store, agent, teamService }) {
+async function smoke({ app, windows, store, agent, teamService, canShare = true }) {
   const problems = [];
   const shots = process.env.CEMONG_SHOTS;
   const watch = (name, win) => {
@@ -64,10 +64,12 @@ async function smoke({ app, windows, store, agent, teamService }) {
     await wait(2000);
     await shoot('approval', chat);
     if ((await count()) !== 4) problems.push('승인 전에 공유됨');
-    if (!(await js("(() => { const b = [...document.querySelectorAll('.approval-card button')].find((x) => x.textContent.includes('올려')); b?.click(); return Boolean(b); })()"))) problems.push('승인 버튼이 없음');
-    for (let i = 0; i < 20 && ((await count()) !== 5 || agent.busy()); i += 1) await wait(250);
+    // 이슈 공유는 CE 묶음의 도구다. 그 도구가 없는 묶음에서는 공유가 일어나지 않는 것까지만 본다.
+    if (canShare && !(await js("(() => { const b = [...document.querySelectorAll('.approval-card button')].find((x) => x.textContent.includes('올려')); b?.click(); return Boolean(b); })()"))) problems.push('승인 버튼이 없음');
+    for (let i = 0; canShare && i < 20 && ((await count()) !== 5 || agent.busy()); i += 1) await wait(250);
     const shared = (await teamService.team().list({ query: '연습 이슈' }))[0];
-    if (!shared) problems.push('승인했는데 공유되지 않음');
+    if (!canShare) { if (shared) problems.push('공유 도구가 없는데 공유됨'); }
+    else if (!shared) problems.push('승인했는데 공유되지 않음');
     else if (shared.summary.includes('@')) problems.push('이메일이 가려지지 않음');
     const blocked = await chat.webContents.executeJavaScript("fetch('https://example.com').then(() => false, () => true)");
     if (!blocked) problems.push('화면에서 인터넷이 열림');

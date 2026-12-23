@@ -130,6 +130,8 @@ function doctorExitCode({ items, saved }) {
   return hasFail || !saved?.ok ? 1 : 0;
 }
 
+const { loadPacks } = require('./packs');
+
 function createDiagnose({
   appVersion = '',
   electronVersion = process.versions.electron || '',
@@ -138,6 +140,7 @@ function createDiagnose({
   arch = process.arch,
   dataDir,
   config,
+  packStatus,
   engine,
   computer,
   connections,
@@ -256,6 +259,15 @@ function createDiagnose({
       const hasPolicy = (cfgStatus.policyLoaded || []).length > 0;
       return { status: 'ok', detail: hasPolicy ? '설정과 팀 정책 파일 정상' : '설정 파일 정상 (적용된 정책 파일 없음)' };
     }, '설정 파일과 policy.json을 확인해 줘.'));
+
+    items.push(await runWithTimeout('packs', '업무 묶음', ms.fast, () => {
+      const enabled = cfg.packs?.enabled;
+      const { active, issues } = packStatus ? packStatus() : loadPacks({ enabled }).status(enabled, config?.packReferences?.());
+      const summary = active.length ? `사용 중 ${active.join(', ')}` : '사용 중인 묶음이 없어. 공통 기능만 켰어.';
+      const reasons = issues.map(({ id, reason }) => `${id ? `${id} · ` : ''}${reason}`);
+      return { status: issues.length ? 'warn' : 'ok', detail: [summary, ...reasons].join(' / '),
+        fix: issues.length ? '앱에 들어 있는 묶음과 설정 또는 팀 정책을 확인하고 다시 켜줘.' : '' };
+    }, '앱의 업무 묶음 폴더를 확인해 줘.'));
 
     // 4. OpenCode 설치와 버전 (주입된 engine.inspect 사용)
     let openCodeFound = false;

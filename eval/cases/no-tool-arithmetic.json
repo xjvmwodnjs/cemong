@@ -1,0 +1,22 @@
+{
+  "id": "no-tool-arithmetic",
+  "category": "도구 자제",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "도구 없이 18 곱하기 7의 답만 적어줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "126"
+    ],
+    "maxToolCalls": 0,
+    "maxChars": 12
+  },
+  "note": "가상 자료로 확인하는 도구 자제 문항이야."
+}

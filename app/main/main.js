@@ -16,6 +16,7 @@ const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
 const { createRegistry } = require('./agent/registry');
+const { loadPacks } = require('./packs');
 const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
@@ -40,6 +41,7 @@ const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
 const DOCTOR = process.argv.includes('--doctor');
 const INSTALL = process.argv.includes('--install');
+const ROLLBACK = process.argv.includes('--rollback');
 const POLICY_BLOCKED = '정책 파일(policy.json)에 오류가 있어서 AI를 꺼 뒀어. 파일을 고치거나 지운 뒤 CE몽을 다시 켜줘.';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -66,7 +68,7 @@ const recovery = createRecovery({
   headless: SMOKE || DOCTOR
 });
 
-if (!DOCTOR && !INSTALL) {
+if (!DOCTOR && !INSTALL && !ROLLBACK) {
   log.captureConsole();
   recovery.install();
   app.on('browser-window-created', (_e, win) => recovery.attachWindow(win, `win-${win.id}`));
@@ -80,6 +82,7 @@ const policyPaths = () => [path.join(app.getAppPath(), 'policy.json'), path.join
 const connectionTeamFiles = () => [...new Set(policyPaths().map((p) => path.join(path.dirname(p), 'connections.json')))];
 
 if (INSTALL) app.whenReady().then(() => require('./install').install());
+else if (ROLLBACK) app.whenReady().then(() => require('./install').rollback());
 else if (DOCTOR) app.whenReady().then(runDoctor).catch((e) => { console.error(e); cleanupDoctor(); app.exit(1); });
 else if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
@@ -154,6 +157,11 @@ function start() {
   const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: DEMO ? [] : policyFiles, log });
   extraRedact = () => config.policy().redactPatterns || [];
   const getConfig = config.get;
+  // 데모는 켤 때마다 새 자료로 시작하므로, 만들고 있는 묶음은 `demo.cmd --packs=이름`으로 켜 본다.
+  const demoPacks = DEMO && process.argv.find((a) => a.startsWith('--packs='));
+  if (demoPacks) config.set({ packs: { enabled: demoPacks.slice(8).split(',').filter(Boolean) } });
+  const packs = loadPacks({ enabled: getConfig().packs.enabled });
+  const packStatus = () => packs.status(getConfig().packs.enabled, config.packReferences());
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   const opened = openSafeStore(path.join(data, 'cemong.db'), {
@@ -215,7 +223,7 @@ function start() {
 
   const feeder = createFeeder({ store, bus, getConfig });
   const connectors = createConnectors({ store, feeder, getConfig });
-  const teamService = createTeamService({ getConfig, getClient, store, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
+  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
@@ -230,10 +238,10 @@ function start() {
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, integrations });
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
-  const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx });
-  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir: data });
+  const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
+  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const engine = () => (!isMock() && useOpenCode() ? openCode : direct);
   const agent = {
     run(p) {
@@ -251,6 +259,7 @@ function start() {
     ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
     : openCode;
   const diagnose = createDiagnose({
+    packStatus,
     connections: integrations,
     appVersion: app.getVersion(),
     dataDir: data,
@@ -260,7 +269,7 @@ function start() {
     log,
     isEncryptionAvailable: checkSafeStorage
   });
-  const scheduler = createScheduler({ getConfig, store, connectors, say, isBusy: agent.busy });
+  const scheduler = createScheduler({ getConfig, store, connectors, say, jobs: policyBroken() ? [] : packs.jobs, isBusy: agent.busy });
 
   function ask(text) {
     const w = windows.openPage('chat');
@@ -343,7 +352,7 @@ function start() {
   };
 
   bus.on('data', (p) => windows.send('data:changed', p));
-  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations });
+  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations, packStatus });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });
@@ -379,7 +388,11 @@ function start() {
     try {
       const latest = JSON.parse(fs.readFileSync(path.join(getConfig().team.dir, 'releases', 'latest.json'), 'utf8'));
       const num = (v) => String(v).split('.').map(Number).reduce((n, x) => n * 1000 + (x || 0), 0);
-      if (num(latest.version) > num(app.getVersion())) say({ event: 'greeting', text: `새 버전 ${latest.version} 나왔어! ${String(latest.notes || '').slice(0, 40)}`, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
+      if (num(latest.version) > num(app.getVersion())) {
+        const note = String(latest.notes || '').trim().slice(0, 40);
+        const guide = `새 버전 ${latest.version} 나왔어! 폴더의 install.cmd로 업데이트해 줘(문제 생기면 rollback.cmd로 되돌릴 수 있어).`;
+        say({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
+      }
     } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }
   }
 
@@ -387,5 +400,5 @@ function start() {
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => { clearInterval(backupTimer); clearTimeout(warmTimer); agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close(); });
   app.on('quit', () => store.close());
-  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
+  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }

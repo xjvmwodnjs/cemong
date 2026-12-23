@@ -1,0 +1,25 @@
+{
+  "id": "issue-empty",
+  "category": "이슈",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "현재 팀 이슈에 미해결 건이 있어?"
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "없어",
+      "없네",
+      "없습니다"
+    ],
+    "toolsCalled": [
+      "team_issues"
+    ]
+  },
+  "note": "가상 자료로 확인하는 이슈 문항이야."
+}

@@ -21,7 +21,7 @@ const RESULT_LIMIT = 12000;
 const TURNS_PER_SESSION = 20; // 이보다 길어지면 새 세션에 최근 대화만 옮긴다. 길수록 느리고 한도를 많이 쓴다.
 const COOL_MS = 60000;
 
-function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
+function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
   const work = path.join(dir, 'opencode');       // 빈 폴더에서 돌려 다른 프로젝트의 지침이나 파일이 섞이지 않게 한다
   // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
   const stateFile = path.join(dir, 'engine-state.json');
@@ -94,7 +94,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
     }
     checkClosed();
     const cfg = structuredClone(getConfig().opencode);
-    const persona = buildPersona(getConfig());
+    const persona = buildPersona(getConfig(), packs);
     const specs = canonicalTools(registry.specs().map(({ function: f }) => ({ name: f.name, description: f.description, parameters: f.parameters })));
     const tools = specs.map((s) => s.name);
     const model = checkModel(cfg);

@@ -1,0 +1,38 @@
+{
+  "id": "issue-priority",
+  "category": "이슈",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [
+      {
+        "title": "출하 보류",
+        "summary": "수량 확인이 필요해.",
+        "customer": "고객A",
+        "severity": "high",
+        "nextAction": "수량 확인"
+      },
+      {
+        "title": "양식 변경",
+        "summary": "안내 완료",
+        "customer": "고객A",
+        "status": "closed"
+      }
+    ],
+    "files": []
+  },
+  "ask": [
+    "팀 이슈 중 심각도가 높은 미해결 건의 제목과 다음 행동을 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "출하 보류",
+      "수량 확인"
+    ],
+    "toolsCalled": [
+      "team_issues"
+    ]
+  },
+  "note": "가상 자료로 확인하는 이슈 문항이야."
+}
