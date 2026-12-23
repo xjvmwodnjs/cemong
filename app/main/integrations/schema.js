@@ -342,6 +342,7 @@ function normalize(raw, kind, source, at, imported) {
 function loadConnections(teamFiles, file) {
   const entries = new Map();
   const errors = [];
+  const secretNotices = new Map(); // 비밀값을 넣고 나면 사라져야 하는 안내
   for (const [filename, source] of [...teamFiles.map((f) => [f, 'team']), [file, 'mine']]) {
     let json;
     const label = source === 'team' ? '팀 connections.json' : '개인 connections.json';
@@ -369,13 +370,15 @@ function loadConnections(teamFiles, file) {
           if (entries.has(e.id)) throw new Error(at + ' (' + e.id + ') · id가 이미 쓰이고 있어.');
           entries.set(e.id, e);
           if (e.importedSecrets?.length) {
-            errors.push(at + ' (' + e.id + ') · 비밀 값은 가져오지 않았어. 설정에서 다음 비밀값을 넣어줘: ' + e.importedSecrets.join(', '));
+            const text = at + ' (' + e.id + ') · 비밀 값은 가져오지 않았어. 설정에서 다음 비밀값을 넣어줘: ' + e.importedSecrets.join(', ');
+            errors.push(text);
+            secretNotices.set(text, e.id);
           }
         } catch (e) { errors.push(e.message); }
       }
     }
   }
-  return { entries, errors };
+  return { entries, errors, secretNotices };
 }
 
 module.exports = { loadConnections, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token };

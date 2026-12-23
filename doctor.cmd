@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal
 set "CEMONG_DOCTOR_DIR=%~dp0"
 set "ELECTRON_RUN_AS_NODE="

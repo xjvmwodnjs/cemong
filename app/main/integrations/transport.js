@@ -88,9 +88,9 @@ function setEnv(env, key, value) {
 }
 
 function environment(entry, secretValues) {
-  // 앱의 다른 키나 OpenCode 환경이 자식 프로그램으로 가지 않게 한다.
+  // 앱의 다른 키나 OpenCode 환경이 자식 프로그램으로 가지 않게 한다. (ELECTRON_RUN_AS_NODE는 키트의 test.cmd에서만 있다)
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
-    /^(PATH|SystemRoot|WINDIR|TEMP|TMP|USERPROFILE|HOME|LANG|APPDATA|LOCALAPPDATA)$/i.test(k)));
+    /^(PATH|SystemRoot|WINDIR|TEMP|TMP|USERPROFILE|HOME|LANG|APPDATA|LOCALAPPDATA|ELECTRON_RUN_AS_NODE)$/i.test(k)));
   for (const [key, value] of Object.entries(entry.env || {})) setEnv(env, key, value);
   const specs = Array.isArray(entry.secretSpecs)
     ? entry.secretSpecs.filter((s) => s.kind === 'env')

@@ -85,7 +85,7 @@ test('로그: 7일 보관, 2MB 용량 상한, console·렌더러 오류 캡처, 
       assert.ok(!text.includes('화면 오류'));
       assert.ok(text.includes('error'));
       assert.ok(text.includes('app.js'));
-      assert.ok(text.includes(':9'));
+      assert.ok(text.includes('app.js:9'));
       assert.ok(text.includes('프리로드 실패'));
       assert.ok(!text.includes('ERR_ABORTED'));
       assert.ok(text.includes('ERR_FILE_NOT_FOUND'));

@@ -427,13 +427,14 @@ function createDiagnose({
       if (errs.length) {
         return {
           status: 'fail',
-          detail: `연결 설정 파일에 오류가 ${errs.length}건 있어.`,
+          detail: `연결 설정 파일에 고칠 곳이 ${errs.length}건 있어: ${errs.slice(0, 5).join(' / ')}`,
           fix: 'connections.json 파일의 오류 내용을 고친 뒤 다시 불러와 줘.'
         };
       }
       const list = Array.isArray(r.items) ? r.items : [];
       const enabled = list.filter((x) => x.enabled);
       if (!enabled.length) {
+        if (r.fileOnly) return { status: list.length ? 'ok' : 'skip', detail: list.length ? `연결 파일 형식 정상 · ${list.length}개 (접속 확인은 앱의 설정 → 진단에서)` : '등록된 외부 연결이 없어.' };
         return { status: 'skip', detail: list.length ? `등록된 연결 ${list.length}개 모두 꺼져 있어.` : '등록된 외부 연결이 없어.' };
       }
       const broken = enabled.filter((x) => x.status === 'error');

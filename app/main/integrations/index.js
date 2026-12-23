@@ -33,6 +33,7 @@ function createIntegrations({
   let entries = new Map();
   let states = new Map();
   let errors = [];
+  let secretNotices = new Map();
   let closed = false;
   const displayed = new Map();
   const dynamicName = createNamer();
@@ -75,6 +76,7 @@ function createIntegrations({
     entries = loaded.entries;
     states = next;
     errors = loaded.errors;
+    secretNotices = loaded.secretNotices;
     sync();
   }
 
@@ -292,7 +294,7 @@ function createIntegrations({
         displayed.set(e.id, e.fingerprint);
         return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e) });
       });
-      return { ok: true, items, errors: [...errors, ...(overflow ? ['연결 도구는 40개까지만 쓸 수 있어. ' + overflow + '개를 숨겼어.'] : [])], file };
+      return { ok: true, items, errors: [...errors.filter((t) => !(secretNotices.has(t) && hasAllSecrets(entries.get(secretNotices.get(t))))), ...(overflow ? ['연결 도구는 40개까지만 쓸 수 있어. ' + overflow + '개를 숨겼어.'] : [])], file };
     },
     setEnabled: (id, value) => action(() => {
       load();

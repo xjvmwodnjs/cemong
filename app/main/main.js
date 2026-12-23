@@ -11,6 +11,7 @@ const { createLog } = require('./log');
 const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
+const { loadConnections } = require('./integrations/schema');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -76,6 +77,7 @@ const checkSafeStorage = () => (typeof safeStorage.isAsyncEncryptionAvailable ==
   : safeStorage.isEncryptionAvailable());
 
 const policyPaths = () => [path.join(app.getAppPath(), 'policy.json'), path.join(path.dirname(app.getPath('exe')), 'policy.json')];
+const connectionTeamFiles = () => [...new Set(policyPaths().map((p) => path.join(path.dirname(p), 'connections.json')))];
 
 if (INSTALL) app.whenReady().then(() => require('./install').install());
 else if (DOCTOR) app.whenReady().then(runDoctor).catch((e) => { console.error(e); cleanupDoctor(); app.exit(1); });
@@ -97,7 +99,13 @@ async function runDoctor() {
       ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
       : createOpenCodeEngine({ getConfig: config.get, registry: { specs: () => [] }, gate: {}, store: {}, bus: createBus(), baseCtx: {}, dir: doctorTempDir });
     const computer = createComputer({ getConfig: config.get, adapters: { windows: createWindowsAdapter({ spawn, screen }), opendive: createOpenDiveAdapter() } });
+    // 접속은 하지 않고 연결 파일의 형식만 본다.
+    const connections = { list() {
+      const l = loadConnections(DEMO ? [] : connectionTeamFiles(), path.join(realDataDir, 'connections.json'));
+      return { ok: true, fileOnly: true, errors: l.errors.filter((t) => !l.secretNotices.has(t)), items: [...l.entries.values()].map((e) => ({ id: e.id, enabled: false })) };
+    } };
     const diagnose = createDiagnose({
+      connections,
       appVersion: app.getVersion(),
       dataDir: realDataDir,
       config,
@@ -216,7 +224,7 @@ function start() {
   const connectionSession = session.fromPartition('cemong-connections');
   const integrations = createIntegrations({
     file: path.join(data, 'connections.json'),
-    teamFiles: DEMO ? [] : [...new Set(policyFiles.map((p) => path.join(path.dirname(p), 'connections.json')))],
+    teamFiles: DEMO ? [] : connectionTeamFiles(),
     config, secrets, active: !DEMO, openPath: (file) => shell.openPath(file),
     fetch: (url, options) => connectionSession.fetch(url, options),
     onChange: () => bus.emit('data', { kind: 'connections' })

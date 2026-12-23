@@ -74,7 +74,11 @@ test('목록과 warmUp은 실패한 API 자동 확인을 반복하지 않고 수
 });
 
 function testSecrets(file) {
-  const key = require.resolve('electron');
+  // 키트에는 node_modules가 없으므로 electron 모듈 이름 자체를 가짜로 이어 준다.
+  const Module = require('node:module');
+  const key = 'electron-test-stub';
+  const resolve = Module._resolveFilename;
+  Module._resolveFilename = function (name, ...rest) { return name === 'electron' ? key : resolve.call(this, name, ...rest); };
   const previous = require.cache[key];
   require.cache[key] = { exports: { safeStorage: {
     encryptString: (text) => Buffer.from(text),
@@ -84,6 +88,7 @@ function testSecrets(file) {
   try {
     return require('../app/main/secrets').createSecrets(file);
   } finally {
+    Module._resolveFilename = resolve;
     if (previous) require.cache[key] = previous;
     else delete require.cache[key];
   }
@@ -298,4 +303,23 @@ test('properties를 생략한 객체도 required를 검사하고 제공한 값�
   assert.deepEqual(validateArgs(schema, '{"id":0}'), { ok: false, error: 'toString 값이 필요해' });
   const args = { id: 0, toString: false, extra: 'keep' };
   assert.deepEqual(validateArgs(schema, args), { ok: true, args });
+});
+
+test('붙여 넣은 비밀값 안내는 비밀값을 넣고 나면 사라진다', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const { createIntegrations } = require('../app/main/integrations');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-notice-'));
+  const file = path.join(dir, 'connections.json');
+  fs.writeFileSync(file, JSON.stringify({ mcp: { wiki: { type: 'remote', url: 'https://mcp.example.internal/mcp', headers: { Authorization: 'Bearer {env:WIKI_TOKEN}' } } } }));
+  const saved = new Map();
+  const secrets = { getNamed: (k) => saved.get(k) || '', hasNamed: (k) => saved.has(k), setNamed: (k, v) => { saved.set(k, v); return { ok: true }; }, hasNamedAtDifferentBinding: () => false };
+  const integrations = createIntegrations({
+    file, secrets, fetch: async () => { throw new Error('부르면 안 됨'); },
+    config: { get: () => ({ capabilities: { connections: true }, connections: { disabled: [], enabledMine: [], allowedHosts: [] } }), set() {}, policy: () => ({}) }
+  });
+  try {
+    assert.equal(integrations.list().errors.length, 1);
+    integrations.setSecret('wiki', 'practice-value-123');
+    assert.deepEqual(integrations.list().errors, []);
+  } finally { integrations.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -226,7 +226,7 @@ function createLog({
         const isError = level === 'error' || level === 3;
         const isWarn = level === 'warning' || level === 2;
         if (!isError && !isWarn) return;
-        const source = String(ev?.sourceId || '');
+        const source = String(ev?.sourceId || '').split(/[?#]/)[0]; // 물음표 뒤를 먼저 떼야 줄 번호가 함께 지워지지 않는다
         const line = Number.isFinite(ev?.lineNumber) ? ev.lineNumber : 0;
         write(isError ? 'ERROR' : 'WARN', `[renderer:${name}]`, `${isError ? 'error' : 'warning'} ${source}:${line}`);
       } catch { /* 무시 */ }
