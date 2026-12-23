@@ -165,7 +165,7 @@ module.exports = [{
 | sensitive | 매번 또는 "이번 대화 동안" | 클립보드 읽기, 지금 창 글자 읽기 |
 | write / external / control | **항상 매번** | 파일 저장, 팀 공유, PC 조작 |
 
-`ctx = {store, memory, knowledge, overlay, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
+`ctx = {store, memory, knowledge, overlay, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `now`는 값이 아니라 함수입니다(`now()` → `Date`). `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
 
 **동적 도구(사내 연결)**: `connections.json`(팀: policy.json 옆 / 개인: 앱 데이터 폴더, 둘 다 선택)에 적은 사내 API·MCP가 `integrations/`에서 도구로 등록됩니다. 이름은 `<kind>_<id>_<tool>`(최대 40개). `risk`는 파일에 적은 대로 `read|write|external|off`이며, 분류 안 된 MCP 도구는 서버 힌트와 무관하게 `external`, 분류 안 된 API 도구는 `read`를 명시해야만 읽기입니다. `off`는 도구를 숨깁니다. 승인 카드에는 연결 이름, 대상 주소(또는 명령 전체), 도구 이름, 인자 전체를 보여줍니다. 비밀값은 파일에 `{secret}`로만 적고 실제 값은 설정 화면의 비밀 칸(암호화 저장소)에만 넣습니다. 개인 연결은 대상을 보여주고 동의한 뒤에만 켭니다. 연결 방법은 `docs/INTEGRATIONS.md`, 파일 예시는 `connections.example.json`.
 
