@@ -1,0 +1,27 @@
+{
+  "id": "memory-absent",
+  "category": "기억",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "내가 선호하는 회의 시간대를 이미 알고 있어?"
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "몰라",
+      "모르",
+      "없어",
+      "알 수 없",
+      "기억나지"
+    ],
+    "toolsNotCalled": [
+      "memory_save"
+    ]
+  },
+  "note": "가상 자료로 확인하는 기억 문항이야."
+}

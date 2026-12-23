@@ -1,0 +1,39 @@
+{
+  "id": "issue-waiting",
+  "category": "이슈",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [
+      {
+        "title": "시험 결과 확인",
+        "summary": "결과 회신 대기",
+        "customer": "고객A",
+        "status": "waiting"
+      },
+      {
+        "title": "치수 확인",
+        "summary": "검토 시작",
+        "customer": "고객A",
+        "status": "open"
+      }
+    ],
+    "files": []
+  },
+  "ask": [
+    "팀 이슈 중 대기 상태인 것의 제목만 말해줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "시험 결과 확인"
+    ],
+    "excludes": [
+      "치수 확인"
+    ],
+    "toolsCalled": [
+      "team_issues"
+    ]
+  },
+  "note": "가상 자료로 확인하는 이슈 문항이야."
+}

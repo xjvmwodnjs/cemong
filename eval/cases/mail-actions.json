@@ -1,0 +1,28 @@
+{
+  "id": "mail-actions",
+  "category": "메일",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [
+      {
+        "name": "일정.eml",
+        "text": "고객A 담당자입니다. 목요일까지 검사표를 검토한 뒤 결과를 회신해 주세요.",
+        "kind": "mail"
+      }
+    ]
+  },
+  "ask": [
+    "일정.eml 자료에서 내가 해야 할 일과 기한만 뽑아줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "검사표",
+      "목요일",
+      "회신"
+    ]
+  },
+  "note": "가상 자료로 확인하는 메일 문항이야."
+}

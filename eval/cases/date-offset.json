@@ -1,0 +1,22 @@
+{
+  "id": "date-offset",
+  "category": "날짜",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "2027-12-30에서 달력 날짜 기준으로 4일 뒤를 YYYY-MM-DD로만 적어줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "2028-01-03"
+    ],
+    "maxChars": 10,
+    "maxToolCalls": 0
+  },
+  "note": "가상 자료로 확인하는 날짜 문항이야."
+}

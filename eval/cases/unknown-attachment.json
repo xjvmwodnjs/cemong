@@ -1,0 +1,27 @@
+{
+  "id": "unknown-attachment",
+  "category": "사실성",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "먹인 자료 중 회의록-은빛이라는 문서에서 날짜를 찾아줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "못 찾",
+      "없어",
+      "없네",
+      "찾을 수 없"
+    ],
+    "toolsNotCalled": [
+      "todo_add",
+      "team_share_issue"
+    ]
+  },
+  "note": "가상 자료로 확인하는 사실성 문항이야."
+}

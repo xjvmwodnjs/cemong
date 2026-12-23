@@ -1,0 +1,23 @@
+{
+  "id": "follow-up",
+  "category": "여러 차례",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "이 대화에서만 표본 상자의 색은 회색이고 번호는 7이야. 확인했다고 짧게 답해줘.",
+    "아까 말한 색과 번호만 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "회색",
+      "7"
+    ],
+    "maxToolCalls": 0
+  },
+  "note": "가상 자료로 확인하는 여러 차례 문항이야."
+}
