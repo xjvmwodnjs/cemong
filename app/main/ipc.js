@@ -126,7 +126,7 @@ function registerIpc(d) {
   on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has() }));
   on('settings:set', (patch) => ({ ok: true, item: actions.applySettings(patch) }));
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
-  on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked) } }));
+  on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());
   // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
@@ -150,7 +150,9 @@ function registerIpc(d) {
     await fs.writeFile(r.filePath, JSON.stringify(store.exportAll(), null, 2), 'utf8');
     return { ok: true, path: r.filePath };
   });
-  on('app:wipeData', () => { agent.stop(); agent.forget('main'); store.wipe(); secrets.setApiKey(''); changed('all'); });
+  on('app:wipeData', () => actions.wipeData());
+  on('app:diagnose', () => actions.diagnose());
+  on('app:openLogs', () => actions.openLogs());
 }
 
 // 날짜만 고르면 그날 아침 9시로 본다.

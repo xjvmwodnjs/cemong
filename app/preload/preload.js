@@ -33,7 +33,8 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   app: {
     open: (n) => call('app:open', n), info: () => call('app:info'), exportData: () => call('app:exportData'),
-    wipeData: () => call('app:wipeData'), close: () => call('app:close'), copy: (t) => call('app:copy', t)
+    wipeData: () => call('app:wipeData'), close: () => call('app:close'), copy: (t) => call('app:copy', t),
+    diagnose: () => call('app:diagnose'), openLogs: () => call('app:openLogs')
   },
   on(channel, cb) {
     if (!EVENTS.has(channel) || typeof cb !== 'function') return () => {};
