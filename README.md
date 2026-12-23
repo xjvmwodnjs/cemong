@@ -12,6 +12,7 @@
 | `demo.cmd` | 연습 모드. 사내 AI 없이 가상 데이터로 모든 화면을 볼 수 있음 |
 | `run.cmd` | 진짜로 실행. 처음이면 3단계 안내가 나옴 |
 | `test.cmd` | 자동 테스트와 화면 점검 |
+| `input-check.cmd` | (선택) 마우스·키보드 대신 눌러주기가 이 PC에서 되는지 시험용 창으로 확인 |
 | `build.cmd` | 팀원에게 나눠줄 폴더 만들기 (`dist/CEmong`) |
 
 ## 사내에서 처음 할 일
@@ -28,7 +29,7 @@
    ```json
    {"name": "우리 팀", "schema": 1, "customers": ["고객A"], "categories": ["기술문의", "일정", "품질", "요청", "기타"]}
    ```
-2. `policy.example.json`을 `policy.json`으로 복사해 사내 AI 주소, 모델, 팀 폴더를 채웁니다. **API 키는 넣지 않습니다.** 팀원은 자기 키만 넣으면 됩니다.
+2. `policy.example.json`을 `policy.json`으로 복사해 사내 AI 주소, 모델, 팀 폴더, CE몽이 열어도 되는 사내 사이트(`urlHosts`)를 채웁니다. **API 키는 넣지 않습니다.** 팀원은 자기 키만 넣으면 됩니다.
 3. `build.cmd` → `dist/CEmong` 폴더를 나눠줍니다. 팀원은 `install.cmd`를 한 번 누릅니다(관리자 권한 불필요).
 4. 새 버전은 `package.json`의 version을 올려 다시 빌드하고, 팀 폴더의 `releases/`에 폴더와 `latest.json`을 올립니다. CE몽이 "새 버전 나왔어!"라고 알려줍니다.
 
