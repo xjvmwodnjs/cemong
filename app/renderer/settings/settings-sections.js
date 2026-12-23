@@ -12,6 +12,7 @@
     { id: 'profile', label: '나와 말투' },
     { id: 'llm', label: '사내 AI' },
     { id: 'connections', label: '사내 연결' },
+    { id: 'packs', label: '업무 묶음' },
     { id: 'pet', label: '캐릭터' },
     { id: 'proactive', label: '먼저 말 걸기' },
     { id: 'capabilities', label: '볼 수 있는 것' },
@@ -223,13 +224,41 @@
     const toggles = f.CAPABILITY_ITEMS.map((cap) => f.toggleField(ctx, {
       path: 'capabilities.' + cap.key,
       label: cap.label,
-      desc: cap.desc
+      desc: cap.key === 'team' && ctx.packs?.terms.issue && ctx.packs.terms.issue !== '이슈'
+        ? `가리기 확인 뒤 팀 폴더에 올려. 공유할 항목은 ${ctx.packs.terms.issue} 보드에서 볼 수 있어.` : cap.desc
     }));
 
     return makeCard('capabilities', '볼 수 있는 것', '먹인 자료와 직접 허락한 기능만 써. 화면 녹화나 몰래 수집은 안 해.', ...toggles, dirsBlock);
   }
 
-  // 11개 설정 섹션 카드를 모두 순서대로 조립해 넣는다.
+  function buildPacks(ctx) {
+    const { items = [], issues = [], active = [] } = ctx.packs || {};
+    const enabled = ctx.settings.packs?.enabled || [];
+    const locked = f.isLocked(ctx.policy, 'packs.enabled');
+    const choices = [...items, ...enabled.filter((id) => !items.some((p) => p.id === id)).map((id) => ({ id, label: id }))];
+    const fields = choices.map(({ id, label, description, version }) => {
+      const input = ui.el('input', { id: 'pack-' + id, type: 'checkbox', className: 'switch-input',
+        checked: enabled.includes(id), disabled: locked,
+        onChange: async () => {
+          const checked = input.checked;
+          const next = checked ? [...enabled, id] : enabled.filter((entry) => entry !== id);
+          for (const toggle of input.closest('.field-list').querySelectorAll('input')) toggle.disabled = true;
+          try { if (!await ctx.savePatch({ packs: { enabled: next } }, true)) input.checked = !checked; }
+          finally { for (const toggle of input.closest('.field-list').querySelectorAll('input')) toggle.disabled = false; }
+        } });
+      return ui.el('div', { className: 'field-row-inline' },
+        ui.el('div', null, ui.el('label', { for: input.id, className: 'field-label', text: label }),
+          ui.el('p', { className: 'field-help', text: [description, version].filter(Boolean).join(' · ') })),
+        ui.el('span', { className: 'switch' }, input));
+    });
+    return makeCard('packs', '업무 묶음', 'CE몽을 다시 켜면 선택한 묶음이 적용돼.',
+      locked ? f.lockBadge() : null,
+      ui.el('p', { className: 'field-help', text: active.length ? `지금 사용 중 · ${active.join(', ')}` : '지금은 공통 기능만 켜져 있어.' }),
+      ...fields,
+      ...issues.map(({ id, reason }) => ui.el('p', { className: 'field-help', text: [id, reason].filter(Boolean).join(' · ') })));
+  }
+
+  // 설정 섹션 카드를 모두 순서대로 조립해 넣는다.
   function renderAllSections(container, ctx) {
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
@@ -237,6 +266,7 @@
       buildProfile(ctx),
       buildLlm(ctx),
       conn.buildConnectionsCard(ctx, makeCard),
+      buildPacks(ctx),
       buildPet(ctx),
       buildProactive(ctx),
       buildCapabilities(ctx),

@@ -34,6 +34,13 @@ function debounce(fn, ms) { let t = 0; return (...a) => { clearTimeout(t); t = s
 
 // ===== 화면 상태 =====
 const api = window.cemong;
+let terms = { customer: "고객", issue: "이슈" };
+const termText = (text) => text.replace(/고객|이슈([가를])?/g, (word, particle) => {
+  if (word === "고객") return terms.customer;
+  const label = terms.issue;
+  const hasFinal = /[가-힣]$/.test(label) && (label.charCodeAt(label.length - 1) - 0xac00) % 28;
+  return label + (hasFinal ? ({ 가: "이", 를: "을" }[particle] || "") : (particle || ""));
+});
 const S = {
   status: null, me: "", tab: "today",
   stale: { today: true, issues: true, weekly: true },
@@ -49,6 +56,12 @@ const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "p
 
 // ===== 시작과 새로고침 =====
 async function boot() { // 시작: 연결 확인 → 오늘 탭 → 남의 변경 listening
+  const settings = await api.settings?.get?.().catch(() => null);
+  if (settings?.packs?.terms) terms = { ...terms, ...settings.packs.terms };
+  for (const node of document.querySelectorAll('[data-pack-text]')) node.textContent = termText(node.textContent);
+  for (const [id, attr] of [["f-query", "placeholder"], ["f-query", "aria-label"], ["f-customer", "aria-label"], ["detail", "aria-label"]]) {
+    $(id).setAttribute(attr, termText($(id).getAttribute(attr)));
+  }
   wireEvents();
   api.on("data:changed", (p) => { if (p && p.kind === "team") markStale(); });
   await refreshStatus();
@@ -65,7 +78,7 @@ async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 te
   S.status = r;
   $("team-name").textContent = r.name + (r.dir ? " · " + r.dir : "");
   $("notice").hidden = !r.broken;
-  $("notice").textContent = r.broken ? "읽을 수 없는 이슈 파일이 " + r.broken + "개 있어서 건너뛰었어." : "";
+  $("notice").textContent = r.broken ? `읽을 수 없는 ${terms.issue} 파일이 ${r.broken}개 있어서 건너뛰었어.` : "";
   $("btn-new").disabled = false;
   fillLists(r);
 }
@@ -104,8 +117,8 @@ const STATES = { // 캐릭터 표정·버튼·안내 문구
 function showState(mode, msg) { // 작은 CE몽 + 안내 + '다음에 할 일 하나'
   S.stateMode = mode; $("views").hidden = true; $("state-view").hidden = false;
   const st = STATES[mode];
-  $("state-text").textContent = mode === "error" ? msg : st.text;
-  $("state-action").textContent = st.btn;
+  $("state-text").textContent = mode === "error" ? msg : termText(st.text);
+  $("state-action").textContent = termText(st.btn);
   $("btn-new").disabled = mode === "off";
   if (!S.mascot && window.CEmong) S.mascot = new CEmong.Mascot($("state-canvas"), { shadow: false });
   if (S.mascot) S.mascot.setState(st.pet);
@@ -177,7 +190,7 @@ function renderIssues() { // 표 그리기(검색·필터 결과)
   hideState();
   const body = $("issues-body"); body.textContent = "";
   $("list-count").textContent = S.issues.length ? S.issues.length + "건" : "";
-  if (!S.issues.length) td(body.appendChild(el("tr")), "muted", "조건에 맞는 이슈가 없어. 필터를 바꿔 볼까?").colSpan = 8;
+  if (!S.issues.length) td(body.appendChild(el("tr")), "muted", termText("조건에 맞는 이슈가 없어. 필터를 바꿔 볼까?")).colSpan = 8;
   for (const is of S.issues) body.appendChild(issueRow(is));
   const cur = S.sel && byId(S.sel);
   if (cur) markSelection(cur.id);
@@ -209,13 +222,13 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
   badges.appendChild(statusBadge(is.status)); badges.appendChild(sevBadge(is.severity));
   if (is.due) badges.appendChild(el("span", "badge reason", "기한 " + is.due));
   const kv = d.appendChild(el("dl", "kv"));
-  for (const [k, v] of [["고객", is.customer || "—"], ["프로젝트", is.project || "—"], ["분류", is.category || "—"],
+  for (const [k, v] of [[terms.customer, is.customer || "—"], ["프로젝트", is.project || "—"], ["분류", is.category || "—"],
     ["다음 할 일", is.nextAction || "—"], ["담당", is.authorName || "—"], ["마지막 업데이트", fmtDay(is.updatedAt)]]) kvAdd(kv, k, v);
   for (const x of (is.history || []).slice(-3)) d.appendChild(el("p", "hist", fmtDay(x.at) + " · " + x.text));
   const msg = d.appendChild(el("p", "form-msg"));
   const dm = (S.detailMsg && S.detailMsg.id === is.id) ? S.detailMsg : null;
   if (dm) { msg.textContent = dm.text; if (dm.bad) msg.className = "form-msg err"; }
-  if (is.authorId !== S.me) return d.appendChild(el("p", "muted small", "내 이슈가 아니라서 여기선 고칠 수 없어.")); // 남의 이슈는 읽기만
+  if (is.authorId !== S.me) return d.appendChild(el("p", "muted small", termText("내 이슈가 아니라서 여기선 고칠 수 없어.")));
   const st = d.appendChild(el("label", "row-label", "상태 바꾸기"));
   const stSel = st.appendChild(el("select"));
   for (const [v, t] of Object.entries(STATUS_LABEL)) opt(stSel, v, t);
@@ -241,7 +254,7 @@ async function patchIssue(is, patch, said) { // 내 이슈 고치기(계약 team
   $("detail").querySelector("h3").focus();
 }
 function confirmWithdraw(is, d, msg) { // 되돌릴 수 없는 일이라 화면 안에서 한 번 더 확인
-  msg.textContent = "정말 공유를 취소할까? 팀 폴더에서 이 이슈가 지워져.";
+  msg.textContent = termText("정말 공유를 취소할까? 팀 폴더에서 이 이슈가 지워져.");
   const row = d.appendChild(el("div", "row"));
   const yes = row.appendChild(el("button", "danger", "네, 취소할래"));
   row.appendChild(el("button", "ghost", "아니요")).addEventListener("click", () => { row.remove(); msg.textContent = ""; });
@@ -306,7 +319,7 @@ async function doPreview() { // 3단계: 실제 저장될 내용 그대로(team.
   say("step2-msg", "");
   const p = $("preview"); p.textContent = "";
   const is = r.issue;
-  for (const [k, v] of [["제목", is.title || "—"], ["고객", is.customer || "—"], ["프로젝트", is.project || "—"],
+  for (const [k, v] of [["제목", is.title || "—"], [terms.customer, is.customer || "—"], ["프로젝트", is.project || "—"],
     ["분류", is.category || "—"], ["기한", is.due || "없음"], ["다음 할 일", is.nextAction || "—"], ["요약", is.summary || "—"]]) kvAdd(p, k, v);
   kvAdd(p, "심각도", sevBadge(is.severity)); kvAdd(p, "상태", STATUS_LABEL[is.status] || is.status);
   if (is.tags && is.tags.length) kvAdd(p, "꼬리표", is.tags.join(", "));
@@ -411,7 +424,7 @@ function trapTab(e) { // Tab이 공유 창 밖으로 안 샜다 가게
 function fillLists(r) { // 필터 선택·고치기 칸에 고객·분류 목록
   const sel = $("f-customer"), cur = sel.value, dl = $("customers-list");
   sel.textContent = ""; dl.textContent = "";
-  opt(sel, "", "모든 고객");
+  opt(sel, "", `모든 ${terms.customer}`);
   for (const c of r.customers || []) { opt(sel, c, c); opt(dl, c, c); }
   sel.value = (r.customers || []).includes(cur) ? cur : "";
   const cat = $("i-category");

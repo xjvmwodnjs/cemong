@@ -73,6 +73,7 @@
     },
     proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
     capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, connections: true, computer: false },
+    packs: { enabled: ['ce'] },
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },
     team: { dir: '\\\\share.example.internal\\ce-team' },
@@ -83,6 +84,18 @@
   const policy = {
     defaults: { llm: { baseUrl: 'https://llm.example.internal/v1' } },
     locked: { 'proactive.maxPerHour': 3, 'computer.adapter': 'windows' }
+  };
+
+  const packPreview = {
+    active: ['ce'], terms: { customer: '고객', issue: '이슈' }, issues: [],
+    items: [
+      { id: 'ce', label: 'CE 업무', description: '고객 문의와 팀 공유 이슈 정리를 도와줘.' },
+      { id: 'general', label: '일반 사무', description: '자료 요약, 회의 후속 작업, 업무 문서 초안을 도와줘.' }
+    ],
+    starters: [
+      '오늘 마감인 할 일부터 정리해 줘', '방금 먹인 자료 핵심만 3줄로 요약해 줘',
+      '고객A 문의에 보낼 답변 초안 같이 써볼래?', '이번 주 팀에 공유할 만한 이슈를 골라줘'
+    ].map((text) => ({ label: text, text }))
   };
 
   let todos = [
@@ -312,8 +325,8 @@
       weekly: async () => ({ ok: true, markdown: '' })
     },
     settings: {
-      get: async () => ({ ok: true, item: clone(settings), hasApiKey: apiKeySaved }),
-      set: async (patch) => { mergeDeep(settings, patch); emit('settings:changed', clone(settings)); return { ok: true, item: clone(settings) }; },
+      get: async () => ({ ok: true, item: clone(settings), hasApiKey: apiKeySaved, packs: clone(packPreview) }),
+      set: async (patch) => { mergeDeep(settings, patch); emit('settings:changed', clone(settings)); return { ok: true, item: clone(settings), packs: clone(packPreview) }; },
       setApiKey: async (key) => { apiKeySaved = Boolean(key && String(key).trim()); return { ok: true, saved: apiKeySaved }; },
       testLlm: async () => {
         if (!settings.llm.baseUrl || !settings.llm.baseUrl.startsWith('http')) {

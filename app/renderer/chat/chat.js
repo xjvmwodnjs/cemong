@@ -6,12 +6,7 @@
   const md = window.CEmongMarkdown;
   const api = window.cemong;
 
-  const STARTERS = [
-    '오늘 마감인 할 일부터 정리해 줘',
-    '방금 먹인 자료 핵심만 3줄로 요약해 줘',
-    '고객A 문의에 보낼 답변 초안 같이 써볼래?',
-    '이번 주 팀에 공유할 만한 이슈를 골라줘'
-  ];
+  let issueTerm = '이슈';
 
   const LONG_PASTE_CHARS = 360;
   const LONG_PASTE_LINES = 8;
@@ -195,13 +190,20 @@
     scrollToBottom();
   }
 
-  for (const promptText of STARTERS) {
-    starterList.appendChild(ui.el('button', {
+  async function loadPackPresentation() {
+    const { packs } = await api.settings.get();
+    if (!packs) return;
+    issueTerm = packs.terms.issue || '이슈';
+    const customer = packs.terms.customer || '고객';
+    document.querySelector('label[for="todoCustomerInput"]').textContent = customer;
+    document.getElementById('todoCustomerInput').placeholder = customer + ' (선택)';
+    tabsCtrl.setIssueTerm(issueTerm);
+    starterList.append(...packs.starters.map(({ label, text }) => ui.el('button', {
       type: 'button',
       className: 'starter-btn',
-      text: promptText,
-      onClick: () => sendMessage(promptText)
-    }));
+      text: label,
+      onClick: () => sendMessage(text)
+    })));
   }
 
   const tabsCtrl = window.CEmongChatTabs.init({
@@ -210,9 +212,10 @@
     onPickFile: () => fileInput.click(),
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind),
     onRequestIssueFromFeed: (item) => {
-      sendMessage('먹인 자료 "' + (item.title || '선택한 자료') + '"(ID: ' + item.id + ') 내용을 바탕으로 팀 공유 이슈 초안을 만들어 줘.');
+      sendMessage('먹인 자료 "' + (item.title || '선택한 자료') + '"(ID: ' + item.id + ') 내용을 바탕으로 팀 공유 ' + issueTerm + ' 초안을 만들어 줘.');
     }
   });
+  loadPackPresentation().catch(() => {});
 
   tabBtns.forEach((btn, idx) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));

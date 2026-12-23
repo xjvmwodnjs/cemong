@@ -60,13 +60,15 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(result.ok, true);
     assert.equal(inspectCalls, 1);
     assert.equal(modelsCalls, 1);
-    assert.equal(result.items.length, 12);
+    assert.equal(result.items.length, 13);
     assert.equal(result.items.some((i) => i.status === 'fail'), false);
 
     const byId = Object.fromEntries(result.items.map((i) => [i.id, i]));
     assert.equal(byId.app.status, 'ok');
     assert.equal(byId.data_dir.status, 'ok');
     assert.equal(byId.config.status, 'ok');
+    assert.equal(byId.packs.status, 'ok');
+    assert.match(byId.packs.detail, /ce/);
     assert.equal(byId.opencode_bin.status, 'ok');
     assert.equal(byId.model.status, 'ok');
     assert.equal(byId.opencode_models.status, 'ok');
@@ -86,6 +88,11 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(fs.readFileSync(dbPath, 'utf8'), 'untouched-marker');
     const ownDir = path.join(teamDir, 'issues', config.get().user.id);
     assert.deepEqual(fs.readdirSync(ownDir), []);
+
+    config.set({ packs: { enabled: ['missing-pack'] } });
+    const withMissing = (await diag.run()).items.find((item) => item.id === 'packs');
+    assert.equal(withMissing.status, 'warn');
+    assert.match(withMissing.detail, /missing-pack/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
