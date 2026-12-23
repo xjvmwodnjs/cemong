@@ -39,7 +39,20 @@
 
 > docs/BACKLOG.md에서 팀이 정한 다음 카드를 진행해 줘. 끝나면 test.cmd와 doctor.cmd를 돌리고 결과를 보여줘.
 
+**6. 우리 팀 업무 묶음 만들기**
+
+> docs/PACKS.md를 읽고 "(업무 이름)" 묶음을 새로 만들어 줘. 공통 코드는 고치지 말고 app/packs/ 아래에만 추가해. test.cmd --packs=(묶음 이름) 결과를 보여줘.
+
+**7. 검토 (반드시 새 대화에서)**
+
+> 방금 변경된 내용을 처음 보는 검토자로서 봐 줘. 승인 없이 실행되는 경로, 비밀값 노출, 자료 손실, 느슨해진 시험만 찾아 줘. 고치지는 마.
+
 ## 다음 읽을 것
+
+- 무엇부터 할지: `docs/BACKLOG.md` 맨 위 로드맵
+- 업무 묶음 만들기: `docs/PACKS.md`
+- 답변 품질 재기: `docs/EVAL.md`
+- 나눠주기·업데이트·되돌리기: `docs/DEPLOY.md`
 
 - 뭔가 안 될 때: `docs/CHECKLIST.md`의 "안 뜰 때" 표
 - 사내 API/MCP 붙이기: `docs/INTEGRATIONS.md`
