@@ -10,10 +10,9 @@ const slot = (e) => e.id + ':(oauth)';
 const NEED_LOGIN = '로그인이 필요해. 연결 카드에서 "로그인"을 눌러 줘.';
 const MOVED_LOGIN = '주소가 바뀌어서 다시 로그인해 줘.';
 const POLICY = '팀 정책에서 이 인증 서버 주소를 허용하지 않아.';
-const REFRESH_EARLY_MS = 60000;
 
 function createLogin({
-  secrets, fetch, openExternal, hostAllowed, onChange = () => {},
+  secrets, fetch, openExternal, hostAllowed, loginAllowed, refreshBindingCurrent, onChange = () => {},
   stepTimeoutMs = 15000, loginTimeoutMs = oauth.LOGIN_TIMEOUT_MS, now = Date.now
 }) {
   const cache = new Map();
@@ -30,12 +29,14 @@ function createLogin({
     generation.set(id, (generation.get(id) || 0) + 1);
     refreshAborts.get(id)?.abort();
     refreshAborts.delete(id);
+    refreshing.delete(id);
   };
   const hasOauthStore = () => typeof secrets?.getOauth === 'function' && typeof secrets?.setOauth === 'function';
 
   // 저장된 기록이 지금 연결 주소·설정한 인증 서버·clientId와 맞을 때만 쓴다.
   function valid(rec, e) {
     if (!rec || rec.v !== 1 || ![rec.issuer, rec.tokenEndpoint, rec.resource, rec.access, rec.clientId].every((v) => typeof v === 'string' && v)) return null;
+    if (!oauth.validToken(rec.access) || (rec.refresh !== undefined && !oauth.validToken(rec.refresh))) return null;
     try {
       const target = new URL(e.url);
       const issuer = new URL(rec.issuer);
@@ -78,10 +79,10 @@ function createLogin({
   }
 
   function remove(e, why) {
-    try {
-      if (hasOauthStore()) secrets.setOauth(e.id, e.binding, '', '');
-      else secrets.setNamed(slot(e), e.binding, '');
-    } catch { /* 지울 파일이 없으면 그만이다. */ }
+    const result = hasOauthStore()
+      ? secrets.setOauth(e.id, e.binding, '', '')
+      : secrets.setNamed(slot(e), e.binding, '');
+    if (!result?.ok) throw new ConnectionError(result?.error || '로그인 정보를 지우지 못했어.');
     cache.set(e.id, { fingerprint: e.fingerprint, record: null });
     if (why === 'expired') expired.add(e.id); else expired.delete(e.id);
   }
@@ -99,11 +100,12 @@ function createLogin({
   const moved = (e) => Boolean(isOauth(e) && !read(e) && secrets?.hasOauthAtDifferentBinding?.(e.id, e.binding, e.auth.authServer));
 
   // 기본 브라우저로만 연다. https(내 PC만 http)와 정책 허용 주소를 다시 확인한다.
-  async function openBrowser(url) {
+  async function openBrowser(url, e, signal) {
     let parsed;
     try { parsed = new URL(url); } catch { parsed = null; }
     if (!parsed || !secureUrl(parsed) || parsed.username || parsed.password) throw new ConnectionError(oauth.MSG.insecure);
-    if (!hostAllowed(parsed.origin)) throw new ConnectionError(POLICY);
+    if (signal.aborted) throw new ConnectionError(oauth.MSG.cancelled);
+    if (!loginAllowed(e) || !hostAllowed(parsed.origin)) throw new ConnectionError(POLICY);
     try {
       if (await openExternal(url) === false) throw new Error('not opened');
     } catch { throw new ConnectionError(oauth.MSG.browser); }
@@ -124,6 +126,7 @@ function createLogin({
   async function run(e, confirm, signal) {
     const step = () => AbortSignal.any([signal, AbortSignal.timeout(stepTimeoutMs)]);
     const found = await oauth.discoverResource(fetch, e.url, step());
+    signal.throwIfAborted();
     const issuer = pickServer(found, e);
     let issuerUrl;
     try { issuerUrl = new URL(issuer); } catch { throw new ConnectionError(oauth.MSG.badMetadata); }
@@ -149,10 +152,11 @@ function createLogin({
     const server = await oauth.discoverServer(fetch, issuer, step());
     const scopes = e.auth.scopes?.length ? e.auth.scopes : found.challengeScope ? found.challengeScope.split(/\s+/) : found.scopes;
     const record = await oauth.authorize({
-      fetch, openBrowser, server, resource: found.resource || e.url, clientId: e.auth.clientId,
+      fetch, openBrowser: (url) => openBrowser(url, e, signal), server, resource: found.resource || e.url, clientId: e.auth.clientId,
       scope: scopes.filter(Boolean).join(' '), signal, timeoutMs: loginTimeoutMs, stepMs: stepTimeoutMs, now
     });
     if (signal.aborted) throw new ConnectionError(oauth.MSG.cancelled);
+    if (!loginAllowed(e) || !hostAllowed(issuerUrl.origin)) throw new ConnectionError(POLICY);
     save(e, record);
     return { ok: true, message: '로그인했어! 이제 이 연결을 쓸 수 있어.' };
   }
@@ -184,29 +188,33 @@ function createLogin({
       const rec = read(e);
       if (!rec) throw new ConnectionError(isExpired(e) ? oauth.MSG.expired : moved(e) ? MOVED_LOGIN : NEED_LOGIN);
       if (force && stale && rec.access !== stale) return rec.access;
-      if (!force && (!rec.expiresAt || rec.expiresAt - now() > REFRESH_EARLY_MS)) return rec.access;
+      const refreshAt = rec.refresh ? rec.refreshAt ?? rec.expiresAt : rec.expiresAt;
+      if (!force && (!rec.expiresAt || now() < refreshAt)) return rec.access;
       if (!rec.refresh) { remove(e, 'expired'); onChange(); throw new ConnectionError(oauth.MSG.expired); }
       if (!refreshing.has(e.id)) {
         const gen = generation.get(e.id) || 0;
         const life = new AbortController();
         refreshAborts.set(e.id, life);
+        const canStore = () => !closed && !life.signal.aborted && (generation.get(e.id) || 0) === gen && refreshBindingCurrent(e);
         const task = (async () => {
           if (!hostAllowed(issuerOrigin(rec))) throw new ConnectionError(POLICY);
           try {
             const signal = AbortSignal.any([life.signal, AbortSignal.timeout(stepTimeoutMs)]);
             const next = await oauth.refresh({ fetch, record: rec, signal, now });
-            if (closed || life.signal.aborted || (generation.get(e.id) || 0) !== gen) {
+            if (!canStore()) {
               throw new ConnectionError(oauth.MSG.cancelled);
             }
             save(e, next);
             return next.access;
           } catch (err) {
-            if (err.relogin && !closed && (generation.get(e.id) || 0) === gen) { remove(e, 'expired'); onChange(); }
+            if (err.relogin && canStore()) { remove(e, 'expired'); onChange(); }
             throw err;
           }
         })().finally(() => {
-          if (refreshAborts.get(e.id) === life) refreshAborts.delete(e.id);
-          refreshing.delete(e.id);
+          if (refreshAborts.get(e.id) === life) {
+            refreshAborts.delete(e.id);
+            refreshing.delete(e.id);
+          }
         });
         refreshing.set(e.id, task);
       }
@@ -233,6 +241,11 @@ function createLogin({
     cancel(id) {
       bump(id);
       pending.get(id)?.abort();
+    },
+    sync(e) {
+      const life = pending.get(e.id);
+      const origin = opening.get(e.id);
+      if (life && (!loginAllowed(e) || (origin && !hostAllowed(origin)))) life.abort();
     },
     logout(e) {
       bump(e.id);

@@ -3,6 +3,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { loadConnections, hash } = require('./schema');
 const { createMcpClient } = require('./mcpClient');
+const { uncertainWrite } = require('./transport');
 const { createLogin, isOauth } = require('./login');
 const {
   callApi, probeApi, friendly, ConnectionError,
@@ -46,7 +47,13 @@ function createIntegrations({
   const hostAllowed = (e) => !policy()?.broken && isHostAllowed(e, policy(), preferences());
   const login = createLogin({
     secrets, fetch, openExternal, loginTimeoutMs, stepTimeoutMs: baseConnectMs, ...(now ? { now } : {}),
-    hostAllowed: (origin) => hostAllowed({ origin }), onChange: () => { sync(); onChange(); }
+    hostAllowed: (origin) => hostAllowed({ origin }),
+    loginAllowed: (e) => entries.get(e.id)?.fingerprint === e.fingerprint && enabled(e),
+    refreshBindingCurrent: (e) => {
+      const latest = loadConnections(teamFiles, file).entries.get(e.id);
+      return isOauth(latest) && latest.url === e.url && hash(latest.auth) === hash(e.auth);
+    },
+    onChange: () => { sync(); onChange(); }
   });
   const keysFor = (e) => [...secretForms(e, secretMap(secrets, e)), ...secretForms(e, new Map(login.keys(e).map((v, i) => [i, v])))];
   const enabled = (e) => {
@@ -95,6 +102,7 @@ function createIntegrations({
   function sync() {
     for (const state of states.values()) {
       const e = state.entry;
+      login.sync(e);
       if (!ready(e)) {
         if (!state.life.signal.aborted) stop(state);
         let nextStatus = 'off';
@@ -140,20 +148,34 @@ function createIntegrations({
     return state.client;
   }
 
-  // 로그인 연결은 만료 전에 미리 갱신하고, 401이면 한 번만 갱신해 다시 시도한다.
-  async function authed(state, fn) {
+  // 401이면 토큰을 갱신하고, 이미 전송한 쓰기 요청은 사용자에게 확인을 맡긴다.
+  async function authed(state, signal, fn) {
     const e = state.entry;
     if (!isOauth(e)) return fn();
+    const life = state.life;
     const renew = (token) => {
       if (state.token !== token) { state.client?.close(); state.client = undefined; }
       state.token = token;
     };
-    const before = await login.fresh(e);
-    renew(before);
-    try { return await fn(); } catch (err) {
-      if (err?.status !== 401) throw err;
-      renew(await login.fresh(e, { force: true, stale: before }));
+    const attempt = () => {
+      signal.throwIfAborted();
+      if (!enabled(e)) throw new ConnectionError(changedDefinition);
       return fn();
+    };
+    const before = await login.fresh(e);
+    signal.throwIfAborted();
+    renew(before);
+    try { return await attempt(); } catch (err) {
+      if (err?.status !== 401) throw err;
+      try {
+        if (enabled(e) && !life.signal.aborted) {
+          const token = await login.fresh(e, { force: true, stale: before });
+          if (!signal.aborted) renew(token);
+        }
+      } finally {
+        if (err.writeSent) throw uncertainWrite();
+      }
+      return attempt();
     }
   }
 
@@ -173,7 +195,7 @@ function createIntegrations({
         let changed = false;
         if (e.kind === 'mcp') {
           const prevKeys = keysFor(e);
-          const rawList = await authed(state, () => client(state).list(life.signal));
+          const rawList = await authed(state, life.signal, () => client(state).list(life.signal));
           if (life.signal.aborted) return { message };
           const keys = [...prevKeys, ...keysFor(e), ...(state.client?.sensitive() || [])];
           const { tools: nextList, skipped } = safeTools(e, rawList, keys);
@@ -255,7 +277,7 @@ function createIntegrations({
             return toolResult(e, tool, r.value, tool.risk === 'read' || r.confirmed, keys);
           }
           const prevKeys = keysFor(e);
-          const r = await authed(state, () => client(state).call(tool.name, args, { signal, read: tool.risk === 'read', check }));
+          const r = await authed(state, signal, () => client(state).call(tool.name, args, { signal, read: tool.risk === 'read', check }));
           signal.throwIfAborted();
           if (!r || typeof r !== 'object' || !Array.isArray(r.content) && !Object.hasOwn(r, 'structuredContent')) {
             throw new ConnectionError('MCP 응답 형식을 확인해 줘.');
@@ -343,7 +365,7 @@ function createIntegrations({
       config.set({ connections: { [field]: [...revised] } });
       sync();
       const state = states.get(id);
-      if (!value) { login.cancel(id); state.probed = false; state.lastTest = null; state.note = ''; }
+      if (!value) { state.probed = false; state.lastTest = null; state.note = ''; }
       onChange();
       const now = preferences()[field].includes(e.source === 'team' ? id : consent(e));
       if ((e.source === 'team' ? !now : now) !== value) return failure('팀 정책에서 이 설정을 바꿀 수 없게 했어.');

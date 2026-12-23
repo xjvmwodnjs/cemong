@@ -19,6 +19,7 @@ function registerIpc(d) {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
     try { return (await fn(payload ?? {}, event)) ?? { ok: true }; } catch (e) {
+      if (channel === 'app:wipeData' && e?.code === 'SECRETS_CLEAR_FAILED') return { ok: false, error: e.message };
       console.error('[ipc]', channel, e);
       return { ok: false, error: '앗, 하다가 막혔어. 다시 해볼까?' };
     }

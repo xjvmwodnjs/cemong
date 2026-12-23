@@ -4,6 +4,7 @@ const {
   DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
 } = require('./httpApi');
 const { disconnected, invalid, uncertainWrite, decode, sleep, readSse, startChild } = require('./transport');
+const { safeSegment } = require('./schema');
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const supportsBatch = (version) => Boolean(version && version <= '2025-03-26');
@@ -83,6 +84,9 @@ function createMcpClient({
     if (s.child) { await s.child.send(body, combined); return; }
     const response = await request(fetch, s.endpoint || entry.url, {
       method: 'POST', headers: { ...headers(s), 'Content-Type': 'application/json' }, body, signal: combined
+    }).catch((error) => {
+      if (error?.status === 401 && message.method === 'tools/call' && !read) error.writeSent = true;
+      throw error;
     });
     if (captureSession && !s.endpoint) {
       const id = response.headers.get('Mcp-Session-Id');
@@ -174,6 +178,8 @@ function createMcpClient({
   }
 
   async function legacy(s) {
+    const target = new URL(entry.url);
+    const folder = target.pathname.slice(0, target.pathname.lastIndexOf('/') + 1);
     const ready = Promise.withResolvers();
     const timer = setTimeout(() => ready.reject(new DOMException('Timeout', 'TimeoutError')), connectMs);
     const cancelled = () => ready.reject(s.life.signal.reason);
@@ -185,7 +191,9 @@ function createMcpClient({
       await readSse(response, (event, value) => {
         if (event === 'endpoint' && !s.endpoint) {
           const url = new URL(value, entry.url);
-          if (url.origin !== new URL(entry.url).origin || url.username || url.password || url.hash) throw invalid();
+          if (url.origin !== target.origin || url.username || url.password || url.hash) throw invalid();
+          if (entry.auth?.type === 'oauth' && folder !== '/' &&
+              (!url.pathname.startsWith(folder) || !url.pathname.split('/').filter(Boolean).every(safeSegment))) throw invalid();
           s.endpoint = url.href;
           ready.resolve();
         } else if (event === 'message') receive(s, decode(value));

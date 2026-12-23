@@ -778,3 +778,303 @@ test('fake-corp 연습용 OAuth 서버와 connections.fake.json 및 진단 문�
   assert.equal(failed.ok, false);
   assert.match(failed.error, /다시 로그인해 줘/);
 });
+
+const oauthWiki = (env, risk = 'read') => ({
+  id: 'wiki', url: env.mcpUrl, auth: { type: 'oauth' }, tools: { search: risk }
+});
+const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+test('회귀 1: 401은 초기화·목록·읽기만 재호출하고 전송한 쓰기는 한 번으로 끝낸다', async (t) => {
+  for (const [method, risk, refreshFails] of [
+    ['initialize', 'read'], ['tools/list', 'read'], ['tools/call', 'read'],
+    ['tools/call', 'write'], ['tools/call', 'external'], ['tools/call', 'write', true]
+  ]) {
+    await t.test(method + ' ' + risk + (refreshFails ? ' 갱신 실패' : ''), async (t) => {
+      const env = await startOauthEnv(t, { refreshStatus: refreshFails ? 500 : 200 });
+      let calls = 0;
+      const { manager } = makeManager(t, {
+        entry: oauthWiki(env, risk), openExternal: env.makeBrowser(),
+        fetchImpl: (url, opts) => {
+          if (url === env.mcpUrl && opts.headers.Authorization && opts.method === 'POST' &&
+              JSON.parse(opts.body).method === method && ++calls === 1) return jsonResponse({}, 401);
+          return fetch(url, opts);
+        }
+      });
+      assert.equal((await manager.login('wiki')).ok, true);
+      const result = await manager.test('wiki');
+      assert.equal(result.ok, true);
+      if (method === 'tools/call') {
+        const tool = manager.get('mcp_wiki_search');
+        const approved = tool.preview({}).bind;
+        const outcome = await tool.run({}, { approved });
+        if (risk === 'read') assert.equal(outcome.ok, true);
+        else {
+          assert.equal(outcome.ok, false);
+          assert.equal(outcome.summary, '실행됐는지 확인이 안 돼. 그쪽 화면에서 먼저 확인해 줘.');
+          assert.equal(calls, 1);
+          if (!refreshFails) assert.equal((await tool.run({}, { approved })).ok, true);
+        }
+      }
+      assert.equal(calls, refreshFails ? 1 : 2);
+      assert.equal(env.log.refreshCalls, 1);
+    });
+  }
+});
+
+test('회귀 2: 구형 SSE endpoint의 출처·상위 폴더를 OAuth 연결에서 제한한다', async (t) => {
+  const { createMcpClient } = require('../app/main/integrations/mcpClient');
+  for (const [type, target, endpoint, allowed] of [
+    ['oauth', '/mcp/sse', '/mcp/messages', true],
+    ['oauth', '/mcp/sse', '/mcp-other/messages', false],
+    ['oauth', '/mcp/sse', '/mcp/../messages', false],
+    ['oauth', '/mcp/sse', 'https://else.example/mcp/messages', false],
+    ['oauth', '/sse', '/other/messages', true],
+    ['bearer', '/mcp/sse', '/other/messages', true]
+  ]) {
+    const origin = 'https://mcp.example';
+    const url = origin + target;
+    let stream;
+    const posts = [];
+    const client = createMcpClient({
+      entry: { url, auth: { type } }, getSecret: () => 'valid-token',
+      fetch: async (address, opts) => {
+        if (opts.method === 'GET') {
+          const body = new ReadableStream({
+            start(controller) {
+              stream = controller;
+              stream.enqueue(Buffer.from('event: endpoint\ndata: ' + endpoint + '\n\n'));
+            }
+          });
+          return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        if (address === url) return jsonResponse({}, 405);
+        posts.push(address);
+        const msg = JSON.parse(opts.body);
+        if (msg.id) {
+          const result = msg.method === 'initialize' ? { protocolVersion: '2024-11-05' } : { tools: [] };
+          stream.enqueue(Buffer.from('data: ' + JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\n\n'));
+        }
+        return new Response(null, { status: 202 });
+      }
+    });
+    try {
+      if (allowed) {
+        assert.deepEqual(await client.list(), []);
+        assert.deepEqual(new Set(posts), new Set([new URL(endpoint, url).href]));
+      } else {
+        await assert.rejects(client.list());
+        assert.deepEqual(posts, []);
+      }
+    } finally {
+      client.close();
+      if (allowed) stream.close();
+    }
+  }
+});
+
+test('회귀 3: 로그인과 갱신에서 8글자 미만 토큰을 거절한다', async (t) => {
+  for (const grant of ['authorization_code', 'refresh_token']) {
+    for (const field of ['access_token', 'refresh_token']) {
+      const env = await startOauthEnv(t);
+      let clock = 1000;
+      const { manager, secrets } = makeManager(t, {
+        entry: oauthWiki(env), openExternal: env.makeBrowser(), now: () => clock,
+        fetchImpl: async (url, opts) => {
+          const response = await fetch(url, opts);
+          if (url !== env.issuer + '/token' || new URLSearchParams(opts.body).get('grant_type') !== grant) return response;
+          return jsonResponse({ ...await response.json(), [field]: '1234567' });
+        }
+      });
+      const loggedIn = await manager.login('wiki');
+      const read = () => secrets.getOauth('wiki', env.mcpUrl, env.issuer);
+      if (grant === 'authorization_code') {
+        assert.match(loggedIn.error, /토큰/);
+        assert.equal(read(), '');
+      } else {
+        assert.equal(loggedIn.ok, true);
+        const original = read();
+        clock += 3600000;
+        assert.match((await manager.test('wiki')).error, /토큰/);
+        assert.equal(read(), original);
+      }
+    }
+  }
+});
+
+test('회귀 4: 연결·기능·정책이 로그인을 취소하고 브라우저 직전 정책도 확인한다', { timeout: 5000 }, async (t) => {
+  for (const mode of ['connection', 'capability', 'policy', 'before browser']) {
+    const env = await startOauthEnv(t, { separateAuthServer: true });
+    const reached = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    let port;
+    const { manager, config } = makeManager(t, {
+      entry: oauthWiki(env),
+      openExternal: env.makeBrowser(({ redirectUri }) => {
+        port = Number(new URL(redirectUri).port);
+        reached.resolve();
+      }),
+      fetchImpl: async (url, opts) => {
+        const response = await fetch(url, opts);
+        if (mode === 'before browser' && url === env.issuer + '/register') {
+          port = Number(new URL(JSON.parse(opts.body).redirect_uris[0]).port);
+          reached.resolve();
+          await resume.promise;
+        }
+        return response;
+      }
+    });
+    const pending = manager.login('wiki', env.authOrigin);
+    await reached.promise;
+    assert.equal(await canConnect(port), true);
+    if (mode === 'connection') assert.equal((await manager.setEnabled('wiki', false)).ok, true);
+    if (mode === 'capability') config.set({ capabilities: { connections: false } });
+    if (mode === 'policy' || mode === 'before browser') {
+      config.policy().locked.connections = { allowedHosts: [new URL(env.mcpOrigin).host] };
+    }
+    if (mode !== 'before browser') manager.sync();
+    resume.resolve();
+    assert.match((await pending).error, mode === 'before browser' ? /정책/ : /취소/);
+    assert.equal(await canConnect(port), false);
+    assert.equal(env.log.authorizeUrls.length, mode === 'before browser' ? 0 : 1);
+  }
+});
+
+test('회귀 5: 보낸 갱신은 연결을 꺼도 저장하고 로그아웃·데이터 삭제·주소 변경 후에는 폐기한다', { timeout: 5000 }, async (t) => {
+  for (const mode of ['disable', 'logout', 'wipe', 'address']) {
+    const env = await startOauthEnv(t, { tokenTtlSec: 120 });
+    const refreshed = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    let clock = 1000;
+    const entry = oauthWiki(env);
+    const { manager, secrets, team } = makeManager(t, {
+      entry, openExternal: env.makeBrowser(), now: () => clock,
+      fetchImpl: async (url, opts) => {
+        const response = await fetch(url, opts);
+        if (url === env.issuer + '/token' && new URLSearchParams(opts.body).get('grant_type') === 'refresh_token') {
+          refreshed.resolve(opts.signal);
+          await resume.promise;
+        }
+        return response;
+      }
+    });
+    assert.equal((await manager.login('wiki')).ok, true);
+    assert.equal((await manager.test('wiki')).ok, true);
+    const read = () => secrets.getOauth('wiki', env.mcpUrl, env.issuer);
+    const original = read();
+    clock += 61000;
+    const pending = manager.get('mcp_wiki_search').run({}, {});
+    const refreshSignal = await refreshed.promise;
+    if (mode === 'disable') {
+      assert.equal((await manager.setEnabled('wiki', false)).ok, true);
+      assert.equal(manager.get('mcp_wiki_search'), null);
+      assert.equal(refreshSignal.aborted, false);
+    }
+    if (mode === 'logout') assert.equal((await manager.logout('wiki')).ok, true);
+    if (mode === 'wipe') {
+      secrets.clearAll();
+      manager.wipe();
+    }
+    if (mode === 'address') fs.writeFileSync(team, JSON.stringify({ schema: 1, mcp: [{ ...entry, url: env.mcpUrl + '/new' }] }));
+    resume.resolve();
+    assert.equal((await pending).ok, false);
+    if (mode === 'disable') {
+      assert.match(JSON.parse(read()).access, /^at-refreshed/);
+      assert.equal((await manager.setEnabled('wiki', true)).ok, true);
+      assert.equal((await manager.test('wiki')).ok, true);
+      assert.equal(env.log.refreshCalls, 1);
+    } else {
+      assert.equal(read(), mode === 'address' ? original : '');
+    }
+  }
+});
+
+test('회귀 6: 갱신 토큰 유무에 따라 실제 만료와 짧은 수명의 절반을 경계로 삼는다', async (t) => {
+  for (const withRefresh of [false, true]) {
+    const env = await startOauthEnv(t, { tokenTtlSec: 20 });
+    let clock = 1000;
+    const { manager } = makeManager(t, {
+      entry: oauthWiki(env), openExternal: env.makeBrowser(), now: () => clock,
+      fetchImpl: async (url, opts) => {
+        const response = await fetch(url, opts);
+        if (withRefresh || url !== env.issuer + '/token') return response;
+        const tokens = await response.json();
+        delete tokens.refresh_token;
+        return jsonResponse(tokens);
+      }
+    });
+    assert.equal((await manager.login('wiki')).ok, true);
+    const edge = withRefresh ? 10000 : 20000;
+    clock += edge - 1;
+    assert.equal((await manager.test('wiki')).ok, true);
+    assert.equal(env.log.refreshCalls, 0);
+    clock++;
+    assert.equal((await manager.test('wiki')).ok, withRefresh);
+    assert.equal(env.log.refreshCalls, withRefresh ? 1 : 0);
+  }
+});
+
+test('회귀 7: 저장소 오류 안내, 삭제 재시도, setNamed와 clearAll 계약을 확인한다', async (t) => {
+  const dir = makeTemp(t);
+  const file = path.join(dir, 'key.bin');
+  const tmp = file + '.connections.tmp';
+  const secrets = createRealSecrets(file);
+  const env = await startOauthEnv(t);
+  const { manager } = makeManager(t, { entry: oauthWiki(env), openExternal: env.makeBrowser(), secrets });
+  fs.mkdirSync(tmp);
+  assert.match((await manager.login('wiki')).error, /저장하지 못했어/);
+  assert.equal(secrets.setNamed('legacy', 'binding', 'legacy-key').ok, false);
+  fs.rmdirSync(tmp);
+  assert.deepEqual(secrets.setNamed('legacy', 'binding', 'legacy-key'), { ok: true, saved: true });
+  assert.equal((await manager.login('wiki')).ok, true);
+  fs.mkdirSync(tmp);
+  const out = await manager.logout('wiki');
+  assert.equal(out.ok, false);
+  assert.match(out.error, /지우지 못했어/);
+  assert.equal(manager.list().items[0].login.signedIn, true);
+  assert.throws(() => secrets.clearAll(), { code: 'SECRETS_CLEAR_FAILED' });
+  fs.rmdirSync(tmp);
+  assert.equal((await manager.logout('wiki')).ok, true);
+  assert.equal(secrets.getOauth('wiki', env.mcpUrl, env.issuer), '');
+  assert.equal(secrets.getNamed('legacy', 'binding'), 'legacy-key');
+  assert.deepEqual(secrets.setNamed('legacy', 'binding', ''), { ok: true, saved: false });
+  secrets.clearAll();
+  assert.equal(fs.existsSync(file + '.connections'), false);
+});
+
+test('회귀 8: 콜백 응답 뒤 남은 소켓을 닫고 토큰 교환 도중 취소할 수 있다', { timeout: 5000 }, async (t) => {
+  const { once } = require('node:events');
+  const env = await startOauthEnv(t);
+  const exchange = Promise.withResolvers();
+  let port;
+  let otherSocketClosed;
+  const callback = Promise.withResolvers();
+  const { manager } = makeManager(t, {
+    entry: oauthWiki(env),
+    openExternal: env.makeBrowser(async ({ redirectUri, state, clientId, challenge, resource, codes, issuer }) => {
+      port = Number(new URL(redirectUri).port);
+      const socket = net.connect({ host: '127.0.0.1', port });
+      t.after(() => socket.destroy());
+      otherSocketClosed = once(socket, 'close');
+      await once(socket, 'connect');
+      socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n');
+      const code = 'callback-test-code';
+      codes.set(code, { clientId, challenge, resource });
+      const url = redirectUri + '?' + new URLSearchParams({ code, state, iss: issuer });
+      fetch(url).then((response) => response.text()).then(callback.resolve, callback.reject);
+    }),
+    fetchImpl: (url, opts) => {
+      if (url !== env.issuer + '/token') return fetch(url, opts);
+      exchange.resolve(opts.signal);
+      return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason), { once: true }));
+    }
+  });
+  const pending = manager.login('wiki');
+  const signal = await exchange.promise;
+  assert.match(await callback.promise, /로그인 끝/);
+  assert.equal(await canConnect(port), false);
+  await otherSocketClosed;
+  assert.equal((await manager.logout('wiki')).ok, true);
+  assert.match((await pending).error, /취소/);
+  assert.equal(signal.aborted, true);
+  assert.equal(await canConnect(port), false);
+});

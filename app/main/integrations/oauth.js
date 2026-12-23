@@ -28,6 +28,7 @@ const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const trimSlash = (s) => String(s).replace(/\/+$/, '');
 const sameIssuer = (a, b) => typeof a === 'string' && typeof b === 'string' && trimSlash(a) === trimSlash(b);
 const printable = (s, max) => typeof s === 'string' && s.length > 0 && s.length <= max && /^[\x21-\x7e]+$/.test(s);
+const validToken = (s) => printable(s, 16384) && s.length >= 8;
 const random = (bytes) => crypto.randomBytes(bytes).toString('base64url');
 function equalSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -161,17 +162,18 @@ async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT
   });
   const port = server.address().port;
   let done = false;
+  let closed = false;
   let timer;
   let onAbort;
-  const close = (force = true) => {
+  const close = () => {
+    if (closed) return;
+    closed = true;
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
     server.close();
-    if (force) for (const s of sockets) s.destroy();
-    else server.closeIdleConnections?.();
+    for (const s of sockets) s.destroy();
   };
   const result = new Promise((resolve, reject) => {
-    const finish = (fn, value) => { if (!done) { done = true; fn(value); } };
     server.on('request', (req, res) => {
       let url;
       try { url = new URL(req.url, 'http://127.0.0.1'); } catch { res.writeHead(400, { Connection: 'close' }).end(); return; }
@@ -185,20 +187,17 @@ async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT
       else if (!printable(q.get('code'), 4096)) error = MSG.notDone;
       // 새 연결을 바로 막고, 브라우저가 안내 문구를 다 받은 뒤에 결과를 넘긴다.
       done = true;
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
       server.close();
-      let settled = false;
       const settle = () => {
-        if (settled) return;
-        settled = true;
+        if (closed) return;
+        close();
         if (error) reject(fail(error)); else resolve(q.get('code'));
       };
       res.once('close', settle);
       page(res, error ? 400 : 200, error ? '로그인을 마치지 못했어. CE몽 화면을 확인해 줘.' : '로그인 끝! 이 창을 닫고 CE몽으로 돌아가도 돼.', settle);
     });
-    timer = setTimeout(() => { finish(reject, fail(MSG.timeout)); close(true); }, timeoutMs);
-    onAbort = () => { finish(reject, fail(MSG.cancelled)); close(true); };
+    timer = setTimeout(() => { reject(fail(MSG.timeout)); done = true; close(); }, timeoutMs);
+    onAbort = () => { reject(fail(MSG.cancelled)); done = true; close(); };
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   });
   result.catch(() => {});
@@ -206,14 +205,18 @@ async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT
 }
 
 function readTokens(json, now) {
-  if (!object(json) || !printable(json.access_token, 16384) || typeof json.token_type !== 'string' || json.token_type.toLowerCase() !== 'bearer') {
+  if (!object(json) || !validToken(json.access_token) ||
+      (Object.hasOwn(json, 'refresh_token') && !validToken(json.refresh_token)) ||
+      typeof json.token_type !== 'string' || json.token_type.toLowerCase() !== 'bearer') {
     throw fail(MSG.token);
   }
-  const ttl = Number(json.expires_in);
+  const ttl = Number(json.expires_in) * 1000;
+  const expiresAt = Number.isFinite(ttl) && ttl > 0 ? now + ttl : undefined;
   return {
     access: json.access_token,
-    refresh: printable(json.refresh_token, 16384) ? json.refresh_token : undefined,
-    expiresAt: Number.isFinite(ttl) && ttl > 0 ? now + ttl * 1000 : undefined
+    refresh: json.refresh_token,
+    expiresAt,
+    refreshAt: expiresAt === undefined ? undefined : expiresAt - Math.min(60000, ttl / 2)
   };
 }
 
@@ -245,14 +248,28 @@ async function register(fetch, server, redirectUri, signal) {
 // 3단계: 브라우저 로그인 → 콜백 → 토큰 교환. 돌려주는 기록은 암호화 저장소에만 들어간다.
 async function authorize({ fetch, openBrowser, server, resource, clientId, scope, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
   const state = random(32);
-  const step = () => (signal ? AbortSignal.any([signal, AbortSignal.timeout(stepMs)]) : AbortSignal.timeout(stepMs));
+  async function step(fn) {
+    const deadline = new AbortController();
+    const combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    combined.throwIfAborted();
+    const timer = setTimeout(() => deadline.abort(new DOMException('Timeout', 'TimeoutError')), stepMs);
+    const clear = () => clearTimeout(timer);
+    combined.addEventListener('abort', clear, { once: true });
+    try {
+      const result = await fn(combined);
+      combined.throwIfAborted();
+      return result;
+    } finally {
+      clear();
+      combined.removeEventListener('abort', clear);
+    }
+  }
   const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, timeoutMs, signal });
-  let callbackHandled = false;
   try {
     let client = { clientId, authMethod: 'none' };
     if (!clientId) {
       if (!server.register) throw fail(MSG.noClient);
-      client = await register(fetch, server, listener.redirectUri, step());
+      client = await step((signal) => register(fetch, server, listener.redirectUri, signal));
     }
     const verifier = random(48);
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -261,16 +278,16 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
     const params = { response_type: 'code', client_id: client.clientId, redirect_uri: listener.redirectUri,
       code_challenge: challenge, code_challenge_method: 'S256', state, resource, ...(scope ? { scope } : {}) };
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    signal?.throwIfAborted();
     await openBrowser(url.href);
     const code = await listener.result;
-    callbackHandled = true;
     const record = { v: 1, issuer: server.issuer, resource, tokenEndpoint: server.token, ...client };
-    const r = await tokenCall(fetch, record, {
+    const r = await step((signal) => tokenCall(fetch, record, {
       grant_type: 'authorization_code', code, redirect_uri: listener.redirectUri, code_verifier: verifier, resource
-    }, step());
+    }, signal));
     if (!r.ok) throw fail(MSG.token);
     return { ...record, ...readTokens(r.json, now()) };
-  } finally { listener.close(!callbackHandled); }
+  } finally { listener.close(); }
 }
 
 // 갱신. 인증 서버가 거절(400/401)하면 다시 로그인해야 하므로 relogin 표시를 붙인다.
@@ -283,6 +300,6 @@ async function refresh({ fetch, record, signal, now = Date.now }) {
 }
 
 module.exports = {
-  MSG, LOGIN_TIMEOUT_MS, sameIssuer, trimSlash, endpoint, parseChallenge,
+  MSG, LOGIN_TIMEOUT_MS, sameIssuer, trimSlash, endpoint, parseChallenge, validToken,
   discoverResource, discoverServer, listenOnce, authorize, refresh
 };

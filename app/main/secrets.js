@@ -9,14 +9,30 @@ const oauthSlot = (id) => id + ':(oauth)';
 // LLM 키는 origin에, 연결별 키는 정규화한 연결 주소에 묶인다.
 function createSecrets(file, getOrigin = () => '') {
   const namedFile = file + '.connections';
-  const readNamed = () => {
+  const readNamed = (strict = false) => {
     try { return new Map(Object.entries(JSON.parse(safeStorage.decryptString(fs.readFileSync(namedFile))))); }
-    catch { return new Map(); }
+    catch (err) {
+      if (strict && err.code !== 'ENOENT') throw err;
+      return new Map();
+    }
+  };
+  const changeNamed = (key, entry) => {
+    try {
+      const values = readNamed(true);
+      if (entry) values.set(key, entry);
+      else values.delete(key);
+      return writeNamed(values, Boolean(entry));
+    } catch {
+      const action = entry ? '저장하지' : '지우지';
+      return { ok: false, error: '비밀값을 ' + action + ' 못했어. 저장소 사용 권한과 파일 상태를 확인해 줘.' };
+    }
   };
   const writeNamed = (values, saved) => {
     if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
     if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
-      return { ok: false, error: '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.' };
+      return { ok: false, error: saved
+        ? '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.'
+        : '이 PC에서 암호화 저장을 못 써서 비밀값을 지우지 못했어.' };
     }
     const tmp = namedFile + '.tmp';
     try {
@@ -44,9 +60,7 @@ function createSecrets(file, getOrigin = () => '') {
       return Boolean(v?.value && v.binding !== binding);
     },
     setNamed(name, binding, value) {
-      const values = readNamed();
-      if (value) values.set(name, { binding, value }); else values.delete(name);
-      return writeNamed(values, Boolean(value));
+      return changeNamed(name, value ? { binding, value } : null);
     },
     // OAuth 토큰·client secret은 연결 주소(binding)와 인증 서버(authServer) 둘 다에 묶어 보관한다.
     getOauth(id, binding, authServer) {
@@ -61,19 +75,16 @@ function createSecrets(file, getOrigin = () => '') {
       return v.binding !== binding || Boolean(authServer && normIssuer(v.authServer) !== normIssuer(authServer));
     },
     setOauth(id, binding, authServer, value) {
-      const values = readNamed();
-      const key = oauthSlot(id);
-      if (value) {
-        const issuer = normIssuer(authServer);
-        if (!binding || !issuer) return { ok: false, error: '연결 주소와 인증 서버 정보가 필요해.' };
-        values.set(key, { binding, authServer: issuer, value });
-      } else {
-        values.delete(key);
-      }
-      return writeNamed(values, Boolean(value));
+      const issuer = normIssuer(authServer);
+      if (value && (!binding || !issuer)) return { ok: false, error: '연결 주소와 인증 서버 정보가 필요해.' };
+      return changeNamed(oauthSlot(id), value ? { binding, authServer: issuer, value } : null);
     },
     clearAll() {
-      for (const target of [file, namedFile, namedFile + '.tmp']) fs.rmSync(target, { force: true });
+      try {
+        for (const target of [file, namedFile + '.tmp', namedFile]) fs.rmSync(target, { force: true });
+      } catch (cause) {
+        throw Object.assign(new Error('저장된 비밀값을 모두 지우지 못했어. 저장소 사용 권한과 파일 상태를 확인해 줘.', { cause }), { code: 'SECRETS_CLEAR_FAILED' });
+      }
     },
     setApiKey(key) {
       const clean = String(key || '').trim();
