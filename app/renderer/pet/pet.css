@@ -1,4 +1,4 @@
-/* 바탕화면 CE몽 창: 300x340 투명 배경, 위/아래 말풍선 배치 */
+/* 바탕화면 CE몽 창: 300x340 투명 배경, 위/아래 말풍선·집중 알약 배치 */
 html,
 body {
   width: 100%;
@@ -29,19 +29,61 @@ body {
   padding: 12px 12px 10px;
 }
 
+@keyframes petBubblePopUp {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.91);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes petBubblePopDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.91);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* 말풍선 */
 .pet-bubble {
   position: relative;
   width: fit-content;
   max-width: 268px;
-  min-width: 120px;
-  padding: 10px 13px;
+  min-width: 124px;
+  padding: 11px 14px;
   border-radius: 16px;
   background: var(--cream-soft);
   border: 1.5px solid var(--mint-border);
   box-shadow: 0 6px 18px rgba(34, 59, 58, 0.16);
   color: var(--ink);
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transform-origin: center bottom;
+}
+
+.pet-stage.is-down .pet-bubble {
+  transform-origin: center top;
+}
+
+.pet-stage.is-up .pet-bubble.is-pop {
+  animation: petBubblePopUp 0.21s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.pet-stage.is-down .pet-bubble.is-pop {
+  animation: petBubblePopDown 0.21s cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
 
 .pet-bubble.is-drop {
@@ -64,28 +106,30 @@ body {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-overflow: ellipsis;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
 
 .pet-bubble-actions {
-  margin-top: 8px;
+  margin-top: 9px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pet-bubble-btn {
   flex: 1 1 auto;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 12px;
   border: 1px solid var(--mint-border);
   background: var(--bg-surface);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  line-height: 1.2;
+  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
 }
 
 .pet-bubble-btn:first-child {
@@ -96,6 +140,10 @@ body {
 
 .pet-bubble-btn:hover {
   filter: brightness(0.95);
+}
+
+.pet-bubble-btn:active {
+  transform: scale(0.97);
 }
 
 /* 말풍선 꼬리 */
@@ -125,6 +173,46 @@ body {
 .pet-stage.is-down .pet-bubble-tail {
   top: -7px;
   transform: translateX(-50%) rotate(225deg);
+}
+
+/* 집중 시간 알약: 클릭 영역 계산에서 빠져 클릭이 아래 창으로 통과한다 */
+.pet-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 210px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 253, 245, 0.92);
+  border: 1.5px solid var(--mint-border);
+  box-shadow: 0 3px 10px rgba(34, 59, 58, 0.14);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.pet-focus-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint-deep);
+  flex-shrink: 0;
+}
+
+.pet-focus-label {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.pet-focus-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* 캐릭터 영역 */
@@ -173,5 +261,10 @@ body {
 @media (prefers-color-scheme: dark) {
   .pet-bubble {
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+
+  .pet-focus-pill {
+    background: rgba(36, 37, 30, 0.92);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
   }
 }

@@ -12,32 +12,48 @@
     success: { label: '완료', duration: 2200, message: '짜잔! 다 해냈다!' },
     error: { label: '막힘', duration: 3000, message: '앗, 여기서 막혔어. 다시 해볼까?' },
     sleep: { label: '휴식', duration: 4200, message: '쿨쿨... 잠깐 쉬는 중' },
-    // v2에서 추가: 자료 먹기와 들려 다니기
     hungry: { label: '아~', duration: 1200, message: '냠! 여기 놓으면 내가 읽어볼게' },
     munch: { label: '냠냠', duration: 1200, message: '냠냠... 잘 먹었어!' },
-    held: { label: '대롱대롱', duration: 1600, message: '어어, 어디 가?' }
+    held: { label: '대롱대롱', duration: 1600, message: '어어, 어디 가?' },
+    pat: { label: '쓰담쓰담', duration: 2600, message: '헤헤, 기분 좋다!' },
+    cheer: { label: '축하', duration: 3000, message: '우와, 진짜 잘했어!' },
+    focus: { label: '집중 중', duration: 6000, message: '조용히 집중하는 중!' },
+    yawn: { label: '하품', duration: 3400, message: '하아암... 잠깐 기지개 켤까?' },
+    stretch: { label: '기지개', duration: 3200, message: '으쌰~ 쭈욱!' },
+    hum: { label: '콧노래', duration: 4200, message: '흥흥~ 오늘도 좋은 하루' }
   };
+  const stageLabels = ['새싹', '튼튼 새싹', '꽃봉오리', '꽃', '활짝 핀 꽃'];
   const C = {
     body: '#c0f0de', bodyLow: '#a3e3cd', line: '#5fae96', leaf: '#a4dd8c', leafLow: '#7fc877', leafLine: '#5c9f5e',
-    ink: '#33433f', blush: '#ffafb8', mouth: '#c8606c', tongue: '#ff9fa8', cream: '#fffaf0', orange: '#ffb867', orangeLow: '#e2914a', gold: '#ffd166', sky: '#8ecdf0'
+    ink: '#33433f', blush: '#ffafb8', mouth: '#c8606c', tongue: '#ff9fa8', cream: '#fffaf0', orange: '#ffb867',
+    orangeLow: '#e2914a', gold: '#ffd166', sky: '#8ecdf0', heart: '#ff8da1', petal: '#fff4f7', petalPink: '#ffbfd0',
+    petalLine: '#cf7489', berry: '#ff7b61', berryLine: '#bd4c3b'
   };
   const TAU = Math.PI * 2;
+  const TRANS_MS = 180;
   const { sin, cos, abs, max, min, pow } = Math;
-  const bump = (p, a, b) => (p > a && p < b ? sin(((p - a) / (b - a)) * Math.PI) : 0); // a~b 사이에서 0→1→0
+  const bump = (p, a, b) => (p > a && p < b ? sin(((p - a) / (b - a)) * Math.PI) : 0);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const clampStage = (n) => max(0, min(4, Math.floor(Number(n) || 0)));
 
-  // 상태마다 자세 값만 정하고, 그리는 일은 아래에서 한 번에 한다. 새 상태를 만들 때는 여기만 늘리면 된다.
-  function pose(state, p, t) {
-    const o = { y: 0, sx: 1, sy: 1, rot: 0, leafL: 0, leafR: 0, eyes: 'open', mouth: 'cat', lookX: 0, lookY: 0, armL: [47, 187], armR: [209, 187], feet: 0, blush: 1, eyeSize: 1 };
+  // 상태마다 자세 값만 정하고, 그리는 일은 아래에서 한 번에 한다.
+  function pose(state, p, t, idleMotion) {
+    const o = { y: 0, sx: 1, sy: 1, rot: 0, leafL: 0, leafR: 0, eyes: 'open', mouth: 'cat', lookX: 0, lookY: 0, armL: [47, 187], armR: [209, 187], feet: 0, blush: 1, eyeSize: 1, puff: 0, yawnAmt: 0 };
     const breathe = sin(t);
     o.sy = 1 + 0.014 * breathe; o.sx = 1 - 0.01 * breathe; o.leafL = 0.05 * breathe; o.leafR = -0.05 * breathe;
     if (state === 'idle') {
-      const b = sin(t * 3); // 10.8초 동안 숨 세 번, 두리번, 새싹 쫑긋
+      const b = sin(t * 3);
       o.sy = 1 + 0.018 * b; o.sx = 1 - 0.013 * b;
       o.leafL = 0.06 * sin(t * 3 - 0.6) - 0.3 * bump(p, 0.62, 0.66) - 0.22 * bump(p, 0.67, 0.71);
       o.leafR = -0.06 * sin(t * 3 - 0.6);
-      o.lookX = -1 * bump(p, 0.2, 0.42) + bump(p, 0.42, 0.6);
+      if (idleMotion) {
+        o.lookX = idleMotion.lookX || 0; o.lookY = idleMotion.lookY || 0;
+        if (idleMotion.blink) o.eyes = 'closed';
+      } else {
+        o.lookX = -1 * bump(p, 0.2, 0.42) + bump(p, 0.42, 0.6);
+        if ([0.1, 0.43, 0.8, 0.835].some((at) => p > at && p < at + 0.014)) o.eyes = 'closed';
+      }
       o.rot = 0.035 * o.lookX;
-      if ([0.1, 0.43, 0.8, 0.835].some((at) => p > at && p < at + 0.014)) o.eyes = 'closed';
     } else if (state === 'greet') {
       const hop = pow(abs(sin(t)), 1.4);
       o.y = -9 * hop; o.sy = 0.97 + 0.07 * hop; o.sx = 1.03 - 0.06 * hop; o.rot = 0.05 * sin(t);
@@ -55,7 +71,7 @@
       o.rot = 0.045 + 0.015 * sin(t); o.lookX = 1; o.mouth = 'smile'; o.armR = [219 + 2 * sin(t * 2), 154]; o.leafR = 0.16;
     } else if (state === 'success') {
       const j = max(0, sin(t)); const land = bump(p, 0.5, 0.68);
-      o.y = -30 * pow(j, 0.9); o.sy = 1 + 0.09 * j - 0.13 * land; o.sx = 1 - 0.07 * j + 0.11 * land; o.eyes = 'happy'; o.mouth = 'big'; o.feet = j;
+      o.y = -28 * pow(j, 0.9); o.sy = 1 + 0.09 * j - 0.13 * land; o.sx = 1 - 0.07 * j + 0.11 * land; o.eyes = 'happy'; o.mouth = 'big'; o.feet = j;
       const up = 134 + 34 * (1 - max(j, 0.25)); o.armL = [37, up]; o.armR = [219, up]; o.leafL = -0.25 * j + 0.3 * land; o.leafR = 0.25 * j - 0.3 * land;
     } else if (state === 'error') {
       o.rot = 0.02 * sin(t * 3); o.sy = 0.965 + 0.01 * sin(t); o.sx = 1.02; o.eyes = 'teary'; o.mouth = 'wobble'; o.leafL = -0.75; o.leafR = 0.75; o.armL = [97, 188]; o.armR = [159, 188]; o.lookY = 0.3;
@@ -67,24 +83,83 @@
       const m = sin(t * 3); o.sy = 1 - 0.03 * abs(m); o.sx = 1 + 0.035 * abs(m); o.eyes = 'happy'; o.mouth = 'munch'; o.puff = m; o.armL = [99, 184 + 2 * m]; o.armR = [157, 184 - 2 * m]; o.leafL = 0.1 * m; o.leafR = 0.1 * m;
     } else if (state === 'held') {
       o.y = -8; o.sy = 1.1; o.sx = 0.92; o.rot = 0.09 * sin(t); o.eyes = 'open'; o.eyeSize = 1.1; o.mouth = 'o'; o.armL = [40, 143]; o.armR = [216, 143]; o.feet = 1; o.leafL = 0.3 + 0.1 * sin(t); o.leafR = -0.3 + 0.1 * sin(t);
+    } else if (state === 'pat') {
+      const press = bump(p, 0.06, 0.44) + bump(p, 0.48, 0.84);
+      const pop = bump(p, 0.36, 0.52) + bump(p, 0.78, 0.98);
+      o.sy = 1 - 0.075 * press + 0.045 * pop; o.sx = 1 + 0.065 * press - 0.035 * pop; o.rot = 0.045 * sin(t * 2);
+      o.eyes = 'happy'; o.mouth = press > 0.35 ? 'smile' : 'cat'; o.blush = 1.45;
+      o.armL = [92, 190 + 3 * press]; o.armR = [164, 190 + 3 * press];
+      o.leafL = -0.22 * press + 0.12 * sin(t * 2); o.leafR = 0.22 * press + 0.12 * sin(t * 2);
+    } else if (state === 'cheer') {
+      const hop = max(bump(p, 0.06, 0.44), bump(p, 0.5, 0.88));
+      const land = bump(p, 0.42, 0.52) + bump(p, 0.86, 0.98);
+      o.y = -20 * hop; o.sy = 1 + 0.07 * hop - 0.09 * land; o.sx = 1 - 0.05 * hop + 0.07 * land; o.rot = 0.06 * sin(t * 2);
+      o.eyes = 'happy'; o.mouth = 'big'; o.blush = 1.2; o.feet = hop;
+      const up = 136 + 24 * (1 - hop); o.armL = [38, up]; o.armR = [218, up];
+      o.leafL = -0.18 * hop + 0.16 * sin(t * 2); o.leafR = 0.18 * hop - 0.16 * sin(t * 2);
+    } else if (state === 'focus') {
+      // 일할 때 거슬리지 않게 숨쉬기와 시선만 아주 작게 움직인다.
+      o.sy = 1 + 0.008 * breathe; o.sx = 1 - 0.006 * breathe; o.rot = 0.012 * sin(t * 0.5);
+      o.lookX = -0.35 + 0.7 * (0.5 - 0.5 * cos(t)); o.lookY = 0.85; o.mouth = 'flat';
+      o.armL = [92, 196]; o.armR = [164, 196]; o.leafL = 0.03 * breathe; o.leafR = -0.03 * breathe;
+      if (p > 0.86 && p < 0.885) o.eyes = 'closed';
+    } else if (state === 'yawn') {
+      const peak = pow(bump(p, 0.14, 0.78), 0.8);
+      const settle = bump(p, 0.78, 0.96);
+      o.sy = 1 + 0.055 * peak - 0.03 * settle; o.sx = 1 - 0.035 * peak + 0.025 * settle; o.rot = -0.04 * peak;
+      o.eyes = peak > 0.18 ? 'yawn' : 'closed'; o.mouth = 'yawn'; o.yawnAmt = peak;
+      o.armL = [92, 191 - 6 * peak]; o.armR = [164, 191 - 6 * peak]; o.leafL = -0.24 * peak; o.leafR = 0.24 * peak;
+    } else if (state === 'stretch') {
+      const gather = bump(p, 0, 0.16); const st = bump(p, 0.14, 0.82); const relax = bump(p, 0.8, 0.98);
+      o.y = -5 * st; o.sy = 1 - 0.05 * gather + 0.13 * st - 0.04 * relax; o.sx = 1 + 0.045 * gather - 0.09 * st + 0.035 * relax;
+      o.rot = 0.055 * sin(t * 3) * st; o.eyes = st > 0.2 ? 'happy' : 'open'; o.mouth = st > 0.25 ? 'o' : 'cat';
+      o.armL = [44 - 6 * st, 186 - 62 * st]; o.armR = [212 + 6 * st, 186 - 62 * st]; o.leafL = 0.24 * st; o.leafR = -0.24 * st;
+    } else if (state === 'hum') {
+      const sw = sin(t * 2); const bob = abs(cos(t * 2));
+      o.rot = 0.085 * sw; o.y = -4.5 * bob; o.sy = 1 + 0.024 * bob; o.sx = 1 - 0.018 * bob;
+      o.eyes = 'happy'; o.mouth = 'cat'; o.blush = 1.15;
+      o.armL = [48 + 4 * sw, 178 - 10 * max(0, sw)]; o.armR = [208 + 4 * sw, 178 - 10 * max(0, -sw)];
+      o.leafL = 0.18 * sw; o.leafR = 0.18 * sw;
     }
     return o;
   }
 
-  function draw(canvas, state = 'idle', elapsed = 0, { shadow = true, look = null, sinceChange = Infinity } = {}) {
+  // 상태 전환 시 자세가 뚝 끊기지 않도록 숫자 값을 보간한다.
+  function blendPose(a, b, raw) {
+    if (!a || raw >= 1) return b;
+    const u = max(0, min(1, raw));
+    const k = u * u * (3 - 2 * u);
+    return {
+      y: lerp(a.y, b.y, k), sx: lerp(a.sx, b.sx, k), sy: lerp(a.sy, b.sy, k), rot: lerp(a.rot, b.rot, k),
+      leafL: lerp(a.leafL, b.leafL, k), leafR: lerp(a.leafR, b.leafR, k),
+      lookX: lerp(a.lookX, b.lookX, k), lookY: lerp(a.lookY, b.lookY, k),
+      armL: [lerp(a.armL[0], b.armL[0], k), lerp(a.armL[1], b.armL[1], k)],
+      armR: [lerp(a.armR[0], b.armR[0], k), lerp(a.armR[1], b.armR[1], k)],
+      feet: lerp(a.feet, b.feet, k), blush: lerp(a.blush, b.blush, k), eyeSize: lerp(a.eyeSize, b.eyeSize, k),
+      puff: lerp(a.puff || 0, b.puff || 0, k), yawnAmt: lerp(a.yawnAmt || 0, b.yawnAmt || 0, k),
+      eyes: k < 0.38 ? a.eyes : b.eyes, mouth: k < 0.38 ? a.mouth : b.mouth
+    };
+  }
+
+  function draw(canvas, state = 'idle', elapsed = 0, opts = {}) {
+    const { shadow = true, look = null, sinceChange = Infinity, stage = 0, fromPose = null, blend = 1, idleMotion = null } = opts;
     const ctx = canvas.getContext('2d');
+    const extras = root.CEmongExtras || null;
     const name = states[state] ? state : 'idle';
     const d = states[name].duration;
     const p = (((elapsed % d) + d) % d) / d;
     const t = p * TAU;
-    const o = pose(name, p, t);
+    let o = pose(name, p, t, idleMotion);
     if (look && ['idle', 'greet', 'listen'].includes(name)) { o.lookX = look.x; o.lookY = look.y; o.rot += 0.03 * look.x; }
-    // 상태가 바뀌는 순간 통 하고 튀는 느낌
-    if (sinceChange < 420) { const k = 1 - sinceChange / 420; const w = sin(sinceChange / 38) * 0.09 * k; o.sy *= 1 + w; o.sx *= 1 - w * 0.8; }
+    if (fromPose && blend < 1) o = blendPose(fromPose, o, blend);
+    if (sinceChange < 380 && name !== 'focus' && name !== 'sleep') {
+      const k = 1 - sinceChange / 380; const w = sin(sinceChange / 40) * 0.07 * k; o.sy *= 1 + w; o.sx *= 1 - w * 0.8;
+    }
 
     const fill = (fn, color) => { ctx.beginPath(); fn(ctx); ctx.fillStyle = color; ctx.fill(); };
     const line = (fn, color, w) => { ctx.beginPath(); fn(ctx); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); };
     const oval = (x, y, rx, ry, color, r = 0) => fill((c) => c.ellipse(x, y, rx, ry, r, 0, TAU), color);
+    const st = clampStage(stage);
 
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -96,37 +171,37 @@
     ctx.save();
     ctx.translate(128, 220 + o.y); ctx.rotate(o.rot); ctx.scale(o.sx, o.sy); ctx.translate(-128, -220);
 
-    // 발
     for (const [x, dir] of [[103, 1], [153, -1]]) {
       const fy = 215 + 5 * o.feet;
       oval(x, fy, 16, 10, C.line, dir * 0.12 * o.feet); oval(x, fy, 13, 7, C.bodyLow, dir * 0.12 * o.feet);
     }
-    drawSprout(o);
-    // 바깥으로 뻗은 팔은 몸 뒤에, 가슴 앞에 모은 손은 몸 앞에 그린다. 그래야 이음새가 안 보인다.
+    drawSprout(o, st);
     const inFront = ([x]) => x > 74 && x < 182;
-    if (name === 'guide') flag(o.armR);
+    if (name === 'guide' && extras) extras.drawProp(ctx, C, 'guide', o, t);
     for (const [x, hand] of [[70, o.armL], [186, o.armR]]) if (!inFront(hand)) stub(x, 172, ...hand);
-    // 몸: 아래가 통통한 찹쌀떡
     const bodyPath = (c) => {
       c.moveTo(128, 88); c.bezierCurveTo(176, 88, 207, 124, 207, 168); c.bezierCurveTo(207, 203, 178, 218, 128, 218);
       c.bezierCurveTo(78, 218, 49, 203, 49, 168); c.bezierCurveTo(49, 124, 80, 88, 128, 88); c.closePath();
     };
     fill(bodyPath, C.body);
     ctx.save(); ctx.beginPath(); bodyPath(ctx); ctx.clip();
-    fill((c) => { c.rect(40, 80, 180, 145); c.ellipse(120, 138, 98, 74, -0.1, 0, TAU, true); }, C.bodyLow); // 아래쪽에 한 톤 그늘
+    fill((c) => { c.rect(40, 80, 180, 145); c.ellipse(120, 138, 98, 74, -0.1, 0, TAU, true); }, C.bodyLow);
     oval(86, 114, 13, 5.5, 'rgba(255,255,255,.55)', -0.62);
+    if (name === 'focus' && extras) extras.drawHeadbandStrip(ctx, C);
     ctx.restore();
     line(bodyPath, C.line, 3.4);
+    if (name === 'focus' && extras) extras.drawHeadbandKnot(ctx, C);
 
-    if (name !== 'work') badge(128, 199);
+    if (name !== 'work' && name !== 'focus') badge(128, 199);
     drawFace(o);
-    if (name === 'work') laptop();
+    if ((name === 'work' || name === 'focus') && extras) extras.drawProp(ctx, C, name, o, t);
     for (const hand of [o.armL, o.armR]) if (inFront(hand)) paw(...hand);
     ctx.restore();
-    drawExtras();
+    if (extras) extras.drawEffects(ctx, C, name, p, t);
     ctx.restore();
+    return o;
 
-    function drawSprout({ leafL, leafR }) {
+    function drawSprout({ leafL, leafR }, level) {
       line((c) => { c.moveTo(128, 94); c.quadraticCurveTo(126, 80, 128, 72); }, C.leafLine, 8);
       line((c) => { c.moveTo(128, 94); c.quadraticCurveTo(126, 80, 128, 72); }, C.leafLow, 3.5);
       const leaf = (dir, extra, size) => {
@@ -138,7 +213,11 @@
         line(shape, C.leafLine, 3.2);
         ctx.restore();
       };
-      leaf(-1, leafL, 1); leaf(1, leafR, 0.86); // 한쪽이 조금 작아야 새싹 같다
+      const spread = [0, 0.08, 0.16, 0.2, 0.24][level];
+      const szL = [1, 1.07, 1.04, 1.04, 1.08][level];
+      const szR = [0.86, 0.94, 0.92, 0.92, 0.96][level];
+      leaf(-1, leafL - spread, szL); leaf(1, leafR + spread, szR);
+      if (level > 0 && extras) extras.drawGrowth(ctx, C, level, { leafL, leafR });
     }
 
     function stub(x, y, hx, hy) {
@@ -151,23 +230,29 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(-0.04);
       fill((c) => c.roundRect(-17, -11, 34, 22, 7), C.orangeLow);
       fill((c) => c.roundRect(-14.6, -8.8, 29.2, 17.6, 5), C.orange);
-      line((c) => { c.arc(-5, 0, 4.2, -0.8, 0.8, true); }, '#fffdf6', 2.7); // C
-      line((c) => { c.moveTo(8, -4.2); c.lineTo(3.4, -4.2); c.lineTo(3.4, 4.2); c.lineTo(8, 4.2); c.moveTo(3.4, 0); c.lineTo(7.2, 0); }, '#fffdf6', 2.7); // E
+      line((c) => { c.arc(-5, 0, 4.2, -0.8, 0.8, true); }, '#fffdf6', 2.7);
+      line((c) => { c.moveTo(8, -4.2); c.lineTo(3.4, -4.2); c.lineTo(3.4, 4.2); c.lineTo(8, 4.2); c.moveTo(3.4, 0); c.lineTo(7.2, 0); }, '#fffdf6', 2.7);
       ctx.restore();
     }
 
     function drawFace(f) {
       const ex = f.lookX * 4; const ey = f.lookY * 3.4;
-      const puff = f.puff || 0;
-      ctx.globalAlpha = 0.85;
-      oval(80 + ex * 0.5, 166 + ey * 0.4, 13 + 3 * max(0, puff), 8 + 2 * max(0, puff), C.blush); oval(176 + ex * 0.5, 166 + ey * 0.4, 13 + 3 * max(0, -puff), 8 + 2 * max(0, -puff), C.blush);
+      const puff = f.puff || 0; const bl = f.blush || 1;
+      ctx.globalAlpha = min(1, 0.82 * bl);
+      oval(80 + ex * 0.5, 166 + ey * 0.4, (13 + 3 * max(0, puff)) * min(1.25, bl), (8 + 2 * max(0, puff)) * min(1.25, bl), C.blush);
+      oval(176 + ex * 0.5, 166 + ey * 0.4, (13 + 3 * max(0, -puff)) * min(1.25, bl), (8 + 2 * max(0, -puff)) * min(1.25, bl), C.blush);
       ctx.globalAlpha = 1;
-      for (const x0 of [99, 157]) {
+      for (const [x0, side] of [[99, -1], [157, 1]]) {
         const x = x0 + ex; const y = 150 + ey; const z = f.eyeSize;
         if (f.eyes === 'happy') line((c) => { c.moveTo(x - 9, y + 3); c.quadraticCurveTo(x, y - 11, x + 9, y + 3); }, C.ink, 4.2);
         else if (f.eyes === 'closed') line((c) => { c.moveTo(x - 8, y + 1); c.lineTo(x + 8, y + 1); }, C.ink, 4);
         else if (f.eyes === 'sleep') line((c) => { c.moveTo(x - 9, y); c.quadraticCurveTo(x, y + 8, x + 9, y); }, C.ink, 4);
-        else {
+        else if (f.eyes === 'yawn') {
+          line((c) => { c.moveTo(x - 8, y + 1); c.quadraticCurveTo(x, y - 6, x + 8, y + 1); }, C.ink, 4);
+          oval(x + side * 12, y + 5.5, 4.4, 3.3, '#5da6cf', side * 0.4);
+          oval(x + side * 12, y + 5.5, 3.2, 2.3, '#bfe8ff', side * 0.4);
+          oval(x + side * 11.2, y + 4.7, 1.1, 0.9, '#fff');
+        } else {
           const big = f.eyes === 'teary' || f.eyes === 'sparkle' ? 1.22 : 1;
           oval(x, y, 9 * z * big, 11.2 * z * big, C.ink);
           oval(x - 2.6, y - 3.8, 3.6 * big, 4.1 * big, '#fff');
@@ -176,10 +261,10 @@
         }
       }
       if (f.eyes === 'teary') for (const [a, b, h] of [[90, 105, -1], [151, 166, 1]]) line((c) => { c.moveTo(a, 132 - 3 * h); c.lineTo(b, 132 + 3 * h); }, C.ink, 3);
-      drawMouth(f.mouth, 128 + ex, 164 + ey, puff);
+      drawMouth(f.mouth, 128 + ex, 164 + ey, puff, f.yawnAmt || 0);
     }
 
-    function drawMouth(kind, x, y, puff) {
+    function drawMouth(kind, x, y, puff, yawnAmt) {
       if (kind === 'cat') line((c) => { c.moveTo(x - 9, y - 1); c.quadraticCurveTo(x - 5, y + 6, x, y - 0.5); c.quadraticCurveTo(x + 5, y + 6, x + 9, y - 1); }, C.ink, 3);
       else if (kind === 'smile' || kind === 'big' || kind === 'feed') {
         const [w, h] = { smile: [10, 13], big: [13, 18], feed: [17, 24 + 3 * sin(t * 2)] }[kind];
@@ -187,71 +272,61 @@
         fill(shape, C.mouth);
         ctx.save(); ctx.beginPath(); shape(ctx); ctx.clip(); oval(x, y + h, w * 0.75, h * 0.42, C.tongue); ctx.restore();
         line(shape, C.ink, 2.8);
+      } else if (kind === 'yawn') {
+        const rx = 4.5 + 8.5 * yawnAmt; const ry = 3.5 + 11.5 * yawnAmt;
+        const shape = (c) => c.ellipse(x, y + 4 * yawnAmt, rx, ry, 0, 0, TAU);
+        fill(shape, C.mouth);
+        ctx.save(); ctx.beginPath(); shape(ctx); ctx.clip(); oval(x, y + 4 * yawnAmt + ry * 0.7, rx * 0.75, ry * 0.45, C.tongue); ctx.restore();
+        line(shape, C.ink, 2.8);
       } else if (kind === 'o') { oval(x, y + 2, 5, 5.8, C.ink); oval(x, y + 3.6, 3, 3, C.mouth); }
       else if (kind === 'tiny') oval(x, y + 1, 3.6, 3 + 0.8 * sin(t), C.ink);
       else if (kind === 'flat') line((c) => { c.moveTo(x - 5, y + 1); c.quadraticCurveTo(x, y - 2, x + 5, y + 1); }, C.ink, 3);
       else if (kind === 'wobble') line((c) => { c.moveTo(x - 10, y + 4); c.quadraticCurveTo(x - 6, y - 2, x - 2, y + 3); c.quadraticCurveTo(x + 3, y + 7, x + 10, y + 1); }, C.ink, 3);
       else if (kind === 'munch') { const m = puff * 3; line((c) => { c.moveTo(x - 7 + m, y + 1); c.quadraticCurveTo(x + m, y + 6, x + 7 + m, y + 1); }, C.ink, 3); }
     }
-
-    function laptop() {
-      fill((c) => c.roundRect(84, 182, 88, 38, 8), C.line);
-      fill((c) => c.roundRect(87, 185, 82, 32, 6), C.cream);
-      ctx.save(); ctx.translate(128, 207); // 노트북에도 새싹 로고
-      fill((c) => { c.moveTo(0, 2); c.quadraticCurveTo(-13, 0, -11, -10); c.quadraticCurveTo(-1, -10, 0, 2); }, C.leafLow);
-      fill((c) => { c.moveTo(0, 2); c.quadraticCurveTo(11, 0, 9, -8); c.quadraticCurveTo(1, -8, 0, 2); }, C.leaf);
-      ctx.restore();
-    }
-
-    function flag([x, y]) {
-      line((c) => { c.moveTo(x, y + 8); c.lineTo(x + 3, y - 52); }, C.orangeLow, 4.5);
-      const w = 3 * sin(t * 2);
-      fill((c) => { c.moveTo(x + 3, y - 53); c.quadraticCurveTo(x - 14, y - 58 + w, x - 31, y - 44); c.quadraticCurveTo(x - 14, y - 34 + w, x + 2, y - 28); c.closePath(); }, C.orange);
-    }
-
-    function star(x, y, r, color, a = 1) {
-      ctx.globalAlpha = a;
-      fill((c) => { c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); }, color);
-      ctx.globalAlpha = 1;
-    }
-
-    function drawExtras() {
-      if (name === 'greet') { star(38, 104 + 3 * sin(t), 9, C.gold, 0.6 + 0.4 * sin(t * 2)); star(56, 76, 5.5, C.blush, 0.6 - 0.4 * sin(t * 2)); }
-      if (name === 'listen') for (let i = 0; i < 3; i += 1) { ctx.globalAlpha = 0.25 + 0.75 * max(0, sin(t * 2 - i * 0.9)); line((c) => c.arc(206, 112, 10 + i * 9, -0.75, 0.55), C.sky, 3.6); ctx.globalAlpha = 1; }
-      if (name === 'think') {
-        oval(192, 88, 4, 4, '#fff'); oval(202, 74, 6, 6, '#fff'); fill((c) => c.roundRect(186, 26, 62, 36, 18), '#fff');
-        line((c) => c.roundRect(186, 26, 62, 36, 18), '#d5ebe2', 2);
-        for (let i = 0; i < 3; i += 1) oval(203 + i * 14, 44 - 4 * max(0, sin(t * 2 - i * 0.8)), 3.8, 3.8, C.line);
-      }
-      if (name === 'work') { ctx.globalAlpha = max(0, sin(t)); line((c) => { c.moveTo(212, 104); c.lineTo(222, 96); c.moveTo(217, 118); c.lineTo(230, 116); }, C.orange, 4); ctx.globalAlpha = 1; }
-      if (name === 'success') {
-        const colors = [C.gold, C.blush, C.sky, C.leaf, C.orange];
-        for (let i = 0; i < 10; i += 1) { // 색종이
-          const a = (i / 10) * TAU + 0.3; const r = 62 + 46 * min(1, p * 2); const fall = 34 * p * p;
-          ctx.save(); ctx.globalAlpha = max(0, 1 - max(0, p - 0.55) * 2.6); ctx.translate(128 + cos(a) * r, 118 + sin(a) * r * 0.82 + fall); ctx.rotate(a + t * 2);
-          fill((c) => c.roundRect(-4, -2.6, 8, 5.2, 2), colors[i % 5]); ctx.restore();
-        }
-      }
-      if (name === 'error') { const y = 116 + 8 * ((p * 2) % 1); ctx.globalAlpha = 1 - ((p * 2) % 1) * 0.6; fill((c) => { c.moveTo(205, y - 10); c.bezierCurveTo(214, y + 2, 212, y + 10, 205, y + 10); c.bezierCurveTo(198, y + 10, 196, y + 2, 205, y - 10); }, C.sky); ctx.globalAlpha = 1; }
-      if (name === 'sleep') {
-        const r = 7 + 5 * (0.5 + 0.5 * sin(t)); ctx.globalAlpha = 0.75; oval(142 + r, 178, r, r, '#cfeefa'); oval(142 + r * 0.7, 178 - r * 0.4, r * 0.25, r * 0.25, '#fff'); ctx.globalAlpha = 1;
-        for (let i = 0; i < 2; i += 1) { const q = (p + i * 0.5) % 1; const z = 5 + 5 * q; const x = 190 + 26 * q; const y = 112 - 46 * q; ctx.globalAlpha = sin(q * Math.PI); line((c) => { c.moveTo(x - z, y - z); c.lineTo(x + z, y - z); c.lineTo(x - z, y + z); c.lineTo(x + z, y + z); }, '#8db9d6', 3.4); ctx.globalAlpha = 1; }
-      }
-      if (name === 'hungry') { star(46, 92, 8, C.gold, 0.5 + 0.5 * sin(t * 2)); star(212, 86, 10, C.gold, 0.5 - 0.5 * sin(t * 2)); }
-      if (name === 'munch') for (let i = 0; i < 3; i += 1) { const q = (p * 3 + i / 3) % 1; ctx.globalAlpha = 1 - q; oval(128 + (i - 1) * 26 * (0.6 + q), 176 + 26 * q, 2.6, 2.6, C.orange); ctx.globalAlpha = 1; }
-    }
   }
 
   class Mascot {
-    constructor(canvas, { state = 'idle', shadow = true, onChange = () => {} } = {}) {
-      this.canvas = canvas; this.state = states[state] ? state : 'idle'; this.shadow = shadow; this.onChange = onChange;
-      this.start = performance.now(); this.paused = false; this.look = null; this.target = null; this.last = 0;
+    constructor(canvas, { state = 'idle', shadow = true, stage = 0, onChange = () => {} } = {}) {
+      this.canvas = canvas; this.state = states[state] ? state : 'idle'; this.shadow = shadow;
+      this.stage = clampStage(stage); this.onChange = onChange;
+      this.start = performance.now(); this.paused = false; this.destroyed = false;
+      this.look = null; this.target = null; this.last = 0; this.raf = 0;
+      this.prevPose = null; this.transStart = -Infinity; this.lastPose = null;
+      this.idle = { nextBlink: this.start + 2200, blinkEnd: 0, dbl: false, nextGlance: this.start + 3800, glanceEnd: 0, gx: 0, gy: 0, lx: 0, ly: 0 };
       this.tick = this.tick.bind(this); this.raf = requestAnimationFrame(this.tick);
     }
-    render(time) { draw(this.canvas, this.state, time - this.start, { shadow: this.shadow, look: this.look, sinceChange: this.paused ? Infinity : time - this.start }); }
+    // 대기 중 눈 깜빡임과 두리번 간격을 매번 다르게 잡는다.
+    stepIdle(time) {
+      const m = this.idle;
+      if (time >= m.nextBlink) {
+        m.blinkEnd = time + 135;
+        if (!m.dbl && Math.random() < 0.2) { m.dbl = true; m.nextBlink = time + 260; }
+        else { m.dbl = false; m.nextBlink = time + 2300 + Math.random() * 4100; }
+      }
+      if (time >= m.nextGlance) {
+        m.gx = Math.random() * 1.7 - 0.85; m.gy = Math.random() * 0.5 - 0.28;
+        const hold = 1200 + Math.random() * 1500;
+        m.glanceEnd = time + hold; m.nextGlance = m.glanceEnd + 2400 + Math.random() * 5200;
+      }
+      const tx = time < m.glanceEnd ? m.gx : 0; const ty = time < m.glanceEnd ? m.gy : 0;
+      m.lx += (tx - m.lx) * 0.14; m.ly += (ty - m.ly) * 0.14;
+      return { blink: time < m.blinkEnd, lookX: m.lx, lookY: m.ly };
+    }
+    render(time) {
+      const elapsed = time - this.start;
+      const blend = this.paused || !this.prevPose ? 1 : min(1, (time - this.transStart) / TRANS_MS);
+      const idleMotion = this.state === 'idle' && !this.paused ? this.stepIdle(time) : null;
+      this.lastPose = draw(this.canvas, this.state, elapsed, {
+        shadow: this.shadow, look: this.look, sinceChange: this.paused ? Infinity : elapsed,
+        stage: this.stage, fromPose: blend < 1 ? this.prevPose : null, blend, idleMotion
+      });
+      if (blend >= 1) this.prevPose = null;
+    }
     tick(time) {
-      // 초당 30장이면 충분히 부드럽고, 하루 종일 떠 있어도 부담이 적다.
-      if (!this.paused && time - this.last >= 32) {
+      this.raf = 0;
+      if (this.paused || this.destroyed) return;
+      if (time - this.last >= 32) {
         this.last = time;
         if (this.target || this.look) {
           const from = this.look || { x: 0, y: 0 }; const to = this.target || { x: 0, y: 0 };
@@ -260,17 +335,37 @@
         }
         this.render(time);
       }
-      this.raf = requestAnimationFrame(this.tick);
+      if (!this.paused && !this.destroyed) this.raf = requestAnimationFrame(this.tick);
     }
     setState(state) {
       if (!states[state]) throw new Error(`Unknown CEmong state: ${state}`);
-      this.state = state; this.start = performance.now(); this.onChange(state, states[state]);
+      const now = performance.now();
+      this.prevPose = this.lastPose ? { ...this.lastPose, armL: [...this.lastPose.armL], armR: [...this.lastPose.armR] } : null;
+      this.transStart = now;
+      this.state = state; this.start = now; this.onChange(state, states[state]);
+      if (this.paused) this.render(now);
+    }
+    setStage(stage) {
+      const next = clampStage(stage);
+      if (this.stage === next) return;
+      this.stage = next;
       if (this.paused) this.render(this.start);
     }
-    // 바라볼 방향(-1~1). null이면 혼자 두리번거린다.
     setLook(point) { this.target = point ? { x: max(-1, min(1, point.x)), y: max(-1, min(1, point.y)) } : null; }
-    setPaused(value) { this.paused = Boolean(value); if (!value) this.start = performance.now(); else this.render(this.start); }
-    destroy() { cancelAnimationFrame(this.raf); }
+    setPaused(value) {
+      const next = Boolean(value);
+      if (this.paused === next) return;
+      this.paused = next;
+      if (next) {
+        if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+        this.prevPose = null;
+        this.render(this.start);
+      } else if (!this.destroyed) {
+        this.start = performance.now(); this.last = 0;
+        if (!this.raf) this.raf = requestAnimationFrame(this.tick);
+      }
+    }
+    destroy() { this.destroyed = true; if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } }
   }
-  root.CEmong = { states, draw, Mascot, version: 2 };
+  root.CEmong = { states, stageLabels, draw, pose, blendPose, Mascot, version: 2 };
 })(typeof window !== 'undefined' ? window : globalThis);

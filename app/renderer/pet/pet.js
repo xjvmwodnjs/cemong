@@ -1,28 +1,31 @@
-/* 바탕화면 CE몽 컨트롤러: 상태 전환, 말풍선, 드래그·클릭, 자료 먹이기, 클릭 영역 계산 */
+/* 바탕화면 CE몽 컨트롤러: 상태 전환, 말풍선, 집중 알약, 쓰다듬기, 심심 반응, 드래그·클릭, 자료 먹이기 */
 (function () {
   'use strict';
 
   const ui = window.CEmongUI;
+  const life = window.CEmongPetLife;
   const api = window.cemong;
 
   const stageEl = document.getElementById('petStage');
   const bubbleBox = document.getElementById('bubbleBox');
   const bubbleText = document.getElementById('bubbleText');
   const bubbleActions = document.getElementById('bubbleActions');
+  const focusPill = document.getElementById('focusPill');
+  const focusLabel = document.getElementById('focusLabel');
+  const focusTime = document.getElementById('focusTime');
   const petWrap = document.getElementById('petWrap');
   const petCanvas = document.getElementById('petCanvas');
 
   const DRAG_THRESHOLD_PX = 4;
-  // 256x256 캐릭터 좌표에서 새싹과 몸통에 맞춘 사각형들. 이 밖의 클릭은 아래 창으로 지나간다.
-  const BODY_SLICES = [
-    [84, 170, 38, 88],
-    [84, 172, 88, 108],
-    [62, 194, 108, 134],
-    [46, 210, 134, 200],
-    [66, 190, 200, 224]
-  ];
+  const PAT_DURATION_MS = 2600;
+  const PAT_LINES = ['헤헤, 기분 좋다!', '고마워, 힘난다!', '기분 좋아졌어!'];
 
-  const mascotCtrl = ui.createMascotController(petCanvas, { state: 'idle', shadow: true, size: 150, lowPower: false });
+  let mainState = 'idle';
+  let reactionsEnabled = true;
+  let careEnabled = true;
+  let careStage = 0;
+  let patTimer = null;
+  let patLineIdx = 0;
 
   let currentBubble = null;
   let bubbleTimer = null;
@@ -32,21 +35,77 @@
   let bubbleFocused = false;
   let isDropHover = false;
   let dragDepth = 0;
-  let stateBeforeDrop = 'idle';
   let lastHitJson = '';
   let hitScheduled = false;
 
+  let focusState = null;
+  let focusTimer = null;
   let pointerDown = false;
   let draggingWindow = false;
   let startX = 0;
   let startY = 0;
+  let idleReactor = null;
 
-  // 말풍선 자동 닫힘 타이머를 정리한다.
-  function clearBubbleTimer() {
-    if (bubbleTimer) {
-      clearTimeout(bubbleTimer);
-      bubbleTimer = null;
+  const mascotCtrl = ui.createMascotController(petCanvas, {
+    state: 'idle', shadow: true, size: 150, lowPower: false,
+    onPlaybackChange: () => { if (idleReactor) idleReactor.sync(); syncFocusPill(); }
+  });
+
+  // 가만히 있을 때만 심심 반응(하품·기지개·콧노래)을 스스로 재생한다.
+  idleReactor = life.createIdleReactor({
+    minMs: 40000, maxMs: 120000,
+    getDuration: (name) => (window.CEmong && window.CEmong.states[name] ? window.CEmong.states[name].duration : 3400),
+    canRun: () => (
+      mainState === 'idle' && reactionsEnabled && !mascotCtrl.isLowPower() && !mascotCtrl.isReducedMotion() &&
+      !document.hidden && !isDropHover && !draggingWindow && !patTimer && bubbleBox.classList.contains('hidden')
+    ),
+    onStart: (name) => mascotCtrl.setState(name),
+    onEnd: () => { if (!isDropHover && !patTimer) mascotCtrl.setState(mainState); }
+  });
+
+  const rubDetector = life.createRubDetector({ cooldownMs: 3000 });
+  const clickHandler = life.createClickHandler({
+    dblClickMs: 190,
+    hasDoubleAction: () => Boolean(api && api.quick && typeof api.quick.open === 'function'),
+    onSingle: () => { if (api && api.app && api.app.open) api.app.open('chat'); },
+    onDouble: () => { if (api && api.quick && api.quick.open) api.quick.open(); }
+  });
+
+  function syncStage() { mascotCtrl.setStage(careEnabled ? careStage : 0); }
+  function clearFocusTimer() { if (focusTimer) { clearTimeout(focusTimer); focusTimer = null; } }
+  function clearBubbleTimer() { if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; } }
+  function clearPatTimer() { if (patTimer) { clearTimeout(patTimer); patTimer = null; } }
+
+  // care 응답이나 care:changed payload에서 단계를 안전하게 꺼낸다.
+  function applyCare(payload) {
+    const item = payload && payload.item ? payload.item : payload;
+    if (!item || typeof item.stage !== 'number') return;
+    careStage = item.stage;
+    syncStage();
+  }
+
+  // 집중 상태면 말풍선이 비어 있을 때만 작은 알약에 남은 시간을 표시한다.
+  function syncFocusPill() {
+    clearFocusTimer();
+    const bubbleVisible = !bubbleBox.classList.contains('hidden');
+    if (!focusState || !focusState.active || !focusState.endsAt || bubbleVisible) {
+      focusPill.classList.add('hidden');
+      return;
     }
+    const info = life.formatFocusRemaining(focusState.endsAt, Date.now());
+    if (info.remainMs <= 0) { focusPill.classList.add('hidden'); return; }
+    const label = focusState.label ? String(focusState.label).trim() : '';
+    focusLabel.textContent = label;
+    focusLabel.classList.toggle('hidden', !label);
+    focusTime.textContent = info.text;
+    focusPill.classList.remove('hidden');
+    if (!document.hidden && info.nextTickMs > 0) focusTimer = setTimeout(syncFocusPill, info.nextTickMs);
+  }
+
+  function applyFocus(payload) {
+    const item = payload && payload.item ? payload.item : payload;
+    focusState = item && item.active ? item : null;
+    syncFocusPill();
   }
 
   // ttlMs 뒤 말풍선을 숨기되, 마우스 올림·포커스 중이면 유지한다.
@@ -57,31 +116,41 @@
     if (bubbleHovered || bubbleFocused) return;
     bubbleDeadline = Date.now() + ms;
     bubbleTimer = setTimeout(() => {
-      bubbleTimer = null;
-      bubbleRemainMs = 0;
+      bubbleTimer = null; bubbleRemainMs = 0;
       if (!isDropHover && !bubbleHovered && !bubbleFocused) hideBubble();
     }, ms);
   }
 
-  // 말풍선을 숨기고 클릭 영역을 다시 알린다.
   function hideBubble() {
     clearBubbleTimer();
     currentBubble = null;
     bubbleBox.classList.add('hidden');
-    bubbleBox.classList.remove('is-drop', 'is-error');
+    bubbleBox.classList.remove('is-drop', 'is-error', 'is-pop');
     ui.clear(bubbleActions);
     bubbleActions.classList.add('hidden');
+    syncFocusPill();
     scheduleHitRegions();
+    idleReactor.sync();
   }
 
   // 말풍선 텍스트와 최대 2개 동작 버튼을 그린다.
   function renderBubble(bubble, mode) {
     clearBubbleTimer();
     if (!bubble || !bubble.text) { hideBubble(); return; }
+    const wasHidden = bubbleBox.classList.contains('hidden');
+    const nextText = String(bubble.text);
+    const changed = wasHidden || bubbleText.textContent !== nextText;
+
     bubbleBox.classList.remove('hidden', 'is-drop', 'is-error');
     if (mode === 'drop') bubbleBox.classList.add('is-drop');
     if (mode === 'error') bubbleBox.classList.add('is-error');
-    bubbleText.textContent = String(bubble.text);
+    bubbleText.textContent = nextText;
+
+    if (changed) {
+      bubbleBox.classList.remove('is-pop');
+      void bubbleBox.offsetWidth;
+      bubbleBox.classList.add('is-pop');
+    }
 
     ui.clear(bubbleActions);
     const actions = Array.isArray(bubble.actions) ? bubble.actions.slice(0, 2) : [];
@@ -89,9 +158,7 @@
       bubbleActions.classList.remove('hidden');
       for (const act of actions) {
         bubbleActions.appendChild(ui.el('button', {
-          type: 'button',
-          className: 'pet-bubble-btn',
-          text: act.label || '확인',
+          type: 'button', className: 'pet-bubble-btn', text: act.label || '확인',
           onClick: async (e) => {
             e.stopPropagation();
             if (api && api.pet && api.pet.bubbleAction) await api.pet.bubbleAction(act.id);
@@ -103,186 +170,171 @@
       bubbleActions.classList.add('hidden');
     }
 
+    syncFocusPill();
     scheduleHitRegions();
+    idleReactor.sync();
     if (mode !== 'drop' && bubble.ttlMs) scheduleBubbleHide(Number(bubble.ttlMs));
   }
 
-  // 몸통 타원 사각형들과 보이는 말풍선 영역만 메인에 알린다.
+  // 몸통과 보이는 말풍선만 클릭 영역으로 보낸다. 집중 알약은 클릭 통과 대상이라 제외한다.
   function updateHitRegions() {
     hitScheduled = false;
     if (!api || !api.pet || !api.pet.setHitRegions) return;
-    const regions = [];
-    const maxW = Math.max(1, window.innerWidth);
-    const maxH = Math.max(1, window.innerHeight);
-
-    const rect = petCanvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      const sx = rect.width / 256;
-      const sy = rect.height / 256;
-      for (const [x1, x2, y1, y2] of BODY_SLICES) {
-        const rx = Math.max(0, Math.floor(rect.left + x1 * sx));
-        const ry = Math.max(0, Math.floor(rect.top + y1 * sy));
-        const rw = Math.min(maxW - rx, Math.ceil((x2 - x1) * sx));
-        const rh = Math.min(maxH - ry, Math.ceil((y2 - y1) * sy));
-        if (rw > 0 && rh > 0) regions.push({ x: rx, y: ry, w: rw, h: rh });
-      }
-    }
-
-    if (!bubbleBox.classList.contains('hidden')) {
-      const br = bubbleBox.getBoundingClientRect();
-      if (br.width > 0 && br.height > 0) {
-        const bx = Math.max(0, Math.floor(br.left - 2));
-        const by = Math.max(0, Math.floor(br.top - 2));
-        const bw = Math.min(maxW - bx, Math.ceil(br.width + 4));
-        const bh = Math.min(maxH - by, Math.ceil(br.height + 4));
-        if (bw > 0 && bh > 0) regions.push({ x: bx, y: by, w: bw, h: bh });
-      }
-    }
-
+    const regions = life.computeHitRegions({
+      canvasRect: petCanvas.getBoundingClientRect(),
+      bubbleRect: bubbleBox.classList.contains('hidden') ? null : bubbleBox.getBoundingClientRect(),
+      winW: window.innerWidth, winH: window.innerHeight
+    });
     const serialized = JSON.stringify(regions);
     if (serialized === lastHitJson) return;
     lastHitJson = serialized;
     api.pet.setHitRegions(regions);
   }
 
-  // 다음 애니메이션 프레임에 클릭 영역을 한 번만 재계산한다.
   function scheduleHitRegions() {
     if (hitScheduled) return;
     hitScheduled = true;
     requestAnimationFrame(updateHitRegions);
   }
 
-  // pet:layout의 vertical, size, lowPower 값을 반영한다.
+  function applySettings(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    if (cfg.pet && typeof cfg.pet.reactions === 'boolean') reactionsEnabled = cfg.pet.reactions;
+    if (cfg.care && typeof cfg.care.enabled === 'boolean') careEnabled = cfg.care.enabled;
+    syncStage();
+    idleReactor.sync();
+  }
+
   function applyLayout(layout) {
     if (!layout) return;
     const isDown = layout.vertical === 'down';
     stageEl.classList.toggle('is-down', isDown);
     stageEl.classList.toggle('is-up', !isDown);
-    const nextSize = typeof layout.size === 'number'
-      ? Math.max(80, Math.min(240, Math.round(layout.size)))
-      : mascotCtrl.getSize();
-    mascotCtrl.updateLayout({
-      size: nextSize,
-      lowPower: typeof layout.lowPower === 'boolean' ? layout.lowPower : undefined
-    });
+    const nextSize = typeof layout.size === 'number' ? Math.max(80, Math.min(240, Math.round(layout.size))) : mascotCtrl.getSize();
+    mascotCtrl.updateLayout({ size: nextSize, lowPower: typeof layout.lowPower === 'boolean' ? layout.lowPower : undefined });
+    idleReactor.sync();
     scheduleHitRegions();
   }
 
-  // pet:state의 캐릭터 상태와 말풍선을 반영한다.
+  // 머리 쓰다듬기 동작: pat 표정을 바로 보여주고, care.pat이 있으면 함께 기록한다.
+  function triggerPat() {
+    idleReactor.yield();
+    clearPatTimer();
+    mascotCtrl.setState('pat');
+    patTimer = setTimeout(() => {
+      patTimer = null;
+      if (!isDropHover) mascotCtrl.setState(mainState);
+      idleReactor.sync();
+    }, PAT_DURATION_MS);
+
+    if (!api || !api.care || typeof api.care.pat !== 'function') return;
+    if (reactionsEnabled && !currentBubble && !isDropHover && bubbleBox.classList.contains('hidden')) {
+      const text = PAT_LINES[patLineIdx % PAT_LINES.length];
+      patLineIdx += 1;
+      renderBubble({ text, actions: [], ttlMs: 2400 });
+    }
+    Promise.resolve(api.care.pat()).then((res) => { if (res && res.ok && res.item) applyCare(res.item); }).catch(() => {});
+  }
+
+  // 메인에서 상태가 오면 혼자 하던 심심 반응은 즉시 양보한다.
   function applyState(payload) {
     if (!payload) return;
-    if (payload.state && !isDropHover) mascotCtrl.setState(payload.state);
+    idleReactor.yield();
+    if (payload.state) {
+      if (payload.state !== 'pat') clearPatTimer();
+      mainState = payload.state;
+      if (!isDropHover) mascotCtrl.setState(payload.state);
+    }
     if (Object.prototype.hasOwnProperty.call(payload, 'bubble')) {
       currentBubble = payload.bubble;
       if (!isDropHover) renderBubble(currentBubble);
     }
+    idleReactor.sync();
   }
 
-  // 창 드래그 상태를 안전하게 마무리하고 dragEnd를 알린다.
   function finishDrag() {
     if (!pointerDown && !draggingWindow) return;
     const wasDragging = draggingWindow;
-    pointerDown = false;
-    draggingWindow = false;
+    pointerDown = false; draggingWindow = false;
     petWrap.classList.remove('is-dragging');
     if (wasDragging && api && api.pet && api.pet.dragEnd) api.pet.dragEnd();
+    idleReactor.sync();
   }
 
-  // 말풍선 타이머를 일시정지해 읽는 동안 사라지지 않게 한다.
-  function holdBubble() {
-    if (bubbleTimer) {
-      bubbleRemainMs = Math.max(1200, bubbleDeadline - Date.now());
-      clearBubbleTimer();
-    }
-  }
+  function holdBubble() { if (bubbleTimer) { bubbleRemainMs = Math.max(1200, bubbleDeadline - Date.now()); clearBubbleTimer(); } }
+  function releaseBubble() { if (!bubbleHovered && !bubbleFocused && bubbleRemainMs > 0 && !isDropHover) scheduleBubbleHide(bubbleRemainMs); }
 
-  // 마우스와 포커스가 모두 벗어나면 남은 시간 뒤 말풍선을 닫는다.
-  function releaseBubble() {
-    if (!bubbleHovered && !bubbleFocused && bubbleRemainMs > 0 && !isDropHover) {
-      scheduleBubbleHide(bubbleRemainMs);
-    }
-  }
-
-  // 자료를 끌어올렸을 때 듣기 표정과 안내 말풍선을 띄운다.
   function enterDropHover() {
     if (isDropHover) return;
-    isDropHover = true;
-    stateBeforeDrop = mascotCtrl.getState();
+    isDropHover = true; idleReactor.yield(); clearPatTimer();
     petWrap.classList.add('is-drop-hover');
     mascotCtrl.setState('hungry');
     renderBubble({ text: '냠! 여기 놓으면 내가 읽어볼게', actions: [] }, 'drop');
     if (api && api.pet && api.pet.dragHover) api.pet.dragHover(true);
   }
 
-  // 끌어오기 상태를 풀고 필요하면 원래 상태와 말풍선을 복원한다.
   function leaveDropHover(restoreBubble) {
     if (!isDropHover) return;
-    isDropHover = false;
-    dragDepth = 0;
+    isDropHover = false; dragDepth = 0;
     petWrap.classList.remove('is-drop-hover');
     if (api && api.pet && api.pet.dragHover) api.pet.dragHover(false);
-    if (restoreBubble) {
-      mascotCtrl.setState(stateBeforeDrop);
-      renderBubble(currentBubble);
-    }
+    if (restoreBubble) { mascotCtrl.setState(mainState); renderBubble(currentBubble); }
+    idleReactor.sync();
   }
 
-  // 놓은 파일이나 글자를 자료로 먹이고 결과를 짧게 알린다.
   async function handleDropData(dt) {
     leaveDropHover(false);
     if (!dt || !api || !api.feed) return;
     let res = null;
-    if (dt.files && dt.files.length > 0) {
-      res = await api.feed.addFiles(dt.files);
-    } else {
+    if (dt.files && dt.files.length > 0) res = await api.feed.addFiles(dt.files);
+    else {
       const text = dt.getData('text/plain');
       if (text && text.trim()) res = await api.feed.addText({ text: text.trim(), title: '', source: 'drop' });
     }
-    // 먹는 표정과 결과 말풍선은 메인이 pet:state로 보내준다. 여기서 또 바꾸면 서로 덮어쓴다.
     if (!res) renderBubble(currentBubble);
   }
 
   petWrap.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    pointerDown = true;
-    draggingWindow = false;
-    startX = e.screenX;
-    startY = e.screenY;
+    pointerDown = true; draggingWindow = false; rubDetector.reset();
+    startX = e.screenX; startY = e.screenY;
     try { petWrap.setPointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
   });
+  petWrap.addEventListener('pointerleave', () => rubDetector.reset());
 
   window.addEventListener('pointermove', (e) => {
-    if (!pointerDown || draggingWindow) return;
-    if (Math.hypot(e.screenX - startX, e.screenY - startY) >= DRAG_THRESHOLD_PX) {
-      draggingWindow = true;
-      petWrap.classList.add('is-dragging');
-      if (api && api.pet && api.pet.dragStart) api.pet.dragStart();
+    if (pointerDown) {
+      if (!draggingWindow && Math.hypot(e.screenX - startX, e.screenY - startY) >= DRAG_THRESHOLD_PX) {
+        clickHandler.cancel(); draggingWindow = true; idleReactor.yield();
+        petWrap.classList.add('is-dragging');
+        if (api && api.pet && api.pet.dragStart) api.pet.dragStart();
+      }
+      return;
     }
+    if (draggingWindow || isDropHover || e.buttons !== 0) return;
+    const rect = petCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const cx = ((e.clientX - rect.left) / rect.width) * 256;
+    const cy = ((e.clientY - rect.top) / rect.height) * 256;
+    if (rubDetector.move({ x: cx, y: cy, now: Date.now() })) triggerPat();
   });
 
   window.addEventListener('pointerup', (e) => {
     if (!pointerDown) return;
     const wasDragging = draggingWindow;
     finishDrag();
-    if (!wasDragging && e.button === 0 && api && api.app && api.app.open) api.app.open('chat');
+    if (!wasDragging && e.button === 0) clickHandler.handleTap({ x: e.screenX, y: e.screenY, now: Date.now() });
   });
-
-  window.addEventListener('pointercancel', finishDrag);
-  window.addEventListener('blur', finishDrag);
+  window.addEventListener('pointercancel', () => { clickHandler.cancel(); finishDrag(); });
+  window.addEventListener('blur', () => { clickHandler.cancel(); rubDetector.reset(); finishDrag(); });
 
   petWrap.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
+    e.preventDefault(); clickHandler.cancel();
     if (api && api.pet && api.pet.menu) api.pet.menu();
   });
-
   petWrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      if (api && api.app && api.app.open) api.app.open('chat');
-    } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-      e.preventDefault();
-      if (api && api.pet && api.pet.menu) api.pet.menu();
-    }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (api && api.app && api.app.open) api.app.open('chat'); }
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); if (api && api.pet && api.pet.menu) api.pet.menu(); }
   });
 
   bubbleBox.addEventListener('mouseenter', () => { bubbleHovered = true; holdBubble(); });
@@ -299,15 +351,26 @@
     api.on('pet:layout', applyLayout);
     api.on('pet:state', applyState);
     api.on('pet:look', (point) => mascotCtrl.mascot.setLook && mascotCtrl.mascot.setLook(point));
-    if (api.pet.ready) api.pet.ready();
+    api.on('care:changed', applyCare);
+    api.on('focus:changed', applyFocus);
+    api.on('settings:changed', applySettings);
+    if (api.pet && api.pet.ready) api.pet.ready();
+  }
+  if (api && api.settings && typeof api.settings.get === 'function') {
+    Promise.resolve(api.settings.get()).then((res) => { if (res && res.ok && res.item) applySettings(res.item); }).catch(() => {});
+  }
+  if (api && api.care && typeof api.care.get === 'function') {
+    Promise.resolve(api.care.get()).then((res) => { if (res && res.ok && res.item) applyCare(res.item); }).catch(() => {});
+  }
+  if (api && api.focus && typeof api.focus.get === 'function') {
+    Promise.resolve(api.focus.get()).then((res) => { if (res && res.ok && res.item) applyFocus(res.item); }).catch(() => {});
   }
 
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(scheduleHitRegions);
-    ro.observe(stageEl);
-    ro.observe(bubbleBox);
-    ro.observe(petWrap);
+    ro.observe(stageEl); ro.observe(bubbleBox); ro.observe(petWrap);
   }
   window.addEventListener('resize', scheduleHitRegions);
+  idleReactor.sync();
   scheduleHitRegions();
 })();

@@ -144,8 +144,10 @@
   function createMascotController(canvas, options) {
     const opts = options || {};
     const shadow = opts.shadow !== false;
+    const onPlaybackChange = typeof opts.onPlaybackChange === 'function' ? opts.onPlaybackChange : null;
     let cssSize = opts.size || 150;
     let lowPower = Boolean(opts.lowPower);
+    let stage = Math.max(0, Math.min(4, Math.floor(Number(opts.stage) || 0)));
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reducedMotion = motionQuery.matches;
 
@@ -163,7 +165,8 @@
     applySize(cssSize);
     const mascot = new root.CEmong.Mascot(canvas, {
       state: opts.state || 'idle',
-      shadow: shadow
+      shadow: shadow,
+      stage: stage
     });
 
     // 정지 모드나 탭 숨김 상태에 따라 애니메이션을 켜거나 멈춘다.
@@ -172,7 +175,10 @@
       const shouldPause = document.hidden || staticOnly;
       mascot.setPaused(shouldPause);
       if (staticOnly && !document.hidden) {
-        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow });
+        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
+      }
+      if (onPlaybackChange) {
+        onPlaybackChange({ hidden: document.hidden, lowPower: lowPower, reducedMotion: reducedMotion });
       }
     }
 
@@ -182,7 +188,18 @@
       if (mascot.state === nextState) return;
       mascot.setState(nextState);
       if ((lowPower || reducedMotion) && !document.hidden) {
-        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow });
+        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
+      }
+    }
+
+    // 새싹 성장 단계(0~4)를 반영한다.
+    function setStage(nextStage) {
+      const clamped = Math.max(0, Math.min(4, Math.floor(Number(nextStage) || 0)));
+      if (stage === clamped) return;
+      stage = clamped;
+      if (typeof mascot.setStage === 'function') mascot.setStage(stage);
+      if ((lowPower || reducedMotion) && !document.hidden) {
+        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
       }
     }
 
@@ -217,9 +234,13 @@
     return {
       mascot: mascot,
       setState: setState,
+      setStage: setStage,
       updateLayout: updateLayout,
       getState: () => mascot.state,
+      getStage: () => stage,
       getSize: () => cssSize,
+      isLowPower: () => lowPower,
+      isReducedMotion: () => reducedMotion,
       destroy: () => {
         document.removeEventListener('visibilitychange', onVisibility);
         if (motionQuery.removeEventListener) {
