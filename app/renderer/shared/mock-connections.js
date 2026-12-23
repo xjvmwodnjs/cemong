@@ -10,40 +10,55 @@
 
   const FILE = 'C:\\Users\\연습\\AppData\\Roaming\\CEmong\\connections.json';
 
-  // 데모용 연결 상태. 실제 파일 모양은 connections.example.json을 본다.
+  // 데모용 연결 상태. 실제 백엔드(formatListItem)와 같은 모양으로 맞춘다.
+  const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
   let items = [
     {
       id: 'wiki', label: '사내 위키', kind: 'mcp', source: 'team',
-      target: 'https://mcp.example.internal/mcp', enabled: true,
-      needsSecret: false, hasSecret: false, status: 'ok', error: '',
+      target: 'mcp.example.internal', enabled: true,
+      needsSecret: false, hasSecret: false, secrets: [],
+      status: 'ok', error: '',
+      note: '형식이 낯선 도구 1개를 건너뛰었어: broken_schema_tool',
+      lastTest: { ok: true, message: '연결됐어.', at: minutesAgo(3) },
       tools: [
-        { name: 'search', label: '검색', description: '위키 문서를 찾는다', risk: 'read', classified: true },
-        { name: 'create_page', label: '문서 만들기', description: '새 문서를 만든다', risk: 'write', classified: true },
-        { name: 'delete_page', label: '문서 지우기', description: '문서를 지운다', risk: 'off', classified: true },
-        { name: 'upload_file', label: '파일 올리기', description: '문서에 파일을 올린다', risk: 'external', classified: false }
+        { name: 'search', label: 'search', description: '위키 문서를 찾는다', risk: 'read', classified: true },
+        { name: 'create_page', label: 'create_page', description: '새 문서를 만든다', risk: 'write', classified: true },
+        { name: 'delete_page', label: 'delete_page', description: '문서를 지운다', risk: 'off', classified: true },
+        { name: 'upload_file', label: 'upload_file', description: '문서에 파일을 올린다', risk: 'external', classified: false }
       ]
     },
     {
       id: 'issue', label: '사내 이슈 시스템', kind: 'api', source: 'team',
-      target: 'https://issue.example.internal/api/v1', enabled: true,
-      needsSecret: true, hasSecret: true, status: 'error',
-      error: '키가 만료된 것 같아(401). 비밀 칸에 새 키를 넣어줘.',
+      target: 'issue.example.internal', enabled: true,
+      needsSecret: true, hasSecret: false,
+      secrets: [
+        { name: 'Authorization', label: 'Authorization (Bearer)', set: true },
+        { name: 'X-Tenant-Key', label: 'X-Tenant-Key', set: false }
+      ],
+      status: 'error',
+      error: '설정에서 이 연결의 키를 넣어줘.',
+      note: '',
+      lastTest: { ok: false, message: '인증이나 권한을 확인해 줘.', at: minutesAgo(8) },
       tools: [
-        { name: 'search', label: '이슈 검색', description: '이슈를 검색한다', risk: 'read', classified: true },
-        { name: 'comment', label: '댓글 달기', description: '이슈에 댓글을 단다', risk: 'external', classified: true }
+        { name: 'search', label: 'search', description: '이슈를 검색한다', risk: 'read', classified: true },
+        { name: 'comment', label: 'comment', description: '이슈에 댓글을 단다', risk: 'external', classified: true }
       ]
     },
     {
       id: 'local1', label: '내 PC 도구', kind: 'mcp', source: 'mine',
-      target: 'C:\\tools\\server.exe --stdio', enabled: false,
-      needsSecret: true, hasSecret: false, status: 'off', error: '',
+      target: '"C:\\tools\\server.exe" "--stdio"', enabled: false,
+      needsSecret: true, hasSecret: false,
+      secrets: [
+        { name: 'API_TOKEN', label: 'API_TOKEN', set: false }
+      ],
+      status: 'off', error: '', note: '', lastTest: null,
       tools: [
-        { name: 'run_report', label: '보고서 실행', description: '보고서를 만든다', risk: 'write', classified: true }
+        { name: 'run_report', label: 'run_report', description: '보고서를 만든다', risk: 'write', classified: true }
       ]
     }
   ];
-  let errors = ['local2: "url"이나 "command" 중 하나는 필요해. 연결 파일에서 그 항목을 고쳐줘.'];
-  // 이슈 데모: 새 키를 저장하기 전까지 연결 확인이 계속 실패하는 흐름을 보여 준다.
+  let errors = ['개인 connections.json · mcp[2] (local2) · url/command — 주소와 실행 명령 중 하나만 넣어줘'];
+  // 이슈 데모: Authorization을 새로 저장하기 전까지 연결 확인이 401로 실패하는 흐름을 보여 준다.
   let issueKeyFresh = false;
 
   function find(id) { return items.find((c) => c.id === id); }
@@ -55,10 +70,30 @@
     return { ok: true, item: item };
   }
 
+  function syncSecretFlags(item) {
+    const list = Array.isArray(item.secrets) ? item.secrets : [];
+    item.needsSecret = list.length > 0;
+    item.hasSecret = item.needsSecret ? list.every((s) => s.set) : false;
+    const missing = list.filter((s) => !s.set);
+    if (!item.enabled) {
+      item.status = 'off';
+      item.error = '';
+    } else if (missing.length > 0) {
+      item.status = 'error';
+      item.error = missing.length > 1
+        ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
+        : '설정에서 이 연결의 키를 넣어줘.';
+    } else {
+      item.status = 'ok';
+      item.error = '';
+    }
+  }
+
   // 데모라서 진짜로 연결하진 않는다. 상황에 맞는 결과만 흉내 낸다.
   function tryConnect(item) {
-    if (item.needsSecret && !item.hasSecret) return { ok: false, error: '비밀값이 없어서 못 연결했어. 먼저 비밀 칸에 넣어줘.' };
-    if (item.id === 'issue' && !issueKeyFresh) return { ok: false, error: '키가 거절됐어(401). 새 키를 비밀 칸에 다시 넣어줘.' };
+    if (!item.enabled) return { ok: false, error: '먼저 연결을 켜고 키를 확인해 줘.' };
+    if (item.needsSecret && !item.hasSecret) return { ok: false, error: '먼저 연결을 켜고 키를 확인해 줘.' };
+    if (item.id === 'issue' && !issueKeyFresh) return { ok: false, error: '인증이나 권한을 확인해 줘.' };
     return { ok: true, toolCount: item.tools.length };
   }
 
@@ -70,46 +105,55 @@
       const item = r.item;
       item.enabled = Boolean(on);
       if (!item.enabled) {
-        item.status = 'off';
-        item.error = '';
-      } else if (item.needsSecret && !item.hasSecret) {
-        item.status = 'error';
-        item.error = '비밀값이 필요해! 아래 비밀 칸에 넣어줘.';
-      } else {
-        item.status = 'ok';
-        item.error = '';
+        item.lastTest = null;
+        item.note = '';
       }
+      syncSecretFlags(item);
       changed();
-      return { ok: true };
+      return { ok: true, message: item.enabled ? '연결을 켰어.' : '연결을 껐어.', toolCount: item.tools.length };
     },
-    setSecret: async (id, value) => {
+    setSecret: async (id, value, name) => {
       const r = findBy(id);
       if (!r.ok) return r;
       const item = r.item;
+      const list = Array.isArray(item.secrets) ? item.secrets : [];
+      if (!list.length) return { ok: false, error: '연결과 키 형식을 확인해 줘.' };
       const has = Boolean(value && String(value).trim());
-      item.hasSecret = has;
-      if (item.id === 'issue') issueKeyFresh = has;
-      if (has) {
-        item.error = '';
-        if (item.enabled) item.status = 'ok';
-      } else if (item.enabled) {
-        item.status = 'error';
-        item.error = '비밀값이 필요해! 아래 비밀 칸에 넣어줘.';
+      const cleanName = typeof name === 'string' ? name.trim() : '';
+      let targets;
+      if (cleanName) {
+        const found = list.find((s) => s.name === cleanName || s.name.toLowerCase() === cleanName.toLowerCase());
+        if (!found) return { ok: false, error: '그 비밀값 이름을 찾지 못했어.' };
+        targets = [found];
+      } else if (list.length === 1) {
+        targets = [list[0]];
+      } else if (!has) {
+        targets = list;
+      } else {
+        return { ok: false, error: '어느 비밀값인지 이름을 함께 지정해 줘.' };
       }
+      for (const slot of targets) slot.set = has;
+      if (item.id === 'issue' && targets.some((s) => s.name === 'Authorization')) issueKeyFresh = has;
+      item.lastTest = null;
+      syncSecretFlags(item);
       changed();
-      return { ok: true };
+      return { ok: true, message: has ? '키를 저장했어.' : '키를 지웠어.', toolCount: item.tools.length };
     },
     test: async (id) => {
       const r = findBy(id);
       if (!r.ok) return r;
       const item = r.item;
       const res = tryConnect(item);
+      const at = new Date().toISOString();
       if (res.ok) {
+        const msg = '연결됐어.';
         if (item.enabled) { item.status = 'ok'; item.error = ''; }
+        item.lastTest = { ok: true, message: msg, at: at };
         changed();
-        return { ok: true, message: '연결 잘 됐어! 도구 ' + res.toolCount + '개가 준비됐어.', toolCount: res.toolCount };
+        return { ok: true, message: msg, toolCount: res.toolCount };
       }
       if (item.enabled) { item.status = 'error'; item.error = res.error; }
+      item.lastTest = { ok: false, message: res.error, at: at };
       changed();
       return { ok: false, error: res.error };
     },

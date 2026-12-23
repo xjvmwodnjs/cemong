@@ -5,7 +5,9 @@
       "id": "wiki",
       "label": "사내 위키",
       "url": "https://mcp.example.internal/mcp",
+      "timeoutSec": 20,
       "auth": { "type": "bearer" },
+      "headers": { "X-Client": "cemong" },
       "tools": { "search": "read", "create_page": "write", "delete_page": "off" }
     },
     {
@@ -13,7 +15,8 @@
       "label": "내 PC 도구",
       "command": "C:\\tools\\server.exe",
       "args": ["--stdio"],
-      "env": { "API_TOKEN": "{secret}" }
+      "env": { "LOG_LEVEL": "info" },
+      "secretEnv": ["API_TOKEN"]
     }
   ],
   "api": [
@@ -21,15 +24,32 @@
       "id": "issue",
       "label": "사내 이슈 시스템",
       "baseUrl": "https://issue.example.internal/api/v1",
+      "test": "/health",
+      "timeoutSec": 15,
       "auth": { "type": "header", "header": "X-Api-Key" },
+      "headers": { "X-Client": "cemong" },
+      "secretHeaders": ["X-Tenant-Key"],
       "tools": [
         {
-          "name": "search",
-          "description": "이슈를 검색한다",
+          "name": "list",
+          "description": "이슈 목록을 조회한다",
           "risk": "read",
           "method": "GET",
           "path": "/issues",
-          "query": { "q": "{keyword}", "limit": "{limit}" },
+          "query": { "status": "{status}", "limit": "{limit}" },
+          "parameters": {
+            "type": "object",
+            "properties": { "status": { "type": "string" }, "limit": { "type": "integer" } }
+          },
+          "pick": "items"
+        },
+        {
+          "name": "search",
+          "description": "조건으로 이슈를 검색한다 (POST 조회)",
+          "risk": "read",
+          "method": "POST",
+          "path": "/issues/search",
+          "body": { "keyword": "{keyword}", "limit": "{limit}" },
           "parameters": {
             "type": "object",
             "properties": { "keyword": { "type": "string" }, "limit": { "type": "integer" } },
