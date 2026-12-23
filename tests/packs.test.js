@@ -171,3 +171,14 @@ test('묶음 작업도 방해 금지, 조용한 시간, 시간당 제한과 작�
   await scheduler.tick();
   assert.deepEqual(spoken, ['안내', '다음 안내']);
 });
+
+test('묶음 폴더는 상대 경로로도 읽고, 팀 분류표에 없는 분류는 저장하지 않는다', () => {
+  const nodePath = require('node:path');
+  const { loadPacks: load } = require('../app/main/packs');
+  const relative = nodePath.relative(process.cwd(), nodePath.join(__dirname, '..', 'app', 'packs'));
+  assert.deepEqual(load({ dir: relative, enabled: ['general'] }).active.map((p) => p.id), ['general']);
+  const { normalizeIssue } = require('../app/main/team/schema');
+  const make = (categories) => normalizeIssue({ title: '제목', summary: '내용', category: '없는 분류' }, { author: { id: 'u12345678', name: '연습이' }, now: new Date(2026, 0, 1), categories }).issue.category;
+  assert.equal(make(['장비', '그 밖']), '그 밖');
+  assert.equal(make(['장비', '기타']), '기타');
+});

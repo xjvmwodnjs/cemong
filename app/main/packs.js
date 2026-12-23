@@ -59,6 +59,7 @@ function checkPackFiles(folder, expectedReal) {
 
 // 설정에서 온 ID는 읽어 둔 목록을 찾을 때만 쓴다. 파일 경로는 앱 폴더 목록에서 만든다.
 function loadPacks({ enabled = ['ce'], dir = PACK_DIR, commonTools = loadCommonTools() } = {}) {
+  dir = path.resolve(dir);
   const catalog = new Map();
   const errors = new Map();
   let names = [];

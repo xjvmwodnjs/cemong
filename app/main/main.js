@@ -157,6 +157,9 @@ function start() {
   const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: DEMO ? [] : policyFiles, log });
   extraRedact = () => config.policy().redactPatterns || [];
   const getConfig = config.get;
+  // 데모는 켤 때마다 새 자료로 시작하므로, 만들고 있는 묶음은 `demo.cmd --packs=이름`으로 켜 본다.
+  const demoPacks = DEMO && process.argv.find((a) => a.startsWith('--packs='));
+  if (demoPacks) config.set({ packs: { enabled: demoPacks.slice(8).split(',').filter(Boolean) } });
   const packs = loadPacks({ enabled: getConfig().packs.enabled });
   const packStatus = () => packs.status(getConfig().packs.enabled, config.packReferences());
   nativeTheme.themeSource = getConfig().app.theme;

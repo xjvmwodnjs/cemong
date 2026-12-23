@@ -15,7 +15,7 @@
 ## 코딩 에이전트에게 붙여 넣을 지시문
 
 ```text
-docs/GLM_GUIDE.md와 docs/ARCHITECTURE.md를 먼저 읽어. app/packs/_template/을 복사해 요청한 업무 묶음을 app/packs/<id>/pack.js에 CommonJS로 만들어. 폴더 이름과 id를 맞춰. 필요한 prompt, starters, terms, categories만 추가하고 도구와 작업은 필요할 때만 추가해. 기존 승인, 비밀값 가리기, 정책 잠금, 저장 필드 이름을 지켜. 묶음이 비어 있어도 공통 기능이 동작해야 해. 임시 폴더를 쓰고 npm test와 npx electron . --demo --smoke 결과를 보고해.
+docs/GLM_GUIDE.md와 docs/ARCHITECTURE.md를 먼저 읽어. app/packs/_template/을 복사해 요청한 업무 묶음을 app/packs/<id>/pack.js에 CommonJS로 만들어. 폴더 이름과 id를 맞춰. 필요한 prompt, starters, terms, categories만 추가하고 도구와 작업은 필요할 때만 추가해. 기존 승인, 비밀값 가리기, 정책 잠금, 저장 필드 이름을 지켜. 묶음이 비어 있어도 공통 기능이 동작해야 해. 임시 폴더를 쓰고 test.cmd --packs=<id> 결과(마지막 줄 ALL OK)를 보고해. 눈으로 볼 때는 demo.cmd --packs=<id>를 써.
 ```
 
 ## 하지 말 것
