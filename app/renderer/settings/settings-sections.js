@@ -5,16 +5,20 @@
   const ui = root.CEmongUI;
   const f = root.CEmongSettingsFields;
   const oc = root.CEmongSettingsOpenCode;
+  const conn = root.CEmongSettingsConnections;
+  const diag = root.CEmongSettingsDiagnose;
 
   const SECTION_LIST = [
     { id: 'profile', label: '나와 말투' },
     { id: 'llm', label: '사내 AI' },
+    { id: 'connections', label: '사내 연결' },
     { id: 'pet', label: '캐릭터' },
     { id: 'proactive', label: '먼저 말 걸기' },
     { id: 'capabilities', label: '볼 수 있는 것' },
     { id: 'mail', label: '메일 폴더' },
     { id: 'team', label: '팀 공유 폴더' },
     { id: 'computer', label: 'PC 도와주기' },
+    { id: 'diagnose', label: '진단' },
     { id: 'data', label: '내 데이터' }
   ];
 
@@ -225,19 +229,21 @@
     return makeCard('capabilities', '볼 수 있는 것', '먹인 자료와 직접 허락한 기능만 써. 화면 녹화나 몰래 수집은 안 해.', ...toggles, dirsBlock);
   }
 
-  // 9개 설정 섹션 카드를 모두 순서대로 조립해 넣는다.
+  // 11개 설정 섹션 카드를 모두 순서대로 조립해 넣는다.
   function renderAllSections(container, ctx) {
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
     const cards = [
       buildProfile(ctx),
       buildLlm(ctx),
+      conn.buildConnectionsCard(ctx, makeCard),
       buildPet(ctx),
       buildProactive(ctx),
       buildCapabilities(ctx),
       extra.buildMail(ctx, makeCard),
       extra.buildTeam(ctx, makeCard),
       extra.buildComputer(ctx, makeCard),
+      diag.buildDiagnoseCard(ctx, makeCard),
       extra.buildData(ctx, makeCard)
     ];
     for (const card of cards) container.appendChild(card);

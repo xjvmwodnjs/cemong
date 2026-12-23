@@ -72,7 +72,7 @@
       visible: true
     },
     proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
-    capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, computer: false },
+    capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, connections: true, computer: false },
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },
     team: { dir: '\\\\share.example.internal\\ce-team' },
@@ -355,4 +355,7 @@
       bubble: { text: '왔어?! 오늘도 같이 해보자! 나를 누르면 대화창이 열려.', actions: [{ id: 'open_chat', label: '대화 열기' }, { id: 'open_settings', label: '설정' }], ttlMs: 9000 }
     });
   }, 140);
+
+  // 나중에 로드되는 보강 모의(mock-connections.js)가 이 모의 API를 확장할 수 있게 내부 도구를 공개한다.
+  root.CEmongMock = { emit: emit, clone: clone };
 })(window);

@@ -23,7 +23,8 @@
     refresh: ['M20 11A8 8 0 1 0 18 17.3', 'M20 4V11H13'],
     sparkles: ['M12 3L14 9L20 11L14 13L12 19L10 13L4 11L10 9L12 3Z'],
     arrowUpRight: ['M7 17L17 7', 'M8 7H17V16'],
-    copy: ['M9 9H20V20H9V9Z', 'M5 15H4V4H15V5']
+    copy: ['M9 9H20V20H9V9Z', 'M5 15H4V4H15V5'],
+    minus: ['M5 12H19']
   };
 
   // innerHTML 없이 안전하게 DOM 요소를 조립한다.
