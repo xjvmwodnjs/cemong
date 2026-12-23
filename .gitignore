@@ -4,3 +4,4 @@ dist/
 .team/
 *.tmp
 tmp/
+policy.json

@@ -1,0 +1,148 @@
+'use strict';
+// 화면 ↔ 메인 연결. 모든 응답은 {ok, ...} 모양이고, 실패해도 예외 대신 친근한 문장을 돌려준다.
+const { ipcMain, dialog, BrowserWindow, app, clipboard } = require('electron');
+const fs = require('node:fs/promises');
+const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
+
+// 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
+function flatten(obj, prefix = '', out = {}) {
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, `${prefix}${k}.`, out); else out[prefix + k] = v;
+  }
+  return out;
+}
+const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
+
+function registerIpc(d) {
+  const { store, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say } = d;
+  const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
+    // 우리 앱의 화면(file://)에서 온 요청만 받는다.
+    if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
+    try { return (await fn(payload ?? {}, event)) ?? { ok: true }; } catch (e) {
+      console.error('[ipc]', channel, e);
+      return { ok: false, error: '앗, 하다가 막혔어. 다시 해볼까?' };
+    }
+  });
+  const changed = (kind) => bus.emit('data', { kind });
+  const item = (x, missing) => (x ? { ok: true, item: x } : { ok: false, error: missing });
+
+  // 캐릭터
+  on('pet:ready', () => { windows.pet().webContents.send('pet:layout', windows.layout()); actions.pushPet(); });
+  on('pet:regions', (r) => windows.setRegions(r));
+  on('pet:dragStart', () => { bus.emit('drag_start'); windows.dragStart(); });
+  on('pet:dragEnd', () => { windows.dragEnd(); bus.emit('drag_end'); });
+  on('pet:menu', () => actions.menu());
+  on('pet:bubbleAction', (id) => actions.bubble(String(id)));
+  on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));
+
+  // 대화
+  on('chat:send', ({ text, session }) => { agent.run({ text, session: session || 'main', send: actions.chatEvent }); return { ok: true }; });
+  on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
+  on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
+  on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); });
+  on('chat:typing', (typing) => { if (!agent.busy()) bus.emit(typing === true ? 'listening' : 'listening_end'); });
+  on('approval:respond', ({ id, decision }) => ({ ok: gate.respond(id, decision) }));
+
+  // 자료
+  on('feed:addText', async (p) => {
+    const r = await feeder.addText({ text: String(p.text || ''), title: p.title, source: p.source || '붙여넣기', kind: p.kind || 'text' });
+    if (r.ok) actions.fed([r]);
+    return r;
+  });
+  on('feed:addFiles', async (paths) => {
+    const results = [];
+    for (const p of Array.isArray(paths) ? paths : []) results.push(await feeder.addFile(String(p)));
+    const good = results.filter((r) => r.ok);
+    const errors = results.filter((r) => !r.ok).map((r) => r.error);
+    if (good.length) actions.fed(good); else { bus.emit('feed_leave'); if (errors[0]) say({ event: 'task_failed', text: errors[0], ttlMs: 8000 }); }
+    return { ok: good.length > 0, items: good.map((r) => r.item), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
+  });
+  on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50) }) }));
+  on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
+  on('feed:remove', (id) => { store.feeds.remove(id); changed('feed'); });
+
+  // 할 일, 기억
+  on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
+  on('todo:add', (p) => {
+    const title = String(p.title || '').trim().slice(0, 200);
+    if (!title) return { ok: false, error: '할 일을 한마디로 적어줘!' };
+    const t = store.todos.add({ title, due: p.due ? toDue(p.due) : null, note: String(p.note || ''), customer: String(p.customer || ''), feedId: p.feedId || null });
+    changed('todo');
+    return { ok: true, item: t };
+  });
+  on('todo:update', ({ id, patch }) => {
+    if (!store.todos.get(id)) return { ok: false, error: '그 할 일을 못 찾았어.' };
+    const next = { ...patch };
+    if (next.due) { next.due = toDue(next.due); next.remindedAt = null; }
+    store.todos.update(id, next);
+    changed('todo');
+    if (patch.status === 'done') bus.emit('action_completed_verified');
+    return { ok: true, item: store.todos.get(id) };
+  });
+  on('todo:remove', (id) => { store.todos.remove(id); changed('todo'); });
+  on('memory:list', () => ({ ok: true, items: store.memories.list({}) }));
+  on('memory:add', (p) => { const m = store.memories.add({ text: String(p.text || '').slice(0, 300), category: 'user' }); changed('memory'); return { ok: true, item: m }; });
+  on('memory:remove', (id) => { store.memories.remove(id); changed('memory'); });
+
+  // 팀
+  const withTeam = (fn) => async (p) => { const t = teamService.team(); return t ? fn(t, p) : NO_TEAM; };
+  on('team:status', async () => {
+    const t = teamService.team();
+    if (!t) return { ok: true, connected: false, dir: '' };
+    const s = await t.status();
+    const c = s.ok ? await t.config() : {};
+    return { ...s, ok: true, connected: s.ok === true, dir: config.get().team.dir, name: c.name || '우리 팀', categories: c.categories || [], customers: c.customers || [], error: s.error };
+  });
+  on('team:list', withTeam(async (t, f) => ({ ok: true, issues: await t.list(f), me: teamService.me() })));
+  on('team:overview', withTeam(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
+  on('team:weekly', withTeam(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), { now: new Date(), days: p.days || 7 }) })));
+  on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));
+  on('team:preview', (issue) => teamService.prepare(issue));
+  on('team:share', withTeam(async (t, issue) => {
+    const p = await teamService.prepare(issue);
+    if (!p.ok) return { ok: false, error: p.errors.join(' '), errors: p.errors };
+    const r = await t.share(p.issue);
+    if (r.ok && r.verified) { changed('team'); bus.emit('action_completed_verified'); }
+    return r;
+  }));
+  on('team:update', withTeam(async (t, { id, patch }) => {
+    const old = await t.get(id);
+    if (!old) return { ok: false, error: '그 이슈를 못 찾았어.' };
+    const p = await teamService.prepare({ ...old, ...patch, id: old.id, createdAt: old.createdAt }); // 고친 글도 똑같이 가린다
+    if (!p.ok) return { ok: false, error: p.errors.join(' ') };
+    const safe = Object.fromEntries(Object.keys(patch || {}).filter((k) => k in p.issue).map((k) => [k, p.issue[k]]));
+    const r = await t.update(id, safe);
+    if (r.ok) changed('team');
+    return r;
+  }));
+  on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
+
+  // 설정과 앱
+  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has() }));
+  on('settings:set', (patch) => ({ ok: true, item: actions.applySettings(patch) }));
+  on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
+  on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked) } }));
+  on('settings:testLlm', () => actions.testLlm());
+  on('settings:pickFolder', async (_p, event) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openDirectory'], title: '폴더 고르기' });
+    return r.canceled ? { ok: false, canceled: true, error: '폴더를 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
+  });
+  on('app:open', (name) => (windows.openPage(name) ? { ok: true } : { ok: false, error: '그런 화면은 없어.' }));
+  on('app:info', () => ({ ok: true, name: 'CE몽', version: app.getVersion(), mock: actions.isMock(), dataDir: app.getPath('userData') }));
+  on('app:close', (_p, event) => BrowserWindow.fromWebContents(event.sender)?.close());
+  on('app:copy', (text) => { clipboard.writeText(String(text)); return { ok: clipboard.readText().length > 0 }; });
+  on('app:exportData', async (_p, event) => {
+    const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'CE몽_내데이터.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (r.canceled) return { ok: false, canceled: true, error: '내보내기를 그만뒀어.' };
+    await fs.writeFile(r.filePath, JSON.stringify(store.exportAll(), null, 2), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
+  on('app:wipeData', () => { agent.stop(); store.wipe(); secrets.setApiKey(''); changed('all'); });
+}
+
+// 날짜만 고르면 그날 아침 9시로 본다.
+function toDue(v) {
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T09:00:00` : v);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+module.exports = { registerIpc, flatten };

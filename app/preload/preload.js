@@ -1,0 +1,43 @@
+'use strict';
+// 화면이 쓸 수 있는 기능의 전부. 여기 없는 것은 화면에서 할 수 없다.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, error: '앗, 잠깐 엉켰어. 다시 해볼까?' }));
+const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill']);
+
+contextBridge.exposeInMainWorld('cemong', {
+  pet: {
+    ready: () => call('pet:ready'), setHitRegions: (r) => call('pet:regions', r), dragStart: () => call('pet:dragStart'), dragEnd: () => call('pet:dragEnd'),
+    menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
+  },
+  chat: {
+    send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s),
+    clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on)
+  },
+  approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
+  feed: {
+    addText: (p) => call('feed:addText', p),
+    addFiles: (files) => call('feed:addFiles', Array.from(files || []).slice(0, 20).map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+    list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), remove: (id) => call('feed:remove', id)
+  },
+  todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
+  memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), remove: (id) => call('memory:remove', id) },
+  team: {
+    status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
+    preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
+    withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
+  },
+  settings: {
+    get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
+    testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy')
+  },
+  app: {
+    open: (n) => call('app:open', n), info: () => call('app:info'), exportData: () => call('app:exportData'),
+    wipeData: () => call('app:wipeData'), close: () => call('app:close'), copy: (t) => call('app:copy', t)
+  },
+  on(channel, cb) {
+    if (!EVENTS.has(channel) || typeof cb !== 'function') return () => {};
+    const fn = (_e, payload) => cb(payload);
+    ipcRenderer.on(channel, fn);
+    return () => ipcRenderer.removeListener(channel, fn);
+  }
+});

@@ -1,0 +1,83 @@
+'use strict';
+// 먼저 말 걸기. 도움이 되는 순간에만, 정해진 횟수 안에서만 말한다. 방해 금지·조용한 시간에는 말하지 않는다.
+const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+
+// 밤을 넘기는 구간(19:00~08:00)도 처리한다.
+function isQuiet(now, start, end) {
+  const t = now.getHours() * 60 + now.getMinutes();
+  const a = minutes(start);
+  const b = minutes(end);
+  if (a === b) return false;
+  return a < b ? t >= a && t < b : t >= a || t < b;
+}
+
+function createScheduler({ getConfig, store, connectors, say, isBusy = () => false, now = () => new Date() }) {
+  let timer = null;
+  let spoken = []; // 최근 한 시간에 말한 시각
+  let lastPoll = 0;
+  let polling = null;
+  let shownError = '';
+
+  // 정해진 시각이 지났고 90분 안이며 오늘 아직 안 했으면 한 번만. 늦게 켠 날 저녁에 아침 인사를 하지 않도록.
+  function dueOnce(key, at, d) {
+    const late = d.getHours() * 60 + d.getMinutes() - minutes(at);
+    if (late < 0 || late > 90 || store.kv.get(key, '') === dayKey(d)) return false;
+    store.kv.set(key, dayKey(d));
+    return true;
+  }
+
+  async function tick() {
+    const c = getConfig();
+    const d = now();
+    await pollMail(c, d);
+    if (c.pet.dnd || isBusy()) return;
+
+    // 사용자가 직접 맡긴 알림은 조용한 시간과 횟수 제한에 걸리지 않는다.
+    if (c.capabilities.todo) {
+      const due = store.todos.dueForReminder(d.toISOString());
+      if (due.length) {
+        const one = due[0];
+        for (const t of due) store.todos.update(t.id, { remindedAt: d.toISOString() });
+        say({ event: 'greeting', text: due.length === 1 ? `이거 할 시간이야! "${one.title}"` : `"${one.title}" 말고도 ${due.length - 1}개, 할 시간이야!`, ttlMs: 60000,
+          actions: due.length === 1 ? [{ id: `todo_done:${one.id}`, label: '다 했어' }, { id: `todo_later:${one.id}`, label: '10분 뒤에' }] : [{ id: 'open_chat', label: '볼래' }] });
+        return;
+      }
+    }
+    if (!c.proactive.enabled || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd)) return;
+    spoken = spoken.filter((t) => d - t < 3600000);
+    if (spoken.length >= c.proactive.maxPerHour) return;
+    const weekday = d.getDay() >= 1 && d.getDay() <= 5;
+    const open = c.capabilities.todo ? store.todos.list({ status: 'open' }) : [];
+    if (weekday && dueOnce('said_morning', c.proactive.morning, d)) {
+      spoken.push(d);
+      say({ event: 'greeting', text: open.length ? `좋은 아침! 오늘 챙길 거 ${open.length}개 있어. 같이 볼까?` : '좋은 아침! 오늘도 같이 해보자.', ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
+    } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
+      spoken.push(d);
+      say({ event: 'greeting', text: open.length ? `오늘도 고생 많았어. 남은 ${open.length}개는 정리해 둘까?` : '오늘도 고생 많았어!', ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
+    }
+  }
+
+  async function pollMail(c, d) {
+    if (polling || !c.capabilities.feed || d - lastPoll < c.mail.everyMin * 60000) return;
+    lastPoll = +d;
+    polling = new AbortController();
+    try {
+      const results = await connectors.pollAll({ signal: polling.signal });
+      const list = Array.isArray(results) ? results : Object.values(results || {});
+      const added = list.flatMap((r) => r.added || []);
+      const error = list.flatMap((r) => r.errors || [])[0] || '';
+      const quiet = c.pet.dnd || !c.proactive.enabled || isBusy() || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd);
+      if (added.length && !quiet) say({ event: 'feed_added', text: added.length === 1 ? `새 메일을 읽었어: ${String(added[0].title).slice(0, 40)}` : `새 메일 ${added.length}개를 읽었어.`, ttlMs: 20000, actions: [{ id: 'ask:방금 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', label: '할 일 뽑아줘' }] });
+      else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });
+      shownError = error;
+    } catch (e) { console.error('[mail]', e.message); } finally { polling = null; }
+  }
+
+  return {
+    start() { timer = setInterval(() => tick().catch((e) => console.error('[scheduler]', e)), 30000); setTimeout(() => tick().catch(() => {}), 4000); },
+    stop() { clearInterval(timer); polling?.abort(); },
+    tick
+  };
+}
+module.exports = { createScheduler, isQuiet };

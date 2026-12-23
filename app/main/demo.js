@@ -1,0 +1,62 @@
+'use strict';
+// 연습 모드 데이터(모두 가상)와, 앱이 실제로 뜨는지 스스로 확인하는 점검(--smoke).
+const fs = require('node:fs');
+const path = require('node:path');
+
+const day = (n) => { const d = new Date(Date.now() + n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+async function seed({ store, feeder, config, teamService, dir }) {
+  const teamDir = path.join(dir, 'team');
+  fs.mkdirSync(path.join(teamDir, 'issues'), { recursive: true });
+  fs.writeFileSync(path.join(teamDir, 'team.json'), JSON.stringify({ name: '연습 팀', schema: 1, customers: ['고객A', '고객B', '고객C'], categories: ['기술문의', '일정', '품질', '요청', '기타'] }));
+  config.set({ user: { name: '연습이', nickname: '연습이' }, team: { dir: teamDir }, app: { firstRunDone: true }, capabilities: { clipboard: true } });
+  store.todos.add({ title: '고객A 질문에 답장 초안 쓰기', due: new Date(Date.now() + 7200000).toISOString(), note: '', customer: '고객A' });
+  store.todos.add({ title: '주간 미팅 자료 정리', due: null, note: '', customer: '' });
+  await feeder.addText({ title: '고객A 일정 문의', source: '연습', kind: 'mail', text: '안녕하세요. 샘플 일정이 다음 주에서 바뀌었는지 확인 부탁드립니다. 금요일까지 회신 주시면 감사하겠습니다.' });
+  const samples = [
+    ['샘플 일정 변경 확인 요청', '고객A', '일정', 'high', 'open', day(0), '일정 담당 부서에 확인 후 회신'],
+    ['설계 규칙 해석 문의', '고객B', '기술문의', 'mid', 'waiting', day(3), '담당 부서 답변 대기'],
+    ['측정 결과 차이 문의', '고객A', '품질', 'high', 'open', day(-1), ''],
+    ['자료 양식 변경 요청', '고객C', '요청', 'low', 'closed', null, '']
+  ];
+  for (const [title, customer, category, severity, status, due, nextAction] of samples) {
+    const p = await teamService.prepare({ title, customer, category, severity, status, due, nextAction, project: '연습 과제', summary: `${title} 건. 연습용 가상 내용이다.` });
+    if (p.ok) await teamService.team().share(p.issue); else console.error('[demo]', p.errors);
+  }
+}
+
+// 창 네 개가 오류 없이 뜨고, 대화와 도구가 실제로 이어지는지 본다. 실패하면 종료 코드 1.
+async function smoke({ app, windows, store, agent, teamService }) {
+  const problems = [];
+  const shots = process.env.CEMONG_SHOTS;
+  const watch = (name, win) => {
+    win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') problems.push(`${name}: ${e.message}`); });
+    win.webContents.on('preload-error', (_e, _p, err) => problems.push(`${name} preload: ${err.message}`));
+    win.webContents.on('render-process-gone', () => problems.push(`${name}: 화면이 죽음`));
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shoot = async (name, win) => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
+  try {
+    watch('pet', windows.pet());
+    await wait(2500);
+    await shoot('pet', windows.pet());
+    for (const name of ['chat', 'team', 'settings']) watch(name, windows.openPage(name));
+    await wait(2500);
+    const chat = windows.get('chat');
+    await chat.webContents.executeJavaScript("cemong.chat.send({ text: '고객B 회신 확인 할 일로 추가해줘', session: 'main' })");
+    for (let i = 0; i < 40 && (i < 3 || agent.busy()); i += 1) await wait(250);
+    await wait(600);
+    if (!store.todos.list({ status: 'open' }).some((t) => t.title.includes('고객B'))) problems.push('대화로 할 일이 추가되지 않음');
+    const issues = await teamService.team().list({});
+    if (issues.length !== 4) problems.push(`팀 이슈 4건이어야 하는데 ${issues.length}건`);
+    const blocked = await chat.webContents.executeJavaScript("fetch('https://example.com').then(() => false, () => true)");
+    if (!blocked) problems.push('화면에서 인터넷이 열림');
+    for (const name of ['chat', 'team', 'settings']) await shoot(name, windows.get(name));
+    await shoot('pet2', windows.pet());
+  } catch (e) { problems.push(e.stack); }
+  const real = problems.filter((p) => !/example\.com|ERR_BLOCKED|Failed to fetch/.test(p));
+  console.log(real.length ? `SMOKE FAIL\n${real.join('\n')}` : 'SMOKE OK');
+  process.exitCode = real.length ? 1 : 0;
+  app.exit(real.length ? 1 : 0);
+}
+module.exports = { seed, smoke };

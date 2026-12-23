@@ -1,0 +1,146 @@
+'use strict';
+// 창 관리. 캐릭터 창은 투명하고 항상 위에 있지만, 캐릭터 몸과 말풍선 말고는 클릭이 아래 창으로 지나간다.
+const path = require('node:path');
+const { BrowserWindow, screen } = require('electron');
+
+const PET = { width: 300, height: 340 };
+const PAGES = {
+  chat: { file: 'chat/index.html', width: 420, height: 640, minWidth: 360, minHeight: 480, frame: false },
+  settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: false },
+  team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }
+};
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+function createWindows({ getConfig, savePet, icon }) {
+  const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
+  const page = (file) => path.join(__dirname, '../renderer', file);
+  const open = new Map();
+  let pet = null;
+  let regions = [];
+  let vertical = 'up';
+  let drag = null;
+  let poll = null;
+  let ignoring = null;
+  let looking = null;
+
+  // 렌더러가 다른 주소로 이동하거나 새 창을 열지 못하게 한다.
+  function harden(win) {
+    win.webContents.on('will-navigate', (e) => e.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-attach-webview', (e) => e.preventDefault());
+    if (win.removeMenu) win.removeMenu();
+  }
+
+  function send(channel, payload) {
+    for (const win of [pet, ...open.values()]) if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  }
+
+  // 캐릭터는 창의 아래쪽(up) 또는 위쪽(down) 가운데에 있다.
+  function petBox(layout = vertical) {
+    const size = getConfig().pet.size;
+    return { x: (PET.width - size) / 2, y: layout === 'up' ? PET.height - size : 0, size };
+  }
+  function layout() { return { vertical, size: getConfig().pet.size, lowPower: getConfig().pet.lowPower }; }
+
+  // 저장된 위치(캐릭터 왼쪽 위)를 화면 안으로 맞춘다. 모니터를 뺐을 때 사라지지 않게 하려는 것이다.
+  function place(want) {
+    const size = getConfig().pet.size;
+    const area = (want ? screen.getDisplayNearestPoint({ x: Math.round(want.x + size / 2), y: Math.round(want.y + size / 2) }) : screen.getPrimaryDisplay()).workArea;
+    const at = want || { x: area.x + area.width - size - 40, y: area.y + area.height - size };
+    const x = clamp(at.x, area.x, area.x + area.width - size);
+    const y = clamp(at.y, area.y, area.y + area.height - size);
+    vertical = y - area.y < PET.height - size ? 'down' : 'up'; // 위에 말풍선 자리가 없으면 아래로
+    const box = petBox();
+    pet.setBounds({ x: Math.round(x - box.x), y: Math.round(y - box.y), ...PET });
+    pet.webContents.send('pet:layout', layout());
+    return { x: Math.round(x), y: Math.round(y) };
+  }
+  function current() {
+    const b = pet.getBounds();
+    const box = petBox();
+    return { x: b.x + box.x, y: b.y + box.y };
+  }
+
+  // 마우스 위치를 직접 확인해 클릭 통과를 정한다. 파일을 끌고 오는 중에도 동작해야 해서 이 방식을 쓴다.
+  function tick() {
+    if (!pet || pet.isDestroyed()) return;
+    let next = 600;
+    if (pet.isVisible()) {
+      const c = screen.getCursorScreenPoint();
+      const b = pet.getBounds();
+      if (drag) {
+        pet.setBounds({ x: Math.round(c.x - drag.dx), y: Math.round(c.y - drag.dy), ...PET });
+        next = 16;
+      } else {
+        const p = { x: c.x - b.x, y: c.y - b.y };
+        const hit = regions.some((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+        if (hit === ignoring || ignoring === null) { ignoring = !hit; pet.setIgnoreMouseEvents(ignoring); }
+        const box = petBox();
+        const dx = p.x - (box.x + box.size / 2);
+        const dy = p.y - (box.y + box.size / 2);
+        const near = Math.hypot(dx, dy) < 420;
+        next = near ? 50 : 200;
+        const look = near && !getConfig().pet.lowPower ? { x: Math.round(clamp(dx / 180, -1, 1) * 10) / 10, y: Math.round(clamp(dy / 180, -1, 1) * 10) / 10 } : null;
+        if (JSON.stringify(look) !== JSON.stringify(looking)) { looking = look; pet.webContents.send('pet:look', look); }
+      }
+    }
+    poll = setTimeout(tick, next);
+  }
+
+  function createPet() {
+    const cfg = getConfig().pet;
+    pet = new BrowserWindow({ ...PET, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: true, alwaysOnTop: cfg.alwaysOnTop, title: 'CE몽', icon, webPreferences: { ...prefs, backgroundThrottling: true } });
+    harden(pet);
+    pet.setIgnoreMouseEvents(true);
+    applyPet();
+    pet.loadFile(page('pet/index.html'));
+    pet.webContents.on('did-finish-load', () => { place(cfg.x === null ? null : { x: cfg.x, y: cfg.y }); if (getConfig().pet.visible) pet.showInactive(); });
+    screen.on('display-removed', () => place(current()));
+    screen.on('display-metrics-changed', () => { if (!drag) place(current()); });
+    tick();
+    return pet;
+  }
+  function applyPet() {
+    const cfg = getConfig().pet;
+    pet.setAlwaysOnTop(cfg.alwaysOnTop, 'floating');
+    if (!pet.webContents.isLoading()) { if (cfg.visible) pet.showInactive(); else pet.hide(); }
+  }
+
+  function openPage(name) {
+    const spec = PAGES[name];
+    if (!spec) return null;
+    const old = open.get(name);
+    if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
+    const { file, ...size } = spec;
+    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
+    if (name === 'chat' && pet && pet.isVisible()) { // 대화창은 캐릭터 옆에 연다
+      const at = current();
+      const area = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
+      const left = at.x - size.width - 12;
+      const x = left >= area.x ? left : at.x + getConfig().pet.size + 12;
+      win.setPosition(Math.round(clamp(x, area.x, area.x + area.width - size.width)), Math.round(clamp(at.y + getConfig().pet.size - size.height, area.y, area.y + area.height - size.height)));
+    }
+    harden(win);
+    win.loadFile(page(file));
+    win.once('ready-to-show', () => win.show());
+    win.on('closed', () => open.delete(name));
+    open.set(name, win);
+    return win;
+  }
+
+  return {
+    createPet, openPage, send, applyPet, layout,
+    pet: () => pet,
+    get: (name) => open.get(name),
+    refreshPet() { applyPet(); place(current()); },
+    resetPet() { savePet(place(null)); },
+    setRegions(list) {
+      const ok = (n) => Number.isFinite(n) && Math.abs(n) < 5000;
+      regions = (Array.isArray(list) ? list : []).slice(0, 40).filter((r) => r && [r.x, r.y, r.w, r.h].every(ok));
+    },
+    dragStart() { const c = screen.getCursorScreenPoint(); const b = pet.getBounds(); drag = { dx: c.x - b.x, dy: c.y - b.y }; clearTimeout(poll); tick(); },
+    dragEnd() { if (!drag) return; drag = null; savePet(place(current())); },
+    destroy() { clearTimeout(poll); }
+  };
+}
+module.exports = { createWindows, PET };
