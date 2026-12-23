@@ -28,6 +28,8 @@ app/main/            Electron 메인 프로세스 (Node)
   memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기)
   connectors/ index.js mailFolder.js _template.js
+  integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) mcpClient.js httpApi.js — connections.json → 동적 도구
+  diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
   computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 openDiveAdapter.js
@@ -165,6 +167,8 @@ module.exports = [{
 
 `ctx = {store, memory, knowledge, overlay, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
 
+**동적 도구(사내 연결)**: `connections.json`(팀: policy.json 옆 / 개인: 앱 데이터 폴더, 둘 다 선택)에 적은 사내 API·MCP가 `integrations/`에서 도구로 등록됩니다. 이름은 `<kind>_<id>_<tool>`(최대 40개). `risk`는 파일에 적은 대로 `read|write|external|off`이며, 분류 안 된 MCP 도구는 서버 힌트와 무관하게 `external`, 분류 안 된 API 도구는 `read`를 명시해야만 읽기입니다. `off`는 도구를 숨깁니다. 승인 카드에는 연결 이름, 대상 주소(또는 명령 전체), 도구 이름, 인자 전체를 보여줍니다. 비밀값은 파일에 `{secret}`로만 적고 실제 값은 설정 화면의 비밀 칸(암호화 저장소)에만 넣습니다. 개인 연결은 대상을 보여주고 동의한 뒤에만 켭니다. 연결 방법은 `docs/INTEGRATIONS.md`, 파일 예시는 `connections.example.json`.
+
 ## 8. 이벤트와 캐릭터 `bus.js`, `petState.js`
 
 `bus.emit(type, payload)` / `bus.on(type, fn) -> unsubscribe`
@@ -199,12 +203,16 @@ cemong.memory.list() / add({text, kind}) / remove(id)
 cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
+cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / openFile() / reload()
 cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
+cemong.app.diagnose() / openLogs()
 cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
 ```
 
 - `team.draft` → `{ok, issue, hits, by:'llm'|'rule'}`. `team.preview(issue)` → `{ok, issue, hits, errors}`: **실제 저장될 내용 그대로**. `team.share(issue)`는 화면에서 사람이 버튼을 눌러 부르는 것이라 별도 승인 카드가 없고, 저장 직전에 정규화와 가리기를 한 번 더 합니다.
 - `team.list` → `{ok, issues, me:authorId}`, `team.overview` → `{ok, overview, me}`, `team.status` → `{ok, connected, dir, name, categories, customers, broken}`.
+- `connections.list` → `{ok, items, errors:[string], file}`. 항목은 `{id, label, kind:'mcp'|'api', source:'team'|'mine', target, enabled, needsSecret, hasSecret, status:'off'|'checking'|'ok'|'error', error, tools:[{name,label,description,risk,classified}]}`. 연결 상태나 도구가 바뀌면 `data:changed`에 `{kind:'connections'}`를 보냅니다. `connections.test(id)` → `{ok, message|error, toolCount}`.
+- `app.diagnose` → `{ok, items:[{id,label,status:'ok'|'warn'|'fail'|'skip',detail,fix}], text}`. `text`는 가림을 마친 공유용 보고서입니다.
 - 나머지 목록은 `{ok, items}`, 단건은 `{ok, item}`.
 
 `pet:state` = `{state, bubble: null | {text, actions:[{id,label}], ttlMs}}`
@@ -232,13 +240,14 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   llm:{baseUrl, model, temperature, maxTokens, timeoutSec, maxContextChars, toolMode:'auto'|'native'|'text'},
   pet:{x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
-  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,computer: bool},
+  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
+  connections:{disabled:[], enabledMine:[], allowedHosts:[]},
   app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
 ```
 
-`policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다.
+`policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다. 사내 연결은 `connections.json`에서 읽습니다(팀: policy.json 옆, 개인: 앱 데이터 폴더, 둘 다 선택). `connections.disabled`은 팀 연결 중 끈 것, `enabledMine`은 동의하고 켠 내 연결, `allowedHosts`는 정책으로 허용 주소를 고정할 때 씁니다. 이 파일에도 키·비밀을 넣지 않습니다.
 
 ## 11. PC 제어 `computer/`
 

@@ -1,0 +1,389 @@
+'use strict';
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { loadConnections, hash } = require('./schema');
+const { createMcpClient } = require('./mcpClient');
+const {
+  callApi, probeApi, friendly, ConnectionError,
+  DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
+} = require('./httpApi');
+const {
+  secretMap, missingSecrets, resolveSecretTargets, secretForms,
+  toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
+} = require('./format');
+
+const MAX_TOOLS = 40;
+const failure = (error) => ({ ok: false, error });
+const changedDefinition = '연결이나 도구 설정이 바뀌었어. 다시 확인해 줘.';
+const consent = (e) => e.id + ':' + e.fingerprint;
+
+function createIntegrations({
+  file, teamFiles = [], config, secrets, fetch, openPath,
+  onChange = () => {}, active = true,
+  timeoutMs, connectTimeoutMs, callTimeoutMs, listTimeoutMs = 30000
+}) {
+  const baseConnectMs = connectTimeoutMs ?? timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+  const baseCallMs = callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
+  const entryConnectMs = (e) => e.timeoutSec !== undefined ? e.timeoutSec * 1000 : baseConnectMs;
+  const entryCallMs = (e) => e.timeoutSec !== undefined ? e.timeoutSec * 1000 : baseCallMs;
+  const entryListMs = (e) => e.timeoutSec !== undefined ? Math.min(listTimeoutMs, e.timeoutSec * 1000) : listTimeoutMs;
+
+  let entries = new Map();
+  let states = new Map();
+  let errors = [];
+  let closed = false;
+  const displayed = new Map();
+  const dynamicName = createNamer();
+
+  const preferences = () => config.get().connections;
+  const policy = () => config.policy?.();
+  const hasAllSecrets = (e) => !e.requiresSecret || missingSecrets(secrets, e).length === 0;
+  const keysFor = (e) => secretForms(e, secretMap(secrets, e));
+  // 정책 파일이 깨졌으면 허용 목록을 믿을 수 없으므로 모두 막는다.
+  const hostAllowed = (e) => !policy()?.broken && isHostAllowed(e, policy(), preferences());
+  const enabled = (e) => {
+    if (!active || closed || config.get().capabilities.connections !== true || !hostAllowed(e)) return false;
+    const p = preferences();
+    return e.source === 'team' ? !p.disabled.includes(e.id) : p.enabledMine.includes(consent(e));
+  };
+  const ready = (e) => enabled(e) && hasAllSecrets(e);
+  const emitChange = (state) => { if (!state || states.get(state.entry.id) === state) onChange(); };
+
+  function setStatus(state, status, error = '') {
+    if (state.status === status && state.error === error) return;
+    state.status = status;
+    state.error = error;
+    emitChange(state);
+  }
+
+  // 도구가 일시적으로 끊겨도 이름과 사양을 보존해 엔진을 다시 띄우지 않는다.
+  function load() {
+    const loaded = loadConnections(teamFiles, file);
+    const next = new Map();
+    for (const [id, entry] of loaded.entries) {
+      const old = states.get(id);
+      const state = old?.entry.fingerprint === entry.fingerprint ? old : {
+        entry, list: entry.kind === 'api' ? entry.tools : [], status: 'checking',
+        error: '', note: '', lastTest: null, probed: false, life: new AbortController()
+      };
+      next.set(id, state);
+      if (old && old !== state) stop(old);
+    }
+    for (const [id, old] of states) if (!next.has(id)) stop(old);
+    entries = loaded.entries;
+    states = next;
+    errors = loaded.errors;
+    sync();
+  }
+
+  function stop(state) {
+    state.life.abort();
+    state.client?.close();
+    state.client = undefined;
+    state.task = undefined;
+  }
+
+  function sync() {
+    for (const state of states.values()) {
+      const e = state.entry;
+      if (!ready(e)) {
+        if (!state.life.signal.aborted) stop(state);
+        let error = '';
+        if (!hostAllowed(e)) error = '팀 정책에서 이 서버 주소를 허용하지 않아.';
+        else if (enabled(e)) {
+          const missing = missingSecrets(secrets, e);
+          error = missing.length > 1
+            ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
+            : '설정에서 이 연결의 키를 넣어줘.';
+        }
+        setStatus(state, error ? 'error' : 'off', error);
+      } else if (state.life.signal.aborted) {
+        state.life = new AbortController();
+        state.retryAt = 0;
+        state.probed = false;
+        setStatus(state, 'checking');
+      }
+    }
+  }
+
+  function client(state) {
+    const e = state.entry;
+    state.client ||= createMcpClient({
+      entry: e, fetch, getSecret: () => secretMap(secrets, e),
+      connectTimeoutMs: entryConnectMs(e), callTimeoutMs: entryCallMs(e), listTimeoutMs: entryListMs(e),
+      onToolsChanged: () => {
+        if (state.task) state.dirty = true;
+        else refresh(state, true, { background: true }).catch(() => {});
+      },
+      onDisconnect: (error) => setStatus(state, 'error', friendly(error))
+    });
+    return state.client;
+  }
+
+  function refresh(state, force = false, { background = false, recordTest = false } = {}) {
+    if (state.task) return state.task;
+    const e = state.entry;
+    if (!ready(e) || state.life.signal.aborted) return Promise.reject(new ConnectionError('먼저 연결을 켜고 키를 확인해 줘.'));
+    if (!force && (state.status === 'ok' || state.retryAt > Date.now())) {
+      return Promise.resolve({ message: state.lastTest?.ok ? state.lastTest.message : '연결됐어.' });
+    }
+    const life = state.life;
+    // 이미 정상 연결된 뒤의 백그라운드 갱신은 목록이 같으면 불필요한 변경 알림을 내지 않는다.
+    if (!background || state.status !== 'ok') setStatus(state, 'checking');
+    state.task = Promise.resolve().then(async () => {
+      try {
+        let message = '연결됐어.';
+        let changed = false;
+        if (e.kind === 'mcp') {
+          const rawList = await client(state).list(life.signal);
+          if (life.signal.aborted) return { message };
+          const keys = [...keysFor(e), ...(state.client?.sensitive() || [])];
+          const { tools: nextList, skipped } = safeTools(e, rawList, keys);
+          const nextNote = formatSkipped(skipped);
+          if (hash(nextList) !== hash(state.list)) { state.list = nextList; changed = true; }
+          if (nextNote !== state.note) { state.note = nextNote; changed = true; }
+        } else {
+          state.probed = true;
+          const probe = await probeApi({
+            fetch, entry: e, secrets: secretMap(secrets, e), signal: life.signal, timeoutMs: entryConnectMs(e)
+          });
+          if (life.signal.aborted) return { message: probe.message };
+          message = probe.message;
+          const nextNote = probe.partial ? probe.message : '';
+          if (nextNote !== state.note) { state.note = nextNote; changed = true; }
+        }
+        if (state.status !== 'ok' || state.error !== '') { state.status = 'ok'; state.error = ''; changed = true; }
+        if (recordTest) { state.lastTest = { ok: true, message, at: new Date().toISOString() }; changed = true; }
+        if (changed) emitChange(state);
+        return { message };
+      } catch (err) {
+        if (!life.signal.aborted) {
+          const errMsg = friendly(err);
+          state.retryAt = Date.now() + 2000;
+          let changed = state.status !== 'error' || state.error !== errMsg;
+          state.status = 'error';
+          state.error = errMsg;
+          if (recordTest) { state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() }; changed = true; }
+          if (changed) emitChange(state);
+        }
+        throw err;
+      } finally {
+        if (state.life === life && !life.signal.aborted) {
+          state.task = undefined;
+          if (state.dirty) { state.dirty = false; queueMicrotask(() => refresh(state, true, { background: true }).catch(() => {})); }
+        }
+      }
+    });
+    return state.task;
+  }
+
+  function build(state, tool, name) {
+    const e = state.entry;
+    const bind = { fingerprint: e.fingerprint, tool: tool.name };
+    const label = e.label + ' · ' + tool.name;
+    const check = () => {
+      const latest = loadConnections(teamFiles, file).entries.get(e.id);
+      const live = states.get(e.id);
+      const spec = live?.list.find((t) => t.name === tool.name);
+      if (live !== state || !latest || latest.fingerprint !== e.fingerprint || !ready(e) || !spec || hash(spec) !== hash(tool)) {
+        throw new ConnectionError(changedDefinition);
+      }
+    };
+    return {
+      name, label, description: tool.description, risk: tool.risk, capability: 'connections', parameters: tool.parameters,
+      confirmAfterReading: true,
+      preview: (args) => ({ title: label + ', 실행할까?', body: [e.target, '도구 ' + tool.name, JSON.stringify(args, null, 2)].join('\n'), bind }),
+      async run(args, ctx) {
+        const life = state.life;
+        try {
+          if ((tool.risk !== 'read' || ctx.tainted) && (ctx.approved?.fingerprint !== bind.fingerprint || ctx.approved?.tool !== bind.tool)) {
+            throw new ConnectionError(changedDefinition);
+          }
+          check();
+          const signal = AbortSignal.any([life.signal, ...(ctx.signal ? [ctx.signal] : [])]);
+          signal.throwIfAborted();
+          const currentSecrets = secretMap(secrets, e);
+          const keys = secretForms(e, currentSecrets);
+          if (e.kind === 'api') {
+            const r = await callApi({ fetch, entry: e, tool, args, secrets: currentSecrets, signal, timeoutMs: entryCallMs(e) });
+            state.probed = true;
+            setStatus(state, 'ok');
+            return toolResult(e, tool, r.value, tool.risk === 'read' || r.confirmed, keys);
+          }
+          const r = await client(state).call(tool.name, args, { signal, read: tool.risk === 'read', check });
+          signal.throwIfAborted();
+          if (!r || typeof r !== 'object' || !Array.isArray(r.content) && !Object.hasOwn(r, 'structuredContent')) {
+            throw new ConnectionError('MCP 응답 형식을 확인해 줘.');
+          }
+          setStatus(state, 'ok');
+          return toolResult(e, tool, mcpText(r), tool.risk === 'read', [...keys, ...client(state).sensitive()], !r.isError);
+        } catch (err) {
+          const summary = friendly(err);
+          if (e.kind === 'api' && !life.signal.aborted && !ctx.signal?.aborted && (!(err instanceof ConnectionError) || err.status)) {
+            setStatus(state, 'error', summary);
+          }
+          return { ok: false, verified: false, summary };
+        }
+      }
+    };
+  }
+
+  function exposure(discover = false) {
+    const tools = [];
+    let overflow = 0;
+    for (const state of [...states.values()].sort((a, b) => a.entry.id.localeCompare(b.entry.id, 'en'))) {
+      const e = state.entry;
+      if (!ready(e)) continue;
+      if (discover && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
+      for (const tool of state.list) {
+        if (tool.risk === 'off') continue;
+        const name = dynamicName(e, tool);
+        if (name && tools.length < MAX_TOOLS) tools.push(build(state, tool, name));
+        else overflow++;
+      }
+    }
+    return { tools, overflow };
+  }
+
+  async function action(fn) {
+    try { return await fn(); } catch (e) { return failure(friendly(e)); }
+  }
+
+  load();
+  return {
+    allowed(url) {
+      if (!active || closed) return false;
+      let origin;
+      try { origin = new URL(url).origin; } catch { return false; }
+      return [...entries.values()].some((e) => e.origin === origin && enabled(e));
+    },
+    tools: () => exposure(true).tools,
+    get: (name) => exposure().tools.find((t) => t.name === name) || null,
+    // 앱 시작 뒤 켜진 연결을 백그라운드에서 미리 확인한다. 실패해도 앱에 영향을 주지 않는다.
+    warmUp() {
+      if (!active || closed) return Promise.resolve();
+      sync();
+      const tasks = [];
+      for (const state of states.values()) {
+        if (!ready(state.entry)) continue;
+        if (state.entry.kind === 'api') state.probed = true;
+        tasks.push(refresh(state, false, { background: true }).catch(() => {}));
+      }
+      return Promise.allSettled(tasks).then(() => {});
+    },
+    list() {
+      sync();
+      const { overflow } = exposure(true);
+      const items = [...states.values()].map((state) => {
+        const e = state.entry;
+        // API 연결이 '확인 중'에 머물지 않게 처음 한 번 뒤에서 확인한다.
+        if (e.kind === 'api' && ready(e) && !state.probed && state.status === 'checking') {
+          state.probed = true;
+          refresh(state, false, { background: true }).catch(() => {});
+        }
+        displayed.set(e.id, e.fingerprint);
+        return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e) });
+      });
+      return { ok: true, items, errors: [...errors, ...(overflow ? ['연결 도구는 40개까지만 쓸 수 있어. ' + overflow + '개를 숨겼어.'] : [])], file };
+    },
+    setEnabled: (id, value) => action(() => {
+      load();
+      const e = entries.get(id);
+      if (!e || typeof value !== 'boolean') return failure('연결과 켜기 값을 확인해 줘.');
+      if (value && e.source === 'mine' && displayed.get(id) !== e.fingerprint) return failure(changedDefinition);
+      if (value && !hostAllowed(e)) return failure('팀 정책에서 이 서버 주소를 허용하지 않아.');
+      const before = preferences();
+      const field = e.source === 'team' ? 'disabled' : 'enabledMine';
+      const revised = new Set(before[field].filter((v) => e.source === 'team' ? v !== id : !v.startsWith(id + ':')));
+      if (e.source === 'team' ? !value : value) revised.add(e.source === 'team' ? id : consent(e));
+      config.set({ connections: { [field]: [...revised] } });
+      sync();
+      const state = states.get(id);
+      if (!value) { state.probed = false; state.lastTest = null; state.note = ''; }
+      onChange();
+      const now = preferences()[field].includes(e.source === 'team' ? id : consent(e));
+      if ((e.source === 'team' ? !now : now) !== value) return failure('팀 정책에서 이 설정을 바꿀 수 없게 했어.');
+      if (value && ready(e) && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
+      return { ok: true, message: value ? '연결을 켰어.' : '연결을 껐어.', toolCount: state.list.length };
+    }),
+    setSecret: (id, value, name) => action(() => {
+      load();
+      const e = entries.get(id);
+      if (!e?.requiresSecret || typeof value !== 'string' || value.length > 8192 || /[\r\n\0]/.test(value)) {
+        return failure('연결과 키 형식을 확인해 줘.');
+      }
+      if (name !== undefined && typeof name !== 'string') return failure('비밀값 이름을 확인해 줘.');
+      if (displayed.has(id) && displayed.get(id) !== e.fingerprint) return failure(changedDefinition);
+      const resolved = resolveSecretTargets(e, value, name);
+      if (!resolved.ok) return resolved;
+      if (value && resolved.targets.some((s) => s.kind === 'basic') && !value.includes(':')) {
+        return failure('사용자 이름과 비밀번호를 콜론으로 이어서 넣어줘.');
+      }
+      for (const spec of resolved.targets) {
+        const result = secrets.setNamed(id + ':' + spec.name, e.binding, value);
+        if (!result.ok) return result;
+      }
+      if (!value && e.secretSpecs.length === 1 && secrets.getNamed(id, e.binding)) {
+        const cleared = secrets.setNamed(id, e.binding, '');
+        if (!cleared.ok) return cleared;
+      }
+      const state = states.get(id);
+      stop(state);
+      state.probed = false;
+      state.lastTest = null;
+      if (e.kind === 'mcp') { state.list = []; state.note = ''; }
+      sync();
+      onChange();
+      if (ready(e) && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
+      return { ok: true, message: value ? '키를 저장했어.' : '키를 지웠어.', toolCount: state.list.length };
+    }),
+    test: (id) => action(async () => {
+      load();
+      const state = states.get(id);
+      if (!state) return failure('그 연결을 찾지 못했어.');
+      const life = state.life;
+      if (!ready(state.entry) || life.signal.aborted) {
+        const errMsg = !hostAllowed(state.entry) ? '팀 정책에서 이 서버 주소를 허용하지 않아.' : '먼저 연결을 켜고 키를 확인해 줘.';
+        state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
+        onChange();
+        return failure(errMsg);
+      }
+      try {
+        const res = await refresh(state, true, { recordTest: true });
+        if (life.signal.aborted || states.get(id) !== state) return failure(changedDefinition);
+        const message = res?.message || '연결됐어.';
+        if (!state.lastTest || !state.lastTest.ok || state.lastTest.message !== message) {
+          state.lastTest = { ok: true, message, at: new Date().toISOString() };
+          onChange();
+        }
+        return { ok: true, message, toolCount: state.list.length };
+      } catch (err) {
+        const errMsg = friendly(err);
+        if (!life.signal.aborted && states.get(id) === state && (!state.lastTest || state.lastTest.ok || state.lastTest.message !== errMsg)) {
+          state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
+          onChange();
+        }
+        return failure(errMsg);
+      }
+    }),
+    openFile: () => action(async () => {
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      try { await fsp.writeFile(file, '{\n  "schema": 1,\n  "mcp": [],\n  "api": []\n}\n', { flag: 'wx' }); }
+      catch (e) { if (e.code !== 'EEXIST') throw e; }
+      return await openPath(file) ? failure('설정 파일을 열지 못했어. 기본 편집기를 확인해 줘.') : { ok: true };
+    }),
+    reload: () => action(() => { load(); onChange(); return { ok: true }; }),
+    sync,
+    wipe() {
+      for (const state of states.values()) {
+        stop(state); state.probed = false; state.lastTest = null; state.note = '';
+        if (state.entry.kind === 'mcp') state.list = [];
+      }
+      sync();
+      onChange();
+    },
+    close() { closed = true; for (const state of states.values()) stop(state); }
+  };
+}
+
+module.exports = { createIntegrations };

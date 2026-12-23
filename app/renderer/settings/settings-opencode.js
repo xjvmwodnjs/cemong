@@ -84,12 +84,29 @@
         } else {
           resultBox.className = 'status-box is-error';
           resultBox.textContent = (res && res.error) || '연결이 안 됐어. OpenCode 로그인과 고른 모델을 확인해 줘.';
+          showDiagHint();
         }
         renderStats();
       }
     });
 
     const statsLine = ui.el('p', { className: 'oc-stats' });
+
+    // OpenCode가 안 될 때만 진단 안내를 보여준다. 필수 단계가 아니라 그냥 지나가도 돼.
+    const diagSlot = ui.el('div', { className: 'diag-list' });
+    const diagBtn = ui.el('button', {
+      type: 'button',
+      className: 'btn btn-ghost btn-sm hidden',
+      onClick: async () => {
+        diagBtn.disabled = true;
+        ui.clear(diagSlot);
+        diagSlot.appendChild(ui.el('p', { className: 'field-help', text: '이 PC를 점검하는 중이야... 금방 끝나!' }));
+        const res = await ctx.diagnose();
+        diagBtn.disabled = false;
+        root.CEmongSettingsDiagnose.renderResult(diagSlot, res, { compact: true });
+      }
+    }, ui.icon('sparkles', 14), ui.el('span', { text: '진단으로 원인 찾기' }));
+    function showDiagHint() { diagBtn.classList.remove('hidden'); }
 
     // 설치 위치와 버전만 본다. AI를 부르지 않는다.
     async function refreshInspect() {
@@ -102,6 +119,7 @@
         statusDot.className = 'oc-dot is-bad';
         statusText.textContent = 'OpenCode를 못 찾았어';
         statusHelp.textContent = (res && res.error) || '이 PC에서 OpenCode를 못 찾았어.';
+        showDiagHint();
       }
     }
 
@@ -249,7 +267,9 @@
       lockedProviders ? null : confirmHelp,
       ui.el('div', { className: 'input-row' }, testBtn),
       resultBox,
-      statsLine
+      statsLine,
+      ui.el('div', { className: 'input-row' }, diagBtn),
+      diagSlot
     );
   }
 

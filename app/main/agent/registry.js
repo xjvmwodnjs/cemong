@@ -29,13 +29,14 @@ function loadTools(dir = path.join(__dirname, 'tools')) {
   return tools;
 }
 
-function createRegistry({ getConfig, tools = loadTools() }) {
+function createRegistry({ getConfig, tools = loadTools(), integrations }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
+  const list = () => [...tools.values(), ...(integrations?.tools().filter((t) => !tools.has(t.name)) || [])];
   return {
-    get: (name) => { const t = tools.get(name); return t && enabled(t) ? t : null; },
-    all: () => [...tools.values()],
+    get: (name) => { const t = tools.get(name) || integrations?.get(name); return t && enabled(t) ? t : null; },
+    all: list,
     // LLM에게는 켜진 도구만 보여준다.
-    specs: () => [...tools.values()].filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+    specs: () => list().filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
   };
 }
 

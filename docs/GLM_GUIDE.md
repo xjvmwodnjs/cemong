@@ -28,6 +28,7 @@
 | 하고 싶은 것 | 하는 법 |
 |---|---|
 | CE몽이 할 수 있는 일 | `app/main/agent/tools/_template.js`를 복사. 자동 등록됨 |
+| 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. `connections.json`(연결 파일)에 적으면 동적 도구가 생긴다. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |
 | 자료가 들어오는 곳(메일 API, 봇) | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 |
 | 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |

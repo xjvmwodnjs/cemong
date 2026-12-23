@@ -92,6 +92,11 @@
 
   // 공유 컨텍스트 객체를 만들어 마법사와 전체 설정 카드에 넘긴다.
   function makeContext() {
+    // connections API가 아직 없는 실행에서도 친근한 실패 문구로 막히게 한다.
+    const connFn = (name) => async (...args) => (api && api.connections && typeof api.connections[name] === 'function'
+      ? api.connections[name](...args)
+      : { ok: false, error: '이 실행에서는 사내 연결 기능이 아직 준비 안 됐어. 최신 배포본에서 쓸 수 있어!' });
+
     return {
       settings: state.settings,
       policy: state.policy,
@@ -106,6 +111,19 @@
         stats: async () => (api && api.opencode && api.opencode.stats ? api.opencode.stats() : { ok: false }),
         pick: async () => (api && api.opencode && api.opencode.pick ? api.opencode.pick() : { ok: false, error: '이 화면 미리보기에서는 위치를 고를 수 없어.' })
       },
+      // 사내 연결. 백엔드가 아직 붙지 않은 실행(구버전 배포본)에서도 화면이 죽지 않게 감싼다.
+      connections: {
+        list: connFn('list'),
+        setEnabled: connFn('setEnabled'),
+        setSecret: connFn('setSecret'),
+        test: connFn('test'),
+        openFile: connFn('openFile'),
+        reload: connFn('reload')
+      },
+      // 진단과 기록 폴더. 같은 이유로 감싼다.
+      diagnose: async () => (api && api.app && api.app.diagnose ? api.app.diagnose() : { ok: false, error: '이 실행에서는 진단이 아직 준비 안 됐어. 최신 배포본에서 쓸 수 있어!' }),
+      openLogs: async () => (api && api.app && api.app.openLogs ? api.app.openLogs() : { ok: false, error: '기록 폴더 열기는 최신 배포본에서 쓸 수 있어.' }),
+      copyText: async (text) => (api && api.app && api.app.copy ? api.app.copy(text) : { ok: false, error: '복사를 하지 못했어. 결과를 직접 긁어서 보내줘.' }),
       pickFolder: async (purpose) => {
         if (!api || !api.settings || !api.settings.pickFolder) return '';
         const res = await api.settings.pickFolder(purpose);

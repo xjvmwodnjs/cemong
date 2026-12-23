@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('cemong', {
     get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
     testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy')
   },
+  connections: {
+    list: () => call('connections:list'),
+    setEnabled: (id, value) => call('connections:setEnabled', { id, value }),
+    setSecret: (id, value, name) => call('connections:setSecret', { id, value, name }),
+    test: (id) => call('connections:test', id), openFile: () => call('connections:openFile'),
+    reload: () => call('connections:reload')
+  },
   app: {
     open: (n) => call('app:open', n), info: () => call('app:info'), exportData: () => call('app:exportData'),
     wipeData: () => call('app:wipeData'), close: () => call('app:close'), copy: (t) => call('app:copy', t),
