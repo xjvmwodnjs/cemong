@@ -12,7 +12,8 @@ const DEFAULTS = {
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
-  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false },
+  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true },
+  connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '' },
@@ -46,7 +47,7 @@ function mergeValid(base, patch, prefix = '') {
     const val = patch[key];
     const name = prefix + key;
     if (Array.isArray(cur)) {
-      if (Array.isArray(val) && val.every((v) => typeof v === 'string')) out[key] = val.slice(0, 50);
+      if (Array.isArray(val) && val.every((v) => typeof v === 'string')) out[key] = val.slice(0, name.startsWith('connections.') ? 2000 : 50);
     } else if (cur && typeof cur === 'object') {
       out[key] = mergeValid(cur, val, `${name}.`);
     } else if (name === 'pet.x' || name === 'pet.y') {

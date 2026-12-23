@@ -86,10 +86,11 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
     if (closed) throw new EngineError('CE몽이 꺼지는 중이야.', 'closed');
     const cfg = structuredClone(getConfig().opencode);
     const persona = buildPersona(getConfig());
-    const tools = registry.specs().map((s) => s.function.name);
+    const specs = registry.specs().map(({ function: f }) => ({ name: f.name, description: f.description, parameters: f.parameters }));
+    const tools = specs.map((s) => s.name);
     const model = checkModel(cfg);
     if (!model.ok) throw new EngineError(model.error, 'setup');
-    const next = JSON.stringify([cfg.path, cfg.model, cfg.allowedProviders, cfg.transport, persona, tools]);
+    const next = JSON.stringify([cfg.path, cfg.model, cfg.allowedProviders, cfg.transport, persona, specs]);
     if (transport?.alive() && signature === next) return transport;
     if (transport?.alive() && active > 1) throw new EngineError('설정이 바뀌었어. 지금 하던 일이 끝나면 다시 해줘!', 'busy'); // 다른 답을 끊지 않는다
     starting = (async () => {
