@@ -1,6 +1,6 @@
 'use strict';
 
-const { validateAction, checkMode, isAlwaysBlocked } = require('./modes');
+const { validateAction, checkMode, isAlwaysBlocked, canOpen } = require('./modes');
 const stopped = { ok: false, verified: false, summary: 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.' };
 
 // 상위 승인 게이트가 호출할 단일 실행 경계를 만든다.
@@ -50,10 +50,13 @@ function createComputer({ getConfig, adapters }) {
   }
 
   // 입력값, 상시 금지, 모드 순으로 검사한 뒤 한 번에 한 동작만 실행한다.
-  async function perform(raw) {
+  // signal: 대화의 멈추기. handle: 승인할 때 본 창 번호.
+  async function perform(raw, { signal, handle = null } = {}) {
+    if (signal?.aborted) return stopped;
     const { ok, action, error } = validateAction(raw);
     if (!ok) return failure(error);
     if (isAlwaysBlocked(action)) return failure('이 앱이나 단축키는 실행할 수 없어. 다른 동작을 골라 줘.');
+    if (action.type === 'launch' && !canOpen(action.target, getConfig()?.computer?.urlHosts)) return failure('열어도 되는 주소 목록에 없어서 멈췄어.');
     const { mode, adapter } = selection();
     const decision = checkMode(mode, action);
     if (!decision.allowed) {
@@ -65,15 +68,18 @@ function createComputer({ getConfig, adapters }) {
     isStopped = false;
     const controller = new AbortController();
     active = { controller, adapter };
+    const onAbort = () => { stop(); };
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const cancelled = new Promise((resolve) => {
         controller.signal.addEventListener('abort', () => resolve(stopped), { once: true });
       });
-      const result = await Promise.race([cancelled, adapter.perform(action)]);
+      const result = await Promise.race([cancelled, adapter.perform(action, { handle })]);
       return controller.signal.aborted ? stopped : result;
     } catch {
       return controller.signal.aborted ? stopped : failure('PC 동작을 실행하지 못했어. 어댑터 상태를 확인해 줘.');
     } finally {
+      signal?.removeEventListener('abort', onAbort);
       active = undefined;
     }
   }

@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('cemong', {
     menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
   },
   chat: {
-    send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s),
+    send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s), resume: () => call('chat:resume'),
     clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on)
   },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },

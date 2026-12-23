@@ -100,6 +100,20 @@ public static class CemongDesktop {
     return move;
   }
 
+  [StructLayout(LayoutKind.Sequential)] struct Pixel { public int x, y; }
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pixel point);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+  // 승인한 창이 맨 앞인지, 누를 자리도 그 창(또는 그 창의 메뉴)인지 본다.
+  public static bool IsActive(IntPtr hwnd) { return GetForegroundWindow() == hwnd; }
+  public static bool OwnsPoint(IntPtr hwnd, double x, double y) {
+    var pixel = new Pixel {
+      x = (int)Math.Round(x * (GetSystemMetrics(0) - 1) / 1000), y = (int)Math.Round(y * (GetSystemMetrics(1) - 1) / 1000)
+    };
+    var hit = WindowFromPoint(pixel);
+    return hit != IntPtr.Zero && GetAncestor(hit, 3) == GetAncestor(hwnd, 3);
+  }
+
   // 활성 창을 확인하기 전에 마우스 이벤트를 준비한다.
   public static Input MouseEvent(uint flags, int data) {
     return new Input { data = new InputData { mouse = new Mouse { flags = flags, data = data } } };
@@ -313,6 +327,14 @@ function Send-DesktopInput($command) {
   if ($null -ne $command.expectWindow) {
     $current = [CemongDesktop]::Title([CemongDesktop]::GetForegroundWindow())
     if ($current -cne $command.expectWindow) { return @{ ok = $false; code = 'window_changed' } }
+  }
+  if ($null -ne $command.boundHandle) {
+    $bound = [IntPtr]::new([long]$command.boundHandle)
+    if (![CemongDesktop]::IsActive($bound)) { return @{ ok = $false; code = 'window_changed' } }
+    foreach ($pair in @(@('x', 'y'), @('from_x', 'from_y'), @('to_x', 'to_y'))) {
+      $x = $command.($pair[0]); $y = $command.($pair[1])
+      if ($null -ne $x -and ![CemongDesktop]::OwnsPoint($bound, $x, $y)) { return @{ ok = $false; code = 'window_changed' } }
+    }
   }
   return @{ ok = [CemongDesktop]::Send($inputs); verified = $false }
 }

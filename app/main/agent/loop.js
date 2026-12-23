@@ -47,6 +47,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
     if (seen.get(key) > 2) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
+    ctx.approved = null;
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {
         report('denied', '안 하기로 했어');
@@ -57,7 +58,9 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
       report('running');
       const r = await tool.run(checked.args, ctx);
       const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
-      report(result.ok ? 'done' : 'failed', result.summary);
+      // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
+      if (result.data && (['team', 'window'].includes(tool.capability) || String(result.data).includes('<자료'))) ctx.tainted = true;
+      report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
       return result;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
@@ -77,7 +80,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     const ctx = { ...baseCtx, session, signal: controller.signal, now };
     const seen = new Map();
     let didWork = false;
-    let lastFailed = false;
+    const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
     send({ type: 'start', session });
     try {
       const budget = config.llm.maxContextChars;
@@ -98,11 +101,15 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
           onEvent: (e) => send(e.type === 'reasoning' ? { type: 'reasoning' } : e)
         });
         controller.signal.throwIfAborted();
+        // 길이 제한에 걸려 잘린 답의 도구 호출은 온전하지 않을 수 있어 실행하지 않는다.
+        if (reply.toolCalls.length && ['length', 'content_filter'].includes(reply.finishReason)) {
+          throw Object.assign(new Error('답이 길어서 중간에 잘렸어. 일을 조금 나눠서 부탁해 줄래?'), { name: 'LlmError' });
+        }
         if (!reply.toolCalls.length || lastChance) {
           const content = reply.content || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
           store.chat.append({ session, role: 'assistant', content });
           send({ type: 'final', content });
-          bus.emit(didWork && !lastFailed ? 'action_completed_verified' : 'idle');
+          bus.emit(didWork && !unresolved.size ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
         }
         const calls = reply.toolCalls.slice(0, MAX_CALLS_PER_STEP);
@@ -112,7 +119,9 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
         for (const call of calls) {
           const result = await runTool(call, ctx, send, seen);
           const tool = registry.get(call.name);
-          if (tool && tool.risk !== 'read' && !result.denied) { lastFailed = !(result.ok && result.verified); didWork ||= result.ok && result.verified; }
+          if (tool && tool.risk !== 'read') {
+            if (result.ok && result.verified) { didWork = true; unresolved.delete(tool.name); } else unresolved.add(tool.name);
+          }
           messages.push({ role: 'tool', tool_call_id: call.id, content: clip(JSON.stringify(result), RESULT_LIMIT) });
         }
         trimToolResults(messages, budget);

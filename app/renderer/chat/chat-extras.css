@@ -23,6 +23,7 @@
   border-color: var(--mint-border);
 }
 
+.tool-chip.is-sent,
 .tool-chip.is-failed {
   background: var(--danger-bg);
   border-color: var(--danger-border);

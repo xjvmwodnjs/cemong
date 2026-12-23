@@ -113,10 +113,16 @@ module.exports = [{
   parameters: {type:'object', properties:{...}, required:[...]},
   risk: 'read',                  // read | personal | sensitive | write | external | control
   capability: 'todo',            // 설정에서 끌 수 있는 단위
-  preview(args, ctx) { return {title, body, confirmLabel} },   // sensitive 이상은 필수
+  preview(args, ctx) { return {title, body, confirmLabel, bind} },   // sensitive 이상은 필수. async 가능
   async run(args, ctx) { return {ok, verified, summary, data} }
 }];
 ```
+
+**승인과 실행을 묶기**: 승인을 기다리는 동안 창, 폴더, 바로가기가 바뀔 수 있습니다. `preview`가 `bind`에 담은 대상(창 번호, 실제 경로, 정규화된 이슈)은 `run`의 `ctx.approved`로 옵니다. `run`은 지금 상태가 `ctx.approved`와 다르면 실행하지 말고 멈춥니다. `preview`에서 `throw new Error('...')`를 하면 승인 카드 없이 모델에게 이유가 돌아갑니다.
+
+**남이 쓴 글을 읽은 뒤**: 한 번의 요청 안에서 메일, 창, 팀 글을 읽었다면 `confirmAfterReading: true`인 도구는 `personal`이어도 승인을 받습니다. 기억이나 완료 표시처럼 조용히 남는 변경에 붙입니다.
+
+**결과 표시**: `ok && verified`만 완료 체크, `ok && !verified`는 "확인 필요"로 보입니다.
 
 | risk | 승인 | 예 |
 |---|---|---|
@@ -191,7 +197,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
-  team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive'},
+  team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
   app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
 ```
 
@@ -206,4 +212,4 @@ adapter = { id, async available()->{ok, reason}, async listWindows()->[{handle,t
             async perform(action)->{ok, verified, summary}, async stop() }
 ```
 
-기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다.
+기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다. 입력 직전에 승인한 창이 맨 앞인지, 누를 자리가 그 창인지 다시 확인합니다. 웹 주소는 `computer.urlHosts`에 적힌 사이트만 엽니다.

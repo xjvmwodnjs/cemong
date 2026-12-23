@@ -8,7 +8,7 @@ const { createBus } = require('./bus');
 const { createPetState } = require('./petState');
 const { createConfig } = require('./config');
 const { createSecrets } = require('./secrets');
-const { createGuardedFetch, isAllowed } = require('./netGuard');
+const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
 const { createRegistry } = require('./agent/registry');
@@ -44,10 +44,11 @@ function start() {
   fs.mkdirSync(data, { recursive: true });
   // 정책 파일: 실행 파일 옆(배포본) 또는 앱 폴더
   const policyFiles = [path.join(app.getAppPath(), 'policy.json'), path.join(path.dirname(app.getPath('exe')), 'policy.json')];
+  if (DEMO) require('./demo').cleanOld(data);
   const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: DEMO ? [] : policyFiles });
   const getConfig = config.get;
   nativeTheme.themeSource = getConfig().app.theme;
-  const secrets = createSecrets(path.join(data, 'key.bin'));
+  const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   const store = openStore(path.join(data, 'cemong.db'));
   const bus = createBus();
   const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/cemong/icon.png'));
@@ -125,6 +126,7 @@ function start() {
       if (before.pet.dnd !== next.pet.dnd) { hush(); bus.emit(next.pet.dnd ? 'dnd_on' : 'dnd_off'); }
       if (['size', 'visible', 'alwaysOnTop', 'lowPower'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
       if (before.app.autostart !== next.app.autostart && app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: next.app.autostart });
+      if (!before.llm.baseUrl && next.llm.baseUrl) secrets.adoptOrigin();
       if (next.computer.mode === 'off') computer.stop();
       nativeTheme.themeSource = next.app.theme;
       tray?.refresh();
@@ -184,6 +186,6 @@ function start() {
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); windows.destroy(); });
-  app.on('quit', () => { store.close(); if (DEMO) fs.rmSync(data, { recursive: true, force: true }); });
+  app.on('quit', () => store.close());
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
 }

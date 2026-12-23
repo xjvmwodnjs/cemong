@@ -35,9 +35,10 @@ module.exports = [
     }
   },
   {
-    name: 'todo_done', label: '할 일 끝내기', risk: 'personal', capability: 'todo',
+    name: 'todo_done', label: '할 일 끝내기', risk: 'personal', confirmAfterReading: true, capability: 'todo',
     description: '할 일을 완료로 표시한다. id는 todo_list나 "남은 할 일"에서 확인한다.',
     parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    preview: (a, { store }) => ({ title: '이 할 일을 끝낸 걸로 할까?', body: store.todos.get(a.id)?.title || a.id, confirmLabel: '끝냈어' }),
     async run(args, { store, bus }) {
       if (!store.todos.get(args.id)) return { ok: false, verified: false, summary: '그 할 일을 못 찾았어.' };
       store.todos.update(args.id, { status: 'done' });

@@ -14,7 +14,7 @@ const DEFAULTS = {
   files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '' },
-  computer: { mode: 'off', adapter: 'windows' },
+  computer: { mode: 'off', adapter: 'windows', urlHosts: [] },
   app: { autostart: false, firstRunDone: false, theme: 'light' }
 };
 

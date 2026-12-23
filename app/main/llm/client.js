@@ -39,9 +39,27 @@ async function* readSse(body) {
   if (buffer.trim().startsWith('data:')) yield buffer.trim().slice(5).trim();
 }
 
+// 서버가 요청의 키를 답에 되돌려 보내도 화면과 기록에 남지 않게 한다. 조각에 걸친 키도 잡으려고 끝부분을 잠깐 쥐고 있는다.
+function createKeyMask(key, out) {
+  if (!key || key.length < 6) return { push: out, end() {} };
+  let held = '';
+  return {
+    push(text) {
+      held = (held + text).split(key).join('[API 키]');
+      let keep = Math.min(key.length - 1, held.length);
+      while (keep && !key.startsWith(held.slice(-keep))) keep -= 1;
+      out(held.slice(0, held.length - keep));
+      held = held.slice(held.length - keep);
+    },
+    end() { out(held); held = ''; }
+  };
+}
+
 function addToolDelta(calls, deltas) {
   for (const d of deltas || []) {
     // index를 안 주는 서버도 있다. id가 새로 오면 새 호출, 없으면 마지막 호출에 이어 붙인다.
+    // 여러 호출이 열려 있는데 어느 것인지 표시가 없으면 잘못 조립될 수 있어 받지 않는다.
+    if (!Number.isInteger(d.index) && !d.id && calls.length > 1) throw new LlmError('사내 AI의 도구 요청을 정확히 못 읽었어. 다시 해볼까?');
     let slot = Number.isInteger(d.index) ? calls.find((c) => c.index === d.index) : (d.id ? calls.find((c) => c.id === d.id) : calls.at(-1));
     if (!slot) { slot = { index: Number.isInteger(d.index) ? d.index : calls.length, id: '', name: '', arguments: '' }; calls.push(slot); }
     if (d.id) slot.id = d.id;
@@ -58,6 +76,8 @@ function createClient({ fetch, getConfig, getApiKey }) {
   async function request({ messages, tools, signal, onEvent }, useText) {
     const cfg = getConfig().llm;
     const timeout = AbortSignal.timeout(cfg.timeoutSec * 1000);
+    const apiKey = getApiKey();
+    if (apiKey === null) throw new LlmError('사내 AI 주소가 바뀌었어. 설정에서 API 키를 다시 넣어줘.');
     const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const body = {
       model: cfg.model, stream: true, temperature: cfg.temperature, max_tokens: cfg.maxTokens,
@@ -69,11 +89,11 @@ function createClient({ fetch, getConfig, getApiKey }) {
     try {
       res = await fetch(endpoint(cfg.baseUrl), {
         method: 'POST', signal: both,
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${getApiKey()}` },
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify(body)
       });
       if (!res.ok) throw new LlmError(friendlyStatus(res.status), { status: res.status, retryable: res.status === 429 || res.status >= 500 });
-      return await readResult(res, { useText, onEvent });
+      return await readResult(res, { useText, onEvent, apiKey });
     } catch (e) {
       if (signal?.aborted) throw e;
       if (timeout.aborted) throw new LlmError('사내 AI 답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?');
@@ -82,7 +102,7 @@ function createClient({ fetch, getConfig, getApiKey }) {
     }
   }
 
-  async function readResult(res, { useText, onEvent }) {
+  async function readResult(res, { useText, onEvent, apiKey }) {
     const calls = [];
     let content = '';
     let reasoning = '';
@@ -90,7 +110,8 @@ function createClient({ fetch, getConfig, getApiKey }) {
     let usage = null;
     const emitText = (text) => { if (text) { content += text; onEvent?.({ type: 'delta', text }); } };
     const emitReason = (text) => { if (text) { reasoning += text; onEvent?.({ type: 'reasoning', text }); } };
-    const filter = createThinkFilter({ onText: emitText, onThink: emitReason, hideToolBlocks: useText });
+    const mask = createKeyMask(apiKey, emitText);
+    const filter = createThinkFilter({ onText: (t) => mask.push(t), onThink: emitReason, hideToolBlocks: useText });
 
     const take = (choice, part) => {
       if (!part) return;
@@ -122,6 +143,7 @@ function createClient({ fetch, getConfig, getApiKey }) {
       if (!finished && !finishReason) throw new LlmError('답을 받는 중에 연결이 끊겼어. 다시 해볼까?');
     }
     const raw = filter.end();
+    mask.end();
     let toolCalls = calls.filter((c) => c.name).map((c, i) => ({ id: c.id || `call_${Date.now()}_${i}`, name: c.name, arguments: c.arguments || '{}' }));
     if (useText) toolCalls = parseTextTools(raw);
     return { content: content.trim(), reasoning, toolCalls, finishReason, usage };

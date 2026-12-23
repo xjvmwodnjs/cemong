@@ -35,7 +35,7 @@ function kit() {
   const out = path.join(root, 'dist', 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
   for (const d of ['app', 'docs', 'tests', 'scripts']) copy(path.join(root, d), path.join(out, d));
-  for (const f of ['package.json', 'policy.example.json', 'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'build.cmd', '.gitignore']) fs.copyFileSync(path.join(root, f), path.join(out, f));
+  for (const f of ['package.json', 'policy.example.json', 'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'input-check.cmd', 'build.cmd', '.gitignore']) fs.copyFileSync(path.join(root, f), path.join(out, f));
   fs.copyFileSync(path.join(root, 'docs/GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
   return out;

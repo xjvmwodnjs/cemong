@@ -131,7 +131,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   }
 
   // 읽기 가능한 결과 외에는 운영체제가 요청을 받았다는 사실만 돌려준다.
-  async function run(action, signal) {
+  async function run(action, signal, handle) {
     if (action.type === 'launch') {
       await launch(action.target, signal);
       return { ok: true, verified: false, summary: '열기 요청을 보냈어.' };
@@ -151,7 +151,9 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       throw new Error('클릭 위치를 찾을 수 없어. 화면 좌표를 지정해 줘.');
     }
     const restore = await yieldFocus?.();
-    const result = await request(action, 5000, signal).finally(() => restore?.());
+    if (signal.aborted) { restore?.(); throw new Error(stopped); }
+    const bound = handle ? { ...action, boundHandle: String(handle) } : action;
+    const result = await request(bound, 5000, signal).finally(() => restore?.());
     if (!result.ok) {
       const summary = result.code === 'window_changed'
         ? '활성 창이 바뀌어서 입력을 멈췄어. 대상 창을 앞에 열고 다시 승인해 줘.'
@@ -166,7 +168,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   }
 
   // 직접 호출에도 검증과 차단 규칙을 적용한다.
-  async function perform(raw) {
+  async function perform(raw, { handle = null } = {}) {
     const { ok, action, error } = validateAction(raw);
     if (!ok || isAlwaysBlocked(action)) {
       return { ok: false, verified: false, summary: error ?? '이 동작은 실행할 수 없어. 다른 동작을 골라 줘.' };
@@ -175,7 +177,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     const cancel = () => controller.abort();
     pending.add(cancel);
     try {
-      const result = await run(action, controller.signal);
+      const result = await run(action, controller.signal, handle);
       controller.signal.throwIfAborted();
       return result;
     } catch (err) {

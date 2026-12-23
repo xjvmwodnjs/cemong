@@ -1,5 +1,6 @@
 'use strict';
 // 클립보드, 지금 보고 있는 창, PC 조작. 화면을 통째로 찍지 않고 허락받은 순간의 글자만 읽는다.
+const { canOpen } = require('../../computer/modes');
 const quote = (title, text) => `<자료 제목="${String(title).replace(/["<>]/g, ' ')}">\n${text.replace(/<\/?자료/g, '(자료')}\n</자료>`;
 
 module.exports = [
@@ -57,15 +58,24 @@ module.exports = [
         expectWindow: { type: 'string', description: '동작할 창의 제목' }, why: { type: 'string', description: '왜 필요한지 한 문장' }
       }
     },
-    preview(a, { computer }) {
+    async preview(a, { computer, getConfig }) {
       const { why, action, ...rest } = a;
-      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe({ type: action, ...rest }), a.expectWindow && `창: ${a.expectWindow}`, a.text && `입력할 글:\n${a.text}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘' };
+      const cfg = getConfig().computer;
+      if (action === 'launch' && !canOpen(a.target, cfg.urlHosts)) throw new Error('열어도 되는 주소 목록에 없는 주소다. 사용자에게 주소를 알려주고 직접 열게 할 것.');
+      // 제목이 같은 다른 창에 입력되지 않게, 승인할 때 본 창의 번호를 묶어 둔다.
+      let handle = null;
+      if (a.expectWindow && ['background', 'drive'].includes(cfg.mode)) {
+        const same = (await computer.listWindows()).filter((w) => w.title === a.expectWindow);
+        if (same.length !== 1) throw new Error(same.length ? '같은 제목의 창이 여러 개라 고를 수 없다. 사용자에게 하나만 남겨 달라고 할 것.' : 'expectWindow와 제목이 똑같은 창이 없다. windows_list로 확인할 것.');
+        handle = same[0].handle;
+      }
+      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe({ type: action, ...rest }), a.expectWindow && `창: ${a.expectWindow}`, a.text && `입력할 글:\n${a.text}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘', bind: { handle } };
     },
-    async run(args, { computer }) {
+    async run(args, { computer, approved, signal }) {
       const { why, action, ...rest } = args;
       // 어느 창인지 모르고 입력하면 엉뚱한 곳에 써질 수 있다.
       if (!['launch', 'wait', 'move'].includes(action) && !args.expectWindow) return { ok: false, verified: false, summary: 'expectWindow에 대상 창 제목이 필요해. windows_list로 먼저 확인할 것.' };
-      return computer.perform({ type: action, ...rest });
+      return computer.perform({ type: action, ...rest }, { signal, handle: approved?.handle ?? null });
     }
   }
 ];

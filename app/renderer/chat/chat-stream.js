@@ -50,6 +50,7 @@
       chip.className = 'tool-chip is-' + (ev.status || 'running');
       if (ev.status === 'running') chip.appendChild(ui.el('span', { className: 'dot-pulse', 'aria-hidden': 'true' }));
       else if (ev.status === 'done') chip.appendChild(ui.icon('check', 13));
+      else if (ev.status === 'sent') chip.appendChild(ui.el('span', { text: '확인 필요' })); // 요청은 보냈지만 결과는 확인하지 못했다
       else if (ev.status === 'failed') chip.appendChild(ui.icon('alert', 13));
       else chip.appendChild(ui.icon('close', 13));
 
@@ -81,6 +82,7 @@
 
     // 승인 카드를 그려 실행 내용 전문을 보여주고 기본 포커스를 '안 할래'에 둔다.
     function renderApprovalCard(ev) {
+      if (approvalCards.has(ev.id)) return;
       const turn = ensureTurn();
       const highRisk = HIGH_RISK_SET.has(ev.risk);
       const card = ui.el('section', {

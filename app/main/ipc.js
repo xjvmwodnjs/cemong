@@ -36,7 +36,12 @@ function registerIpc(d) {
   on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));
 
   // 대화
-  on('chat:send', ({ text, session }) => { agent.run({ text, session: session || 'main', send: actions.chatEvent }); return { ok: true }; });
+  on('chat:send', ({ text, session }) => {
+    if (agent.busy()) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
+    agent.run({ text, session: session || 'main', send: actions.chatEvent });
+    return { ok: true };
+  });
+  on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards() }));
   on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
   on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
   on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); });
@@ -98,8 +103,10 @@ function registerIpc(d) {
   on('team:overview', withTeam(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
   on('team:weekly', withTeam(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), { now: new Date(), days: p.days || 7 }) })));
   on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));
-  on('team:preview', (issue) => teamService.prepare(issue));
+  let previewDir = null; // 미리보기를 본 팀 폴더에만 올린다
+  on('team:preview', (issue) => { previewDir = config.get().team.dir; return teamService.prepare(issue); });
   on('team:share', withTeam(async (t, issue) => {
+    if (previewDir !== config.get().team.dir) return { ok: false, error: '팀 폴더가 바뀌었어. 미리보기를 다시 눌러 줘.' };
     const p = await teamService.prepare(issue);
     if (!p.ok) return { ok: false, error: p.errors.join(' '), errors: p.errors };
     const r = await t.share(p.issue);

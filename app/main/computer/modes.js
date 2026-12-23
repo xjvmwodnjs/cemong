@@ -34,6 +34,14 @@ function isWebTarget(target) {
   }
 }
 
+// 웹 주소는 설정(computer.urlHosts)에 적힌 사내 사이트만 연다. 주소에 글을 실어 밖으로 보내는 길을 막는다.
+function canOpen(target, hosts = []) {
+  if (!/^https?:/iu.test(String(target))) return true; // 앱 이름은 다른 검사가 맡는다
+  if (!isWebTarget(target)) return false;
+  const host = new URL(target).hostname.toLowerCase();
+  return hosts.some((h) => { const name = String(h).trim().toLowerCase(); return Boolean(name) && (host === name || host.endsWith(`.${name}`)); });
+}
+
 // 단축키 표기를 통일해 별칭이나 순서에 관계없이 검사한다.
 function normalizeKey(key) {
   const name = typeof key === 'string' ? key.trim().toLowerCase().replace(/[_-](?=[a-z])/g, '') : '';
@@ -157,4 +165,4 @@ function checkMode(mode, action) {
   return { allowed: Object.hasOwn(labels, action?.type), reason: null, note: null };
 }
 
-module.exports = { validateAction, checkMode, describeAction, isAlwaysBlocked, isWebTarget };
+module.exports = { validateAction, checkMode, describeAction, isAlwaysBlocked, isWebTarget, canOpen };

@@ -5,6 +5,16 @@ const path = require('node:path');
 
 const day = (n) => { const d = new Date(Date.now() + n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+// 지난 연습 폴더를 치운다. 쓰는 중인 폴더를 끌 때 지우면 프로그램이 끝나지 않아서, 다음에 켤 때 한다.
+function cleanOld(current) {
+  const root = path.dirname(current);
+  for (const name of fs.readdirSync(root).filter((n) => /^cemong-demo-\d+$/.test(n) && n !== path.basename(current))) {
+    try { process.kill(Number(name.slice(12)), 0); } catch (e) {
+      if (e.code === 'ESRCH') try { fs.rmSync(path.join(root, name), { recursive: true, force: true }); } catch { /* 다음에 */ }
+    }
+  }
+}
+
 async function seed({ store, feeder, config, teamService, dir }) {
   const teamDir = path.join(dir, 'team');
   fs.mkdirSync(path.join(teamDir, 'issues'), { recursive: true });
@@ -69,4 +79,4 @@ async function smoke({ app, windows, store, agent, teamService }) {
   process.exitCode = real.length ? 1 : 0;
   app.exit(real.length ? 1 : 0);
 }
-module.exports = { seed, smoke };
+module.exports = { seed, smoke, cleanOld };

@@ -60,10 +60,15 @@ module.exports = [
     name: 'files_save', label: '파일 저장', risk: 'write', capability: 'files',
     description: '글을 새 파일로 저장한다(txt, md, csv, json, html). 이미 있는 파일은 덮어쓰지 않는다.',
     parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
-    preview: (a) => ({ title: '새 파일로 저장할게', body: `위치: ${a.path}\n\n${a.content}`, confirmLabel: '저장해 줘' }),
-    async run(args, { getConfig }) {
+    async preview(a, { getConfig }) {
+      const p = await resolveInside(a.path, getConfig().files.allowedDirs);
+      if (!p) throw new Error(outside.summary);
+      return { title: '새 파일로 저장할게', body: `위치: ${p}\n\n${a.content}`, confirmLabel: '저장해 줘', bind: { path: p } };
+    },
+    async run(args, { getConfig, approved }) {
       const p = await resolveInside(args.path, getConfig().files.allowedDirs);
       if (!p) return outside;
+      if (p !== approved?.path) return { ok: false, verified: false, summary: '승인한 뒤에 저장 위치가 바뀌어서 멈췄어. 다시 해볼까?' };
       if (!TEXT_EXT.has(path.extname(p).toLowerCase())) return { ok: false, verified: false, summary: '글 파일(txt, md, csv, json, html)만 저장할 수 있어.' };
       try { await fs.writeFile(p, args.content, { encoding: 'utf8', flag: 'wx' }); } catch (e) {
         return { ok: false, verified: false, summary: e.code === 'EEXIST' ? '같은 이름의 파일이 있어서 멈췄어. 다른 이름으로 해보자.' : '저장하지 못했어.' };

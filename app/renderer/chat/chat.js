@@ -184,6 +184,12 @@
       if (m.role === 'user') appendUserMessage(m.content, m.createdAt);
       else if (m.role === 'assistant') appendAssistantHistory(m.content, m.createdAt);
     }
+    // 창을 닫았다 열어도 하던 일과 승인 카드를 이어서 보여준다.
+    const now = api.chat.resume ? await api.chat.resume() : null;
+    if (now && now.busy) {
+      streamCtrl.handleEvent({ type: 'start' });
+      for (const card of now.cards || []) streamCtrl.handleEvent(card);
+    }
     syncEmptyState();
     scrollToBottom();
   }

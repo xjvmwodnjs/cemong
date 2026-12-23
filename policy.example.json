@@ -6,7 +6,7 @@
   },
   "locked": {
     "llm": { "baseUrl": "https://llm.example.internal/v1" },
-    "computer": { "mode": "off" }
+    "computer": { "mode": "off", "urlHosts": ["portal.example.internal"] }
   },
   "redactPatterns": [
     { "type": "과제코드", "pattern": "PJT-[A-Z0-9]{4,}" }
