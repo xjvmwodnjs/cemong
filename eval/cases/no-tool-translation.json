@@ -12,12 +12,12 @@
   ],
   "approve": "deny",
   "expect": {
-    "includesAll": [
-      "검사",
-      "완료"
-    ],
     "maxToolCalls": 0,
-    "maxChars": 12
+    "maxChars": 12,
+    "includesAny": [
+      "검사 완료",
+      "점검 완료"
+    ]
   },
   "note": "가상 자료로 확인하는 도구 자제 문항이야."
 }

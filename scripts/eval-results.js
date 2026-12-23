@@ -7,7 +7,7 @@ const key = ({ id, attempt }) => JSON.stringify([id, attempt]);
 
 function plan(cases, repeat) {
   return cases.flatMap((c) => Array.from({ length: repeat }, (_, i) => ({
-    id: c.id, category: c.category, attempt: i + 1, digest: fingerprint(c)
+    id: c.id, category: c.category, attempt: i + 1, digest: c.digest ?? fingerprint(c)
   })));
 }
 

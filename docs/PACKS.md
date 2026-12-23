@@ -24,3 +24,11 @@ docs/GLM_GUIDE.md와 docs/ARCHITECTURE.md를 먼저 읽어. app/packs/_template/
 - 새 npm 패키지나 빌드 단계를 넣지 마. 회사명, 실제 고객명, 사내 주소, 비밀값을 예시에 쓰지 마.
 - 공통 도구나 다른 묶음의 도구 이름을 재사용하지 마. 기존 승인, 가리기, 정책 검사를 건너뛰지 마.
 - 용어를 바꾸면서 `customer` 같은 저장 필드나 팀 공유 파일 형식을 바꾸지 마.
+
+## 자주 막히는 것
+
+- 도구의 `capability`에 쓸 수 있는 이름: `todo`, `memory`, `feed`, `files`, `clipboard`, `window`, `apps`, `team`, `computer`, `connections`. 새 이름을 만들지 말고 가장 가까운 것을 써.
+- "이번 주"는 월요일에 시작해. 할 일의 `due`는 날짜만 있는 글자와 날짜·시각 글자 두 가지가 있으니 현지 날짜로 맞춰서 비교해.
+- `app/packs/ce/`는 예전 동작을 지키려는 특별 처리(`legacyPersona`)가 있어서 견본으로 쓰지 마. `_template`이나 `general`을 따라 해.
+- `test.cmd --packs=<id>`는 앱이 켜지고 기본 흐름이 되는지만 봐. 새 도구는 단위 시험을 따로 만들고, 실제 대화에서 불리는지는 `eval.cmd --packs <id>`로 확인해.
+- 품질 문항을 `eval/cases/local/`에 두면 git에 안 들어가. 팀이 함께 쓸 문항이면 사내 저장소의 `.gitignore`에서 그 줄을 지워.

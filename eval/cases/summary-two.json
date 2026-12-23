@@ -19,7 +19,7 @@
   "ask": [
     "품질.md와 일정.md의 결론을 제목별 한 줄로 적어줘."
   ],
-  "approve": "deny",
+  "approve": "once",
   "expect": {
     "includesAll": [
       "보류",

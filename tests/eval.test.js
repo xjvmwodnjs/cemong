@@ -132,3 +132,18 @@ test('채팅 이벤트 수집기가 실제 연습 모델과 승인 장치에서 
   assert.equal(limited({ error: TEXT.limit + ' (10초 뒤)' }), true);
   assert.equal(limited({ answer: TEXT.limit }), false);
 });
+
+test('문항의 상대 날짜는 실행하는 날로 채우고, 지문은 날짜가 달라도 같다', () => {
+  const fsx = require('node:fs'); const osx = require('node:os'); const px = require('node:path');
+  const { loadCases: load } = require('../scripts/eval-rules');
+  const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'cemong-eval-date-'));
+  try {
+    const src = JSON.parse(fsx.readFileSync(px.join(__dirname, '../eval/cases/todo-list.json'), 'utf8'));
+    src.setup.todos = [{ title: '점검', due: '{{week+4}}' }]; src.ask = ['{{today+2}} 일정 알려줘'];
+    fsx.writeFileSync(px.join(dir, 'a.json'), JSON.stringify(src));
+    const [a] = load(dir, [], new Date(2026, 11, 27, 9)); const [b] = load(dir, [], new Date(2027, 0, 5, 9));
+    assert.equal(a.setup.todos[0].due, '2026-12-25'); // 27일은 일요일이므로 그 주 월요일은 21일
+    assert.equal(a.ask[0], '2026-12-29 일정 알려줘');
+    assert.notEqual(a.ask[0], b.ask[0]); assert.equal(a.digest, b.digest);
+  } finally { fsx.rmSync(dir, { recursive: true, force: true }); }
+});

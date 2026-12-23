@@ -81,7 +81,21 @@ function score(e, turns) {
   return { passed: reasons.length === 0, reasons, answer, calls, approvals };
 }
 
-function loadCases(dir, ids) {
+// {{today+2}}는 오늘부터 2일 뒤, {{week+4}}는 이번 주 월요일부터 4일 뒤(금요일) 날짜로 바꾼다.
+function fillDates(value, now) {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{(today|week)([+-]\d{1,3})?\}\}/g, (_m, base, offset) => {
+      const back = base === 'week' ? (now.getDay() + 6) % 7 : 0;
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back + Number(offset || 0));
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    });
+  }
+  if (Array.isArray(value)) return value.map((v) => fillDates(v, now));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillDates(v, now)]));
+  return value;
+}
+
+function loadCases(dir, ids, now = new Date()) {
   const read = (folder) => fs.existsSync(folder)
     ? fs.readdirSync(folder, { withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith('.json'))
       .map((f) => path.join(folder, f.name)).sort()
@@ -89,7 +103,12 @@ function loadCases(dir, ids) {
   const cases = new Map();
   for (const file of [...read(dir), ...read(path.join(dir, 'local'))]) {
     let c;
-    try { c = validateCase(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))); }
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      c = validateCase(fillDates(raw, now));
+      // 날짜를 채우기 전 내용으로 지문을 만들어, 다른 날 돌린 결과와도 비교할 수 있게 한다.
+      Object.defineProperty(c, 'digest', { value: fingerprint(raw) });
+    }
     catch (e) {
       const reason = e.message.startsWith('문항 형식') ? e.message : 'JSON 문법과 읽기 권한을 확인해 줘.';
       throw new Error(`${path.basename(file)} 문항을 읽지 못했어. ${reason}`);

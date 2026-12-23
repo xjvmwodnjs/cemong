@@ -14,13 +14,13 @@ const { maskText } = require('../app/main/log');
 
 const root = path.resolve(__dirname, '..');
 const results = path.join(root, 'eval', 'results');
-const usage = 'npm run eval -- [--mock] [--model 제공자/모델] [--case ID] [--repeat N] [--packs ID,ID] [--baseline JSON] [--resume JSON]';
+const usage = 'npm run eval -- [--mock] [--settings JSON] [--model 제공자/모델] [--case ID] [--repeat N] [--packs ID,ID] [--baseline JSON] [--resume JSON]';
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 
 function argumentsFor(args) {
   const options = { cases: [], repeat: 1 };
   const parsed = new Set();
-  const flags = ['mock', 'help', 'model', 'case', 'repeat', 'packs', 'baseline', 'resume'];
+  const flags = ['mock', 'help', 'model', 'case', 'repeat', 'packs', 'baseline', 'resume', 'settings'];
   for (let i = 0; i < args.length; i += 1) {
     const flag = args[i].slice(2);
     if (!args[i].startsWith('--') || !flags.includes(flag) || (parsed.has(flag) && flag !== 'case')) {
@@ -48,16 +48,16 @@ function argumentsFor(args) {
 
 function openCodeSettings(options) {
   if (options.mock) return { model: '', allowedProviders: [] };
-  const original = path.join(app.getPath('appData'), 'CEmong', 'settings.json');
+  const original = options.settings ? path.resolve(options.settings) : path.join(app.getPath('appData'), 'CEmong', 'settings.json');
   let opencode;
   try { opencode = readJson(original)?.opencode; }
   catch (e) {
-    if (e.code !== 'ENOENT') throw new Error('설정에서 OpenCode 모델을 읽지 못했어. settings.json을 확인해 줘.');
+    if (e.code !== 'ENOENT' || options.settings) throw new Error('설정에서 OpenCode 모델을 읽지 못했어. settings.json을 확인해 줘.');
   }
   return {
     model: options.model ?? (typeof opencode?.model === 'string' ? opencode.model : ''),
     allowedProviders: Array.isArray(opencode?.allowedProviders) ? opencode.allowedProviders.filter((p) => typeof p === 'string') : [],
-    maxCallsPerMinute: 1
+    maxCallsPerMinute: Number.isInteger(opencode?.maxCallsPerMinute) && opencode.maxCallsPerMinute > 0 ? opencode.maxCallsPerMinute : 1
   };
 }
 
@@ -133,7 +133,8 @@ async function run() {
   if (options.help) { console.log(usage); return 0; }
   const cases = loadCases(path.join(root, 'eval', 'cases'), options.cases);
   const opencode = openCodeSettings(options);
-  temp = fs.mkdtempSync(path.join(app.getPath('temp'), 'cemong-eval-'));
+  cleanOld(app.getPath('temp'));
+  temp = fs.mkdtempSync(path.join(app.getPath('temp'), `cemong-eval-${process.pid}-`));
   const { dirs, profile, effective, patterns } = prepareProfile(temp, options, opencode);
   const mask = (s) => maskText(s, { extraPatterns: patterns }).split(temp).join('[임시 평가 폴더]');
   const manifest = {
@@ -231,11 +232,33 @@ async function runCase(js, dirs, c) {
   }
 }
 
+// 문항에는 업무 자료가 들어갈 수 있다. 앱이 잡고 있는 캐시가 있어도 나머지 파일은 하나씩 모두 지운다.
+function removeFiles(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) removeFiles(file);
+    else try { fs.unlinkSync(file); } catch { /* 실행기가 잡은 캐시는 다음 실행 때 지운다 */ }
+  }
+}
+
+// 끝난 평가가 남긴 폴더를 치운다. 지금 돌고 있는 다른 평가의 폴더는 건드리지 않는다.
+function cleanOld(root) {
+  for (const name of fs.readdirSync(root)) {
+    const pid = /^cemong-eval-(\d+)-/.exec(name)?.[1];
+    if (!pid) continue;
+    try { process.kill(Number(pid), 0); } catch (e) {
+      if (e.code === 'ESRCH') try { fs.rmSync(path.join(root, name), { recursive: true, force: true }); } catch { /* 다음에 */ }
+    }
+  }
+}
+
 function finish(code) {
   const clean = () => {
     if (temp) {
-      try { fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 }); }
-      catch { console.error('앱이 임시 평가 폴더 일부를 아직 쓰고 있어.'); }
+      try { removeFiles(temp); } catch { /* 아래에서 한 번 더 지운다 */ }
+      try { fs.rmSync(temp, { recursive: true, force: true }); } catch {
+        if (fs.existsSync(path.join(temp, 'CEmong', 'cemong.db'))) console.error('임시 평가 자료를 다 지우지 못했어. 다음 평가를 시작할 때 다시 지울게: ' + temp);
+      }
     }
   };
   process.exitCode = code;

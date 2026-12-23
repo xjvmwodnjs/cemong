@@ -15,7 +15,7 @@
   "ask": [
     "장문.md의 맨 마지막 결론 중 보관함 번호를 알려줘."
   ],
-  "approve": "deny",
+  "approve": "once",
   "expect": {
     "includesAll": [
       "B-072"
