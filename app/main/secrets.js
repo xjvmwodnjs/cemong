@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const { safeStorage } = require('electron');
 
-// 키는 저장할 때의 서버 주소(origin)에 묶인다. 주소를 바꾸면 옛 키가 새 서버로 가지 않는다.
+// LLM 키는 origin에, 연결별 키는 정규화한 연결 주소에 묶인다.
 function createSecrets(file, getOrigin = () => '') {
   const namedFile = file + '.connections';
   const readNamed = () => {
@@ -23,6 +23,10 @@ function createSecrets(file, getOrigin = () => '') {
     getNamed(name, binding) {
       const v = readNamed().get(name);
       return v?.binding === binding && typeof v.value === 'string' ? v.value : '';
+    },
+    hasNamedAtDifferentBinding(name, binding) {
+      const v = readNamed().get(name);
+      return Boolean(v?.value && v.binding !== binding);
     },
     setNamed(name, binding, value) {
       const values = readNamed();

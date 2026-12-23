@@ -51,9 +51,11 @@ function validateArgs(schema, raw) {
 function checkValue(s, v, at) {
   if (s.type === 'object') {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return { error: `${at}: 객체여야 해` };
+    for (const key of s.required || []) {
+      if (!Object.hasOwn(v, key) || v[key] === undefined || v[key] === null || v[key] === '') return { error: `${key} 값이 필요해` };
+    }
     if (!s.properties) return { value: v };
     const out = {};
-    for (const key of s.required || []) if (v[key] === undefined || v[key] === null || v[key] === '') return { error: `${key} 값이 필요해` };
     for (const [key, sub] of Object.entries(s.properties)) {
       if (v[key] === undefined || v[key] === null) continue;
       const r = checkValue(sub, v[key], key);

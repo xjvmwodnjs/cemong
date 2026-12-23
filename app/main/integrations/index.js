@@ -8,13 +8,14 @@ const {
   DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
 } = require('./httpApi');
 const {
-  secretMap, missingSecrets, resolveSecretTargets, secretForms,
+  secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets, secretForms,
   toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
 } = require('./format');
 
 const MAX_TOOLS = 40;
 const failure = (error) => ({ ok: false, error });
 const changedDefinition = '연결이나 도구 설정이 바뀌었어. 다시 확인해 줘.';
+const movedSecret = '주소가 바뀌어서 비밀값을 다시 넣어 줘';
 const consent = (e) => e.id + ':' + e.fingerprint;
 
 function createIntegrations({
@@ -24,9 +25,10 @@ function createIntegrations({
 }) {
   const baseConnectMs = connectTimeoutMs ?? timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   const baseCallMs = callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
-  const entryConnectMs = (e) => e.timeoutSec !== undefined ? e.timeoutSec * 1000 : baseConnectMs;
-  const entryCallMs = (e) => e.timeoutSec !== undefined ? e.timeoutSec * 1000 : baseCallMs;
-  const entryListMs = (e) => e.timeoutSec !== undefined ? Math.min(listTimeoutMs, e.timeoutSec * 1000) : listTimeoutMs;
+  const entryTimeoutMs = (e) => e.timeoutSec === undefined ? undefined : Math.round(e.timeoutSec * 1000);
+  const entryConnectMs = (e) => entryTimeoutMs(e) ?? baseConnectMs;
+  const entryCallMs = (e) => entryTimeoutMs(e) ?? baseCallMs;
+  const entryListMs = (e) => Math.min(listTimeoutMs, entryTimeoutMs(e) ?? listTimeoutMs);
 
   let entries = new Map();
   let states = new Map();
@@ -89,6 +91,7 @@ function createIntegrations({
         if (!state.life.signal.aborted) stop(state);
         let error = '';
         if (!hostAllowed(e)) error = '팀 정책에서 이 서버 주소를 허용하지 않아.';
+        else if (hasMovedSecret(secrets, e)) error = movedSecret;
         else if (enabled(e)) {
           const missing = missingSecrets(secrets, e);
           error = missing.length > 1
@@ -127,10 +130,10 @@ function createIntegrations({
       return Promise.resolve({ message: state.lastTest?.ok ? state.lastTest.message : '연결됐어.' });
     }
     const life = state.life;
-    // 이미 정상 연결된 뒤의 백그라운드 갱신은 목록이 같으면 불필요한 변경 알림을 내지 않는다.
-    if (!background || state.status !== 'ok') setStatus(state, 'checking');
-    state.task = Promise.resolve().then(async () => {
+    if (e.kind === 'api') state.probed = true;
+    const task = state.task = Promise.resolve().then(async () => {
       try {
+        life.signal.throwIfAborted();
         let message = '연결됐어.';
         let changed = false;
         if (e.kind === 'mcp') {
@@ -142,7 +145,6 @@ function createIntegrations({
           if (hash(nextList) !== hash(state.list)) { state.list = nextList; changed = true; }
           if (nextNote !== state.note) { state.note = nextNote; changed = true; }
         } else {
-          state.probed = true;
           const probe = await probeApi({
             fetch, entry: e, secrets: secretMap(secrets, e), signal: life.signal, timeoutMs: entryConnectMs(e)
           });
@@ -173,7 +175,14 @@ function createIntegrations({
         }
       }
     });
-    return state.task;
+    // 이미 정상 연결된 뒤의 백그라운드 갱신은 목록이 같으면 불필요한 변경 알림을 내지 않는다.
+    if (!background || state.status !== 'ok') setStatus(state, 'checking');
+    return task;
+  }
+
+  function autoProbe(state) {
+    if (state.probed || state.status !== 'checking' || !ready(state.entry)) return;
+    return refresh(state, false, { background: true });
   }
 
   function build(state, tool, name) {
@@ -265,8 +274,10 @@ function createIntegrations({
       const tasks = [];
       for (const state of states.values()) {
         if (!ready(state.entry)) continue;
-        if (state.entry.kind === 'api') state.probed = true;
-        tasks.push(refresh(state, false, { background: true }).catch(() => {}));
+        const task = state.entry.kind === 'api'
+          ? state.task || autoProbe(state)
+          : refresh(state, false, { background: true });
+        if (task) tasks.push(task);
       }
       return Promise.allSettled(tasks).then(() => {});
     },
@@ -276,10 +287,7 @@ function createIntegrations({
       const items = [...states.values()].map((state) => {
         const e = state.entry;
         // API 연결이 '확인 중'에 머물지 않게 처음 한 번 뒤에서 확인한다.
-        if (e.kind === 'api' && ready(e) && !state.probed && state.status === 'checking') {
-          state.probed = true;
-          refresh(state, false, { background: true }).catch(() => {});
-        }
+        if (e.kind === 'api') autoProbe(state)?.catch(() => {});
         displayed.set(e.id, e.fingerprint);
         return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e) });
       });
@@ -342,7 +350,7 @@ function createIntegrations({
       if (!state) return failure('그 연결을 찾지 못했어.');
       const life = state.life;
       if (!ready(state.entry) || life.signal.aborted) {
-        const errMsg = !hostAllowed(state.entry) ? '팀 정책에서 이 서버 주소를 허용하지 않아.' : '먼저 연결을 켜고 키를 확인해 줘.';
+        const errMsg = state.error || '먼저 연결을 켜고 키를 확인해 줘.';
         state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
         onChange();
         return failure(errMsg);

@@ -22,6 +22,35 @@ function canonical(v) {
 }
 
 const hash = (value) => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+const byName = (a, b) => a.name.localeCompare(b.name, 'en') || (a.name < b.name ? -1 : Number(a.name > b.name));
+
+function canonicalParameters(schema) {
+  if (!object(schema)) return schema;
+  return Object.fromEntries(Object.entries(schema).map(([key, value]) => {
+    if (['required', 'enum', 'type'].includes(key) && Array.isArray(value)) {
+      return [key, value.map(canonical).sort((a, b) => {
+        const left = JSON.stringify(a);
+        const right = JSON.stringify(b);
+        return left < right ? -1 : Number(left > right);
+      })];
+    }
+    if (['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas'].includes(key) && object(value)) {
+      return [key, Object.fromEntries(Object.entries(value).map(([name, sub]) => [name, canonicalParameters(sub)]))];
+    }
+    if (['allOf', 'anyOf', 'oneOf', 'prefixItems'].includes(key) && Array.isArray(value)) {
+      return [key, value.map(canonicalParameters)];
+    }
+    if (['items', 'additionalProperties', 'contains', 'not', 'if', 'then', 'else',
+      'propertyNames', 'unevaluatedItems', 'unevaluatedProperties'].includes(key)) {
+      return [key, canonicalParameters(value)];
+    }
+    return [key, value];
+  }));
+}
+
+function canonicalTools(tools) {
+  return tools.map((tool) => ({ ...tool, parameters: canonicalParameters(tool.parameters) })).sort(byName);
+}
 const validCommand = (command) => typeof command === 'string' && !/[\0\r\n]/.test(command) &&
   (/\.exe$/i.test(command) || (path.isAbsolute(command) && /^(node|python[0-9.]*)$/i.test(path.basename(command))));
 
@@ -72,6 +101,25 @@ function validPath(p, allowToken) {
   return p === '/' || p.slice(1).split('/').every((segment) => {
     const sample = allowToken ? segment.replace(token, 'value') : segment;
     return !/[{}]/.test(sample) && safeSegment(sample);
+  });
+}
+
+function overlapsTest(testPath, toolPath) {
+  const test = testPath.split('/');
+  const tool = toolPath.split('/');
+  return test.length === tool.length && tool.every((segment, i) => {
+    const value = decodeURIComponent(test[i]);
+    const literals = segment.split(token).filter((_, index) => index % 2 === 0).map(decodeURIComponent);
+    if (literals.length === 1) return value === literals[0];
+    const suffix = literals.at(-1);
+    if (!value.startsWith(literals[0]) || !value.endsWith(suffix)) return false;
+    let end = literals[0].length;
+    for (const literal of literals.slice(1, -1)) {
+      const next = value.indexOf(literal, end + 1);
+      if (next === -1) return false;
+      end = next + literal.length;
+    }
+    return end < value.length - suffix.length;
   });
 }
 
@@ -244,7 +292,11 @@ function normalize(raw, kind, source, at, imported) {
     e.headers = h.headers;
     e.secretSpecs = h.secretSpecs;
     importedSecrets = h.importedSecrets;
-    e.tools = apiTools(raw.tools, check);
+    e.tools = canonicalTools(apiTools(raw.tools, check));
+    if (e.test) {
+      const overlap = e.tools.find((tool) => tool.risk !== 'read' && overlapsTest(e.test, tool.path));
+      check(!overlap, 'test', overlap?.name + ' 도구의 경로와 겹쳐. 다른 확인 경로를 넣어줘');
+    }
   } else {
     check((raw.url !== undefined) !== (raw.command !== undefined), 'url/command', '주소와 실행 명령 중 하나만 넣어줘');
     if (raw.url !== undefined) {
@@ -274,7 +326,12 @@ function normalize(raw, kind, source, at, imported) {
   }
 
   e.origin = e.command ? '' : new URL(e.url || e.baseUrl).origin;
-  e.binding = e.origin || hash([e.command, e.args]);
+  if (e.command) e.binding = hash([e.command, e.args]);
+  else {
+    const url = new URL(e.url || e.baseUrl);
+    // 루트 경로의 슬래시는 생략해도 같은 주소다.
+    e.binding = url.origin + (url.pathname === '/' ? '' : url.pathname);
+  }
   e.target = e.command ? [e.command, ...e.args].map((v) => JSON.stringify(v)).join(' ') : new URL(e.origin).host;
   e.requiresSecret = e.secretSpecs.length > 0;
   if (importedSecrets.length) e.importedSecrets = importedSecrets;
@@ -321,4 +378,4 @@ function loadConnections(teamFiles, file) {
   return { entries, errors };
 }
 
-module.exports = { loadConnections, hash, validCommand, validParameters, safeSegment, isSecretName, token };
+module.exports = { loadConnections, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token };

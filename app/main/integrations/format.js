@@ -1,5 +1,5 @@
 'use strict';
-const { validParameters, hash } = require('./schema');
+const { validParameters, hash, canonicalTools } = require('./schema');
 
 const empty = { type: 'object', properties: {} };
 
@@ -27,6 +27,12 @@ function secretMap(secrets, entry) {
 
 function missingSecrets(secrets, entry) {
   return (entry.secretSpecs || []).filter((spec) => !getSlotSecret(secrets, entry, spec));
+}
+
+function hasMovedSecret(secrets, entry) {
+  const moved = (name) => secrets.hasNamedAtDifferentBinding?.(name, entry.binding);
+  return missingSecrets(secrets, entry).some((spec) =>
+    moved(entry.id + ':' + spec.name) || (entry.secretSpecs.length === 1 && moved(entry.id)));
 }
 
 function resolveSecretTargets(entry, value, name) {
@@ -66,9 +72,8 @@ function secretForms(entry, secretValues) {
 
 function mask(text, secrets) {
   let out = String(text ?? '');
-  for (const value of secrets) {
-    if (typeof value === 'string' && value.length >= 4) out = out.replaceAll(value, '[가림]');
-  }
+  const values = secrets.filter((value) => typeof value === 'string' && value.length >= 4).sort((a, b) => b.length - a.length);
+  for (const value of values) out = out.replaceAll(value, '[가림]');
   return out;
 }
 
@@ -119,9 +124,8 @@ function safeTools(entry, list, keys) {
       classified: risk !== undefined
     });
   }
-  tools.sort((a, b) => a.name.localeCompare(b.name, 'en'));
   skipped.sort((a, b) => a.localeCompare(b, 'en'));
-  return { tools, skipped };
+  return { tools: canonicalTools(tools), skipped };
 }
 
 function formatSkipped(skipped) {
@@ -193,6 +197,6 @@ function formatListItem(state, { enabled, secrets, keys }) {
 }
 
 module.exports = {
-  quote, getSlotSecret, secretMap, missingSecrets, resolveSecretTargets,
+  quote, getSlotSecret, secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets,
   secretForms, mask, toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
 };
