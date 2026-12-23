@@ -13,14 +13,13 @@
   const petCanvas = document.getElementById('petCanvas');
 
   const DRAG_THRESHOLD_PX = 4;
-  // 256x256 캐릭터 좌표에서 귀와 타원 몸통에 맞춘 여러 사각형 슬라이스
+  // 256x256 캐릭터 좌표에서 새싹과 몸통에 맞춘 사각형들. 이 밖의 클릭은 아래 창으로 지나간다.
   const BODY_SLICES = [
-    [78, 178, 24, 72],
-    [66, 190, 72, 102],
-    [54, 202, 102, 138],
-    [50, 206, 138, 176],
-    [60, 196, 176, 202],
-    [74, 182, 202, 222]
+    [84, 170, 38, 88],
+    [84, 172, 88, 108],
+    [62, 194, 108, 134],
+    [46, 210, 134, 200],
+    [66, 190, 200, 224]
   ];
 
   const mascotCtrl = ui.createMascotController(petCanvas, { state: 'idle', shadow: true, size: 150, lowPower: false });
@@ -210,7 +209,7 @@
     isDropHover = true;
     stateBeforeDrop = mascotCtrl.getState();
     petWrap.classList.add('is-drop-hover');
-    mascotCtrl.setState('listen');
+    mascotCtrl.setState('hungry');
     renderBubble({ text: '냠! 여기 놓으면 내가 읽어볼게', actions: [] }, 'drop');
     if (api && api.pet && api.pet.dragHover) api.pet.dragHover(true);
   }
@@ -239,14 +238,8 @@
       const text = dt.getData('text/plain');
       if (text && text.trim()) res = await api.feed.addText({ text: text.trim(), title: '', source: 'drop' });
     }
-    if (!res) { renderBubble(currentBubble); return; }
-    if (res.ok === false) {
-      mascotCtrl.setState('error');
-      renderBubble({ text: res.error || '그 자료는 못 읽었어. 지원하는 문서나 글자로 다시 줘볼래?', actions: [], ttlMs: 3600 }, 'error');
-    } else {
-      mascotCtrl.setState('success');
-      renderBubble({ text: '냠냠! 잘 먹었어. 궁금한 거 있으면 물어봐!', actions: [{ id: 'open_chat', label: '대화 열기' }], ttlMs: 3500 });
-    }
+    // 먹는 표정과 결과 말풍선은 메인이 pet:state로 보내준다. 여기서 또 바꾸면 서로 덮어쓴다.
+    if (!res) renderBubble(currentBubble);
   }
 
   petWrap.addEventListener('pointerdown', (e) => {
@@ -305,6 +298,8 @@
   if (api && api.on) {
     api.on('pet:layout', applyLayout);
     api.on('pet:state', applyState);
+    api.on('pet:look', (point) => mascotCtrl.mascot.setLook && mascotCtrl.mascot.setLook(point));
+    if (api.pet.ready) api.pet.ready();
   }
 
   if (typeof ResizeObserver !== 'undefined') {

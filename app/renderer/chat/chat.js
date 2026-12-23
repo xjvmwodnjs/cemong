@@ -59,7 +59,7 @@
 
   const miniPet = ui.createMascotController(miniPetCanvas, { state: 'idle', shadow: false, size: 40, lowPower: false });
 
-  let sessionId = 'default';
+  let sessionId = 'main';
   let isStreaming = false;
   let isComposing = false;
   let typingTimer = null;

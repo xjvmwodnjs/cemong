@@ -105,7 +105,7 @@ function start() {
 
   function ask(text) {
     const w = windows.openPage('chat');
-    const go = () => { windows.send('chat:prefill', { text, sent: true }); agent.run({ text, session: 'main', send: chatEvent }); };
+    const go = () => { windows.send('chat:prefill', { text, autoSend: true }); };
     if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(go, 150)); else go();
   }
 

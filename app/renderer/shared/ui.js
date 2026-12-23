@@ -112,7 +112,9 @@
   // 마감일(YYYY-MM-DD)을 오늘 기준 친근한 라벨과 긴급 여부로 계산한다.
   function formatDue(dueStr) {
     if (!dueStr) return null;
-    const parts = String(dueStr).slice(0, 10).split('-').map(Number);
+    // 시각이 있는 값은 UTC로 저장돼 있으므로 현지 날짜로 바꿔서 센다.
+    const at = String(dueStr).includes('T') ? new Date(dueStr) : null;
+    const parts = at ? [at.getFullYear(), at.getMonth() + 1, at.getDate()] : String(dueStr).slice(0, 10).split('-').map(Number);
     if (parts.length !== 3 || parts.some(Number.isNaN)) {
       return { label: String(dueStr), urgent: false };
     }
@@ -238,7 +240,10 @@
       guide: '안내 중',
       success: '다 했어!',
       error: '잠깐 막혔어',
-      sleep: '쉬는 중'
+      sleep: '쉬는 중',
+      hungry: '아~',
+      munch: '냠냠',
+      held: '대롱대롱'
     };
     return map[state] || '곁에 있어';
   }
