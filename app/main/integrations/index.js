@@ -41,7 +41,8 @@ function createIntegrations({
   const policy = () => config.policy?.();
   const hasAllSecrets = (e) => !e.requiresSecret || missingSecrets(secrets, e).length === 0;
   const keysFor = (e) => secretForms(e, secretMap(secrets, e));
-  const hostAllowed = (e) => isHostAllowed(e, policy(), preferences());
+  // 정책 파일이 깨졌으면 허용 목록을 믿을 수 없으므로 모두 막는다.
+  const hostAllowed = (e) => !policy()?.broken && isHostAllowed(e, policy(), preferences());
   const enabled = (e) => {
     if (!active || closed || config.get().capabilities.connections !== true || !hostAllowed(e)) return false;
     const p = preferences();

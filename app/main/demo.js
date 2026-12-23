@@ -71,6 +71,8 @@ async function smoke({ app, windows, store, agent, teamService }) {
     else if (shared.summary.includes('@')) problems.push('이메일이 가려지지 않음');
     const blocked = await chat.webContents.executeJavaScript("fetch('https://example.com').then(() => false, () => true)");
     if (!blocked) problems.push('화면에서 인터넷이 열림');
+    const diag = await chat.webContents.executeJavaScript('cemong.app.diagnose()');
+    if (!diag?.ok || !Array.isArray(diag.items) || diag.items.length < 10 || typeof diag.text !== 'string') problems.push('자가 진단 응답 형식이 맞지 않음');
     for (const name of ['chat', 'team', 'settings']) await shoot(name, windows.get(name));
     await shoot('pet2', windows.pet());
   } catch (e) { problems.push(e.stack); }
