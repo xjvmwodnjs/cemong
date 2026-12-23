@@ -19,7 +19,7 @@ const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { checkModel } = require('./opencode/settings');
 const { openSafeStore } = require('./store/open');
-const { createDiagnose, writeDoctorReport } = require('./diagnose');
+const { createDiagnose, writeDoctorReport, doctorExitCode } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
@@ -88,6 +88,7 @@ function cleanupDoctor() {
 // --doctor: 창을 띄우지 않고 자가 진단만 돌려 출력·저장한다. 실제 DB는 건드리지 않는다.
 async function runDoctor() {
   let code = 1;
+  let out = '';
   try {
     const config = createConfig({ file: path.join(realDataDir, 'settings.json'), policyFiles: DEMO ? [] : policyPaths(), readOnly: true });
     extraRedact = () => config.policy().redactPatterns || [];
@@ -110,13 +111,29 @@ async function runDoctor() {
       || process.env.CEMONG_DOCTOR_DIR
       || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.cwd());
     const saved = writeDoctorReport({ text: result.text, preferredDir, fallbackDir: realDataDir });
-    const footer = saved.ok ? `\n보고서 저장: ${saved.path}` : '\n보고서 파일을 저장하지 못했어.';
-    process.stdout.write(`${result.text}${footer}\n`);
-    code = result.items.some((i) => i.status === 'fail') ? 1 : 0;
-  } finally {
-    cleanupDoctor();
+    // 보고서를 못 저장했으면 실패 항목이 없어도 종료 코드 1로 알린다.
+    code = doctorExitCode({ items: result.items, saved });
+    const footer = saved.ok
+      ? `\n보고서 저장: ${saved.path}`
+      : '\n보고서 파일을 저장하지 못했어. 위에 나온 결과를 그대로 복사해 줘.';
+    out = `${result.text}${footer}\n`;
+  } catch (e) {
+    out = `진단을 끝내지 못했어: ${e?.message || e}\n`;
+    code = 1;
   }
-  app.exit(code);
+  // stdout에 보고서가 다 나간 뒤에 종료해야 파이프로 받는 쪽에서 잘리지 않는다.
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    cleanupDoctor();
+    app.exit(code);
+  };
+  try {
+    process.stdout.write(out, finish);
+  } catch { finish(); }
+  // 콜백이 오지 않는 극단적인 경우에도 프로세스가 남지 않게 한다.
+  setTimeout(finish, 5000).unref?.();
 }
 
 function start() {

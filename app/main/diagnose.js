@@ -34,7 +34,8 @@ async function runWithTimeout(id, label, ms, fn, fallbackFix) {
       id,
       label,
       status: ['ok', 'warn', 'fail', 'skip'].includes(res?.status) ? res.status : 'fail',
-      detail: String(res?.detail || ''),
+      // 오류 메시지도 300자까지만 보여 준다.
+      detail: String(res?.detail || '').slice(0, 300),
       fix: res?.status === 'ok' || res?.status === 'skip' ? '' : String(res?.fix || fallbackFix || '')
     };
   } catch (e) {
@@ -123,6 +124,12 @@ function writeDoctorReport({ text, preferredDir, fallbackDir, fileName = 'doctor
   return { ok: false, path: null, fallback: false };
 }
 
+// --doctor 종료 코드: 실패 항목이 하나라도 있거나 보고서 저장이 안 됐으면 1이다.
+function doctorExitCode({ items, saved }) {
+  const hasFail = Array.isArray(items) && items.some((i) => i?.status === 'fail');
+  return hasFail || !saved?.ok ? 1 : 0;
+}
+
 function createDiagnose({
   appVersion = '',
   electronVersion = process.versions.electron || '',
@@ -156,7 +163,14 @@ function createDiagnose({
   const mask = (s) => (log?.mask ? log.mask(s) : maskText(s, { userProfile, extraPatterns: config?.policy?.()?.redactPatterns || [] }));
   const getCfg = () => config?.get?.() || {};
   const getPol = () => config?.policy?.() || { broken: false, errors: [], loaded: [] };
-  const getCfgStatus = () => config?.status?.() || { settingsNotice: null, policyBroken: Boolean(getPol().broken), policyErrors: getPol().errors || [], policyLoaded: getPol().loaded || [] };
+  const getCfgStatus = () => config?.status?.() || {
+    settingsNotice: null,
+    saveBlocked: null,
+    policyBroken: Boolean(getPol().broken),
+    policyErrors: getPol().errors || [],
+    policyWarnings: getPol().warnings || [],
+    policyLoaded: getPol().loaded || []
+  };
 
   async function run() {
     const cfg = getCfg();
@@ -215,11 +229,28 @@ function createDiagnose({
           fix: '앱 폴더 옆의 policy.json을 올바른 JSON으로 고치거나 지운 뒤 CE몽을 다시 켜줘.'
         };
       }
+      if (cfgStatus.saveBlocked) {
+        // 읽기 오류 등으로 이번 실행 동안 저장이 막혀 있으면 그 이유를 알려 준다.
+        return {
+          status: 'warn',
+          detail: `설정 저장이 이번 실행엔 멈춰 있어. ${cfgStatus.saveBlocked}`,
+          fix: '설정 파일을 다른 프로그램이 쓰고 있지 않은지 확인한 뒤 CE몽을 다시 켜줘.'
+        };
+      }
       if (cfgStatus.settingsNotice) {
         return {
           status: 'warn',
           detail: cfgStatus.settingsNotice.message,
           fix: '설정 화면에서 내 설정 값이 맞는지 한 번 확인해 줘.'
+        };
+      }
+      const warnings = cfgStatus.policyWarnings || pol.warnings || [];
+      if (warnings.length) {
+        // 모르는 정책 항목은 막지 않고 여기서 경고로만 보여 준다.
+        return {
+          status: 'warn',
+          detail: `policy.json에 모르는 항목이 있지만 무시하고 있어. ${warnings[0]?.reason || ''}`,
+          fix: 'policy.json에서 모르는 항목을 정리하면 이 알림이 사라져.'
         };
       }
       const hasPolicy = (cfgStatus.policyLoaded || []).length > 0;
@@ -423,13 +454,13 @@ function createDiagnose({
       return { status: 'ok', detail: `활성 연결 ${enabled.length}개 정상` };
     }, '설정 화면에서 외부 연결 상태를 확인해 줘.'));
 
-    // 12. 최근 오류 기록
+    // 12. 최근 오류 기록: 시각·영역·오류 종류만 보여 줘 자유 형식 메시지가 새지 않게 한다.
     items.push(await runWithTimeout('last_error', '최근 오류 기록', ms.fast, () => {
-      const errLine = log?.lastError?.() || null;
-      if (!errLine) return { status: 'ok', detail: '최근 기록된 오류가 없어.' };
+      const errSummary = log?.lastErrorSummary ? log.lastErrorSummary() : null;
+      if (!errSummary) return { status: 'ok', detail: '최근 기록된 오류가 없어.' };
       return {
         status: 'warn',
-        detail: errLine,
+        detail: errSummary,
         fix: '같은 오류가 반복되면 로그 폴더를 열어 최근 파일을 담당자에게 전달해 줘.'
       };
     }, '로그 폴더에서 최근 오류 파일을 확인해 줘.'));
@@ -446,4 +477,4 @@ function createDiagnose({
   return { run };
 }
 
-module.exports = { createDiagnose, writeDoctorReport, defaultProbeToolServer };
+module.exports = { createDiagnose, writeDoctorReport, doctorExitCode, defaultProbeToolServer };

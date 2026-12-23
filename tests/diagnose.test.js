@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createConfig } = require('../app/main/config');
 const { createLog } = require('../app/main/log');
-const { createDiagnose, writeDoctorReport } = require('../app/main/diagnose');
+const { createDiagnose, writeDoctorReport, doctorExitCode } = require('../app/main/diagnose');
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -164,6 +164,15 @@ test('자가 진단: 타임아웃·예외·깨진 정책·연결 오류·최근 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('doctor 종료 코드: 실패 항목이 없어도 보고서를 못 저장했으면 1이다', () => {
+  const okItems = [{ status: 'ok' }, { status: 'warn' }];
+  assert.equal(doctorExitCode({ items: okItems, saved: { ok: true } }), 0);
+  assert.equal(doctorExitCode({ items: okItems, saved: { ok: false } }), 1);
+  assert.equal(doctorExitCode({ items: [{ status: 'fail' }], saved: { ok: true } }), 1);
+  assert.equal(doctorExitCode({ items: [], saved: { ok: true } }), 0);
+  assert.equal(doctorExitCode({ items: undefined, saved: undefined }), 1);
 });
 
 test('doctor 보고서 저장: 지정 폴더가 쓰기 불가면 사용자 데이터 폴더로 대체 저장한다', () => {

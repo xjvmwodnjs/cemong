@@ -69,6 +69,7 @@ test('로그: 7일 보관, 2MB 용량 상한, console·렌더러 오류 캡처, 
     assert.ok(fs.statSync(log.file()).size <= 420);
 
     // 렌더러 오류(error/warning/preload/load)만 남기고 info는 무시한다.
+    // console-message는 본문 대신 등급·파일·줄만 기록한다.
     const rDir = makeTempDir('cemong-log-ren-');
     try {
       const rLog = createLog({ dir: rDir, now: () => new Date(2026, 11, 23, 12, 0, 0) });
@@ -81,7 +82,10 @@ test('로그: 7일 보관, 2MB 용량 상한, console·렌더러 오류 캡처, 
       wc.emit('did-fail-load', {}, -6, 'ERR_FILE_NOT_FOUND', 'file:///b?secret=9');
       const text = fs.readFileSync(rLog.file(), 'utf8');
       assert.ok(!text.includes('일반 정보'));
-      assert.ok(text.includes('화면 오류'));
+      assert.ok(!text.includes('화면 오류'));
+      assert.ok(text.includes('error'));
+      assert.ok(text.includes('app.js'));
+      assert.ok(text.includes(':9'));
       assert.ok(text.includes('프리로드 실패'));
       assert.ok(!text.includes('ERR_ABORTED'));
       assert.ok(text.includes('ERR_FILE_NOT_FOUND'));
