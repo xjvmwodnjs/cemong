@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { secureUrl, oauthConfig } = require('./oauthConfig');
 
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const identifier = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -87,7 +88,8 @@ function safeSegment(segment) {
 
 function authConfig(v, check) {
   if (v === undefined) return { type: 'none' };
-  check(object(v) && ['none', 'bearer', 'basic', 'header'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
+  check(object(v) && ['none', 'bearer', 'basic', 'header', 'oauth'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
+  if (v.type === 'oauth') return oauthConfig(v, check, address);
   check(Object.keys(v).every((k) => k === 'type' || k === 'header'), 'auth', '인증 값은 설정에서 따로 넣어줘');
   if (v.type !== 'header') return { type: v.type };
   check(typeof v.header === 'string' && headerName.test(v.header) && !forbiddenAuthHeader.test(v.header),
@@ -173,6 +175,7 @@ function parseHttpHeaders(raw, auth, imported, check) {
     used.add(lower);
   };
 
+  if (auth.type === 'oauth') reserve('Authorization', 'auth');
   if (auth.type === 'bearer') {
     reserve('Authorization', 'auth');
     secretSpecs.push({ name: 'Authorization', label: 'Authorization (Bearer)', kind: 'bearer' });
@@ -283,6 +286,7 @@ function normalize(raw, kind, source, at, imported) {
   let importedSecrets = [];
   if (kind === 'api') {
     check(raw.env === undefined && raw.secretEnv === undefined, 'env', 'API 연결에는 환경 변수를 쓸 수 없어');
+    check(e.auth.type !== 'oauth', 'auth.type', '회사 계정 로그인(oauth)은 원격 MCP에서만 쓸 수 있어');
     e.baseUrl = address(raw.baseUrl, 'baseUrl', check).href;
     if (raw.test !== undefined) {
       check(validPath(raw.test, false), 'test', '슬래시로 시작하는 확인 경로를 넣어줘');
@@ -302,6 +306,7 @@ function normalize(raw, kind, source, at, imported) {
     if (raw.url !== undefined) {
       check(raw.env === undefined && raw.environment === undefined && raw.secretEnv === undefined, 'env', '원격 MCP에는 환경 변수를 쓸 수 없어');
       e.url = address(raw.url, 'url', check).href;
+      check(e.auth.type !== 'oauth' || secureUrl(new URL(e.url)), 'url', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
       const h = parseHttpHeaders(raw, e.auth, imported, check);
       e.headers = h.headers;
       e.secretSpecs = h.secretSpecs;
@@ -381,4 +386,4 @@ function loadConnections(teamFiles, file) {
   return { entries, errors, secretNotices };
 }
 
-module.exports = { loadConnections, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token };
+module.exports = { loadConnections, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token, secureUrl };
