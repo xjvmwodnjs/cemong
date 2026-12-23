@@ -39,7 +39,7 @@ function trimToolResults(messages, budget) {
   }
 }
 
-function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx, now = () => new Date() }) {
+function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, now = () => new Date() }) {
   let running = null;
 
   async function run({ text, session = 'main', send }) {
@@ -58,7 +58,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
-        config, now: now(),
+        config, packs, now: now(),
         memories: caps.memory ? recallFor(baseCtx, store, clean) : [],
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });

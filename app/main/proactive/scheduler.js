@@ -12,7 +12,7 @@ function isQuiet(now, start, end) {
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
-function createScheduler({ getConfig, store, connectors, say, isBusy = () => false, now = () => new Date() }) {
+function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, now = () => new Date() }) {
   let timer = null;
   let spoken = []; // 최근 한 시간에 말한 시각
   let lastPoll = 0;
@@ -55,6 +55,12 @@ function createScheduler({ getConfig, store, connectors, say, isBusy = () => fal
     } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
       spoken.push(d);
       say({ event: 'greeting', text: open.length ? `오늘도 고생 많았어. 남은 ${open.length}개는 정리해 둘까?` : '오늘도 고생 많았어!', ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
+    } else if (weekday) {
+      const job = jobs.find(({ key, at }) => dueOnce(key, at, d));
+      if (job) {
+        spoken.push(d);
+        say({ event: 'greeting', text: job.text, ttlMs: 30000, actions: [] });
+      }
     }
   }
 

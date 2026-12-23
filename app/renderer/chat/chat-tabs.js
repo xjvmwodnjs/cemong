@@ -13,6 +13,7 @@
 
   // 할 일 탭과 먹인 자료 탭을 초기화하고 갱신 함수를 돌려준다.
   function init(callbacks) {
+    let issueTerm = '이슈';
     const cb = callbacks || {};
     const todoForm = document.getElementById('todoAddForm');
     const todoTitleInput = document.getElementById('todoTitleInput');
@@ -224,7 +225,7 @@
       const issueBtn = ui.el('button', {
         type: 'button',
         className: 'btn btn-primary btn-sm',
-        text: '이걸로 이슈 만들기',
+        text: '이걸로 ' + issueTerm + ' 만들기',
         onClick: () => {
           if (cb.onRequestIssueFromFeed) {
             cb.onRequestIssueFromFeed(item);
@@ -322,6 +323,7 @@
     loadFeeds();
 
     return {
+      setIssueTerm: (value) => { issueTerm = value; },
       refreshAll: () => {
         loadTodos();
         loadFeeds();

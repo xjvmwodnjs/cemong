@@ -95,7 +95,7 @@ function inline(value) {
 }
 
 // 고객별 이슈를 같은 순서로 나열해 그대로 보고할 수 있게 한다.
-function buildWeeklyMarkdown(issues, { now = new Date(), days = 7 } = {}) {
+function buildWeeklyMarkdown(issues, { now = new Date(), days = 7, issueTerm = '이슈' } = {}) {
   const today = localDay(now);
   const period = Number.isSafeInteger(days) && days > 0 ? days : 7;
   const customers = new Map();
@@ -117,13 +117,15 @@ function buildWeeklyMarkdown(issues, { now = new Date(), days = 7 } = {}) {
     }
     customers.set(customer, sections);
   }
-  const lines = ['# 주간 이슈 보고', ''];
-  if (!customers.size) lines.push('보고할 이슈가 없습니다.');
-  const headings = ['이번 주 새 이슈', '해결', '진행 중', '확인 필요'];
+  const label = inline(issueTerm);
+  const subject = /[가-힣]$/.test(issueTerm) && (issueTerm.charCodeAt(issueTerm.length - 1) - 0xac00) % 28 ? '이' : '가';
+  const lines = [`# 주간 ${label} 보고`, ''];
+  if (!customers.size) lines.push(`보고할 ${label}${subject} 없습니다.`);
+  const headings = [`이번 주 새 ${label}`, '해결', '진행 중', '확인 필요'];
   for (const customer of [...customers.keys()].sort((a, b) => a.localeCompare(b, 'ko'))) {
     lines.push('## ' + inline(customer), '');
     customers.get(customer).forEach((entries, index) => {
-      lines.push('### ' + headings[index], '', ...(entries.length ? entries : ['해당 이슈가 없습니다.']), '');
+      lines.push('### ' + headings[index], '', ...(entries.length ? entries : [`해당 ${label}${subject} 없습니다.`]), '');
     });
   }
   return lines.join('\n').trimEnd() + '\n';
