@@ -1,0 +1,94 @@
+'use strict';
+
+const { validateAction, checkMode, isAlwaysBlocked } = require('./modes');
+const stopped = { ok: false, verified: false, summary: 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.' };
+
+// 상위 승인 게이트가 호출할 단일 실행 경계를 만든다.
+function createComputer({ getConfig, adapters }) {
+  let active;
+  let stopping;
+  let isStopped = false;
+
+  // 호출마다 설정을 읽어 사용자가 바꾼 모드를 즉시 반영한다.
+  function selection() {
+    const config = getConfig() ?? {};
+    const { mode = 'off', adapter: id = 'windows' } = config.computer ?? {};
+    return { mode: config.capabilities?.computer === false ? 'off' : mode, id, adapter: adapters[id] };
+  }
+
+  // 오류에 하위 프로세스나 창의 원문을 넣지 않는다.
+  function failure(summary) {
+    return { ok: false, verified: false, summary };
+  }
+
+  // 상태 확인은 설정과 실행 환경을 따로 표시한다.
+  async function status() {
+    const { mode, id, adapter } = selection();
+    let availability;
+    try { availability = await adapter?.available(); } catch {}
+    return { mode, adapter: id, stopped: isStopped, ...(availability ?? { ok: false, reason: 'PC 어댑터를 확인할 수 없어. 설정을 확인해 줘.' }) };
+  }
+
+  // 창 관찰도 안내 전용이나 꺼진 모드에서는 실행하지 않는다.
+  async function inspect(method) {
+    const { mode, adapter } = selection();
+    if (!['background', 'drive'].includes(mode) || !adapter) {
+      throw new Error('창을 조회할 수 없어. PC 제어 모드와 어댑터를 확인해 줘.');
+    }
+    return adapter[method]();
+  }
+
+  // 계약의 창 목록 형태를 그대로 돌려준다.
+  function listWindows() {
+    return inspect('listWindows');
+  }
+
+  // 사용자가 요청한 시점에만 활성 창을 읽는다.
+  function readActiveWindow() {
+    return inspect('readActiveWindow');
+  }
+
+  // 입력값, 상시 금지, 모드 순으로 검사한 뒤 한 번에 한 동작만 실행한다.
+  async function perform(raw) {
+    const { ok, action, error } = validateAction(raw);
+    if (!ok) return failure(error);
+    if (isAlwaysBlocked(action)) return failure('이 앱이나 단축키는 실행할 수 없어. 다른 동작을 골라 줘.');
+    const { mode, adapter } = selection();
+    const decision = checkMode(mode, action);
+    if (!decision.allowed) {
+      return { ok: ['guide', 'dry-run'].includes(decision.reason), verified: false, summary: decision.note };
+    }
+    if (!adapter) return failure('PC 어댑터를 찾을 수 없어. 설정에서 어댑터를 확인해 줘.');
+    if (stopping) return stopped;
+    if (active) return failure('PC 동작이 진행 중이야. 끝난 뒤 다시 요청해 줘.');
+    isStopped = false;
+    const controller = new AbortController();
+    active = { controller, adapter };
+    try {
+      const cancelled = new Promise((resolve) => {
+        controller.signal.addEventListener('abort', () => resolve(stopped), { once: true });
+      });
+      const result = await Promise.race([cancelled, adapter.perform(action)]);
+      return controller.signal.aborted ? stopped : result;
+    } catch {
+      return controller.signal.aborted ? stopped : failure('PC 동작을 실행하지 못했어. 어댑터 상태를 확인해 줘.');
+    } finally {
+      active = undefined;
+    }
+  }
+
+  // 설정이 바뀌어도 시작한 어댑터에 중단을 전달한다.
+  async function stop() {
+    isStopped = true;
+    if (stopping) return stopping;
+    if (!active) return;
+    const { controller, adapter } = active;
+    stopping = Promise.resolve().then(() => adapter.stop()).catch(() => {}).finally(() => { stopping = undefined; });
+    controller.abort();
+    return stopping;
+  }
+
+  return { status, listWindows, readActiveWindow, perform, stop };
+}
+
+module.exports = { createComputer };

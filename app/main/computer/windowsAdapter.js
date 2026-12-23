@@ -1,0 +1,206 @@
+'use strict';
+
+const path = require('node:path');
+const { spawn: spawnProcess } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require('./modes');
+
+const unavailable = 'Windows 도우미를 실행할 수 없어. PowerShell 설치와 실행 정책을 확인해 줘.';
+const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.';
+const helper = path.join(__dirname, 'helper.ps1');
+
+// 운영체제 호출을 주입받아 입력을 실제로 보내지 않고 검증할 수 있게 한다.
+function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal } = {}) {
+  const pending = new Set();
+  const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32',
+    'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+  // 한 프로세스에 한 줄만 전달하고 stderr와 원본 응답을 노출하지 않는다.
+  function request(command, timeout = 5000, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(new Error(stopped));
+      let child;
+      try {
+        child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', helper], {
+          shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+        });
+      } catch {
+        return reject(new Error(unavailable));
+      }
+      let output = '';
+      let settled = false;
+
+      // 종료 경로마다 타이머와 취소 리스너를 회수한다.
+      function finish(error, result, kill = false) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        pending.delete(cancel);
+        signal?.removeEventListener('abort', cancel);
+        if (kill) child.kill();
+        if (error) reject(new Error(error));
+        else resolve(result);
+      }
+
+      // 진행 중인 도우미의 후속 실행을 막는다.
+      function cancel() {
+        finish(stopped, null, true);
+      }
+
+      const timer = setTimeout(() => {
+        finish('Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.', null, true);
+      }, timeout);
+      pending.add(cancel);
+      signal?.addEventListener('abort', cancel, { once: true });
+      child.on('error', () => finish(unavailable));
+      child.stdin.on('error', () => finish(unavailable, null, true));
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        output += chunk;
+        if (output.length > 1024 * 1024) finish('Windows 응답이 너무 커. 창을 줄인 뒤 다시 시도해 줘.', null, true);
+      });
+      child.on('close', (code) => {
+        if (settled) return;
+        if (code !== 0) return finish(unavailable);
+        try {
+          const line = output.trim();
+          if (/[\r\n]/u.test(line)) throw new Error();
+          const result = JSON.parse(line);
+          if (typeof result?.ok !== 'boolean') throw new Error();
+          finish(null, result);
+        } catch {
+          finish(unavailable);
+        }
+      });
+      child.stdin.end(JSON.stringify(command) + '\n', 'utf8');
+    });
+  }
+
+  // 설치 유무와 실행 정책을 실제 도우미 응답으로 확인한다.
+  async function available() {
+    try {
+      const result = await request({ type: 'probe' });
+      if (result.ok) return { ok: true, reason: null };
+    } catch {}
+    return { ok: false, reason: unavailable };
+  }
+
+  // 실패를 빈 목록으로 오해하지 않게 한다.
+  async function listWindows() {
+    const result = await request({ type: 'list' });
+    if (!result.ok || !Array.isArray(result.windows)) {
+      throw new Error('창 목록을 읽을 수 없어. Windows 세션을 확인해 줘.');
+    }
+    return result.windows;
+  }
+
+  // UI Automation 호출이 멈춰도 3초 안에 응답을 끊는다.
+  async function readActiveWindow() {
+    const result = await request({ type: 'read' }, 3000);
+    if (!result.ok || !result.window) {
+      throw new Error('활성 창의 글자를 읽을 수 없어. 읽을 창을 앞에 열어 줘.');
+    }
+    return result.window;
+  }
+
+  // 주소는 브라우저에 맡기고 앱은 바로가기가 가리키는 로컬 실행 파일만 연다.
+  async function launch(target, signal) {
+    if (isWebTarget(target)) {
+      if (typeof openExternal !== 'function') throw new Error('주소를 열 수 없어. 기본 브라우저 설정을 확인해 줘.');
+      signal.throwIfAborted();
+      await openExternal(target);
+      return;
+    }
+
+    const { ok, exe, original } = await request({ type: 'resolve', target }, 5000, signal);
+    if (!ok || typeof exe !== 'string' || !/^[a-z]:\\[^:\r\n]+\.exe$/iu.test(exe) ||
+        isAlwaysBlocked({ type: 'launch', target: path.win32.basename(exe) }) ||
+        (original && isAlwaysBlocked({ type: 'launch', target: path.win32.basename(original) }))) {
+      throw new Error('실행할 앱을 찾을 수 없어. 시작 메뉴의 앱 이름과 바로가기를 확인해 줘.');
+    }
+    signal.throwIfAborted();
+    await new Promise((resolve, reject) => {
+      const child = spawn(exe, [], { shell: false, detached: true, stdio: 'ignore' });
+      child.once('error', () => reject(new Error('앱을 열 수 없어. 시작 메뉴에서 직접 열어 줘.')));
+      child.once('spawn', () => {
+        child.unref();
+        resolve();
+      });
+    });
+  }
+
+  // 읽기 가능한 결과 외에는 운영체제가 요청을 받았다는 사실만 돌려준다.
+  async function run(action, signal) {
+    if (action.type === 'launch') {
+      await launch(action.target, signal);
+      return { ok: true, verified: false, summary: '열기 요청을 보냈어.' };
+    }
+    if (action.type === 'wait') {
+      await delay(action.ms, undefined, { signal });
+      return { ok: true, verified: true, summary: '지정한 시간만큼 기다렸어.' };
+    }
+    if (action.type === 'done' || action.type === 'annotate') {
+      return { ok: true, verified: false, summary: describeAction(action) };
+    }
+    const pointer = ['move', 'click', 'double_click', 'right_click', 'drag', 'scroll'].includes(action.type);
+    if (pointer && screen && !screen.getPrimaryDisplay()) {
+      throw new Error('주 모니터를 찾을 수 없어. 모니터 연결을 확인해 줘.');
+    }
+    if (['click', 'double_click', 'right_click'].includes(action.type) && action.x === undefined) {
+      throw new Error('클릭 위치를 찾을 수 없어. 화면 좌표를 지정해 줘.');
+    }
+    const result = await request(action, 5000, signal);
+    if (!result.ok) {
+      const summary = result.code === 'window_changed'
+        ? '활성 창이 바뀌어서 입력을 멈췄어. 대상 창을 앞에 열고 다시 승인해 줘.'
+        : 'Windows가 동작을 처리하지 못했어. 대상 창과 입력값을 확인해 줘.';
+      return { ok: false, verified: false, summary };
+    }
+    return {
+      ok: true, verified: action.type === 'focus' && result.verified === true,
+      summary: action.type === 'focus' && result.verified === true
+        ? '창이 전환된 걸 확인했어.' : '동작 요청을 보냈어.',
+    };
+  }
+
+  // 직접 호출에도 검증과 차단 규칙을 적용한다.
+  async function perform(raw) {
+    const { ok, action, error } = validateAction(raw);
+    if (!ok || isAlwaysBlocked(action)) {
+      return { ok: false, verified: false, summary: error ?? '이 동작은 실행할 수 없어. 다른 동작을 골라 줘.' };
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    pending.add(cancel);
+    try {
+      const result = await run(action, controller.signal);
+      controller.signal.throwIfAborted();
+      return result;
+    } catch (err) {
+      return { ok: false, verified: false, summary: controller.signal.aborted ? stopped :
+        (err instanceof Error && localErrors.has(err.message) ? err.message : unavailable) };
+    } finally {
+      pending.delete(cancel);
+    }
+  }
+
+  // 이미 OS에 제출된 입력을 되돌릴 수 없으므로 진행 중인 호출만 취소한다.
+  async function stop() {
+    for (const cancel of [...pending]) cancel();
+  }
+
+  return { id: 'windows', available, listWindows, readActiveWindow, perform, stop };
+}
+
+const localErrors = new Set([
+  unavailable,
+  'Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.',
+  'Windows 응답이 너무 커. 창을 줄인 뒤 다시 시도해 줘.',
+  '주소를 열 수 없어. 기본 브라우저 설정을 확인해 줘.',
+  '실행할 앱을 찾을 수 없어. 시작 메뉴의 앱 이름과 바로가기를 확인해 줘.',
+  '앱을 열 수 없어. 시작 메뉴에서 직접 열어 줘.',
+  '주 모니터를 찾을 수 없어. 모니터 연결을 확인해 줘.',
+  '클릭 위치를 찾을 수 없어. 화면 좌표를 지정해 줘.',
+]);
+
+module.exports = { createWindowsAdapter };
