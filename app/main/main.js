@@ -40,6 +40,7 @@ const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
 const DOCTOR = process.argv.includes('--doctor');
 const INSTALL = process.argv.includes('--install');
+const ROLLBACK = process.argv.includes('--rollback');
 const POLICY_BLOCKED = '정책 파일(policy.json)에 오류가 있어서 AI를 꺼 뒀어. 파일을 고치거나 지운 뒤 CE몽을 다시 켜줘.';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -66,7 +67,7 @@ const recovery = createRecovery({
   headless: SMOKE || DOCTOR
 });
 
-if (!DOCTOR && !INSTALL) {
+if (!DOCTOR && !INSTALL && !ROLLBACK) {
   log.captureConsole();
   recovery.install();
   app.on('browser-window-created', (_e, win) => recovery.attachWindow(win, `win-${win.id}`));
@@ -80,6 +81,7 @@ const policyPaths = () => [path.join(app.getAppPath(), 'policy.json'), path.join
 const connectionTeamFiles = () => [...new Set(policyPaths().map((p) => path.join(path.dirname(p), 'connections.json')))];
 
 if (INSTALL) app.whenReady().then(() => require('./install').install());
+else if (ROLLBACK) app.whenReady().then(() => require('./install').rollback());
 else if (DOCTOR) app.whenReady().then(runDoctor).catch((e) => { console.error(e); cleanupDoctor(); app.exit(1); });
 else if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
@@ -379,7 +381,11 @@ function start() {
     try {
       const latest = JSON.parse(fs.readFileSync(path.join(getConfig().team.dir, 'releases', 'latest.json'), 'utf8'));
       const num = (v) => String(v).split('.').map(Number).reduce((n, x) => n * 1000 + (x || 0), 0);
-      if (num(latest.version) > num(app.getVersion())) say({ event: 'greeting', text: `새 버전 ${latest.version} 나왔어! ${String(latest.notes || '').slice(0, 40)}`, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
+      if (num(latest.version) > num(app.getVersion())) {
+        const note = String(latest.notes || '').trim().slice(0, 40);
+        const guide = `새 버전 ${latest.version} 나왔어! 폴더의 install.cmd로 업데이트해 줘(문제 생기면 rollback.cmd로 되돌릴 수 있어).`;
+        say({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
+      }
     } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }
   }
 
