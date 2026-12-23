@@ -1,5 +1,10 @@
 /* 설정 "사내 연결 (API · MCP)" 카드와 "진단" 카드 전용 스타일 */
 
+#sec-connections,
+#sec-diagnose {
+  scroll-margin-top: 82px;
+}
+
 .conn-list { display: flex; flex-direction: column; gap: 10px; }
 
 .conn-item {
@@ -30,7 +35,27 @@
 
 .conn-target { margin: 0; font-size: 12.5px; color: var(--ink-muted); word-break: break-all; }
 .conn-error { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--danger-ink); }
+.conn-note {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  word-break: break-word;
+}
 .conn-err-line { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; }
+
+.conn-secrets { gap: 8px; }
+.conn-secret-slot { display: flex; flex-direction: column; gap: 5px; }
+.conn-secret-slot .input { flex: 1 1 auto; min-width: 0; }
+.conn-secret-slot .btn { white-space: nowrap; flex-shrink: 0; }
+.conn-secret-slot + .conn-secret-slot {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
 
 .badge-off { background: var(--bg-subtle); color: var(--ink-muted); border-color: var(--border-strong); }
 

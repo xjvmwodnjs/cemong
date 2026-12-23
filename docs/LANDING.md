@@ -7,7 +7,7 @@
 | 1 | ZIP 풀기. 경로에 한글·공백이 없으면 더 좋아요 (예: `C:\tools\CEmong`) | 폴더에 `run.cmd`, `demo.cmd`가 보임 |
 | 2 | `demo.cmd` 더블클릭 | 캐릭터와 대화창이 뜸 (가상 데이터) |
 | 3 | `test.cmd` 더블클릭 | 마지막에 `SMOKE OK` |
-| 4 | `doctor.cmd` 더블클릭 | 문제 0개 |
+| 4 | `doctor.cmd` 더블클릭 | 빨간 문제는 없어야 해. OpenCode 관련 주의는 다음 단계에서 해결돼 |
 | 5 | OpenCode 연결: `run.cmd` → 3단계 안내 → 모델 고르기 → **연결 확인** | "연결 잘 됐어!" (자세한 건 `docs/OPENCODE_SETUP.md`) |
 | 6 | 팀 폴더: 팀장이 준 `policy.json`을 앱 폴더에 두고, 설정 → **팀 공유 폴더** 지정 | 설정에 "연결돼 있어" |
 | 7 | 첫 연결: 설정 → **사내 연결** → **연결 파일 열기** → 사내 API/MCP 추가 (`docs/INTEGRATIONS.md`) | **연결 확인**에서 "도구 N개" |

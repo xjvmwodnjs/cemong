@@ -17,8 +17,11 @@
     error: { dot: 'conn-dot is-bad', text: '오류 있음' }
   };
 
-  // 카드를 다시 그려도 접힌 도구 목록과 "연결 확인" 결과가 사라지지 않게 화면 밖에 남긴다.
+  // 카드를 다시 그려도 접힌 도구 목록, 열려 있는 동의 상자, 입력 중인 비밀값, 확인 상태가 사라지지 않게 남긴다.
   const openTools = new Set();
+  const openConsents = new Set();
+  const testingIds = new Set();
+  const secretDrafts = new Map();
   const testNotes = {};
   let activeRefresh = null;
 
@@ -29,12 +32,44 @@
     });
   }
 
-  // 대상이 주소인지 명령인지에 맞는 접두어를 붙인다.
-  function targetLabel(target) {
-    return (/^https?:\/\//.test(target) ? '대상: ' : '명령: ') + (target || '(대상 없음)');
+  function secretKey(itemId, name) {
+    return String(itemId || '') + '\u0000' + String(name || '');
   }
 
-  // 도구 한 줄. 분류 안 됨이면 안전 쪽(매번 물어봄)으로 알려준다.
+  function domId(prefix, itemId, name) {
+    return prefix + encodeURIComponent(String(itemId || '')) + (name ? '--' + encodeURIComponent(String(name)) : '');
+  }
+
+  // 대상이 주소인지 명령인지에 맞는 접두어를 붙인다.
+  function targetLabel(item) {
+    const target = item && item.target ? String(item.target) : '';
+    if (!target) return '대상: (대상 없음)';
+    if ((item && item.kind === 'api') || /^https?:\/\//.test(target)) return '대상: ' + target;
+    const looksCommand = /[\s"\\]/.test(target) || /\.exe$/i.test(target);
+    return (looksCommand ? '명령: ' : '대상: ') + target;
+  }
+
+  // 마지막 확인 시각을 짧은 한국어 시각(오늘이 아니면 월/일 포함)으로 바꾼다.
+  function formatLastTestTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const t = ui.formatTime(iso);
+    return sameDay ? t : ui.formatShortDate(iso) + ' ' + t;
+  }
+
+  // 비밀값 슬롯 목록을 꺼낸다. 구형 응답(secrets 없음)도 한 칸으로 받아 준다.
+  function secretSpecsOf(item) {
+    if (Array.isArray(item.secrets) && item.secrets.length > 0) return item.secrets;
+    if (item.needsSecret) return [{ name: '', label: '비밀값', set: Boolean(item.hasSecret) }];
+    return [];
+  }
+
+  // 도구 한 줄. 이름·설명은 모두 textContent로만 넣고, 분류 안 됨이면 안전 쪽으로 알린다.
   function toolRow(tool) {
     const t = tool || {};
     let badge;
@@ -44,7 +79,8 @@
       const meta = RISK[t.risk] || RISK.external;
       badge = ui.el('span', { className: meta.cls, text: meta.text });
     }
-    const desc = [t.label, t.description].filter(Boolean).join(' · ');
+    const labelPart = t.label && t.label !== t.name ? t.label : '';
+    const desc = [labelPart, t.description].filter(Boolean).join(' · ');
     return ui.el('div', { className: 'conn-tool' },
       ui.el('div', { className: 'conn-tool-head' },
         ui.el('span', { className: 'conn-tool-name', text: t.name || '?' }),
@@ -55,28 +91,55 @@
     );
   }
 
-  // 비밀 칸. 값은 다시 보여주지 않고 "저장됨" 상태와 지우기만 보여 준다.
-  function secretBlock(ctx, item, refresh) {
-    const id = 'conn-secret-' + item.id;
+  // 비밀값 슬롯 한 줄. 값은 다시 보여주지 않고 저장 뒤 칸에서 비운다.
+  function secretSlotRow(ctx, item, spec, refresh) {
+    const slotName = typeof spec.name === 'string' ? spec.name : '';
+    const slotLabel = spec.label || slotName || '비밀값';
+    const isSet = Boolean(spec.set);
+    const key = secretKey(item.id, slotName);
+    const id = domId('conn-secret-', item.id, slotName);
+    const isBasic = /\(Basic\)/i.test(slotLabel);
+
     const input = ui.el('input', {
       id: id,
       type: 'password',
       className: 'input',
       autocomplete: 'new-password',
-      placeholder: item.hasSecret ? '새 값을 넣으면 바뀌어' : '비밀값(키·암호) 입력'
+      value: secretDrafts.get(key) || '',
+      dataset: { secretKey: key, focusKey: 'secret:' + key },
+      placeholder: isSet ? '새 값을 넣으면 바뀌어' : (isBasic ? '아이디:비밀번호 형식으로 입력' : '비밀값(키·암호) 입력'),
+      onInput: () => {
+        if (input.value) secretDrafts.set(key, input.value);
+        else secretDrafts.delete(key);
+      },
+      onKeydown: (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveBtn.click();
+        }
+      }
     });
-    const savedBadge = ui.el('span', { className: 'badge' + (item.hasSecret ? '' : ' hidden'), text: '저장됨' });
 
     const saveBtn = ui.el('button', {
       type: 'button',
       className: 'btn btn-primary btn-sm',
       text: '비밀 저장',
+      dataset: { focusKey: 'secret-save:' + key },
       onClick: async () => {
         const val = input.value.trim();
         if (!val) { ctx.toast('저장할 비밀값을 먼저 적어줘.', 'warn'); return; }
-        const res = await ctx.connections.setSecret(item.id, val);
-        if (res && res.ok === false) { ctx.toast(res.error || '비밀을 저장하지 못했어.', 'error'); return; }
+        saveBtn.disabled = true;
+        const res = await ctx.connections.setSecret(item.id, val, slotName || undefined);
+        if (res && res.ok === false) {
+          saveBtn.disabled = false;
+          ctx.toast(res.error || '비밀을 저장하지 못했어.', 'error');
+          return;
+        }
+        secretDrafts.delete(key);
         input.value = '';
+        for (const el of document.querySelectorAll('input[data-secret-key]')) {
+          if (el.dataset.secretKey === key) el.value = '';
+        }
         ctx.toast('비밀을 안전하게 저장했어! 연결 파일에는 절대 남지 않아.');
         refresh();
       }
@@ -86,42 +149,64 @@
       type: 'button',
       className: 'btn btn-ghost btn-sm',
       text: '지우기',
+      dataset: { focusKey: 'secret-del:' + key },
       onClick: async () => {
-        const res = await ctx.connections.setSecret(item.id, '');
-        if (res && res.ok === false) { ctx.toast(res.error || '비밀을 지우지 못했어.', 'error'); return; }
+        delBtn.disabled = true;
+        const res = await ctx.connections.setSecret(item.id, '', slotName || undefined);
+        if (res && res.ok === false) {
+          delBtn.disabled = false;
+          ctx.toast(res.error || '비밀을 지우지 못했어.', 'error');
+          return;
+        }
+        secretDrafts.delete(key);
+        input.value = '';
+        for (const el of document.querySelectorAll('input[data-secret-key]')) {
+          if (el.dataset.secretKey === key) el.value = '';
+        }
         ctx.toast('비밀을 지웠어.');
         refresh();
       }
     });
 
-    return ui.el('div', { className: 'field-row' },
+    return ui.el('div', { className: 'conn-secret-slot' },
       ui.el('div', { className: 'field-label-bar' },
-        ui.el('label', { className: 'field-label', for: id, text: '비밀값' }),
-        item.needsSecret && !item.hasSecret ? ui.el('span', { className: 'badge badge-warn', text: '비밀 필요' }) : null,
-        savedBadge
+        ui.el('label', { className: 'field-label', for: id, text: slotLabel }),
+        isSet
+          ? ui.el('span', { className: 'badge', text: '저장됨' })
+          : ui.el('span', { className: 'badge badge-warn', text: '비밀 필요' })
       ),
-      ui.el('div', { className: 'input-row' }, input, saveBtn, item.hasSecret ? delBtn : null),
-      ui.el('p', { className: 'field-help', text: '연결 파일에는 {secret}만 적혀 있어. 진짜 값은 이 칸으로만 넣고, Windows 암호화 저장소에만 저장돼.' })
+      ui.el('div', { className: 'input-row' }, input, saveBtn, isSet ? delBtn : null)
+    );
+  }
+
+  // 연결의 비밀값 입력 구역 전체. 슬롯이 여러 개면 각각 따로 입력·저장한다.
+  function secretBlock(ctx, item, refresh) {
+    const specs = secretSpecsOf(item);
+    if (!specs.length) return null;
+    return ui.el('div', { className: 'field-row conn-secrets' },
+      ...specs.map((spec) => secretSlotRow(ctx, item, spec, refresh)),
+      ui.el('p', { className: 'field-help', text: '연결 파일에는 진짜 비밀값을 적지 않아. 이 칸으로만 넣고, Windows 암호화 저장소에만 저장돼.' })
     );
   }
 
   // 개인 연결을 켜기 전에 대상(또는 명령 전체)을 보여주고 페이지 안에서 동의를 받는다.
   function consentBox(ctx, item, refresh) {
     const slot = ui.el('div');
-    let open = false;
 
     function render() {
       ui.clear(slot);
-      if (!open) return;
+      if (!openConsents.has(item.id) || item.enabled) return;
       slot.appendChild(ui.el('div', { className: 'consent-box', role: 'alert' },
         ui.el('p', { text: '이 연결을 켤까? CE몽이 아래 대상에 도구를 쓸 수 있게 돼.' }),
-        ui.el('p', { className: 'consent-target', text: targetLabel(item.target) }),
+        ui.el('p', { className: 'consent-target', text: targetLabel(item) }),
         ui.el('div', { className: 'danger-actions' },
           ui.el('button', {
             type: 'button',
             className: 'btn btn-primary btn-sm',
             text: '네, 켤래',
+            dataset: { focusKey: 'consent-yes:' + item.id },
             onClick: async () => {
+              openConsents.delete(item.id);
               const res = await ctx.connections.setEnabled(item.id, true);
               if (res && res.ok === false) ctx.toast(res.error || '켜지지 않았어.', 'error');
               refresh();
@@ -131,28 +216,57 @@
             type: 'button',
             className: 'btn btn-sm',
             text: '아니요',
-            onClick: () => { open = false; render(); }
+            dataset: { focusKey: 'consent-no:' + item.id },
+            onClick: () => { openConsents.delete(item.id); render(); }
           })
         )
       ));
     }
 
-    return { slot: slot, ask: () => { open = true; render(); } };
+    render();
+    return { slot: slot, ask: () => { openConsents.add(item.id); render(); } };
   }
 
-  // 연결 하나 칸: 상태 점·이름·스위치, 대상, 오류, 비밀, 연결 확인, 접히는 도구 목록.
+  // 마지막 확인 결과 상자를 만든다. 진행 중·lastTest·구형 폴백 순으로 보여 준다.
+  function buildTestBox(item) {
+    const box = ui.el('div', { className: 'status-box hidden', role: 'status', 'aria-live': 'polite' });
+    if (testingIds.has(item.id)) {
+      box.className = 'status-box';
+      box.textContent = '연결에 인사해 보는 중...';
+      return box;
+    }
+    if (item.lastTest && typeof item.lastTest === 'object') {
+      const ok = Boolean(item.lastTest.ok);
+      const when = formatLastTestTime(item.lastTest.at);
+      const prefix = when ? '마지막 확인 (' + when + '): ' : '마지막 확인: ';
+      const msg = item.lastTest.message || (ok ? '연결됐어.' : '연결이 안 됐어.');
+      box.className = 'status-box ' + (ok ? 'is-ok' : 'is-error');
+      box.textContent = prefix + msg;
+      return box;
+    }
+    if (!Object.prototype.hasOwnProperty.call(item, 'lastTest') && testNotes[item.id]) {
+      const note = testNotes[item.id];
+      box.className = 'status-box ' + (note.ok ? 'is-ok' : 'is-error');
+      box.textContent = note.text;
+    }
+    return box;
+  }
+
+  // 연결 하나 칸: 상태 점·이름·스위치, 대상, 오류·안내(note), 비밀, 연결 확인·마지막 확인, 접히는 도구 목록.
   function connItem(ctx, item, refresh) {
     const st = STATUS[item.status] || STATUS.off;
     const consent = consentBox(ctx, item, refresh);
 
     const toggle = ui.el('input', {
-      id: 'conn-toggle-' + item.id,
+      id: domId('conn-toggle-', item.id),
       type: 'checkbox',
       className: 'switch-input',
       checked: Boolean(item.enabled),
+      dataset: { focusKey: 'toggle:' + item.id },
       'aria-label': '연결 켜기: ' + (item.label || item.id),
       onChange: async () => {
         if (!toggle.checked) {
+          openConsents.delete(item.id);
           const res = await ctx.connections.setEnabled(item.id, false);
           if (res && res.ok === false) ctx.toast(res.error || '끄지 못했어.', 'error');
           refresh();
@@ -170,26 +284,27 @@
       }
     });
 
-    const testBox = ui.el('div', { className: 'status-box hidden', role: 'status', 'aria-live': 'polite' });
-    const note = testNotes[item.id];
-    if (note) {
-      testBox.className = 'status-box ' + (note.ok ? 'is-ok' : 'is-error');
-      testBox.textContent = note.text;
-    }
-
+    const testBox = buildTestBox(item);
     const testBtn = ui.el('button', {
       type: 'button',
       className: 'btn btn-sm',
       text: '연결 확인',
+      disabled: testingIds.has(item.id),
+      dataset: { focusKey: 'test:' + item.id },
       onClick: async () => {
+        testingIds.add(item.id);
         testBtn.disabled = true;
         testBox.className = 'status-box';
         testBox.textContent = '연결에 인사해 보는 중...';
-        const res = await ctx.connections.test(item.id);
-        testBtn.disabled = false;
+        let res;
+        try {
+          res = await ctx.connections.test(item.id);
+        } finally {
+          testingIds.delete(item.id);
+        }
         const ok = Boolean(res && res.ok);
         testNotes[item.id] = { ok: ok, text: ok ? (res.message || '연결 잘 됐어!') : ((res && res.error) || '연결이 안 됐어.') };
-        // test()가 data:changed를 보내 카드가 이미 다시 그려졌을 수 있어, 저장한 결과를 반영해 한 번 더 그린다.
+        // test()가 data:changed를 보내 카드가 이미 다시 그려졌을 수 있어, 결과를 반영해 한 번 더 그린다.
         refresh();
       }
     });
@@ -199,7 +314,7 @@
     let toolsEl;
     if (tools.length) {
       toolsEl = ui.el('details', { className: 'conn-tools', open: openTools.has(item.id) },
-        ui.el('summary', { className: 'conn-tools-summary' },
+        ui.el('summary', { className: 'conn-tools-summary', dataset: { focusKey: 'tools:' + item.id } },
           ui.el('span', { text: '도구 ' + tools.length + '개' + (unclassified ? ' · 분류 안 됨 ' + unclassified + '개' : '') })
         ),
         ...tools.map(toolRow)
@@ -221,10 +336,11 @@
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
         ui.el('span', { className: 'switch' }, toggle)
       ),
-      ui.el('p', { className: 'conn-target', text: targetLabel(item.target) }),
+      ui.el('p', { className: 'conn-target', text: targetLabel(item) }),
       item.error ? ui.el('p', { className: 'conn-error', role: 'alert', text: item.error }) : null,
+      item.note ? ui.el('p', { className: 'conn-note', role: 'note', text: item.note }) : null,
       consent.slot,
-      item.needsSecret ? secretBlock(ctx, item, refresh) : null,
+      secretBlock(ctx, item, refresh),
       ui.el('div', { className: 'input-row' }, testBtn),
       testBox,
       toolsEl
@@ -237,6 +353,9 @@
     const listBox = ui.el('div', { className: 'conn-list' });
     const fileHelp = ui.el('p', { className: 'field-help' });
     const loadNote = ui.el('p', { className: 'field-help', text: '연결 목록을 불러오는 중...' });
+
+    let refreshing = false;
+    let refreshQueued = false;
 
     const openBtn = ui.el('button', {
       type: 'button',
@@ -258,41 +377,92 @@
       }
     }, ui.icon('refresh', 14), ui.el('span', { text: '다시 읽기' }));
 
-    // 목록을 다시 읽어 카드 안쪽만 그린다. 접힘·확인 결과는 module 변수에 남아 있다.
-    async function refresh() {
-      const res = await ctx.connections.list();
-      loadNote.classList.add('hidden');
-      ui.clear(errSlot);
-      ui.clear(listBox);
-      fileHelp.textContent = '';
+    // 다시 그리기 직전 입력 중인 비밀값과 포커스·커서 위치를 잡아 둔다.
+    function captureViewState() {
+      for (const inp of listBox.querySelectorAll('input[data-secret-key]')) {
+        const k = inp.dataset.secretKey;
+        if (inp.value) secretDrafts.set(k, inp.value);
+        else secretDrafts.delete(k);
+      }
+      const active = document.activeElement;
+      if (!active || !listBox.contains(active) || !active.dataset || !active.dataset.focusKey) return null;
+      return {
+        key: active.dataset.focusKey,
+        start: typeof active.selectionStart === 'number' ? active.selectionStart : null,
+        end: typeof active.selectionEnd === 'number' ? active.selectionEnd : null,
+        dir: active.selectionDirection || 'none'
+      };
+    }
 
-      if (!res || res.ok === false) {
-        listBox.appendChild(ui.el('div', {
-          className: 'status-box', role: 'note',
-          text: (res && res.error) || '연결 목록을 불러오지 못했어. 잠시 뒤 "다시 읽기"를 눌러줘.'
-        }));
+    function restoreFocus(snap) {
+      if (!snap) return;
+      const nodes = listBox.querySelectorAll('[data-focus-key]');
+      const target = Array.from(nodes).find((n) => n.dataset.focusKey === snap.key);
+      if (!target || target.disabled || typeof target.focus !== 'function') return;
+      target.focus({ preventScroll: true });
+      if (snap.start !== null && snap.end !== null && typeof target.setSelectionRange === 'function') {
+        try { target.setSelectionRange(snap.start, snap.end, snap.dir); } catch (_) { /* 선택 불가 요소는 무시 */ }
+      }
+    }
+
+    // 목록을 다시 읽어 카드 안쪽만 그린다. data:changed가 와도 입력 중인 글자와 포커스는 유지된다.
+    async function refresh() {
+      if (refreshing) {
+        refreshQueued = true;
         return;
       }
+      refreshing = true;
+      try {
+        do {
+          refreshQueued = false;
+          const res = await ctx.connections.list();
+          const focusSnap = captureViewState();
+          loadNote.classList.add('hidden');
+          ui.clear(errSlot);
+          ui.clear(listBox);
+          fileHelp.textContent = '';
 
-      const errors = Array.isArray(res.errors) ? res.errors.filter(Boolean) : [];
-      if (errors.length) {
-        errSlot.appendChild(ui.el('div', { className: 'status-box is-error', role: 'alert' },
-          ui.el('p', { text: '연결 파일을 읽다가 문제를 찾았어. 이 항목들은 건너뛰고 나머지를 불러왔어.' }),
-          ...errors.map((e) => ui.el('p', { className: 'conn-err-line', text: '· ' + e }))
-        ));
+          if (!res || res.ok === false) {
+            listBox.appendChild(ui.el('div', {
+              className: 'status-box', role: 'note',
+              text: (res && res.error) || '연결 목록을 불러오지 못했어. 잠시 뒤 "다시 읽기"를 눌러줘.'
+            }));
+            continue;
+          }
+
+          const errors = Array.isArray(res.errors) ? res.errors.filter(Boolean) : [];
+          if (errors.length) {
+            errSlot.appendChild(ui.el('div', { className: 'status-box is-error', role: 'alert' },
+              ui.el('p', { text: '연결 파일을 읽다가 문제를 찾았어. 이 항목들은 건너뛰고 나머지를 불러왔어.' }),
+              ...errors.map((e) => ui.el('p', { className: 'conn-err-line', text: '· ' + e }))
+            ));
+          }
+
+          const items = Array.isArray(res.items) ? res.items : [];
+          // 사라진 연결·슬롯의 임시 입력값은 메모리에서 비운다.
+          const validKeys = new Set();
+          for (const item of items) {
+            for (const spec of secretSpecsOf(item)) validKeys.add(secretKey(item.id, spec.name || ''));
+          }
+          for (const k of Array.from(secretDrafts.keys())) {
+            if (!validKeys.has(k)) secretDrafts.delete(k);
+          }
+
+          if (!items.length) {
+            listBox.appendChild(ui.el('p', {
+              className: 'field-help',
+              text: '아직 연결이 없어. "연결 파일 열기"를 누르면 내 연결 파일(connections.json)이 만들어져. connections.example.json을 참고해 사내 API나 MCP 주소를 적고 "다시 읽기"를 누르면 바로 떠!'
+            }));
+          } else {
+            for (const item of items) listBox.appendChild(connItem(ctx, item, refresh));
+          }
+
+          fileHelp.textContent = res.file ? '내 연결 파일: ' + res.file : '';
+          restoreFocus(focusSnap);
+        } while (refreshQueued);
+      } finally {
+        refreshing = false;
       }
-
-      const items = Array.isArray(res.items) ? res.items : [];
-      if (!items.length) {
-        listBox.appendChild(ui.el('p', {
-          className: 'field-help',
-          text: '아직 연결이 없어. "연결 파일 열기"를 누르면 예시와 함께 내 연결 파일이 만들어져. 거기에 사내 API나 MCP 주소를 적고 "다시 읽기"를 누르면 바로 떠!'
-        }));
-      } else {
-        for (const item of items) listBox.appendChild(connItem(ctx, item, refresh));
-      }
-
-      fileHelp.textContent = res.file ? '내 연결 파일: ' + res.file : '';
     }
 
     activeRefresh = refresh;

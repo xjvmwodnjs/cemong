@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "mcp": [
+    {
+      "id": "fake_mcp",
+      "label": "연습 위키 MCP",
+      "url": "http://127.0.0.1:43100/mcp",
+      "timeoutSec": 5,
+      "auth": { "type": "bearer" },
+      "headers": { "X-Client": "cemong-practice" },
+      "tools": {
+        "wiki_search": "read",
+        "wiki_get": "read"
+      }
+    }
+  ],
+  "api": [
+    {
+      "id": "fake_api",
+      "label": "연습 이슈 API",
+      "baseUrl": "http://127.0.0.1:43100/api/v1",
+      "test": "/health",
+      "timeoutSec": 2,
+      "auth": { "type": "bearer" },
+      "headers": { "X-Client": "cemong-practice" },
+      "tools": [
+        {
+          "name": "list_issues",
+          "description": "연습 이슈 목록을 조회한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/issues",
+          "query": { "status": "{status}", "limit": "{limit}" },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "status": { "type": "string", "enum": ["open", "closed"] },
+              "limit": { "type": "integer" }
+            }
+          },
+          "pick": "items"
+        },
+        {
+          "name": "get_issue",
+          "description": "이슈 번호로 상세 내용을 조회한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/issues/{id}",
+          "parameters": {
+            "type": "object",
+            "properties": { "id": { "type": "string" } },
+            "required": ["id"]
+          },
+          "pick": "item"
+        },
+        {
+          "name": "search_issues",
+          "description": "POST로 이슈를 검색한다 (읽기 전용)",
+          "risk": "read",
+          "method": "POST",
+          "path": "/issues/search",
+          "body": { "keyword": "{keyword}", "status": "{status}", "limit": "{limit}" },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "keyword": { "type": "string" },
+              "status": { "type": "string" },
+              "limit": { "type": "integer" }
+            },
+            "required": ["keyword"]
+          },
+          "pick": "items"
+        },
+        {
+          "name": "add_comment",
+          "description": "이슈에 댓글을 등록한다",
+          "risk": "external",
+          "method": "POST",
+          "path": "/issues/{id}/comments",
+          "body": { "text": "{text}" },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "text": { "type": "string" }
+            },
+            "required": ["id", "text"]
+          },
+          "confirm": "id"
+        },
+        {
+          "name": "legacy_notice",
+          "description": "EUC-KR 한글 공지를 조회한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/legacy/notice",
+          "parameters": { "type": "object", "properties": {} }
+        },
+        {
+          "name": "debug_401",
+          "description": "401 인증 오류 응답을 연습한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/debug/401",
+          "parameters": { "type": "object", "properties": {} }
+        },
+        {
+          "name": "debug_500",
+          "description": "500 서버 오류 응답을 연습한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/debug/500",
+          "parameters": { "type": "object", "properties": {} }
+        },
+        {
+          "name": "debug_slow",
+          "description": "느린 응답(시간 초과)을 연습한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/debug/slow",
+          "parameters": { "type": "object", "properties": {} }
+        }
+      ]
+    }
+  ]
+}

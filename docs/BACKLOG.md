@@ -69,3 +69,26 @@
 - 할 일: 쓰다듬기(몸 위에서 좌우로 문지르기) 반응, 계절 소품, 금요일 퇴근 인사, 새싹이 할 일을 끝낼 때마다 조금씩 자라기
 - 파일: `assets/cemong/cemong.js`, `petState.js`, `renderer/pet/`
 - 끝: 절전 모드에서 움직이지 않음, 업무 클릭을 막지 않음
+
+## 14. SSO/OAuth 로그인 MCP
+- 사람이 줄 것: 사내 MCP 서버의 OAuth/SSO 인증 방식(클라이언트 ID, 권한 범위, 사내 인증 서버 주소 `*.example.internal`)
+- 할 일: MCP 인증 흐름(PKCE 등)으로 토큰을 받아 Windows 암호화 저장소에 보관하고 만료 시 재로그인 안내. 토큰 원문은 파일·로그에 남기지 않음
+- 파일: `app/main/integrations/`, `app/main/secrets.js`, `app/renderer/settings/settings-connections.js`
+- 끝: 만료된 토큰은 친근한 재로그인 안내가 뜨고, 승인 규칙과 출처 제한은 기존과 동일하게 동작
+
+## 15. OpenCode에 이미 설정된 MCP 활용
+- 사람이 줄 것: OpenCode 설정 파일에 등록된 MCP 목록(비밀값은 지우고 구조만)
+- 할 일: OpenCode 설정에 이미 있는 MCP 정의를 읽어 와 설정 화면에서 골라 가져오거나 동기화 제안. 평문 키·`{env:...}`는 가져오지 않고 비밀 칸으로 분리하며, 위험 분류(`tools`)와 개인 동의 절차는 그대로 유지
+- 파일: `app/main/integrations/schema.js`, `app/main/opencode/`, `app/renderer/settings/settings-connections.js`
+- 끝: 가져온 연결도 비밀이 평문 저장되지 않고, 분류 안 된 도구는 `external` 승인을 거침
+
+## 16. REST API form 본문·파일 첨부
+- 사람이 줄 것: `application/x-www-form-urlencoded` 또는 `multipart/form-data`를 요구하는 사내 API 문서
+- 할 일: `connections.json`의 API 도구에 본문 형식 지정(`form` / 파일 첨부)을 추가. 첨부 파일은 허용된 폴더·크기 제한 안에서만 읽고, 승인 카드에 전송할 파일 이름과 크기를 전부 보여줌
+- 파일: `app/main/integrations/schema.js`, `app/main/integrations/httpApi.js`, `docs/INTEGRATIONS.md`
+- 끝: 승인 전에 파일이 전송되지 않으며, 허용 폴더 밖이나 크기 초과 파일은 거절됨
+
+## 17. stdio MCP 부모가 먼저 죽었을 때 남는 자식 정리
+- 할 일: 정상 종료 시 `taskkill /T`로 정리하지만, CE몽이 정리하기 전에 stdio MCP 부모 프로세스가 먼저 비정상 종료하면 남을 수 있는 손자 프로세스까지 회수하도록 Windows Job Object(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) 적용 검토
+- 파일: `app/main/integrations/transport.js`, `tests/integrations-a.test.js`
+- 끝: 부모가 먼저 강제 종료돼도 손자 프로세스가 남지 않음을 자동 테스트로 확인
