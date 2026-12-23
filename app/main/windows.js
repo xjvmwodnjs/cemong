@@ -1,17 +1,19 @@
 'use strict';
 // 창 관리. 캐릭터 창은 투명하고 항상 위에 있지만, 캐릭터 몸과 말풍선 말고는 클릭이 아래 창으로 지나간다.
 const path = require('node:path');
-const { BrowserWindow, screen } = require('electron');
 
 const PET = { width: 300, height: 340 };
 const PAGES = {
   chat: { file: 'chat/index.html', width: 420, height: 640, minWidth: 360, minHeight: 480, frame: false },
+  quick: { file: 'quick/index.html', width: 440, height: 150, minHeight: 120, maxHeight: 520, frame: false,
+    skipTaskbar: true, alwaysOnTop: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false },
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }
 };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
-function createWindows({ getConfig, savePet, icon }) {
+function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
+  onQuickOpen = () => {} }) {
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
   const open = new Map();
@@ -22,6 +24,9 @@ function createWindows({ getConfig, savePet, icon }) {
   let poll = null;
   let ignoring = null;
   let looking = null;
+  let quickSource = null;
+  let quickLoaded = false;
+  let quitting = false;
 
   // 렌더러가 다른 주소로 이동하거나 새 창을 열지 못하게 한다.
   function harden(win) {
@@ -40,7 +45,10 @@ function createWindows({ getConfig, savePet, icon }) {
     const size = getConfig().pet.size;
     return { x: (PET.width - size) / 2, y: layout === 'up' ? PET.height - size : 0, size };
   }
-  function layout() { return { vertical, size: getConfig().pet.size, lowPower: getConfig().pet.lowPower }; }
+  function layout() {
+    const { size, lowPower, reactions } = getConfig().pet;
+    return { vertical, size, lowPower, reactions };
+  }
 
   // 저장된 위치(캐릭터 왼쪽 위)를 화면 안으로 맞춘다. 모니터를 뺐을 때 사라지지 않게 하려는 것이다.
   function place(want) {
@@ -107,8 +115,9 @@ function createWindows({ getConfig, savePet, icon }) {
   }
 
   function openPage(name) {
+    if (name === 'quick') return openQuick('menu');
+    if (!Object.hasOwn(PAGES, name)) return null;
     const spec = PAGES[name];
-    if (!spec) return null;
     const old = open.get(name);
     if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
     const { file, ...size } = spec;
@@ -121,6 +130,7 @@ function createWindows({ getConfig, savePet, icon }) {
       win.setPosition(Math.round(clamp(x, area.x, area.x + area.width - size.width)), Math.round(clamp(at.y + getConfig().pet.size - size.height, area.y, area.y + area.height - size.height)));
     }
     harden(win);
+    if (name === 'chat') win.on('focus', prepare);
     win.loadFile(page(file));
     win.once('ready-to-show', () => win.show());
     win.on('closed', () => open.delete(name));
@@ -128,8 +138,67 @@ function createWindows({ getConfig, savePet, icon }) {
     return win;
   }
 
+  function positionQuick(win) {
+    const visible = pet && !pet.isDestroyed() && pet.isVisible();
+    const at = visible ? current() : screen.getCursorScreenPoint();
+    const area = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
+    const { width, height } = win.getBounds();
+    const left = at.x - width - 12;
+    const x = visible ? (left >= area.x ? left : at.x + getConfig().pet.size + 12) : area.x + (area.width - width) / 2;
+    const y = visible ? at.y + getConfig().pet.size - height : area.y + area.height / 5;
+    win.setPosition(Math.round(clamp(x, area.x, area.x + area.width - width)), Math.round(clamp(y, area.y, area.y + area.height - height)));
+  }
+  function hideQuick() {
+    quickSource = null;
+    open.get('quick')?.hide();
+  }
+  function revealQuick(win) {
+    if (!quickLoaded || !quickSource) return;
+    const source = quickSource;
+    quickSource = null;
+    if (!win.isVisible()) positionQuick(win);
+    win.show();
+    win.focus();
+    onQuickOpen();
+    win.webContents.send('quick:open', { source });
+  }
+  function prewarmQuick() {
+    if (open.has('quick')) return open.get('quick');
+    const { file, ...size } = PAGES.quick;
+    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
+    harden(win);
+    open.set('quick', win);
+    win.on('focus', prepare);
+    win.on('blur', () => { if (!keepQuick()) hideQuick(); });
+    win.on('close', (e) => { if (!quitting) { e.preventDefault(); hideQuick(); } });
+    win.on('closed', () => { quickLoaded = false; quickSource = null; open.delete('quick'); });
+    win.webContents.on('did-finish-load', () => { quickLoaded = true; revealQuick(win); });
+    win.loadFile(page(file)).catch((e) => { console.error('[quick]', e.message); if (!win.isDestroyed()) win.destroy(); });
+    return win;
+  }
+  function openQuick(source) {
+    const win = prewarmQuick();
+    quickSource = source;
+    prepare();
+    revealQuick(win);
+    return win;
+  }
+
   return {
-    createPet, openPage, send, applyPet, layout,
+    createPet, openPage, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
+    toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
+    resizeQuick(height) {
+      const win = open.get('quick');
+      if (!win) return false;
+      const [width] = win.getSize();
+      win.setSize(width, height);
+      if (win.isVisible()) {
+        const { x, y } = win.getBounds();
+        const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+        win.setPosition(x, clamp(y, area.y, area.y + area.height - height));
+      }
+      return true;
+    },
     pet: () => pet,
     get: (name) => open.get(name),
     refreshPet() { applyPet(); place(current()); },
@@ -147,7 +216,7 @@ function createWindows({ getConfig, savePet, icon }) {
       if (mine.length) await new Promise((r) => setTimeout(r, 350));
       return () => { for (const w of mine) if (!w.isDestroyed()) w.showInactive(); };
     },
-    destroy() { clearTimeout(poll); }
+    destroy() { quitting = true; clearTimeout(poll); open.get('quick')?.destroy(); }
   };
 }
-module.exports = { createWindows, PET };
+module.exports = { createWindows, PET, PAGES };

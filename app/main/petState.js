@@ -5,10 +5,10 @@ const EVENT_STATE = {
   reasoning_started: 'think', approval_waiting: 'think', tool_started: 'work',
   guidance_started: 'guide', action_completed_verified: 'success', task_failed: 'error',
   rest: 'sleep', dnd_on: 'sleep',
-  feed_hover: 'hungry', feed_added: 'munch', drag_start: 'held'
+  feed_hover: 'hungry', feed_added: 'munch', drag_start: 'held', petted: 'pat', cheer: 'cheer'
 };
 // 잠깐 보여주고 원래대로 돌아가는 상태(ms)
-const TEMPORARY = { greet: 4800, success: 2200, error: 3000, guide: 7200, munch: 3600 };
+const TEMPORARY = { greet: 4800, success: 2200, error: 3000, guide: 7200, munch: 3600, pat: 2600, cheer: 3000 };
 // 일하는 중인 상태. 그 사이에 쓰다듬거나 옮겨도 끝나면 다시 이 상태로 돌아온다.
 const ACTIVITY = new Set(['think', 'work']);
 const RELEASE = ['listening_end', 'feed_leave', 'drag_end'];
@@ -16,9 +16,10 @@ const RELEASE = ['listening_end', 'feed_leave', 'drag_end'];
 function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }) {
   let state = 'idle';
   let resting = false;
+  let focused = false;
   let activity = null;
   let timer = null;
-  const base = () => activity || (resting ? 'sleep' : 'idle');
+  const base = () => activity || (focused ? 'focus' : resting ? 'sleep' : 'idle');
 
   function apply(next) {
     timers.clearTimeout(timer);
@@ -37,9 +38,14 @@ function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }
       if (timer) return; // 완료·실패 표정이 idle 사건에 바로 덮이지 않게 한다
       return apply(base());
     }
+    if (type === 'dnd_on' && focused) return;
     apply(next);
   }));
-  offs.push(bus.on('dnd_off', () => { resting = false; apply('greet'); }));
+  offs.push(bus.on('dnd_off', () => { resting = false; apply(focused ? base() : 'greet'); }));
+  offs.push(bus.on('focus:changed', (item) => {
+    focused = item.active;
+    if (['idle', 'sleep', 'focus'].includes(state)) apply(base());
+  }));
   for (const type of RELEASE) offs.push(bus.on(type, () => { if (['listen', 'hungry', 'held'].includes(state)) apply(base()); }));
 
   return { get: () => state, destroy() { timers.clearTimeout(timer); offs.forEach((off) => off()); } };

@@ -35,7 +35,7 @@ async function seed({ store, feeder, config, teamService, dir }) {
   }
 }
 
-// 창 네 개가 오류 없이 뜨고, 대화와 도구가 실제로 이어지는지 본다. 실패하면 종료 코드 1.
+// 화면과 IPC가 실제로 이어져야 실행 점검을 통과한다.
 async function smoke({ app, windows, store, agent, teamService, canShare = true }) {
   const problems = [];
   const shots = process.env.CEMONG_SHOTS;
@@ -43,6 +43,7 @@ async function smoke({ app, windows, store, agent, teamService, canShare = true 
     win.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 'warning') problems.push(`${name}: ${e.message}`); });
     win.webContents.on('preload-error', (_e, _p, err) => problems.push(`${name} preload: ${err.message}`));
     win.webContents.on('render-process-gone', () => problems.push(`${name}: 화면이 죽음`));
+    win.webContents.on('did-fail-load', (_e, _code, error, _url, mainFrame) => { if (mainFrame) problems.push(`${name}: ${error}`); });
   };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const shoot = async (name, win) => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
@@ -52,6 +53,41 @@ async function smoke({ app, windows, store, agent, teamService, canShare = true 
     await shoot('pet', windows.pet());
     for (const name of ['chat', 'team', 'settings']) watch(name, windows.openPage(name));
     await wait(2500);
+    const quick = windows.prewarmQuick();
+    watch('quick', quick);
+    windows.openQuick('menu');
+    await wait(1200);
+    if (!quick.isVisible() || quick.webContents.isLoading()) problems.push('빠른 창이 열리지 않음');
+    const shape = await quick.webContents.executeJavaScript(`(async () => {
+      const [today, care, focus] = await Promise.all([cemong.today.get(), cemong.care.get(), cemong.focus.get()]);
+      const t = today.item, c = care.item, f = focus.item;
+      const started = await cemong.focus.start({ minutes: 25, label: '연습' });
+      const stopped = await cemong.focus.stop();
+      return today.ok && typeof t.greeting === 'string' && typeof t.dateLabel === 'string' &&
+        ['overdue', 'today', 'upcoming'].every((k) => Array.isArray(t[k])) && Number.isInteger(t.openCount) &&
+        t.focus && t.care && care.ok && Number.isInteger(c.stage) && typeof c.stageLabel === 'string' &&
+        Number.isInteger(c.points) && (c.nextAt === null || Number.isInteger(c.nextAt)) && Number.isInteger(c.days) &&
+        focus.ok && typeof f.active === 'boolean' && Number.isInteger(f.minutes) && typeof f.label === 'string' &&
+        'startedAt' in f && 'endsAt' in f && started.ok && started.item.active && started.item.endsAt &&
+        stopped.ok && !stopped.item.active;
+    })()`);
+    if (!shape) problems.push('오늘·키우기·집중 응답 형식이 맞지 않음');
+    const instant = await quick.webContents.executeJavaScript(`new Promise((resolve) => {
+      const timer = setTimeout(() => { off(); resolve(false); }, 4000);
+      const off = cemong.on('chat:event', (e) => {
+        if (e.type !== 'final' && e.type !== 'error') return;
+        clearTimeout(timer);
+        off();
+        resolve(e.instant === true && typeof e.content === 'string' && e.content.length > 0);
+      });
+      cemong.chat.send({ text: '오늘 며칠이야', session: 'main' }).then((r) => {
+        if (!r.ok) { clearTimeout(timer); off(); resolve(false); }
+      });
+    })`);
+    if (!instant) problems.push('날짜 질문에 바로 답하지 않음');
+    await shoot('quick', quick);
+    await quick.webContents.executeJavaScript('cemong.quick.close()');
+    if (quick.isDestroyed() || quick.isVisible()) problems.push('빠른 창을 다시 쓸 수 있게 숨기지 못함');
     const chat = windows.get('chat');
     await chat.webContents.executeJavaScript("cemong.chat.send({ text: '고객B 회신 확인 할 일로 추가해줘', session: 'main' })");
     for (let i = 0; i < 40 && (i < 3 || agent.busy()); i += 1) await wait(250);
@@ -83,4 +119,70 @@ async function smoke({ app, windows, store, agent, teamService, canShare = true 
   process.exitCode = real.length ? 1 : 0;
   app.exit(real.length ? 1 : 0);
 }
-module.exports = { seed, smoke, cleanOld };
+// --doctor: 창을 띄우지 않고 자가 진단만 돌려 출력·저장한다. 실제 DB는 건드리지 않는다.
+async function runDoctor({ app, screen, data, temp, demo, policyPaths, connectionTeamFiles, checkSafeStorage, setRedaction, log }) {
+  const { spawn } = require('node:child_process');
+  const { createConfig } = require('./config');
+  const { createBus } = require('./bus');
+  const { createOpenCodeEngine } = require('./opencode/engine');
+  const { createComputer } = require('./computer');
+  const { createWindowsAdapter } = require('./computer/windowsAdapter');
+  const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
+  const { loadConnections } = require('./integrations/schema');
+  const { createDiagnose, writeDoctorReport, doctorExitCode } = require('./diagnose');
+  let code = 1;
+  let out = '';
+  try {
+    const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: demo ? [] : policyPaths(), readOnly: true });
+    setRedaction(() => config.policy().redactPatterns || []);
+    const openCode = demo
+      ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
+      : createOpenCodeEngine({ getConfig: config.get, registry: { specs: () => [] }, gate: {}, store: {}, bus: createBus(), baseCtx: {}, dir: temp });
+    const computer = createComputer({ getConfig: config.get, adapters: { windows: createWindowsAdapter({ spawn, screen }), opendive: createOpenDiveAdapter() } });
+    // 접속은 하지 않고 연결 파일의 형식만 본다.
+    const connections = { list() {
+      const l = loadConnections(demo ? [] : connectionTeamFiles(), path.join(data, 'connections.json'));
+      return { ok: true, fileOnly: true, errors: l.errors.filter((t) => !l.secretNotices.has(t)), items: [...l.entries.values()].map((e) => ({ id: e.id, enabled: false })) };
+    } };
+    const diagnose = createDiagnose({
+      connections,
+      appVersion: app.getVersion(),
+      dataDir: data,
+      config,
+      engine: openCode,
+      computer,
+      log,
+      isEncryptionAvailable: checkSafeStorage
+    });
+    const result = await diagnose.run();
+    const argIdx = process.argv.indexOf('--report-dir');
+    const preferredDir = (argIdx >= 0 && process.argv[argIdx + 1])
+      || process.env.CEMONG_DOCTOR_DIR
+      || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.cwd());
+    const saved = writeDoctorReport({ text: result.text, preferredDir, fallbackDir: data });
+    // 보고서를 못 저장했으면 실패 항목이 없어도 종료 코드 1로 알린다.
+    code = doctorExitCode({ items: result.items, saved });
+    const footer = saved.ok
+      ? `\n보고서 저장: ${saved.path}`
+      : '\n보고서 파일을 저장하지 못했어. 위에 나온 결과를 그대로 복사해 줘.';
+    out = `${result.text}${footer}\n`;
+  } catch (e) {
+    out = `진단을 끝내지 못했어: ${e?.message || e}\n`;
+    code = 1;
+  }
+  // stdout에 보고서가 다 나간 뒤에 종료해야 파이프로 받는 쪽에서 잘리지 않는다.
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* ??? */ }
+    app.exit(code);
+  };
+  try {
+    process.stdout.write(out, finish);
+  } catch { finish(); }
+  // 콜백이 오지 않는 극단적인 경우에도 프로세스가 남지 않게 한다.
+  setTimeout(finish, 5000).unref?.();
+}
+
+module.exports = { seed, smoke, cleanOld, runDoctor };

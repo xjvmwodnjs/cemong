@@ -2,7 +2,8 @@
 // 화면이 쓸 수 있는 기능의 전부. 여기 없는 것은 화면에서 할 수 없다.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, error: '앗, 잠깐 엉켰어. 다시 해볼까?' }));
-const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill']);
+const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
+  'focus:changed', 'care:changed', 'quick:open']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -11,7 +12,14 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   chat: {
     send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s), resume: () => call('chat:resume'),
-    clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on)
+    clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on), prepare: () => call('chat:prepare')
+  },
+  today: { get: () => call('today:get') },
+  focus: { start: (p) => call('focus:start', p), stop: () => call('focus:stop'), get: () => call('focus:get') },
+  care: { get: () => call('care:get'), pat: () => call('care:pat') },
+  quick: {
+    open: () => call('quick:open'), close: () => call('quick:close'), resize: (height) => call('quick:resize', height),
+    clipboard: () => call('quick:clipboard')
   },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
   feed: {

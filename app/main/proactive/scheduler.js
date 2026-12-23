@@ -1,5 +1,7 @@
 'use strict';
 // 먼저 말 걸기. 도움이 되는 순간에만, 정해진 횟수 안에서만 말한다. 방해 금지·조용한 시간에는 말하지 않는다.
+const { createLines } = require('../care/lines');
+const { urgentTodo } = require('../care/today');
 const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
@@ -12,8 +14,10 @@ function isQuiet(now, start, end) {
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
-function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, now = () => new Date() }) {
+function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, isFocused = () => false,
+  onTick = () => {}, now = () => new Date(), lines = createLines({ getConfig, now }) }) {
   let timer = null;
+  let firstTick = null;
   let spoken = []; // 최근 한 시간에 말한 시각
   let lastPoll = 0;
   let polling = null;
@@ -30,6 +34,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
   async function tick() {
     const c = getConfig();
     const d = now();
+    onTick();
     await pollMail(c, d);
     if (c.pet.dnd || isBusy()) return;
 
@@ -44,17 +49,18 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
         return;
       }
     }
-    if (!c.proactive.enabled || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd)) return;
+    if (isFocused() || !c.proactive.enabled || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd)) return;
     spoken = spoken.filter((t) => d - t < 3600000);
     if (spoken.length >= c.proactive.maxPerHour) return;
     const weekday = d.getDay() >= 1 && d.getDay() <= 5;
     const open = c.capabilities.todo ? store.todos.list({ status: 'open' }) : [];
     if (weekday && dueOnce('said_morning', c.proactive.morning, d)) {
       spoken.push(d);
-      say({ event: 'greeting', text: open.length ? `좋은 아침! 오늘 챙길 거 ${open.length}개 있어. 같이 볼까?` : '좋은 아침! 오늘도 같이 해보자.', ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
+      const title = urgentTodo(open)?.title;
+      say({ event: 'greeting', text: lines.greeting({ date: d, title, morning: true }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
     } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
       spoken.push(d);
-      say({ event: 'greeting', text: open.length ? `오늘도 고생 많았어. 남은 ${open.length}개는 정리해 둘까?` : '오늘도 고생 많았어!', ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
+      say({ event: 'greeting', text: lines.greeting({ date: d }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
     } else if (weekday) {
       const job = jobs.find(({ key, at }) => dueOnce(key, at, d));
       if (job) {
@@ -71,16 +77,18 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
     try {
       const { added, errors } = await connectors.pollAll({ signal: polling.signal });
       const error = errors[0] || '';
-      const quiet = c.pet.dnd || !c.proactive.enabled || isBusy() || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd);
-      if (added.length && !quiet) say({ event: 'feed_added', text: added.length === 1 ? `새 메일을 읽었어: ${String(added[0].title).slice(0, 40)}` : `새 메일 ${added.length}개를 읽었어.`, ttlMs: 20000, actions: [{ id: 'ask:방금 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', label: '할 일 뽑아줘' }] });
+      const current = getConfig();
+      const quiet = polling.signal.aborted || current.pet.dnd || !current.proactive.enabled || isBusy() || isFocused() ||
+        isQuiet(now(), current.proactive.quietStart, current.proactive.quietEnd);
+      if (added.length && !quiet) say({ event: 'feed_added', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [{ id: 'ask:방금 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', label: '할 일 뽑아줘' }] });
       else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });
       shownError = error;
     } catch (e) { console.error('[mail]', e.message); } finally { polling = null; }
   }
 
   return {
-    start() { timer = setInterval(() => tick().catch((e) => console.error('[scheduler]', e)), 30000); setTimeout(() => tick().catch(() => {}), 4000); },
-    stop() { clearInterval(timer); polling?.abort(); },
+    start() { timer = setInterval(() => tick().catch((e) => console.error('[scheduler]', e)), 30000); firstTick = setTimeout(() => tick().catch(() => {}), 4000); },
+    stop() { clearInterval(timer); clearTimeout(firstTick); polling?.abort(); },
     tick
   };
 }

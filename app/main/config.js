@@ -4,14 +4,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isPackList } = require('./pack-id');
-
+const { ACCELERATORS } = require('./shortcuts');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비)
   opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
-  pet: { x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true },
+  pet: { x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
+  shortcut: { enabled: true, quick: 'Control+Alt+M' },
+  care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
@@ -22,8 +24,8 @@ const DEFAULTS = {
   computer: { mode: 'off', adapter: 'windows', urlHosts: [] },
   app: { autostart: false, firstRunDone: false, theme: 'light' }
 };
-
 const ENUMS = {
+  'shortcut.quick': ACCELERATORS,
   'engine.kind': ['opencode', 'api'],
   'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'],
@@ -337,7 +339,6 @@ function createConfig({
   let savedPackIds = isPackList(savedData?.packs?.enabled) ? savedData.packs.enabled : [];
   let stored = policy.broken ? buildUnbroken(savedData) : build(savedData);
   let current = policy.broken ? mergeValid(stored, policy.locked) : stored;
-
   function save() {
     if (readOnly) return { ok: false, reason: '읽기 전용 모드' };
     if (saveBlockedReason) {
@@ -356,7 +357,6 @@ function createConfig({
     } catch { /* .bak 실패로 본 설정 저장이 깨지면 안 된다 */ }
     return { ok: true };
   }
-
   if (settingsNotice && !readOnly) save();
   if (!stored.user.id && !readOnly) {
     // 실명이나 PC 계정 대신 임의 번호를 쓴다. 저장이 막혀 있으면 이번 실행만 쓰고 디스크에 남기지 않는다.
