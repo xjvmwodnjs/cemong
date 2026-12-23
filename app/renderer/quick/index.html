@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>CE몽 빠른 창</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="quick.css">
+</head>
+<body>
+  <div id="quickShell" class="quick-shell">
+    <!-- 한 줄 입력과 작은 CE몽 얼굴 -->
+    <form id="quickForm" class="quick-bar">
+      <canvas id="quickPetCanvas" class="quick-pet" width="36" height="36" aria-hidden="true"></canvas>
+      <label for="quickInput" class="sr-only">CE몽에게 빠르게 말 걸기</label>
+      <input id="quickInput" type="text" class="quick-input" placeholder="CE몽에게 빠르게 물어보기..." autocomplete="off">
+      <button id="btnQuickSend" type="submit" class="btn btn-primary btn-sm quick-send" aria-label="보내기"></button>
+      <button id="btnQuickStop" type="button" class="btn btn-warn btn-sm quick-stop hidden" aria-label="멈추기"></button>
+      <button id="btnQuickClose" type="button" class="btn btn-ghost btn-icon" aria-label="빠른 창 닫기" title="닫기 (Esc)"></button>
+    </form>
+
+    <!-- 복사한 글로 바로 요청 (버튼을 눌렀을 때만 클립보드를 읽는다) -->
+    <div class="quick-clip-bar" role="group" aria-label="복사한 글로 작업하기">
+      <span class="quick-clip-label">복사한 글로</span>
+      <div id="clipActionList" class="quick-clip-actions"></div>
+    </div>
+
+    <!-- 보내기 전 클립보드 앞부분 미리보기 확인 -->
+    <section id="clipPreview" class="clip-preview hidden" aria-label="복사한 글 미리보기">
+      <div class="clip-preview-head">
+        <div class="clip-preview-meta">
+          <span id="clipPreviewMode" class="clip-preview-mode"></span>
+          <span id="clipPreviewCount" class="badge"></span>
+          <span id="clipPreviewTrunc" class="badge badge-warn hidden">일부 잘림</span>
+        </div>
+        <button id="btnClipCancelTop" type="button" class="btn btn-ghost btn-icon" aria-label="미리보기 닫기"></button>
+      </div>
+      <pre id="clipPreviewText" class="clip-preview-text"></pre>
+      <p class="clip-preview-note">민감한 내용이 없는지 앞부분을 확인한 뒤 보내줘.</p>
+      <div class="clip-preview-actions">
+        <button id="btnClipConfirm" type="button" class="btn btn-primary btn-sm">이 글로 보내기</button>
+        <button id="btnClipCancel" type="button" class="btn btn-ghost btn-sm">취소</button>
+      </div>
+    </section>
+
+    <!-- 빠른 창 안내·오류 알림 -->
+    <div id="quickNotice" class="quick-notice hidden" role="status" aria-live="polite"></div>
+
+    <!-- 같은 창 안에서 스트리밍되는 답변 영역 -->
+    <section id="quickAnswer" class="quick-answer hidden" aria-label="CE몽 답변" aria-live="polite">
+      <div id="quickStatusBar" class="quick-status-bar hidden" role="status">
+        <span class="typing-dots" aria-hidden="true">
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+          <span class="typing-dot"></span>
+        </span>
+        <span id="quickStatusText" class="quick-status-text">생각하는 중</span>
+        <span id="quickSlowHint" class="quick-slow-hint hidden">조금만 더!</span>
+      </div>
+
+      <div id="quickAnswerBody" class="quick-answer-body md-body"></div>
+
+      <div id="quickAnswerFoot" class="quick-answer-foot hidden">
+        <div id="quickAnswerActions" class="quick-answer-actions"></div>
+        <button id="btnContinueChat" type="button" class="btn btn-ghost btn-sm">대화창에서 이어가기</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../assets/cemong/cemong.js"></script>
+  <script src="../shared/mock-api.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../chat/markdown.js"></script>
+  <script src="quick-helpers.js"></script>
+  <script src="quick.js"></script>
+</body>
+</html>

@@ -324,6 +324,7 @@
 
     return {
       setIssueTerm: (value) => { issueTerm = value; },
+      openFeed: (id) => openFeedPreview(id),
       refreshAll: () => {
         loadTodos();
         loadFeeds();

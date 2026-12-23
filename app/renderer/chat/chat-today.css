@@ -1,0 +1,153 @@
+/* 오늘 카드(빈 화면·제목줄 서랍)와 도움말 다이얼로그 스타일 */
+.today-drawer {
+  padding: 10px 12px;
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border);
+  max-height: 54vh;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.today-card {
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.today-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.today-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.today-greeting { margin: 0; font-size: 14px; font-weight: 800; line-height: 1.35; }
+.today-date { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+.today-body { display: flex; flex-direction: column; gap: 8px; }
+
+.today-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--mint-soft);
+  border: 1px solid var(--mint-border);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.today-group { display: flex; flex-direction: column; gap: 5px; }
+.today-group-head { display: flex; align-items: center; gap: 6px; }
+.today-group-label { font-size: 12px; font-weight: 800; color: var(--ink-muted); }
+
+.today-todo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.today-todo-row.is-done-undo { cursor: default; background: var(--bg-subtle); border-style: dashed; }
+.today-todo-check { width: 16px; height: 16px; margin: 0; accent-color: var(--mint-btn); flex-shrink: 0; cursor: pointer; }
+.today-done-mark { display: inline-flex; color: var(--mint-deep); flex-shrink: 0; }
+.today-todo-title { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
+.today-todo-title.is-struck { text-decoration: line-through; color: var(--ink-soft); }
+
+.today-todo-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+  color: var(--ink-muted);
+}
+
+.today-undo-btn { flex-shrink: 0; color: var(--mint-deep); font-weight: 700; padding: 2px 7px; min-height: 24px; }
+.today-drop-hint { margin: 0; font-size: 12.5px; color: var(--ink-muted); line-height: 1.45; }
+
+.today-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--cream-border);
+  font-size: 12px;
+}
+
+.today-care-line { font-weight: 700; color: var(--mint-deep); }
+.today-more-link { padding: 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 12px; font-weight: 700; text-decoration: underline; }
+.today-more-link:hover { color: var(--ink); }
+
+/* 도움말 다이얼로그 */
+.help-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(18, 31, 30, 0.45);
+}
+
+.help-dialog {
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.help-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.help-title { margin: 0 0 2px; font-size: 15px; font-weight: 800; }
+.help-sub { margin: 0; font-size: 12px; color: var(--ink-muted); }
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+@media (max-width: 390px) {
+  .help-grid { grid-template-columns: 1fr; }
+}
+
+.help-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.help-card:hover { background: var(--mint-soft); border-color: var(--mint-deep); }
+.help-card-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
+.help-card-title { font-size: 12.5px; font-weight: 800; }
+.help-instant-badge { font-size: 10.5px; padding: 1px 6px; flex-shrink: 0; }
+.help-card-desc { font-size: 11.5px; color: var(--ink-muted); line-height: 1.35; }
+.help-card-prompt { font-size: 11px; color: var(--mint-deep); font-weight: 700; word-break: keep-all; overflow-wrap: break-word; }

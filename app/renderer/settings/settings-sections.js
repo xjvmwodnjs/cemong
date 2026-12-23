@@ -2,11 +2,20 @@
 (function (root) {
   'use strict';
 
-  const ui = root.CEmongUI;
-  const f = root.CEmongSettingsFields;
-  const oc = root.CEmongSettingsOpenCode;
-  const conn = root.CEmongSettingsConnections;
-  const diag = root.CEmongSettingsDiagnose;
+  const ui = root && root.CEmongUI;
+  const f = root && root.CEmongSettingsFields;
+  const oc = root && root.CEmongSettingsOpenCode;
+  const conn = root && root.CEmongSettingsConnections;
+  const diag = root && root.CEmongSettingsDiagnose;
+
+  const SHORTCUT_OPTIONS = [
+    { value: 'Control+Alt+M', label: 'Ctrl + Alt + M' },
+    { value: 'Control+Alt+Space', label: 'Ctrl + Alt + Space' },
+    { value: 'Control+Shift+Space', label: 'Ctrl + Shift + Space' },
+    { value: 'Alt+Q', label: 'Alt + Q' }
+  ];
+  // 단축키 등록 실패 안내를 다시 그릴 때도 유지한다.
+  let shortcutFailNotice = '';
 
   const SECTION_LIST = [
     { id: 'profile', label: '나와 말투' },
@@ -25,23 +34,89 @@
 
   // 공통 설정 섹션 카드 틀을 만든다.
   function makeCard(id, title, desc, ...children) {
-    return ui.el('section', { id: 'sec-' + id, className: 'set-card', 'aria-labelledby': 'title-' + id },
-      ui.el('div', { className: 'set-card-head' },
-        ui.el('h2', { id: 'title-' + id, className: 'set-card-title', text: title }),
-        ui.el('p', { className: 'set-card-desc', text: desc })
+    const u = ui || root.CEmongUI;
+    return u.el('section', { id: 'sec-' + id, className: 'set-card', 'aria-labelledby': 'title-' + id },
+      u.el('div', { className: 'set-card-head' },
+        u.el('h2', { id: 'title-' + id, className: 'set-card-title', text: title }),
+        u.el('p', { className: 'set-card-desc', text: desc })
       ),
-      ui.el('div', { className: 'field-list' }, ...children)
+      u.el('div', { className: 'field-list' }, ...children)
     );
+  }
+
+  // 빠른 창 단축키 켜기·고르기 칸과 등록 실패 안내를 만든다.
+  function buildShortcutBlock(ctx) {
+    const u = ctx.ui || ui;
+    const fields = ctx.fields || f;
+    const enabled = Boolean(fields.getPath(ctx.settings, 'shortcut.enabled', true));
+    const shortcutObj = fields.getPath(ctx.settings, 'shortcut', {}) || {};
+    const statusBox = u.el('div', { className: 'status-box is-error hidden', role: 'alert', 'aria-live': 'polite' });
+
+    // 설정 값이나 직전 저장 실패로 등록 실패 안내를 표시하거나 숨긴다.
+    function syncShortcutStatus(extraErr) {
+      const msg = extraErr || shortcutFailNotice || (shortcutObj.registered === false
+        ? (shortcutObj.error || '이 단축키는 다른 프로그램이 쓰고 있어서 등록하지 못했어. 아래에서 다른 키를 골라줘.')
+        : (shortcutObj.error || ''));
+      if (enabled && msg) {
+        statusBox.textContent = msg;
+        statusBox.classList.remove('hidden');
+      } else {
+        statusBox.textContent = '';
+        statusBox.classList.add('hidden');
+      }
+    }
+
+    const enabledField = fields.toggleField(ctx, {
+      path: 'shortcut.enabled',
+      defaultValue: true,
+      label: '빠른 창 단축키 켜기',
+      desc: '어느 화면에서나 단축키로 빠른 창을 바로 열어.',
+      onChange: async (nextOn, inputEl) => {
+        const ok = await ctx.savePatch({ shortcut: { enabled: nextOn } }, true);
+        if (!ok) {
+          inputEl.checked = !nextOn;
+          shortcutFailNotice = '단축키를 등록하지 못했어. 다른 프로그램이 쓰고 있을 수 있으니 아래에서 다른 키를 골라줘.';
+          syncShortcutStatus();
+        } else {
+          shortcutFailNotice = '';
+        }
+      }
+    });
+
+    const keyField = fields.selectField(ctx, {
+      path: 'shortcut.quick',
+      defaultValue: 'Control+Alt+M',
+      label: '빠른 창 단축키 고르기',
+      options: SHORTCUT_OPTIONS,
+      disabled: !enabled,
+      help: '다른 프로그램이 같은 키를 쓰고 있으면 등록이 안 될 수 있어. 그때는 다른 키를 골라줘.',
+      onChange: async (nextKey) => {
+        const ok = await ctx.savePatch({ shortcut: { quick: nextKey } });
+        if (!ok) {
+          shortcutFailNotice = '이 단축키는 다른 프로그램이 쓰고 있어서 등록하지 못했어. 다른 키를 골라줘.';
+          syncShortcutStatus();
+        } else {
+          shortcutFailNotice = '';
+          const fresh = fields.getPath(ctx.settings, 'shortcut', {}) || {};
+          syncShortcutStatus(fresh.registered === false ? (fresh.error || '이 단축키는 등록하지 못했어. 다른 키를 골라줘.') : '');
+        }
+      }
+    });
+
+    syncShortcutStatus();
+    return u.el('div', { className: 'field-list' }, enabledField, keyField, statusBox);
   }
 
   // 1) 나와 말투 카드
   function buildProfile(ctx) {
-    return makeCard('profile', '나와 말투', 'CE몽이 부를 이름과 대화 말투를 정해.',
-      ui.el('div', { className: 'field-grid-2' },
-        f.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 나' }),
-        f.textField(ctx, { path: 'user.nickname', label: '별명', placeholder: '예: 동료A' })
+    const u = ctx.ui || ui;
+    const fields = ctx.fields || f;
+    return makeCard('profile', '나와 말투', 'CE몽이 부를 이름, 말투, 화면 색과 빠른 창 단축키를 정해.',
+      u.el('div', { className: 'field-grid-2' },
+        fields.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 나' }),
+        fields.textField(ctx, { path: 'user.nickname', label: '별명', placeholder: '예: 동료A' })
       ),
-      f.radioCardsField(ctx, {
+      fields.radioCardsField(ctx, {
         path: 'persona.speech',
         label: '말투',
         options: [
@@ -49,7 +124,7 @@
           { value: 'jondaemal', label: '부드러운 존댓말', desc: '부드럽고 다정하게 존댓말로 말해.' }
         ]
       }),
-      f.radioCardsField(ctx, {
+      fields.radioCardsField(ctx, {
         path: 'app.theme',
         label: '화면 색',
         options: [
@@ -58,11 +133,12 @@
           { value: 'system', label: 'Windows처럼', desc: 'Windows 설정을 따라가.' }
         ]
       }),
-      f.toggleField(ctx, {
+      fields.toggleField(ctx, {
         path: 'app.autostart',
         label: 'Windows 켜질 때 함께 시작',
         desc: 'PC를 켜면 바탕화면에 CE몽이 먼저 나와 인사해.'
-      })
+      }),
+      buildShortcutBlock(ctx)
     );
   }
 
@@ -130,10 +206,12 @@
 
   // 3) 캐릭터 카드
   function buildPet(ctx) {
-    const lockedSize = f.isLocked(ctx.policy, 'pet.size');
-    const curSize = Number(f.getPath(ctx.settings, 'pet.size', 150));
-    const sizeVal = ui.el('span', { className: 'badge', text: curSize + 'px' });
-    const range = ui.el('input', {
+    const u = ctx.ui || ui || root.CEmongUI;
+    const fields = ctx.fields || f || root.CEmongSettingsFields;
+    const lockedSize = fields.isLocked(ctx.policy, 'pet.size');
+    const curSize = Number(fields.getPath(ctx.settings, 'pet.size', 150));
+    const sizeVal = u.el('span', { className: 'badge', text: curSize + 'px' });
+    const range = u.el('input', {
       id: 'range-pet-size',
       type: 'range',
       className: 'range-input',
@@ -146,21 +224,23 @@
       onChange: () => ctx.savePatch({ pet: { size: Number(range.value) } })
     });
 
-    const sizeRow = ui.el('div', { className: 'field-row' },
-      ui.el('div', { className: 'field-label-bar' },
-        ui.el('label', { className: 'field-label', for: 'range-pet-size', text: '캐릭터 크기' }),
+    const sizeRow = u.el('div', { className: 'field-row' },
+      u.el('div', { className: 'field-label-bar' },
+        u.el('label', { className: 'field-label', for: 'range-pet-size', text: '캐릭터 크기' }),
         sizeVal,
-        lockedSize ? f.lockBadge() : null
+        lockedSize ? fields.lockBadge(u) : null
       ),
-      ui.el('div', { className: 'range-row' }, range)
+      u.el('div', { className: 'range-row' }, range)
     );
 
     return makeCard('pet', '캐릭터', '바탕화면 CE몽의 크기와 움직임을 맞춰.',
       sizeRow,
-      f.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 CE몽 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
-      f.toggleField(ctx, { path: 'pet.alwaysOnTop', label: '항상 위에 두기', desc: '다른 창 앞쪽에 머물러 있어.' }),
-      f.toggleField(ctx, { path: 'pet.lowPower', label: '저전력 모드', desc: '움직임을 멈추고 상태가 바뀔 때만 다시 그려.' }),
-      f.toggleField(ctx, { path: 'pet.dnd', label: '방해 금지 (쉬는 중)', desc: '먼저 말 걸지 않고 담요 덮고 쉬고 있어.' })
+      fields.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 CE몽 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
+      fields.toggleField(ctx, { path: 'pet.alwaysOnTop', label: '항상 위에 두기', desc: '다른 창 앞쪽에 머물러 있어.' }),
+      fields.toggleField(ctx, { path: 'pet.reactions', defaultValue: true, label: '심심할 때 움직이기', desc: '가만히 있을 때 하품·기지개·콧노래를 하고, 쓰다듬으면 반응해.' }),
+      fields.toggleField(ctx, { path: 'care.enabled', defaultValue: true, label: '새싹 키우기 보이기', desc: '오늘 카드와 캐릭터에 새싹 성장 단계를 보여줘. 기록은 내 PC에만 남아.' }),
+      fields.toggleField(ctx, { path: 'pet.lowPower', label: '저전력 모드', desc: '움직임을 멈추고 상태가 바뀔 때만 다시 그려.' }),
+      fields.toggleField(ctx, { path: 'pet.dnd', label: '방해 금지 (쉬는 중)', desc: '먼저 말 걸지 않고 담요 덮고 쉬고 있어.' })
     );
   }
 
@@ -279,8 +359,15 @@
     for (const card of cards) container.appendChild(card);
   }
 
-  root.CEmongSettingsSections = {
+  const exported = {
     SECTION_LIST: SECTION_LIST,
-    renderAllSections: renderAllSections
+    SHORTCUT_OPTIONS: SHORTCUT_OPTIONS,
+    buildShortcutBlock: buildShortcutBlock,
+    buildPet: buildPet,
+    renderAllSections: renderAllSections,
+    resetShortcutNotice: () => { shortcutFailNotice = ''; }
   };
-})(window);
+
+  if (root && typeof root === 'object') root.CEmongSettingsSections = exported;
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+})(typeof window !== 'undefined' ? window : globalThis);

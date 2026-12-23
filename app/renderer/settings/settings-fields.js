@@ -52,10 +52,11 @@
   }
 
   // 잠금 배지('팀에서 정한 값이야') 요소를 만든다.
-  function lockBadge() {
-    return ui.el('span', { className: 'lock-badge' },
-      ui.icon('lock', 12),
-      ui.el('span', { text: '팀에서 정한 값이야' })
+  function lockBadge(uiOverride) {
+    const u = uiOverride || ui || root.CEmongUI;
+    return u.el('span', { className: 'lock-badge' },
+      u.icon('lock', 12),
+      u.el('span', { text: '팀에서 정한 값이야' })
     );
   }
 
@@ -100,9 +101,11 @@
 
   // 켜기/끄기 스위치 행을 만든다.
   function toggleField(ctx, opts) {
+    const ui = ctx.ui || root.CEmongUI;
     const locked = isLocked(ctx.policy, opts.path);
     const id = 'toggle-' + opts.path.replace(/\./g, '-');
-    const checked = Boolean(getPath(ctx.settings, opts.path, false));
+    const fallback = opts.defaultValue === true;
+    const checked = Boolean(getPath(ctx.settings, opts.path, fallback));
 
     const input = ui.el('input', {
       id: id,
@@ -110,18 +113,60 @@
       className: 'switch-input',
       checked: checked,
       disabled: locked,
-      onChange: () => ctx.savePatch(makePatch(opts.path, input.checked))
+      onChange: async () => {
+        const nextVal = input.checked;
+        if (typeof opts.onChange === 'function') {
+          await opts.onChange(nextVal, input);
+        } else {
+          await ctx.savePatch(makePatch(opts.path, nextVal));
+        }
+      }
     });
 
     return ui.el('div', { className: 'field-row-inline' },
       ui.el('div', null,
         ui.el('div', { className: 'field-label-bar' },
           ui.el('label', { className: 'field-label', for: id, text: opts.label }),
-          locked ? lockBadge() : null
+          locked ? lockBadge(ui) : null
         ),
         opts.desc ? ui.el('p', { className: 'field-help', text: opts.desc }) : null
       ),
       ui.el('span', { className: 'switch' }, input)
+    );
+  }
+
+  // 드롭다운 선택 행을 만든다(정책 잠금 배지와 비활성화 규칙 준수).
+  function selectField(ctx, opts) {
+    const ui = ctx.ui || root.CEmongUI;
+    const locked = isLocked(ctx.policy, opts.path);
+    const id = 'select-' + opts.path.replace(/\./g, '-');
+    const current = String(getPath(ctx.settings, opts.path, opts.defaultValue || (opts.options[0] && opts.options[0].value) || ''));
+    const select = ui.el('select', {
+      id: id,
+      className: 'select',
+      disabled: locked || Boolean(opts.disabled),
+      onChange: async () => {
+        const nextVal = select.value;
+        if (typeof opts.onChange === 'function') {
+          await opts.onChange(nextVal, select);
+        } else {
+          await ctx.savePatch(makePatch(opts.path, nextVal));
+        }
+      }
+    }, ...opts.options.map((opt) => ui.el('option', {
+      value: opt.value,
+      text: opt.label,
+      selected: current === opt.value
+    })));
+    select.value = current;
+
+    return ui.el('div', { className: 'field-row' },
+      ui.el('div', { className: 'field-label-bar' },
+        ui.el('label', { className: 'field-label', for: id, text: opts.label }),
+        locked ? lockBadge(ui) : null
+      ),
+      select,
+      opts.help ? ui.el('p', { className: 'field-help', text: opts.help }) : null
     );
   }
 
@@ -249,7 +294,7 @@
     );
   }
 
-  root.CEmongSettingsFields = {
+  const exported = {
     CAPABILITY_ITEMS: CAPABILITY_ITEMS,
     getPath: getPath,
     makePatch: makePatch,
@@ -257,8 +302,12 @@
     lockBadge: lockBadge,
     textField: textField,
     toggleField: toggleField,
+    selectField: selectField,
     radioCardsField: radioCardsField,
     apiKeyField: apiKeyField,
     llmTestControl: llmTestControl
   };
-})(window);
+
+  if (root && typeof root === 'object') root.CEmongSettingsFields = exported;
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+})(typeof window !== 'undefined' ? window : globalThis);
