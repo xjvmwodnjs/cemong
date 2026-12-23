@@ -238,7 +238,7 @@
 
   // 진단 결과도 미리보기용 가상 값. AI를 부르지 않는 그림만 보여 준다.
   const diagItems = () => ([
-    { id: 'app', label: '앱 버전', status: 'ok', detail: 'CE몽 0.3.0 · Electron 45.8.2', fix: '' },
+    { id: 'app', label: '앱 버전', status: 'ok', detail: 'CE몽 0.4.0 · Electron 45.8.2', fix: '' },
     { id: 'data', label: '데이터 폴더', status: 'ok', detail: '쓰기 가능하고 남은 공간도 충분해', fix: '' },
     { id: 'settings', label: '설정 파일', status: 'ok', detail: '읽기·저장 모두 잘 돼', fix: '' },
     { id: 'policy', label: '팀 정책 파일', status: 'ok', detail: 'policy.json을 읽었어', fix: '' },
