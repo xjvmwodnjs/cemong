@@ -1,0 +1,5 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>CE몽 최소 연동 예제</title><canvas id="assistant" width="256" height="256"></canvas><br><label>상태 <select id="state"></select></label><script src="src/cemong.js"></script><script>
+const pet=new CEmong.Mascot(document.querySelector('#assistant'),{shadow:false});
+const menu=document.querySelector('#state');for(const [id,config] of Object.entries(CEmong.states)) menu.add(new Option(config.label,id));menu.addEventListener('change',()=>pet.setState(menu.value));
+window.addEventListener('pagehide',()=>pet.destroy());
+</script></html>
