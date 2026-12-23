@@ -1,0 +1,105 @@
+/* 첫 실행 3단계 마법사 및 좁은 창 반응형 스타일 */
+.wizard-shell {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 26px 18px 40px;
+}
+
+.wizard-card {
+  padding: 24px 24px 22px;
+  border-radius: 22px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+.wizard-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+}
+
+.wizard-hero-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.wizard-hero-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.step-pill {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.step-pill.is-current {
+  background: var(--mint-btn);
+  border-color: var(--mint-btn);
+  color: var(--mint-btn-ink);
+}
+
+.step-pill.is-done {
+  background: var(--mint-soft);
+  border-color: var(--mint-border);
+  color: var(--ink);
+}
+
+.wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.wizard-footer-right {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .settings-body {
+    grid-template-columns: 1fr;
+    padding: 12px 12px 32px;
+  }
+
+  .section-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .nav-item {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .field-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

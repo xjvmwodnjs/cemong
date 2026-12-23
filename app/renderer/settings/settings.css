@@ -1,0 +1,246 @@
+/* CE몽 전체 설정 화면 레이아웃, 카드, 필드, 스위치, 라디오, 위험 구역 */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-app);
+  color: var(--ink);
+}
+
+.settings-root { min-height: 100vh; }
+
+.full-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.settings-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header-left { display: flex; align-items: center; gap: 10px; }
+.header-pet { display: block; flex-shrink: 0; }
+.header-title { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.25; }
+.header-sub { margin: 2px 0 0; font-size: 12px; color: var(--ink-muted); }
+.header-right { display: flex; align-items: center; gap: 8px; }
+
+.save-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--mint-soft);
+  border: 1px solid var(--mint-border);
+  color: var(--ink);
+}
+
+.save-badge.is-saving { background: var(--cream); border-color: var(--cream-border); }
+.save-badge.is-error { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
+
+.settings-body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 18px 20px 40px;
+}
+
+.section-nav {
+  position: sticky;
+  top: 82px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.nav-item:hover { background: var(--mint-soft); color: var(--ink); }
+.nav-item.is-active { background: var(--mint-btn); color: var(--mint-btn-ink); }
+
+.section-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 설정 카드 & 필드 */
+.set-card {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.set-card-head { margin-bottom: 14px; }
+.set-card-title { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+.set-card-desc { margin: 0; font-size: 13px; color: var(--ink-muted); }
+
+.field-list { display: flex; flex-direction: column; gap: 14px; }
+.field-row { display: flex; flex-direction: column; gap: 6px; }
+
+.field-row-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.field-label-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.field-label { font-size: 13.5px; font-weight: 700; }
+.field-help { margin: 0; font-size: 12px; color: var(--ink-muted); }
+
+.field-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.input-row { display: flex; align-items: center; gap: 8px; }
+.input-row > .input { flex: 1 1 auto; }
+
+/* 잠금 배지 */
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+}
+
+/* 토글 스위치 */
+.switch { position: relative; display: inline-flex; align-items: center; flex-shrink: 0; }
+
+.switch-input {
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.switch-input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  transition: transform 0.16s ease;
+}
+
+.switch-input:checked { background: var(--mint-btn); }
+.switch-input:checked::after { transform: translateX(18px); }
+
+/* 라디오 카드 */
+.radio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.radio-card.is-selected { border-color: var(--mint-deep); background: var(--mint-soft); }
+.radio-card.is-warn.is-selected { border-color: var(--warn-border); background: var(--warn-bg); }
+.radio-card input { margin-top: 3px; accent-color: var(--mint-btn); }
+.radio-title { display: block; font-size: 13.5px; font-weight: 800; }
+.radio-desc { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-muted); }
+
+/* 폴더 목록, 상태 박스, 위험 구역 */
+.dir-list { display: flex; flex-direction: column; gap: 6px; }
+
+.dir-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+.status-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.status-box.is-ok { background: var(--mint-soft); border-color: var(--mint-border); }
+.status-box.is-error { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
+
+.danger-box {
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  border: 1.5px solid var(--danger-border);
+  color: var(--danger-ink);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.danger-box p { margin: 0; font-size: 13px; font-weight: 700; }
+.danger-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.range-row { display: flex; align-items: center; gap: 12px; }
+.range-input { flex: 1 1 auto; accent-color: var(--mint-btn); }

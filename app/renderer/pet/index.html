@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>CE몽</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="pet.css">
+</head>
+<body>
+  <main id="petStage" class="pet-stage is-up">
+    <section id="bubbleBox" class="pet-bubble hidden" role="status" aria-live="polite" aria-atomic="true">
+      <p id="bubbleText" class="pet-bubble-text"></p>
+      <div id="bubbleActions" class="pet-bubble-actions hidden"></div>
+      <span class="pet-bubble-tail" aria-hidden="true"></span>
+    </section>
+
+    <div id="petWrap" class="pet-wrap" role="button" tabindex="0" aria-label="CE몽, 왼쪽 클릭하면 대화창이 열리고 오른쪽 클릭하면 메뉴가 열려">
+      <div id="dropRing" class="pet-drop-ring" aria-hidden="true"></div>
+      <canvas id="petCanvas" class="pet-canvas" width="150" height="150"></canvas>
+    </div>
+  </main>
+
+  <script src="../../assets/character/src/cemong.js"></script>
+  <script src="../shared/mock-api.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="pet.js"></script>
+</body>
+</html>
