@@ -10,7 +10,8 @@ const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 �
 const helper = path.join(__dirname, 'helper.ps1');
 
 // 운영체제 호출을 주입받아 입력을 실제로 보내지 않고 검증할 수 있게 한다.
-function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal } = {}) {
+// yieldFocus: 조작 직전에 CE몽 창을 비켜 주고, 끝나면 되돌리는 함수를 돌려준다.
+function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, selfPid = process.pid, yieldFocus } = {}) {
   const pending = new Set();
   const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32',
     'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -87,7 +88,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal } = {
 
   // 실패를 빈 목록으로 오해하지 않게 한다.
   async function listWindows() {
-    const result = await request({ type: 'list' });
+    const result = await request({ type: 'list', selfPid });
     if (!result.ok || !Array.isArray(result.windows)) {
       throw new Error('창 목록을 읽을 수 없어. Windows 세션을 확인해 줘.');
     }
@@ -96,7 +97,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal } = {
 
   // UI Automation 호출이 멈춰도 3초 안에 응답을 끊는다.
   async function readActiveWindow() {
-    const result = await request({ type: 'read' }, 3000);
+    const result = await request({ type: 'read', selfPid }, 6000);
     if (!result.ok || !result.window) {
       throw new Error('활성 창의 글자를 읽을 수 없어. 읽을 창을 앞에 열어 줘.');
     }
@@ -149,7 +150,8 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal } = {
     if (['click', 'double_click', 'right_click'].includes(action.type) && action.x === undefined) {
       throw new Error('클릭 위치를 찾을 수 없어. 화면 좌표를 지정해 줘.');
     }
-    const result = await request(action, 5000, signal);
+    const restore = await yieldFocus?.();
+    const result = await request(action, 5000, signal).finally(() => restore?.());
     if (!result.ok) {
       const summary = result.code === 'window_changed'
         ? '활성 창이 바뀌어서 입력을 멈췄어. 대상 창을 앞에 열고 다시 승인해 줘.'

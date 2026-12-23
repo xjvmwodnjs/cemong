@@ -46,8 +46,9 @@ function registerIpc(d) {
   // 자료
   on('feed:addText', async (p) => {
     const r = await feeder.addText({ text: String(p.text || ''), title: p.title, source: p.source || '붙여넣기', kind: p.kind || 'text' });
-    if (r.ok) actions.fed([r]);
-    return r;
+    if (!r.ok) return r;
+    actions.fed([r]);
+    return { ok: true, item: r.feed, duplicate: r.duplicate };
   });
   on('feed:addFiles', async (paths) => {
     const results = [];
@@ -55,7 +56,7 @@ function registerIpc(d) {
     const good = results.filter((r) => r.ok);
     const errors = results.filter((r) => !r.ok).map((r) => r.error);
     if (good.length) actions.fed(good); else { bus.emit('feed_leave'); if (errors[0]) say({ event: 'task_failed', text: errors[0], ttlMs: 8000 }); }
-    return { ok: good.length > 0, items: good.map((r) => r.item), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
+    return { ok: good.length > 0, items: good.map((r) => r.feed), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
   });
   on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50) }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));

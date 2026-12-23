@@ -1,0 +1,14 @@
+{
+  "defaults": {
+    "llm": { "baseUrl": "https://llm.example.internal/v1", "model": "모델-이름", "maxContextChars": 60000 },
+    "team": { "dir": "\\\\share.example.internal\\ce-team\\cemong" },
+    "mail": { "extensions": [".eml"] }
+  },
+  "locked": {
+    "llm": { "baseUrl": "https://llm.example.internal/v1" },
+    "computer": { "mode": "off" }
+  },
+  "redactPatterns": [
+    { "type": "과제코드", "pattern": "PJT-[A-Z0-9]{4,}" }
+  ]
+}

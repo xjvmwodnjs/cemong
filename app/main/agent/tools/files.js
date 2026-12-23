@@ -53,7 +53,7 @@ module.exports = [
       const r = await feeder.addFile(p);
       if (!r.ok) return { ok: false, verified: false, summary: r.error };
       bus.emit('data', { kind: 'feed' });
-      return { ok: true, verified: true, summary: `${r.item.title} 읽었어.`, data: { id: r.item.id } };
+      return { ok: true, verified: true, summary: `${r.feed.title} 읽었어.`, data: { id: r.feed.id } };
     }
   },
   {

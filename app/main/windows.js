@@ -140,6 +140,13 @@ function createWindows({ getConfig, savePet, icon }) {
     },
     dragStart() { const c = screen.getCursorScreenPoint(); const b = pet.getBounds(); drag = { dx: c.x - b.x, dy: c.y - b.y }; clearTimeout(poll); tick(); },
     dragEnd() { if (!drag) return; drag = null; savePet(place(current())); },
+    // PC를 조작할 때 CE몽 창이 앞에 있으면 입력이 자기한테 들어간다. 잠깐 내려갔다가 끝나면 조용히 돌아온다.
+    async stepAside() {
+      const mine = [...open.values()].filter((w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized());
+      for (const w of mine) w.minimize();
+      if (mine.length) await new Promise((r) => setTimeout(r, 350));
+      return () => { for (const w of mine) if (!w.isDestroyed()) w.showInactive(); };
+    },
     destroy() { clearTimeout(poll); }
   };
 }

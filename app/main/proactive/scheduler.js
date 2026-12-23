@@ -63,10 +63,8 @@ function createScheduler({ getConfig, store, connectors, say, isBusy = () => fal
     lastPoll = +d;
     polling = new AbortController();
     try {
-      const results = await connectors.pollAll({ signal: polling.signal });
-      const list = Array.isArray(results) ? results : Object.values(results || {});
-      const added = list.flatMap((r) => r.added || []);
-      const error = list.flatMap((r) => r.errors || [])[0] || '';
+      const { added, errors } = await connectors.pollAll({ signal: polling.signal });
+      const error = errors[0] || '';
       const quiet = c.pet.dnd || !c.proactive.enabled || isBusy() || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd);
       if (added.length && !quiet) say({ event: 'feed_added', text: added.length === 1 ? `새 메일을 읽었어: ${String(added[0].title).slice(0, 40)}` : `새 메일 ${added.length}개를 읽었어.`, ttlMs: 20000, actions: [{ id: 'ask:방금 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', label: '할 일 뽑아줘' }] });
       else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });

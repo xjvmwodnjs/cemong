@@ -63,6 +63,8 @@ module.exports = [
     },
     async run(args, { computer }) {
       const { why, action, ...rest } = args;
+      // 어느 창인지 모르고 입력하면 엉뚱한 곳에 써질 수 있다.
+      if (!['launch', 'wait', 'move'].includes(action) && !args.expectWindow) return { ok: false, verified: false, summary: 'expectWindow에 대상 창 제목이 필요해. windows_list로 먼저 확인할 것.' };
       return computer.perform({ type: action, ...rest });
     }
   }

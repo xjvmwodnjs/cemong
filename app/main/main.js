@@ -35,7 +35,8 @@ app.commandLine.appendSwitch('disable-component-update');
 app.setPath('userData', DEMO ? path.join(app.getPath('temp'), `cemong-demo-${process.pid}`) : path.join(app.getPath('appData'), 'CEmong'));
 app.setAppUserModelId('local.cemong');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (process.argv.includes('--install')) app.whenReady().then(() => require('./install').install());
+else if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(start).catch((e) => { console.error(e); app.exit(1); });
 
 function start() {
@@ -93,7 +94,7 @@ function start() {
   const feeder = createFeeder({ store, bus, getConfig });
   const connectors = createConnectors({ store, feeder, getConfig });
   const teamService = createTeamService({ getConfig, getClient, store, policy: config.policy });
-  const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u) }), opendive: createOpenDiveAdapter() } });
+  const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   const registry = createRegistry({ getConfig });
   const agent = createAgent({
@@ -130,7 +131,7 @@ function start() {
     },
     fed(results) {
       bus.emit('data', { kind: 'feed' });
-      const title = String(results[0].item.title).slice(0, 30);
+      const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
       say({ event: 'feed_added', ttlMs: 15000, text: dup ? `이건 아까 먹은 거야! "${title}"` : results.length > 1 ? `냠냠... ${results.length}개 다 읽었어!` : `냠냠... "${title}" 읽었어!`,
         actions: results.length > 1 ? [{ id: 'ask:방금 먹인 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘', label: '요약해 줘' }] : [{ id: `ask:방금 먹인 자료 "${title}"을 요약하고 내가 할 일을 뽑아줘`, label: '요약해 줘' }, { id: 'open_chat', label: '물어볼래' }] });
@@ -178,7 +179,7 @@ function start() {
     } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }
   }
 
-  app.on('second-instance', () => { actions.setPet({ visible: true }); actions.chat(); });
+  app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); windows.destroy(); });
   app.on('quit', () => { store.close(); if (DEMO) fs.rmSync(data, { recursive: true, force: true }); });

@@ -29,10 +29,11 @@ function createComputer({ getConfig, adapters }) {
     return { mode, adapter: id, stopped: isStopped, ...(availability ?? { ok: false, reason: 'PC 어댑터를 확인할 수 없어. 설정을 확인해 줘.' }) };
   }
 
-  // 창 관찰도 안내 전용이나 꺼진 모드에서는 실행하지 않는다.
+  // 창 읽기는 조작과 별개다. '지금 창 읽기'를 켰거나 조작 모드일 때만 허용한다.
   async function inspect(method) {
     const { mode, adapter } = selection();
-    if (!['background', 'drive'].includes(mode) || !adapter) {
+    const allowed = getConfig()?.capabilities?.window === true || ['background', 'drive'].includes(mode);
+    if (!allowed || !adapter) {
       throw new Error('창을 조회할 수 없어. PC 제어 모드와 어댑터를 확인해 줘.');
     }
     return adapter[method]();

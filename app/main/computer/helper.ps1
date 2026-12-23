@@ -57,6 +57,19 @@ public static class CemongDesktop {
   }
 
   // 창 목록 콜백은 PowerShell 파이프라인 밖에서 실행한다.
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd, int index);
+
+  // 항상 위에 떠 있는 작은 도구 창은 사용자가 말하는 "지금 창"이 아닐 때가 많다.
+  public static bool Floating(IntPtr hwnd) { return (GetWindowLong(hwnd, -20) & 0x88) != 0; }
+
+  // 눈에 안 보이는데 보이는 척하는 스토어 앱 창을 거른다.
+  public static bool Cloaked(IntPtr hwnd) {
+    int value;
+    return DwmGetWindowAttribute(hwnd, 14, out value, 4) == 0 && value != 0;
+  }
+
   public static IntPtr[] Windows() {
     var handles = new List<IntPtr>();
     EnumWindows(delegate(IntPtr hwnd, IntPtr data) {
@@ -128,6 +141,27 @@ function Get-WindowInfo([IntPtr]$window) {
   return @{ handle = $window.ToInt64().ToString(); title = [CemongDesktop]::Title($window); app = $app }
 }
 
+# 실제 업무 창인지 본다. CE몽 자신의 창(selfPid), 숨은 창, 바탕화면은 뺀다.
+function Test-WorkWindow([IntPtr]$window, [int]$selfPid) {
+  if ($window -eq [IntPtr]::Zero -or [CemongDesktop]::IsIconic($window) -or [CemongDesktop]::Cloaked($window)) { return $false }
+  [uint32]$owner = 0
+  [void][CemongDesktop]::GetWindowThreadProcessId($window, [ref]$owner)
+  if ($owner -eq $selfPid) { return $false }
+  $title = [CemongDesktop]::Title($window)
+  return [bool]$title -and $title -ne 'Program Manager'
+}
+
+# 사용자가 CE몽에게 말하는 동안 맨 앞 창은 대화창이다. 그 바로 뒤의 업무 창을 찾는다(EnumWindows는 앞에서부터 준다).
+function Get-WorkWindow([int]$selfPid) {
+  $floating = [IntPtr]::Zero
+  foreach ($window in [CemongDesktop]::Windows()) {
+    if (!(Test-WorkWindow $window $selfPid)) { continue }
+    if (![CemongDesktop]::Floating($window)) { return $window }
+    if ($floating -eq [IntPtr]::Zero) { $floating = $window }
+  }
+  return $floating
+}
+
 # UI Automation이 제공하는 값 중 우선순위가 높은 하나를 고른다.
 function Get-ElementText($element, [int]$remaining) {
   foreach ($pattern in @([Windows.Automation.TextPattern]::Pattern, [Windows.Automation.ValuePattern]::Pattern)) {
@@ -147,7 +181,7 @@ function Get-ElementText($element, [int]$remaining) {
 }
 
 # 암호 필드 하위에는 진입하지 않고 현재 창의 텍스트만 제한된 크기로 읽는다.
-function Read-Window([IntPtr]$window) {
+function Read-Window([IntPtr]$window, [int]$selfPid) {
   Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
   $info = Get-WindowInfo $window
   $root = [Windows.Automation.AutomationElement]::FromHandle($window)
@@ -175,7 +209,7 @@ function Read-Window([IntPtr]$window) {
       if ($null -ne $child) { $stack.Push(@{ Element = $child; IsRoot = $false }) }
     } catch {}
   }
-  if ($window -ne [CemongDesktop]::GetForegroundWindow()) { return @{ ok = $false; code = 'window_changed' } }
+  if ($window -ne (Get-WorkWindow $selfPid)) { return @{ ok = $false; code = 'window_changed' } }
   return @{ ok = $true; window = @{ title = $info.title; app = $info.app; text = $parts.ToString().TrimEnd() } }
 }
 
@@ -289,15 +323,14 @@ function Invoke-DesktopCommand($command) {
     'probe' { return @{ ok = $true } }
     'list' {
       $windows = @(foreach ($window in [CemongDesktop]::Windows()) {
-        $info = Get-WindowInfo $window
-        if ($info.title) { $info }
+        if (Test-WorkWindow $window $command.selfPid) { Get-WindowInfo $window }
       })
       return @{ ok = $true; windows = $windows }
     }
     'read' {
-      $window = [CemongDesktop]::GetForegroundWindow()
+      $window = Get-WorkWindow $command.selfPid
       if ($window -eq [IntPtr]::Zero) { return @{ ok = $false; code = 'no_window' } }
-      return (Read-Window $window)
+      return (Read-Window $window $command.selfPid)
     }
     'resolve' { return (Resolve-App $command.target) }
     'focus' {
