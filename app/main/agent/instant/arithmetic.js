@@ -1,8 +1,16 @@
 'use strict';
 
+function looksLikeDateOrPhone(s) {
+  const md = s.match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (md) return Number(md[1]) >= 1 && Number(md[1]) <= 12 && Number(md[2]) >= 1 && Number(md[2]) <= 31 && Number(md[1]) % Number(md[2]) !== 0;
+  return /^(?:19|20)\d{2}[-/.]\d{1,2}(?:[-/.]\d{1,2})?$/.test(s) || /^0\d/.test(s) || /^\d{2,4}-\d{3,4}-\d{4}$/.test(s);
+}
+
 function calculate(text) {
   const expression = text.replace(/\s*(?:계산해\s*줘|계산해\s*주세요|얼마야|얼마예요|=)$/, '');
   if (!/^[\d.\s()+\-*/×÷]+$/.test(expression) || !/[\d)]\s*[+*/×÷-]/.test(expression)) return null;
+  // 12/24, 2026-12-24, 010-1234-5678은 셈이 아니라 날짜와 전화번호다. 계산해 달라고 했을 때만 셈으로 본다.
+  if (expression === text && looksLikeDateOrPhone(expression.trim())) return null;
   const tokens = expression.match(/\d+(?:\.\d+)?|\.\d+|\S/g) || [];
   let index = 0;
   let error;

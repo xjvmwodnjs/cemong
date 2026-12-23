@@ -1,7 +1,8 @@
 'use strict';
 
 const { run: readFeed } = require('./tools/feed').find((tool) => tool.name === 'feed_read');
-const recentReference = /방금\s*(?:먹인|준|넣은)|아까\s*(?:먹인|준|넣은)|(?:^|\s)(?:이\s*자료|첨부(?:한|된)?\s*자료|첨부(?:파일|를|는|가|의)?)(?=$|[\s,.?!]|[를는가의])/;
+const recentReference = /방금\s*(?:먹인|준|넣은|들어온)|아까\s*(?:먹인|준|넣은)|(?:^|\s)(?:이\s*자료|첨부(?:한|된)?\s*자료|첨부(?:파일|를|는|가|의)?)(?=$|[\s,.?!]|[를는가의])/;
+const MAX_FEEDS = 10;
 const generic = new Set(['자료', '문서', '첨부', '파일', '보고서', '메일', '회의', '정리', '요약', '내용', '계획', '회의록', '업무', '일정', '텍스트']);
 const words = (text) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
 const particle = /^(?:은|는|이|가|을|를|의|도|만|에|에서|으로|로|하고|와|과|부터|까지)$/;
@@ -21,8 +22,8 @@ function titleScore(title, question) {
 }
 
 function selectIds(feeds, text, feedIds) {
-  if (Array.isArray(feedIds) && feedIds.length) return [...new Set(feedIds.slice(0, 3).filter((id) => typeof id === 'string' && id))];
-  if (recentReference.test(text)) return feeds.list({ limit: 1 }).map((f) => f.id);
+  if (Array.isArray(feedIds) && feedIds.length) return [...new Set(feedIds.slice(0, MAX_FEEDS).filter((id) => typeof id === 'string' && id))];
+  if (recentReference.test(text)) return feeds.list({ limit: /들을|들에|들의|들은|각각|모두|전부/.test(text) ? 3 : 1 }).map((f) => f.id);
   const question = words(text.slice(0, 4000));
   if (!question.length) return [];
   const candidates = new Map(feeds.list({ limit: 50 }).map((f) => [f.id, f]));
@@ -63,11 +64,23 @@ async function packFeed(feed, budget) {
   return blocks.length ? blocks.join('\n') + (offset < feed.text.length ? marker(offset) : '') : '';
 }
 
-async function prefetch({ store, config, text, feedIds }) {
+// 복사한 글(clip)은 저장하지 않고 이번 말에만 붙인다. 남이 쓴 글일 수 있어 자료와 똑같이 감싼다.
+async function clipBlock(clip, budget) {
+  const title = '복사한 글';
+  const frame = (await part({ id: 'clipboard', title }, '')).length + 30;
+  const room = budget - frame;
+  if (!clip || room <= 0) return '';
+  let used = '';
+  for (let at = 0; at < Math.min(room, clip.length); at += 8000) used += `${used && '\n'}${await part({ id: 'clipboard', title }, clip.slice(at, Math.min(room, at + 8000)))}`;
+  return clip.length > room ? `${used}\n(뒤는 길어서 잘렸음)` : used;
+}
+
+async function prefetch({ store, config, text, feedIds, clip = '' }) {
   const feeds = store.feeds;
-  if (config.capabilities?.feed !== true || !feeds) return { context: '', sources: [] };
   let budget = Math.min(24000, Math.floor(config.llm.maxContextChars * 0.4));
-  if (!(budget > 0)) return { context: '', sources: [] };
+  const pasted = await clipBlock(clip, budget);
+  budget -= pasted.length;
+  if (clip || config.capabilities?.feed !== true || !feeds || !(budget > 0)) return { context: pasted, pasted, sources: [] };
   const selected = selectIds(feeds, text, feedIds).map((id) => feeds.get(id)).filter(Boolean);
   const blocks = [];
   const sources = [];
@@ -78,7 +91,7 @@ async function prefetch({ store, config, text, feedIds }) {
     sources.push({ id: feed.id, title: feed.title });
     budget -= block.length + 2;
   }
-  return { context: blocks.join('\n\n'), sources };
+  return { context: blocks.join('\n\n'), pasted: '', sources };
 }
 
 module.exports = { prefetch };

@@ -33,6 +33,8 @@ const { describeAction } = require('./computer/modes');
 const { createTeamService, createKnowledgeService } = require('./team/service');
 const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
+const { askFeeds, splitAsk } = require('./proactive/askFeeds');
+const { createBubble } = require('./bubble');
 const { createWindows } = require('./windows');
 const { createTray } = require('./tray');
 const { registerIpc } = require('./ipc');
@@ -142,52 +144,24 @@ function start() {
   const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
   const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
     prepare: () => agent.prepare(), keepQuick: () => agent.busy() || gate.pending() > 0,
-    onQuickOpen: () => { if (bubbleKind === 'reply' || bubbleKind === 'approval') hush(); } });
-  let bubble = null;
-  let bubbleTimer = null;
+    onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
-    state: petState.get(), bubble, stage: getConfig().care.enabled ? care.peek().stage : 0
+    state: petState.get(), bubble: bubble.get(), stage: getConfig().care.enabled ? care.get().stage : 0
   }); };
   const petState = createPetState({ bus, onChange: pushPet });
+  const bubble = createBubble({ bus, push: pushPet });
 
-  // 말풍선. 언제 사라질지는 여기서 정한다.
-  let bubbleKind = '';
-  const notices = [];
-  function say({ event, text, actions: list = [], ttlMs = 8000, kind = '' }) {
-    clearTimeout(bubbleTimer);
-    bubbleKind = kind;
-    bubble = { text, actions: list.slice(0, 2), ttlMs };
-    bubbleTimer = setTimeout(hush, ttlMs + 500);
-    if (event) bus.emit(event); else pushPet();
-  }
+  const { say, hush, notify } = bubble;
   sayRef.fn = say;
-  function hush() {
-    clearTimeout(bubbleTimer);
-    bubbleKind = '';
-    bubble = null;
-    if (notices.length) say(notices.shift()); else pushPet();
-  }
-  function notify(msg, stage = false) {
-    if (stage || msg.priority) {
-      const notice = { ...msg, kind: 'notice' };
-      if (msg.priority && bubbleKind === 'approval') notices.unshift(notice);
-      else if (stage && bubble) notices.push(notice);
-      else say(notice);
-    } else if (!bubbleKind) say(msg);
-    else if (msg.event) bus.emit(msg.event);
-  }
   const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify });
-  const chatVisible = () => ['chat', 'quick'].some((name) => {
-    const w = windows.get(name);
-    return w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused());
-  });
+  const looking = (name) => { const w = windows.get(name); return Boolean(w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused())); };
   function chatEvent(e) {
     windows.send('chat:event', e);
-    if (e.type === 'approval_closed' && bubbleKind === 'approval') hush();
-    if (chatVisible()) return;
-    // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다.
-    if (e.type === 'approval') say({ kind: 'approval', text: `${e.title} 확인해 줄래?`, ttlMs: 120000, actions: [{ id: 'open_chat', label: '볼래' }] });
+    if (e.type === 'approval_closed' && bubble.kind() === 'approval') hush();
+    // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다. 승인 카드는 빠른 창에 없으므로 빠른 창만 떠 있으면 알린다.
+    if (looking('chat') || (looking('quick') && e.type !== 'approval')) return;
+    if (e.type === 'approval') say({ kind: 'approval', text: `${e.title} 확인해 줄래?`, ttlMs: 600000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'final') say({ kind: 'reply', text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
   }
@@ -223,7 +197,7 @@ function start() {
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, onTalk: () => care.visit() });
   const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
     ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
@@ -240,10 +214,10 @@ function start() {
     isEncryptionAvailable: checkSafeStorage
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
-    isBusy: agent.busy, isFocused: focus.active, onTick: care.get });
-  function ask(text) {
+    isBusy: agent.busy, isFocused: focus.active });
+  function ask(text, feeds) {
     const w = windows.openPage('chat');
-    const go = () => { windows.send('chat:prefill', { text, autoSend: true }); };
+    const go = () => { windows.send('chat:prefill', { text, autoSend: true, feeds }); };
     if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(go, 150)); else go();
   }
   const actions = {
@@ -278,7 +252,8 @@ function start() {
       const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
       notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(),
-        actions: results.length > 1 ? [{ id: 'ask:방금 먹인 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘', label: '요약해 줘' }] : [{ id: `ask:방금 먹인 자료 "${title}"을 요약하고 내가 할 일을 뽑아줘`, label: '요약해 줘' }, { id: 'open_chat', label: '물어볼래' }] });
+        actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
+          ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] });
     },
     bubble(id) {
       hush();
@@ -288,6 +263,7 @@ function start() {
       else if (kind === 'open_settings') windows.openPage('settings');
       else if (kind === 'open_team') windows.openPage('team');
       else if (kind === 'ask') ask(value);
+      else if (kind === 'ask_feed') { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); }
       else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
       else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: '알았어, 10분 뒤에 다시 말해줄게.', ttlMs: 4000 }); }
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
@@ -307,8 +283,7 @@ function start() {
       agent.stop();
       agent.forget('main');
       store.wipe();
-      notices.length = 0;
-      hush();
+      bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
       let secretError = null;
@@ -358,7 +333,7 @@ function start() {
     }
     const item = focus.resume();
     if (item.active) bus.emit('focus:changed', item);
-    care.get();
+    care.visit();
   });
   powerMonitor.on('resume', focus.resume);
   let backupTimer = null;
@@ -390,7 +365,7 @@ function start() {
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
-    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); clearTimeout(bubbleTimer);
+    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); bubble.close();
     powerMonitor.removeListener('resume', focus.resume);
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();

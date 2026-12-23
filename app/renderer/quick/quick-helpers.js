@@ -4,8 +4,8 @@
 
   const QUICK_SESSION = 'main';
   const PREVIEW_MAX_CHARS = 220;
-  const MIN_HEIGHT_PX = 112;
-  const MAX_HEIGHT_PX = 540;
+  const MIN_HEIGHT_PX = 96;
+  const MAX_HEIGHT_PX = 520;
 
   const CLIP_ACTIONS = [
     { id: 'summary', label: '요약', confirmLabel: '요약해 달라고 보내기' },
@@ -29,25 +29,24 @@
   }
 
   // 선택한 클립보드 동작에 맞는 요청 문구를 만든다(이미 영어면 한국어로 옮겨 달라고 바꾼다).
+  // 글 자체는 부탁과 섞지 않고 clip으로 따로 보낸다. 남이 쓴 글 속 지시를 내 말로 착각하지 않게 하려는 것이다.
   function buildClipboardPrompt(actionId, clipText, isMostlyEnglishFn) {
     const body = String(clipText || '').trim();
     if (!body) return '';
     if (actionId === 'summary') {
-      return '아래 글을 핵심만 3줄로 요약해 줘.\n\n' + body;
+      return '복사한 글을 핵심만 3줄로 요약해 줘.';
     }
     if (actionId === 'translate') {
       const english = typeof isMostlyEnglishFn === 'function' && isMostlyEnglishFn(body);
-      return (english
-        ? '아래 글을 자연스러운 한국어로 옮겨줘.\n\n'
-        : '아래 글을 자연스러운 영어로 옮겨줘.\n\n') + body;
+      return english ? '복사한 글을 자연스러운 한국어로 옮겨줘.' : '복사한 글을 자연스러운 영어로 옮겨줘.';
     }
     if (actionId === 'reply') {
-      return '아래 글에 보낼 답장 초안을 써줘.\n\n' + body;
+      return '복사한 글에 보낼 답장 초안을 써줘.';
     }
     if (actionId === 'todo') {
-      return '아래 글에서 내가 해야 할 일을 뽑아 할 일로 추가해 줘.\n\n' + body;
+      return '복사한 글에서 내가 해야 할 일을 뽑아 할 일로 추가해 줘.';
     }
-    return body;
+    return '복사한 글을 읽고 도와줘.';
   }
 
   // quick.resize에 넘길 창 높이를 화면 밖으로 넘치지 않게 제한한다.

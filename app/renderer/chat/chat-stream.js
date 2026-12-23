@@ -243,13 +243,7 @@
         ui.clear(turn.contentEl);
         turn.contentEl.appendChild(md.render(finalText || '응답이 비어 있어.'));
 
-        const srcBar = actions.buildSourcesBar(ev.sources, opts);
-        if (srcBar) turn.row.appendChild(srcBar);
-        clearPreviousActions();
-        const actionsBar = actions.buildActionsBar(finalText, ev, opts);
-        lastActionsEl = actionsBar;
-        turn.row.appendChild(actionsBar);
-        turn.row.appendChild(ui.el('span', { className: 'msg-time', text: ui.formatTime(new Date().toISOString()) }));
+        decorate(turn.row, finalText, ev, { isLast: true, at: new Date().toISOString() });
 
         currentTurn = null;
         if (opts.onStreaming) opts.onStreaming(false);
@@ -278,6 +272,18 @@
       }
     }
 
+    // 답 아래에 참고한 자료, (마지막 답이면) 동작 버튼, 시각을 붙인다. 지난 대화를 다시 그릴 때도 같은 모양을 쓴다.
+    function decorate(row, text, ev, how) {
+      const srcBar = actions.buildSourcesBar(ev.sources, opts);
+      if (srcBar) row.appendChild(srcBar);
+      if (how.isLast) {
+        clearPreviousActions();
+        lastActionsEl = actions.buildActionsBar(text, ev, opts);
+        row.appendChild(lastActionsEl);
+      }
+      row.appendChild(ui.el('span', { className: 'msg-time', text: ui.formatTime(how.at) }));
+    }
+
     // 새 대화 시작 시 진행 중인 턴, 타이머, 승인 목록, 액션 바를 정리한다.
     function reset() {
       clearTurnTimers(currentTurn);
@@ -286,7 +292,7 @@
       approvalCards.clear();
     }
 
-    return { beginPendingTurn: beginPendingTurn, handleEvent: handleEvent, reset: reset };
+    return { beginPendingTurn: beginPendingTurn, handleEvent: handleEvent, decorate: decorate, reset: reset };
   }
 
   const exported = { SLOW_HINT_MS: SLOW_HINT_MS, PHASE_TEXT: PHASE_TEXT, createStreamController: createStreamController };

@@ -356,7 +356,23 @@
     };
   }
 
+  // ui.js를 고치지 않고 제목줄 오늘 카드용 달력 아이콘을 안전하게 만든다.
+  function makeTodayIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = root.document.createElementNS(ns, 'svg');
+    for (const [k, v] of [['width', '15'], ['height', '15'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) {
+      svg.setAttribute(k, v);
+    }
+    for (const d of ['M4 6H20V20H4Z', 'M8 3V7', 'M16 3V7', 'M4 11H20']) {
+      const p = root.document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    }
+    return svg;
+  }
+
   const exported = {
+    makeTodayIcon: makeTodayIcon,
     STAGE_LABELS: STAGE_LABELS,
     UNDO_MS: UNDO_MS,
     MAX_TODAY_SHOW: MAX_TODAY_SHOW,

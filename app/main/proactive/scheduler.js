@@ -2,6 +2,7 @@
 // 먼저 말 걸기. 도움이 되는 순간에만, 정해진 횟수 안에서만 말한다. 방해 금지·조용한 시간에는 말하지 않는다.
 const { createLines } = require('../care/lines');
 const { urgentTodo } = require('../care/today');
+const { askFeeds } = require('./askFeeds');
 const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
@@ -15,7 +16,7 @@ function isQuiet(now, start, end) {
 }
 
 function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, isFocused = () => false,
-  onTick = () => {}, now = () => new Date(), lines = createLines({ getConfig, now }) }) {
+  now = () => new Date(), lines = createLines({ getConfig, now }) }) {
   let timer = null;
   let firstTick = null;
   let spoken = []; // 최근 한 시간에 말한 시각
@@ -34,7 +35,6 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
   async function tick() {
     const c = getConfig();
     const d = now();
-    onTick();
     await pollMail(c, d);
     if (c.pet.dnd || isBusy()) return;
 
@@ -80,7 +80,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       const current = getConfig();
       const quiet = polling.signal.aborted || current.pet.dnd || !current.proactive.enabled || isBusy() || isFocused() ||
         isQuiet(now(), current.proactive.quietStart, current.proactive.quietEnd);
-      if (added.length && !quiet) say({ event: 'feed_added', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [{ id: 'ask:방금 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', label: '할 일 뽑아줘' }] });
+      if (added.length && !quiet) say({ event: 'feed_added', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [askFeeds(added, '새로 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', '할 일 뽑아줘')] });
       else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });
       shownError = error;
     } catch (e) { console.error('[mail]', e.message); } finally { polling = null; }

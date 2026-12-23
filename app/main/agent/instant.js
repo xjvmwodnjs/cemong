@@ -22,8 +22,18 @@ function todoTitle(raw) {
   // 두 가지 부탁이나 인용이 섞였으면 뜻을 넘겨짚지 않는다.
   if (!/^[가-힣a-z0-9][가-힣a-z0-9 ._-]{0,59}$/i.test(title)) return null;
   if (/(?:알려|말해|보여|써\s*줘|해\s*줘|해\s*주세요|하라고|그리고|추가하고|초안|답장|인용|번역|대신|말고|따로|인지|어떻게|하는 법)/.test(title)) return null;
+  // 되풀이되는 일이나 기한이 이름에 섞였으면 한 번짜리로 잘못 넣게 된다. AI가 되묻게 둔다.
+  if (/(?:매일|매주|매월|매달|까지(?:\s|$)|\d\s*시(?:\s|$|에))/.test(title)) return null;
   if (/^(?:오늘|내일|모레|글피|이번|다음|오전|오후|아침|저녁|정오|[일월화수목금토]요일|\d+\s*(?:월|일|시|분))/.test(title)) return null;
   return title;
+}
+
+// "금요일 휴가자 알려줘"는 질문이고 "금요일 3시 회의 알려줘"는 알림 부탁이다. 때가 되면 할 수 있는 일로 끝날 때만 알림으로 본다.
+const doable = /(?:회의|미팅|통화|전화|콜|약속|발표|보고|출발|퇴근|외근|마감|제출|검토|회신|확인|점검|교육|면담|방문|예약|병원|운동|독서|식사|점심|휴식|스트레칭|산책|청소|주문|신청|결제|참석|준비|연락|(?:하|가|보|내|먹|쓰|읽|챙기|만들|사|받|걸|끄|켜)기)$/;
+const hasClock = /(?:\d\s*시|정오|(?:분|시간)\s*뒤)/;
+function asksReminder(when, what, whole) {
+  if (/[라다]고$/.test(what) || /알림\s*(?:설정|등록)/.test(whole)) return true;
+  return hasClock.test(when) && doable.test(what);
 }
 
 function createInstant({ store, registry, gate, bus, getConfig, focus, now = () => new Date(), baseCtx }) {
@@ -58,6 +68,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
     const timed = timedTask || clean.match(reminder);
     if (timed) {
       if (!timedTask && /(?:일정|시간|시각|장소|위치|내용|결과|여부|참석자|주소|순서|상태|현황|방법|정보|목록|언제|어디|누구|뭔지|몇 시)/.test(timed[2])) return null;
+      if (!timedTask && !asksReminder(timed[1], timed[2].trim(), clean)) return null;
       const due = parseDue(timed[1], now());
       const title = todoTitle(timed[2]);
       return title && due && registry?.get?.('todo_add') ? { kind: 'add', title, due } : null;
@@ -79,8 +90,9 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
       if (range === '지난' || range === '밀린') return due && due < current;
       return true;
     });
-    if (!items.length) return polite ? '해당하는 할 일이 없어요.' : '해당하는 할 일이 없어.';
-    const heading = polite ? '할 일이 ' + items.length + '개 있어요.' : '할 일이 ' + items.length + '개 있어.';
+    const name = { 오늘: '오늘 할 일', 이번주: '이번 주 할 일', 지난: '밀린 할 일', 밀린: '밀린 할 일' }[range] || '남은 할 일';
+    if (!items.length) return name + (polite ? '은 없어요.' : '은 없어.');
+    const heading = name + (polite ? '이 ' + items.length + '개 있어요.' : '이 ' + items.length + '개 있어.');
     const titles = items.slice(0, 10).map((t) => {
       const due = t.due && new Date(t.due);
       return '- ' + t.title + (due && Number.isFinite(due.getTime()) ? ' · ' + dateLabel(due) + ' ' + timeLabel(due) : '');
@@ -108,7 +120,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
     let succeeded = false;
     try {
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
-      send({ type: 'start', session });
+      send({ type: 'start', session, text: clean });
       if (kind === 'add') {
         const ctx = { ...baseCtx, store, bus, getConfig, now, session, signal: signal || new AbortController().signal };
         const turn = createTurn({ registry, gate, bus, send, ctx });
@@ -123,11 +135,12 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
           content = intent.title + ' · ' + (due ? dateLabel(due) + ' ' + timeLabel(due) + variant('reminder') : variant('added'));
         }
       } else if (kind.startsWith('focus')) {
+        const was = focus.get().active === true;
         const result = kind === 'focusStart' ? await focus.start({ minutes: intent.minutes, label: '' })
-          : kind === 'focusStop' ? await focus.stop() : await focus.get();
+          : { ok: true, item: kind === 'focusStop' ? await focus.stop() : await focus.get() };
         if (!result?.ok) content = fail();
         else if (kind === 'focusStart') content = intent.minutes + say('분 집중을 시작했어!', '분 집중을 시작했어요!');
-        else if (kind === 'focusStop') content = say('집중을 멈췄어.', '집중을 멈췄어요.');
+        else if (kind === 'focusStop' && was) content = say('집중을 멈췄어.', '집중을 멈췄어요.');
         else if (result.item?.active) content = say('집중 중이야. ', '집중 중이에요. ') + dateLabel(new Date(result.item.endsAt)) + ' ' + timeLabel(new Date(result.item.endsAt)) + say('에 끝나.', '에 끝나요.');
         else content = say('지금은 집중 중이 아니야.', '지금은 집중 중이 아니에요.');
       } else if (lines[kind]) content = variant(kind);

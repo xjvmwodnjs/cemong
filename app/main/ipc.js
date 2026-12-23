@@ -38,14 +38,15 @@ function registerIpc(d) {
   on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));
 
   // 대화
-  on('chat:send', ({ text, session = 'main', feedIds }) => {
+  on('chat:send', ({ text, session = 'main', feedIds, clip }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
     if (typeof session !== 'string' || !session.trim() || session.length > 120) return { ok: false, error: '대화 이름을 확인해 줘.' };
-    if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 3 ||
+    if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
       Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
-      return { ok: false, error: '자료는 세 개까지 붙일 수 있어. 골라서 다시 보내줘.' };
+      return { ok: false, error: '자료는 열 개까지 붙일 수 있어. 골라서 다시 보내줘.' };
     }
-    const result = agent.launch({ text: text.trim(), session, feedIds, send: actions.chatEvent });
+    if (clip !== undefined && (typeof clip !== 'string' || clip.length > 20000)) return { ok: false, error: '복사한 글은 20000자까지 보낼 수 있어.' };
+    const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), send: actions.chatEvent });
     return result.ok ? { ok: true } : result;
   });
   on('chat:prepare', () => { void agent.prepare(); });
@@ -67,7 +68,7 @@ function registerIpc(d) {
   });
   on('quick:close', () => windows.hideQuick());
   on('quick:resize', (height) => {
-    if (!Number.isInteger(height) || height < 120 || height > 520) return { ok: false, error: '빠른 창 높이는 120~520 사이로 골라줘.' };
+    if (!Number.isInteger(height) || height < 96 || height > 520) return { ok: false, error: '빠른 창 높이는 96~520 사이로 골라줘.' };
     return windows.resizeQuick(height) ? { ok: true } : { ok: false, error: '빠른 창을 먼저 열어줘.' };
   });
   on('quick:clipboard', (_p, e) => {

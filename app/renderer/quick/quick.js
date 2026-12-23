@@ -38,7 +38,7 @@
       : null;
 
     let isStreaming = false, isComposing = false, awaitingMine = false, pendingClip = null;
-    let streamText = '', streamDirty = false, deltaRaf = null, deltaPending = false, slowTimer = null, lastSentText = '', lastHeight = 0, resizeRaf = null, resizePending = false;
+    let streamText = '', streamDirty = false, deltaRaf = null, deltaPending = false, slowTimer = null, lastSentText = '', lastClip = '', lastHeight = 0, resizeRaf = null, resizePending = false;
 
     // AI를 부르지 않고 두뇌만 미리 켠다. 실패해도 조용히 넘긴다.
     function prepareBrain() {
@@ -161,7 +161,7 @@
     }
 
     // 빠른 창에서 main 세션으로 질문을 보내고 즉시 대기 점을 보여준다.
-    async function sendPrompt(rawText) {
+    async function sendPrompt(rawText, clip) {
       const text = String(rawText || '').trim();
       if (!text || isStreaming || !api || !api.chat) return;
       clearClipPreview();
@@ -169,6 +169,7 @@
       clearStreamTimers();
 
       lastSentText = text;
+      lastClip = clip || '';
       streamText = '';
       streamDirty = false;
       awaitingMine = true;
@@ -183,7 +184,7 @@
       scheduleResize();
 
       slowTimer = setTimeout(() => { slowTimer = null; if (isStreaming) { slowHint.classList.remove('hidden'); scheduleResize(); } }, slowMs);
-      const res = await api.chat.send({ text: text, session: helpers.QUICK_SESSION });
+      const res = await api.chat.send(clip ? { text: text, session: helpers.QUICK_SESSION, clip: clip } : { text: text, session: helpers.QUICK_SESSION });
       if (res && res.ok === false) handleChatEvent({ type: 'error', message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
     }
 
@@ -204,7 +205,7 @@
         renderAnswerFooter(msg, { instant: true });
         return;
       }
-      sendPrompt(helpers.buildClipboardPrompt(picked.action.id, picked.text, md.isMostlyEnglish));
+      sendPrompt(helpers.buildClipboardPrompt(picked.action.id, picked.text, md.isMostlyEnglish), picked.text);
     }
 
     // 빠른 창이 보낸 요청의 chat:event만 반영하고, 승인 카드가 오면 대화창을 연다.
@@ -241,7 +242,7 @@
         awaitingMine = false;
         setStreaming(false);
         ui.clear(answerBody);
-        const retryBtn = lastSentText ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText) }) : null;
+        const retryBtn = lastSentText ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText, lastClip) }) : null;
         answerBody.appendChild(ui.el('div', { className: 'quick-error-box' }, ui.el('span', { text: ev.message || '답변을 못 받았어. 다시 해볼래?' }), retryBtn));
         answerFoot.classList.add('hidden');
         scheduleResize();

@@ -38,7 +38,8 @@ function createGrowth({ store, now = () => new Date(), onChange = () => {} }) {
     if (newDay || earned) onChange(item, item.stage > before.stage);
     return item;
   }
-  return { get: () => award(), peek: () => view(read()), award };
+  // 들여다보는 것만으로는 자라지 않는다. 출석은 앱을 켜거나 말을 걸 때 visit()으로 센다.
+  return { get: () => view(read()), visit: () => award(), award };
 }
 
 module.exports = { createGrowth };

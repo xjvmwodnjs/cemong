@@ -9,18 +9,21 @@ const MAX_CALLS_PER_STEP = 4;
 const RESULT_LIMIT = 12000;
 
 // 최근 대화부터 예산만큼만 넣는다. 도구 호출 묶음은 저장하지 않으므로 짝이 깨질 일이 없다.
-function pickHistory(rows, budget) {
+function pickRows(rows, budget) {
   const out = [];
   let used = 0;
   for (const m of [...rows].reverse()) {
     if (!['user', 'assistant'].includes(m.role) || !m.content) continue;
     used += m.content.length;
     if (used > budget && out.length) break;
-    out.unshift({ role: m.role, content: m.content.slice(0, budget) });
+    out.unshift(m);
   }
   while (out[0]?.role === 'assistant') out.shift();
   return out;
 }
+const pickHistory = (rows, budget) => pickRows(rows, budget).map((m) => ({ role: m.role, content: m.content.slice(0, budget) }));
+// 남의 글을 읽고 한 답이 다시 문맥에 들어가면, 그 글의 지시가 따라 들어온 것과 같다. 승인 규칙도 이어진다.
+const carriesTaint = (rows, budget) => pickRows(rows, budget).some((m) => m.extra?.tainted === true);
 
 // 지금 말과 관련 있는 기억만 고른다. 기억 층이 없으면 최근 기억을 쓴다.
 function recallFor(baseCtx, store, text) {
@@ -43,7 +46,7 @@ function trimToolResults(messages, budget) {
 function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, instant, now = () => new Date() }) {
   let running = null;
 
-  async function run({ text, session = 'main', send, feedIds }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
@@ -53,14 +56,16 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
     const ctx = { ...baseCtx, session, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx });
     try {
-      const local = await instant?.run({ text, session, send, feedIds, signal: controller.signal });
+      const local = copied ? null : await instant?.run({ text, session, send, feedIds, signal: controller.signal });
       if (local) return local;
-      send({ type: 'start', session });
-      const { context, sources } = await prefetch({ store, config, text: clean, feedIds });
+      send({ type: 'start', session, text: clean });
+      const { context, sources } = await prefetch({ store, config, text: clean, feedIds, clip: copied });
       controller.signal.throwIfAborted();
-      ctx.tainted ||= sources.length > 0;
       const budget = config.llm.maxContextChars;
-      const history = pickHistory(store.chat.list({ session, limit: 40 }), Math.floor((budget - context.length) * 0.4));
+      const rows = store.chat.list({ session, limit: 40 });
+      const historyBudget = Math.floor((budget - context.length) * 0.4);
+      const history = pickHistory(rows, historyBudget);
+      ctx.tainted ||= context.length > 0 || carriesTaint(rows, historyBudget);
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
@@ -84,7 +89,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         if (!reply.toolCalls.length || lastChance) {
           const content = reply.content || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
           const details = sources.length ? { sources } : {};
-          store.chat.append({ session, role: 'assistant', content, extra: details });
+          store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
           send({ type: 'final', content, ...details });
           bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
@@ -119,4 +124,4 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
     busy: () => Boolean(running)
   };
 }
-module.exports = { createAgent, pickHistory, trimToolResults, clip, recallFor };
+module.exports = { createAgent, pickHistory, carriesTaint, trimToolResults, clip, recallFor };

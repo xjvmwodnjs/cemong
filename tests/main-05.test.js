@@ -68,7 +68,9 @@ test('성장은 하루 상한, 쓰다듬기 상한과 완료 ID를 재실행 뒤
   let date = new Date(2026, 11, 23, 23, 59);
   const options = { store, now: () => date, onChange: (item, stageUp) => { if (stageUp) advanced.push(item.stage); } };
   const care = createGrowth(options);
-  assert.equal(care.get().points, 3);
+  assert.equal(care.get().points, 0, '들여다보기만 해서는 자라지 않는다');
+  assert.equal(store.kv.get('care.growth', null), null);
+  assert.equal(care.visit().points, 3);
   for (let i = 0; i < 9; i += 1) care.award('pat');
   assert.equal(care.get().points, 6);
   assert.equal(care.award('todo', 't1').points, 8);
@@ -81,8 +83,9 @@ test('성장은 하루 상한, 쓰다듬기 상한과 완료 ID를 재실행 뒤
   assert.equal(reopened.award('focus').points, 20);
   assert.deepEqual(advanced, [1]);
   store.wipe();
-  assert.equal(reopened.peek().points, 0);
-  assert.equal(reopened.get().days, 1);
+  assert.equal(reopened.get().points, 0);
+  assert.equal(reopened.get().days, 0);
+  assert.equal(reopened.visit().days, 1);
 });
 
 test('오늘은 현지 자정 기준으로 분류하고 가장 급한 제목을 아침 인사에 넣는다', () => {
@@ -249,7 +252,7 @@ test('빠른 창은 미리 만든 창을 다시 쓰고 바쁘거나 승인 대�
   assert.equal(win.isVisible(), false);
   windows.toggleQuick('shortcut');
   win.webContents.emit('did-finish-load');
-  assert.deepEqual(win.getBounds(), { x: 1180, y: 120, width: 440, height: 150 });
+  assert.deepEqual(win.getBounds(), { x: 1180, y: 120, width: 440, height: 102 });
   assert.deepEqual(events, [['quick:open', { source: 'shortcut' }]]);
   assert.ok(prepared > 0);
   pinned = true;
@@ -292,10 +295,10 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
   assert.equal(pasted.text.length, 20000);
   assert.equal(pasted.truncated, true);
   assert.equal(reads, 1);
-  for (const h of [119, 521, 200.5, '250']) assert.equal((await call('quick:resize', h)).ok, false);
+  for (const h of [95, 521, 200.5, '250']) assert.equal((await call('quick:resize', h)).ok, false);
   assert.equal((await call('quick:resize', 520)).ok, true);
-  for (const p of [{ text: ' ' }, { text: 'x', feedIds: ['1', '2', '3', '4'] }, { text: 'x', feedIds: [2] },
-    { text: 'x', session: 4 }, { text: 'x'.repeat(20001) }]) assert.equal((await call('chat:send', p)).ok, false);
+  for (const p of [{ text: ' ' }, { text: 'x', feedIds: Array.from({ length: 11 }, (_, i) => String(i)) }, { text: 'x', feedIds: [2] },
+    { text: 'x', session: 4 }, { text: 'x'.repeat(20001) }, { text: 'x', clip: 'x'.repeat(20001) }, { text: 'x', clip: 3 }]) assert.equal((await call('chat:send', p)).ok, false);
   assert.equal(posted.length, 1);
   assert.deepEqual(await call('chat:send', { text: '자료 봐줘', feedIds: ['f1'] }), { ok: true });
   assert.deepEqual(posted.at(-1).feedIds, ['f1']);

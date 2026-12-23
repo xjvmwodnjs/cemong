@@ -2,6 +2,8 @@
 // 화면이 쓸 수 있는 기능의 전부. 여기 없는 것은 화면에서 할 수 없다.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, error: '앗, 잠깐 엉켰어. 다시 해볼까?' }));
+// 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
+const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
   'focus:changed', 'care:changed', 'quick:open']);
 
@@ -19,7 +21,7 @@ contextBridge.exposeInMainWorld('cemong', {
   care: { get: () => call('care:get'), pat: () => call('care:pat') },
   quick: {
     open: () => call('quick:open'), close: () => call('quick:close'), resize: (height) => call('quick:resize', height),
-    clipboard: () => call('quick:clipboard')
+    clipboard: () => (pressed() ? call('quick:clipboard') : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 복사한 글을 읽을 수 있어.' }))
   },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
   feed: {

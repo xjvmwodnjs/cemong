@@ -49,6 +49,12 @@
     }
   }
 
+  // 단축키가 실제로 등록됐는지는 설정값이 아니라 응답의 shortcut 칸으로 온다. 실패 안내가 뜨도록 합친다.
+  function withShortcutStatus(settings, res) {
+    if (!settings || !res || !res.shortcut) return settings;
+    return { ...settings, shortcut: { ...settings.shortcut, registered: res.shortcut.registered } };
+  }
+
   // 변경된 설정 조각을 즉시 저장하고 필요하면 전체 섹션을 다시 그린다.
   async function savePatch(patch, rerender) {
     if (!api || !api.settings || !api.settings.set) return false;
@@ -61,11 +67,11 @@
     }
     const updated = unwrap(res);
     if (updated && Object.keys(updated).length > 0 && !Object.prototype.hasOwnProperty.call(updated, 'ok')) {
-      state.settings = updated;
+      state.settings = withShortcutStatus(updated, res);
       state.packs = res.packs || state.packs;
     } else {
       const fresh = await api.settings.get();
-      state.settings = unwrap(fresh);
+      state.settings = withShortcutStatus(unwrap(fresh), fresh);
       state.packs = fresh.packs;
     }
     setSaveBadge('saved', '저장됨');
@@ -230,7 +236,7 @@
       api.app && api.app.info ? api.app.info() : Promise.resolve({})
     ]);
 
-    state.settings = unwrap(setRes);
+    state.settings = withShortcutStatus(unwrap(setRes), setRes);
     state.packs = setRes?.packs;
     state.hasApiKey = Boolean(setRes && (setRes.hasApiKey || f.getPath(state.settings, 'llm.hasApiKey', false)));
     state.policy = unwrap(polRes);
@@ -249,7 +255,9 @@
   if (api && api.on) {
     api.on('settings:changed', (next) => {
       if (next && typeof next === 'object') {
+        const kept = state.settings && state.settings.shortcut;
         state.settings = unwrap(next);
+        if (kept && state.settings.shortcut) state.settings.shortcut = { ...state.settings.shortcut, registered: kept.registered };
       }
     });
     api.on('pet:state', (payload) => {

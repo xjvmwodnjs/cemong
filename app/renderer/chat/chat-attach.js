@@ -200,6 +200,7 @@
       ingestText: ingestText,
       enqueue: enqueue,
       takeQueued: takeQueued,
+      peekQueued: () => queued,
       cancelQueued: cancelQueued,
       hasQueued: () => Boolean(queued),
       getAttached: () => attached.slice(),

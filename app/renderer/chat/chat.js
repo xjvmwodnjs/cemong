@@ -12,7 +12,7 @@
     yawn: '하암...', stretch: '쭈욱~', hum: '흥얼흥얼'
   };
 
-  let issueTerm = '이슈', sessionId = 'main', isStreaming = false, userScrolledUp = false, lastSentPayload = null;
+  let issueTerm = '이슈', sessionId = 'main', isStreaming = false, userScrolledUp = false, lastSentPayload = null, queueSending = null;
 
   const $ = (id) => document.getElementById(id);
   const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
@@ -24,22 +24,7 @@
   const btnSend = $('btnSend'), btnQueueSend = $('btnQueueSend'), btnStop = $('btnStop'), toastSlot = $('toastSlot');
   const btnToggleToday = $('btnToggleToday'), btnHelp = $('btnHelp');
 
-  // ui.js를 고치지 않고 제목줄 오늘 카드용 달력 아이콘을 안전하게 만든다.
-  function makeTodayIcon() {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    for (const [k, v] of [['width', '15'], ['height', '15'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) {
-      svg.setAttribute(k, v);
-    }
-    for (const d of ['M4 6H20V20H4Z', 'M8 3V7', 'M16 3V7', 'M4 11H20']) {
-      const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', d);
-      svg.appendChild(p);
-    }
-    return svg;
-  }
-
-  btnToggleToday.appendChild(makeTodayIcon());
+  btnToggleToday.appendChild(window.CEmongChatToday.makeTodayIcon());
   $('btnOpenTeam').appendChild(ui.icon('team', 16));
   $('btnOpenSettings').appendChild(ui.icon('settings', 16));
   $('btnNewChat').appendChild(ui.icon('refresh', 15));
@@ -144,11 +129,10 @@
   }
 
   // 과거 대화 기록의 어시스턴트 답변을 안전하게 마크다운 렌더링한다.
-  function appendAssistantHistory(text, isoTime) {
-    messageList.appendChild(ui.el('div', { className: 'msg-row is-assistant' },
-      ui.el('div', { className: 'msg-bubble md-body' }, md.render(text)),
-      ui.el('span', { className: 'msg-time', text: ui.formatTime(isoTime) })
-    ));
+  function appendAssistantHistory(m, isLast) {
+    const row = ui.el('div', { className: 'msg-row is-assistant' }, ui.el('div', { className: 'msg-bubble md-body' }, md.render(m.content)));
+    messageList.appendChild(row);
+    streamCtrl.decorate(row, m.content, m.extra || {}, { isLast: isLast, at: m.createdAt });
     syncEmptyState();
   }
 
@@ -214,10 +198,7 @@
     onRetry: (payload) => sendMessageNow(payload.text, payload.feeds || []),
     getLastSent: () => lastSentPayload,
     onTurnFinished: (reason) => {
-      if (reason === 'final' && attachCtrl.hasQueued()) {
-        const next = attachCtrl.takeQueued();
-        if (next) setTimeout(() => sendMessageNow(next.text, next.feeds), 0);
-      }
+      if (reason === 'final') setTimeout(sendQueued, 0);
     }
   });
 
@@ -264,6 +245,24 @@
     }
   }
 
+  // 줄 서 있던 말을 보낸다. 쓰고 있던 새 글은 건드리지 않고, 메인이 받아 준 뒤에만 줄에서 뺀다.
+  async function sendQueued() {
+    const next = attachCtrl.peekQueued();
+    if (!next || isStreaming || queueSending) return;
+    queueSending = next;
+    const req = { text: next.text, session: sessionId };
+    if (next.feeds.length > 0) req.feedIds = next.feeds.map((f) => f.id);
+    const res = await api.chat.send(req);
+    queueSending = null;
+    if (!res || res.ok === false) {
+      if (res && res.busy) setTimeout(sendQueued, 500);
+      else ui.showToast(toastSlot, (res && res.error) || '줄 서 있던 말을 못 보냈어. 취소하고 다시 보내줘.', 'error');
+      return;
+    }
+    if (attachCtrl.peekQueued() === next) attachCtrl.takeQueued();
+    inputCtrl.pushHistory(next.text);
+  }
+
   // 답하는 중이면 최대 1개 줄 세우고, 아니면 즉시 보낸다.
   function sendOrQueue(rawText, explicitFeeds) {
     const text = String(rawText || '').trim();
@@ -281,9 +280,10 @@
     ui.clear(messageList);
     streamCtrl.reset();
     const userMsgs = [];
+    const lastItem = res.items[res.items.length - 1];
     for (const m of res.items) {
       if (m.role === 'user') { userMsgs.push(m.content); appendUserMessage(m.content, m.createdAt); }
-      else if (m.role === 'assistant') appendAssistantHistory(m.content, m.createdAt);
+      else if (m.role === 'assistant') appendAssistantHistory(m, m === lastItem);
     }
     inputCtrl.setHistory(userMsgs);
     const now = api.chat.resume ? await api.chat.resume() : null;
@@ -360,7 +360,14 @@
 
   if (api && api.on) {
     api.on('pet:state', (p) => { if (p && p.state) { miniPet.setState(p.state); if (!isStreaming) petStatusText.textContent = formatPetStatus(p.state); } });
-    api.on('chat:event', streamCtrl.handleEvent);
+    api.on('chat:event', (ev) => {
+      // 빠른 창에서 물은 말도 여기에 보여야 답만 덩그러니 남지 않는다.
+      if (ev && ev.type === 'start' && ev.text && !isStreaming && ev.session === sessionId) {
+        lastSentPayload = { text: ev.text, feeds: queueSending ? queueSending.feeds : [] };
+        appendUserMessage(ev.text, null, lastSentPayload.feeds);
+      }
+      streamCtrl.handleEvent(ev);
+    });
     api.on('data:changed', () => { tabsCtrl.refreshAll(); todayCtrl.refresh(); });
     api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });
     api.on('focus:changed', (focus) => todayCtrl.setFocus(focus));
@@ -372,7 +379,7 @@
       inputCtrl.autoResize();
       syncComposerButtons();
       chatInput.focus();
-      if (p.autoSend) sendOrQueue(p.text);
+      if (p.autoSend) sendOrQueue(p.text, Array.isArray(p.feeds) && p.feeds.length ? p.feeds : undefined);
     });
   }
 

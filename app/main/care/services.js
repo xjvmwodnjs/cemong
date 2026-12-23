@@ -31,12 +31,12 @@ function createCareServices({ store, bus, getConfig, notify, now = () => new Dat
   function reset() {
     focus.destroy();
     bus.emit('focus:changed', focus.get());
-    bus.emit('care:changed', care.peek());
+    bus.emit('care:changed', care.get());
   }
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, onTalk = () => {} }) {
   let running = false;
   let preparing = null;
   async function prepare() {
@@ -47,14 +47,15 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   function busy() { return running || direct.busy() || openCode.busy(); }
   function launch(params) {
     if (policyBroken()) return { ok: false, error: policyError };
-    if (busy()) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
+    if (busy()) return { ok: false, busy: true, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     running = true;
+    onTalk();
     const done = (async () => {
-      const isInstant = instant.match(params.text);
+      const { feedIds, clip } = params;
+      const isInstant = !clip && instant.match(params.text, feedIds);
       const result = isInstant
-        ? await instant.run({ text: params.text, session: params.session, send: params.send })
+        ? await instant.run({ text: params.text, session: params.session, send: params.send, feedIds })
         : await (useOpenCode() && !isMock() ? openCode : direct).run(params);
-      if (isInstant && result?.ok === false) params.send?.({ type: 'error', message: result.error || '지금은 바로 답하지 못했어.' });
       return result;
     })().catch(() => {
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';

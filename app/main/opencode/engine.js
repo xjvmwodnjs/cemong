@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createTurn } = require('../agent/turn');
 const { prefetch } = require('../agent/prefetch');
-const { pickHistory, clip, recallFor } = require('../agent/loop');
+const { pickHistory, carriesTaint, clip, recallFor } = require('../agent/loop');
 const { buildPersona, buildContext } = require('../llm/persona');
 const { find, exec, parseVersion } = require('./locate');
 const { AGENT, TEXT_AGENT, checkModel, buildInlineConfig, buildEnv } = require('./settings');
@@ -238,7 +238,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     } finally { clearInterval(watch); }
   }
 
-  async function run({ text, session = 'main', send, feedIds }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
@@ -260,18 +260,21 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       }
     };
     try {
-      const local = await instant?.run({ text, session, feedIds, signal: controller.signal, send: (event) => {
+      const local = copied ? null : await instant?.run({ text, session, feedIds, signal: controller.signal, send: (event) => {
         if (event.type === 'final') measured.firstTextMs = Math.round(performance.now() - started);
         if (event.type === 'tool' && event.status === 'running') slot.calls += 1;
         send(event);
       } });
       if (local) return local;
       current = slot;
-      send({ type: 'start', session });
+      send({ type: 'start', session, text: clean });
       bus.emit('reasoning_started');
       const budget = config.llm.maxContextChars;
       const rows = store.chat.list({ session, limit: 40 });
-      let attached = await prefetch({ store, config, text: clean, feedIds });
+      // OpenCode에 아직 전하지 못한 말(바로 답한 것)은 몇 개든 마지막으로 전한 곳 뒤부터 모두 살핀다.
+      const lastSent = sessions.get(session)?.lastMessageId;
+      const missed = lastSent ? store.chat.list({ session, after: lastSent, limit: 400 }) : [];
+      let attached = await prefetch({ store, config, text: clean, feedIds, clip: copied });
       controller.signal.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
@@ -283,12 +286,12 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       // 이어 쓸 세션이 있는지는 OpenCode가 준비된 뒤에 정한다. 설정이 바뀌면 옛 세션은 버려진다.
       const compose = () => {
         known = sessions.get(session) || null;
-        if (getConfig().capabilities.feed !== true) attached = { context: '', sources: [] };
+        if (getConfig().capabilities.feed !== true) attached = { ...attached, context: attached.pasted, sources: [] };
         const historyBudget = Math.floor((budget - attached.context.length) * 0.3);
         slot.sessionId = known?.id || null;
-        const last = known?.lastMessageId ? rows.findIndex((m) => m.id === known.lastMessageId) : -1;
-        const history = pickHistory(known ? rows.slice(last + 1).filter((m) => m.extra?.instant) : rows, historyBudget);
-        ctx.tainted ||= attached.sources.length > 0 || known?.tainted === true;
+        const unsent = known ? missed : rows;
+        const history = pickHistory(unsent, historyBudget);
+        ctx.tainted ||= attached.context.length > 0 || known?.tainted === true || carriesTaint(unsent, historyBudget);
         const text = [
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
@@ -302,7 +305,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       const turns = (known?.turns || 0) + 1;
       const content = reply.text.trim() || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
       const details = attached.sources.length ? { sources: attached.sources } : {};
-      const saved = store.chat.append({ session, role: 'assistant', content, extra: details });
+      const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
       if (turns >= TURNS_PER_SESSION) { sessions.delete(session); stale.add(reply.sessionId); sweep(); }
       else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted });
       saveState();

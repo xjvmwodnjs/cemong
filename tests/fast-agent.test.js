@@ -2,76 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { DEFAULTS } = require('../app/main/config');
-const { openStore } = require('../app/main/store/db');
-const { createBus } = require('../app/main/bus');
-const { createRegistry } = require('../app/main/agent/registry');
-const { createGate } = require('../app/main/agent/gate');
-const { createInstant } = require('../app/main/agent/instant');
 const { createAgent } = require('../app/main/agent/loop');
 const { prefetch } = require('../app/main/agent/prefetch');
-const { createOpenCodeEngine } = require('../app/main/opencode/engine');
-
-function setup(t) {
-  const store = openStore(':memory:');
-  t.after(() => store.close());
-  const config = structuredClone(DEFAULTS);
-  config.opencode = { ...config.opencode, model: 'corp/test', allowedProviders: ['corp'], maxCallsPerMinute: 0 };
-  const getConfig = () => config;
-  const registry = createRegistry({ getConfig });
-  const bus = createBus();
-  const events = [];
-  const send = (event) => {
-    events.push(event);
-    if (event.type === 'approval') gate.respond(event.id, 'deny');
-  };
-  const gate = createGate({ bus, send });
-  const now = () => new Date(2026, 11, 23, 10);
-  const deps = { store, registry, gate, bus, getConfig, now, baseCtx: { store, bus } };
-  const instant = createInstant(deps);
-  return { ...deps, config, send, events, instant };
-}
-
-function setupEngine(t, deps, { prompt } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-fast-'));
-  const stats = { starts: 0, probes: 0, installed: true, prompts: [] };
-  const stub = (options) => {
-    let live = false;
-    return {
-      async start() { live = true; stats.starts += 1; },
-      alive: () => live,
-      async prompt(p) {
-        stats.prompts.push(p);
-        const sessionId = p.sessionId || 'mock-session';
-        p.onEvent({ type: 'session', sessionId });
-        p.onEvent({ type: 'delta', text: '확인했어.' });
-        const request = async (name, args) => {
-          const mcp = JSON.parse(options.env.OPENCODE_CONFIG_CONTENT).mcp.cemong;
-          const reply = await fetch(mcp.url, {
-            method: 'POST', headers: { ...mcp.headers, 'content-type': 'application/json' },
-            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: { 'ai.opencode/sessionID': sessionId } } })
-          });
-          const data = (await reply.text()).split('\n').find((line) => line.startsWith('data: '));
-          return JSON.parse(data.slice(6)).result.content[0].text;
-        };
-        await prompt?.(p, request);
-        return { sessionId, text: '확인했어.' };
-      },
-      async remove() {},
-      async close() { live = false; }
-    };
-  };
-  const engine = createOpenCodeEngine({
-    ...deps, dir, transports: { cli: stub, server: stub }, reap: async () => false,
-    locate: () => { stats.probes += 1; return stats.installed ? 'opencode.exe' : null; },
-    run: async () => ({ out: '2.2.7' })
-  });
-  t.after(async () => { await engine.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  return { engine, stats, run: (text, feedIds) => engine.run({ text, feedIds, send: deps.send }) };
-}
+const { setup, setupEngine } = require('./helpers/agent');
 
 test('자료 선택은 명시한 ID, 최근 지시, 제목 순서로 하고 관련이 약하면 붙이지 않는다', async (t) => {
   const { store, config } = setup(t);
@@ -80,12 +13,14 @@ test('자료 선택은 명시한 ID, 최근 지시, 제목 순서로 하고 관�
   const attach = (text, feedIds) => prefetch({ store, config, text, feedIds });
   assert.deepEqual((await attach('분기 비용 집계에서 합계는?')).sources, [{ id: report.id, title: report.title }]);
   assert.deepEqual((await attach('아까 준 자료 읽어줘')).sources, [{ id: other.id, title: other.title }]);
-  assert.deepEqual((await attach('방금 먹인 내용', ['missing', report.id, report.id, other.id])).sources, [{ id: report.id, title: report.title }]);
+  assert.deepEqual((await attach('방금 먹인 내용', ['missing', report.id, report.id, other.id])).sources,
+    [{ id: report.id, title: report.title }, { id: other.id, title: other.title }]);
+  assert.equal((await attach('방금 먹인 자료들을 각각 요약해줘')).sources.length, 2);
   assert.deepEqual((await attach('회의록 작성이 어려워')).sources, []);
   assert.deepEqual((await attach('비용을 어떻게 줄여?')).sources, []);
   assert.deepEqual((await attach('이 자료', ['missing'])).sources, []);
   config.capabilities.feed = false;
-  assert.deepEqual(await attach('이 자료', [report.id]), { context: '', sources: [] });
+  assert.deepEqual(await attach('이 자료', [report.id]), { context: '', pasted: '', sources: [] });
 });
 
 test('자료 세 개에 예산을 나누고 태그와 이어 읽을 위치를 보존한다', async (t) => {

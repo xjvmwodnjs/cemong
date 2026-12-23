@@ -7,6 +7,7 @@ const { parseDue } = require('../app/main/agent/instant/dates');
 const { createRegistry } = require('../app/main/agent/registry');
 const { createGate } = require('../app/main/agent/gate');
 const { openStore } = require('../app/main/store/db');
+const { createFocus } = require('../app/main/care/focus');
 const { createBus } = require('../app/main/bus');
 
 const now = () => new Date(2026, 11, 23, 10, 0);
@@ -28,7 +29,7 @@ const accepted = {
     '장보기 할 일 추가', '할 일 추가: 장보기', '보고서 제출 할일 등록해줘', '내일 3시 회의 알려줘', '내일 오후 3시에 회의 알려줘', '30분 뒤에 전화하라고 알려줘',
     '금요일까지 보고서 할 일 추가', '다음 주 월요일 오전 9시 예약 알려줘', '모레 저녁 7시 반 운동 알려줘',
     '글피 정오 독서 알려줘', '12월 25일 아침 8시 15분 운동 알려줘', '27일 20시 운동 알려줘',
-    '2시간 뒤 점검 알려줘', '4일 뒤에 운동 알려줘', '오늘 오후 3시 독서 알림 등록', '오후 2시까지 제출 할 일 추가'
+    '2시간 뒤 점검 알려줘', '내일 3시 우유 사기 알려줘', '오늘 오후 3시 독서 알림 등록', '오후 2시까지 제출 할 일 추가'
   ],
   focusStart: ['25분 집중', '1분 집중 시작', '180분 집중 시작해 주세요'],
   focusStop: ['집중 그만', '집중 종료', '집중 멈춰'],
@@ -48,7 +49,9 @@ const rejected = [
   '할 일', '할 일 삭제', '할 일 전부 완료', '오늘 할 일 메일로 알려줘', '이번 주 할 일 관리법',
   '0분 집중', '181분 집중', '25분 집중할 수 있어?', '25분 집중하고 음악 틀어줘', '집중을 잘하는 방법',
   '집중 시간 왜 짧아?', '2+2 그리고 3+3', '1+2; 3+4', '1**2', '1+2+','1 2+3', '(1+2', '1/2/2027을 일정에 넣어줘',
-  '7', '안녕\n', '\n고마워', '잘\u2028자', '안녕' + ' '.repeat(79)
+  '4일 뒤에 운동 알려줘', '금요일 휴가자 알려줘', '내일 3시에 비가 오는지 알려줘', '다음 주 월요일 휴일 알려줘', '내일 2시 김대리 알려줘',
+  '매일 아침 9시 스트레칭 알려줘', '매주 회의 할 일 추가', '내일까지 보고서 할 일 추가해줘 그리고 메일도',
+  '12/24', '2026-12-24', '010-1234-5678', '12/25까지', '7', '안녕\n', '\n고마워', '잘\u2028자', '안녕' + ' '.repeat(79)
 ];
 
 test('확실히 맞는 한 문장을 분류한다', () => {
@@ -90,16 +93,12 @@ function setup(t, { approve = true } = {}) {
   const bus = createBus();
   const gate = createGate({ bus, send: (e) => { if (e.type === 'approval') gate.respond(e.id, approve ? 'once' : 'deny'); } });
   const events = [];
-  const calls = [];
-  const item = { active: true, endsAt: new Date(2026, 11, 23, 10, 25).toISOString() };
-  const focus = {
-    start: async (args) => { calls.push(args); return { ok: true, item }; },
-    get: () => { calls.push('get'); return { ok: true, item }; },
-    stop: () => { calls.push('stop'); return { ok: true, item: { active: false } }; }
-  };
+  // 흉내가 아니라 진짜 집중 기능을 쓴다. 둘의 모양이 어긋나면 여기서 드러난다.
+  const focus = createFocus({ store, now });
+  t.after(() => focus.destroy());
   const instant = createInstant({ store, registry, gate, bus, getConfig, now, focus });
   const run = (text) => instant.run({ text, send: (e) => events.push(e) });
-  return { store, settings, instant, run, registry, events, calls };
+  return { store, settings, instant, run, registry, events, focus };
 }
 
 test('할 일은 검증 뒤 ID와 해석된 시각을 담고, 권한이 꺼지면 저장하지 않는다', async (t) => {
@@ -134,7 +133,7 @@ test('추가 도구에 승인이 필요하고 거절되면 등록하거나 취�
 });
 
 test('인사 순환, 말투, 계산, 날짜 계산, 집중 명령을 답과 기록에 반영한다', async (t) => {
-  const { run, settings, calls } = setup(t);
+  const { run, settings, focus } = setup(t);
   assert.notEqual((await run('안녕')).content, (await run('안녕')).content);
   assert.equal((await run('0.1+0.2')).content, '0.3');
   assert.equal((await run('2-(0.1+1.9)')).content, '0');
@@ -148,8 +147,11 @@ test('인사 순환, 말투, 계산, 날짜 계산, 집중 명령을 답과 기�
   assert.match((await run('안녕')).content, /요/);
   assert.match((await run('25분 집중')).content, /25분.*어요/);
   assert.match((await run('집중 상태')).content, /10:25/);
+  assert.equal(focus.active(), true);
   assert.match((await run('집중 그만')).content, /멈췄어요/);
-  assert.deepEqual(calls, [{ minutes: 25, label: '' }, 'get', 'stop']);
+  assert.equal(focus.active(), false);
+  assert.match((await run('집중 상태')).content, /집중 중이 아니에요/);
+  assert.match((await run('집중 그만')).content, /집중 중이 아니에요/);
 });
 
 test('할 일 목록의 오늘·이번 주·지난 범위를 고른다', async (t) => {

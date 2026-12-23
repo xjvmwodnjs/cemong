@@ -5,7 +5,7 @@ const path = require('node:path');
 const PET = { width: 300, height: 340 };
 const PAGES = {
   chat: { file: 'chat/index.html', width: 420, height: 640, minWidth: 360, minHeight: 480, frame: false },
-  quick: { file: 'quick/index.html', width: 440, height: 150, minHeight: 120, maxHeight: 520, frame: false,
+  quick: { file: 'quick/index.html', width: 440, height: 102, minHeight: 96, maxHeight: 520, frame: false,
     skipTaskbar: true, alwaysOnTop: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false },
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }

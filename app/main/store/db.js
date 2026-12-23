@@ -315,7 +315,11 @@ function openStore(filePath, { onTodoDone } = {}) {
       return message;
     },
     // 최근 메시지부터 고른 뒤 대화 순서대로 넘긴다.
-    list({ session, limit = 50 } = {}) {
+    list({ session, limit = 50, after } = {}) {
+      if (session !== undefined && after !== undefined) {
+        return all(`SELECT * FROM chat WHERE session = ? AND rowid > (SELECT rowid FROM chat WHERE id = ?) ${newest} LIMIT ?`, session, after, limit)
+          .reverse().map((row) => unpack(row, 'extra'));
+      }
       const rows = session === undefined
         ? all(`SELECT * FROM chat ${newest} LIMIT ?`, limit)
         : all(`SELECT * FROM chat WHERE session = ? ${newest} LIMIT ?`, session, limit);
