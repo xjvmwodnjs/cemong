@@ -14,6 +14,8 @@
 ## 하지 말 것
 
 - npm 패키지, 프레임워크, 빌드 도구, 외부 URL 추가
+- OpenCode 로그인 파일(`auth.json` 등)이나 키를 읽거나 옮기기, 사용자의 OpenCode 설정 파일 고치기
+- `opencode/settings.js`에서 OpenCode 기본 도구(명령 실행, 파일 수정, 웹) 켜기, `allowedProviders` 검사 건너뛰기
 - `agent/gate.js`의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
 - 사용자 몰래 모으는 기능(화면 녹화, 키 기록, 메신저 자동 수집, 활동 시간, 사람별 실적)
 - 존재를 확인하지 않은 사내 API 주소나 필드 이름을 지어내기. 모르면 사용자에게 문서를 달라고 한다
@@ -28,6 +30,8 @@
 | CE몽이 할 수 있는 일 | `app/main/agent/tools/_template.js`를 복사. 자동 등록됨 |
 | 자료가 들어오는 곳(메일 API, 봇) | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 |
+| 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |
+| OpenCode 버전 차이 | `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
 | 먼저 말 걸기 | `proactive/scheduler.js`. 반드시 방해 금지·조용한 시간·시간당 횟수를 지킨다 |
 | 화면에서 부를 기능 | `ipc.js` → `preload.js` → `ARCHITECTURE.md` 9절. 셋을 같이 고친다 |
 | 캐릭터 자세 | `app/assets/cemong/cemong.js`의 `pose()`에 추가 → `petState.js`에 사건 연결 |
@@ -48,7 +52,10 @@
 
 ## 사내 모델에 대해 알아둘 것
 
+- **AI는 OpenCode가 부른다.** 너(코딩 에이전트)가 쓰는 OpenCode와 CE몽이 띄우는 OpenCode는 별개 프로세스다. 시험할 때 네 세션이나 서버를 끄지 않는다. CE몽이 띄운 것만 프로세스 번호로 끈다.
+- 호출 횟수가 귀하다. 새 기능이 AI를 몇 번 더 부르는지 보고에 적는다. 규칙으로 되는 일은 AI를 부르지 않는다.
 - 추론을 끌 수 없는 모델을 기준으로 만들었다. 첫 글자가 늦게 나올 수 있어 제한 시간이 180초다.
+- 아래 세 줄은 예비 방식(직접 API)에만 해당한다.
 - `reasoning_content`는 화면에 보여주지 않고, 도구를 부른 턴의 것만 다음 요청에 돌려준다.
 - 게이트웨이가 `tools`를 거절하면 자동으로 글 방식으로 바뀐다. 계속 이상하면 설정의 `llm.toolMode`를 `text`로 고정해 본다.
 - 이미지 입력은 되지 않는다고 가정했다. 되는 것이 확인되기 전에는 화면 캡처 기능을 만들지 않는다.

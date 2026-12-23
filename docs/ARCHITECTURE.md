@@ -5,12 +5,13 @@
 ## 0. 절대 규칙
 
 1. **런타임 npm 패키지 0개.** Electron 내장 기능과 Node 기본 모듈만 씁니다. 빌드 단계도 없습니다(순수 JavaScript, CommonJS). 파일을 고치고 다시 켜면 반영됩니다.
-2. **외부 인터넷 0.** CDN, 웹폰트, 추적 없음. 네트워크는 `netGuard`를 통과한 사내 LLM 주소만 씁니다. 렌더러는 네트워크를 전혀 못 씁니다.
+2. **외부 인터넷 0.** CDN, 웹폰트, 추적 없음. AI는 각자 PC에 로그인된 **사내 OpenCode**로만 부르고, 정책이 허용한 제공자(`opencode.allowedProviders`)가 아니면 시작하지 않습니다. 예비용 직접 API는 `netGuard`를 통과한 주소만 씁니다. 렌더러는 네트워크를 전혀 못 씁니다. 로컬 LLM과 외부 AI API는 쓰지 않습니다.
 3. **먹인 것만 본다.** CE몽은 사용자가 끌어다 놓거나, 붙여넣거나, 직접 지정한 폴더만 읽습니다. 화면 녹화, 키 입력 기록, 메신저 자동 수집, 활동 시간 측정은 만들지 않습니다.
 4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
 5. **확인된 것만 완료.** `success` 애니메이션과 "다 했어"는 도구가 `ok && verified`를 돌려줬을 때만 나옵니다. LLM의 말은 근거가 아닙니다.
 6. 화면에 쓰는 캐릭터는 다시 그린 v2(`app/assets/cemong/cemong.js`)입니다. 처음 받은 원본(`app/assets/character/`)은 비교용으로 보관하고 고치지 않습니다.
-7. 사내 주소, 키, 고객명, 실명은 코드·테스트·문서에 넣지 않습니다. 예시는 `고객A`, `llm.example.internal`을 씁니다.
+7. **OpenCode의 로그인 정보를 읽거나, 복사하거나, 서버에 모으지 않습니다.** 사용자의 OpenCode 설정 파일도 고치지 않습니다. 필요한 설정은 CE몽이 띄운 프로세스에 환경 변수로만 줍니다.
+8. 사내 주소, 키, 고객명, 실명은 코드·테스트·문서에 넣지 않습니다. 예시는 `고객A`, `llm.example.internal`을 씁니다.
 
 ## 1. 폴더
 
@@ -20,16 +21,19 @@ app/main/            Electron 메인 프로세스 (Node)
   windows.js tray.js ipc.js
   bus.js petState.js 이벤트 → 캐릭터 상태
   config.js secrets.js netGuard.js
-  llm/       client.js(사내 API) mock.js(연습 모드) persona.js(말투)
-  agent/     loop.js(대화·도구 반복) gate.js(승인) registry.js tools/*.js
+  opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js errors.js
+  llm/       persona.js(말투) mock.js(연습 모드) client.js(예비: 사내 API 직접 연결)
+  agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
   store/     db.js(개인 SQLite)
+  memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기)
   connectors/ index.js mailFolder.js _template.js
   proactive/ scheduler.js(먼저 말 걸기)
-  team/      schema.js redact.js store.js report.js
-  computer/  modes.js index.js windowsAdapter.js helper.ps1 openDiveAdapter.js
+  team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
+  computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 openDiveAdapter.js
+  overlay.js 화면에 고리와 안내 글 띄우기
 app/preload/preload.js   window.cemong API
-app/renderer/{pet,chat,team,settings,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
+app/renderer/{pet,chat,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -45,11 +49,22 @@ store.feeds.get(id) / list({limit=50, query}) / remove(id)    // query: 3자 이
 store.feeds.hasHash(hash) -> bool                             // meta.hash로 중복 확인
 store.todos.add({title, due, note, customer, feedId}) -> todo // todo: {id,title,note,due,customer,status:'open'|'done',feedId,remindedAt,createdAt,doneAt}
 store.todos.get(id) / list({status}) / update(id, patch) / remove(id) / dueForReminder(nowIso)
-store.memories.add({text, category}) -> memory / list({query}) / remove(id)
+store.memories ...                                            // 직접 쓰지 말고 아래 기억 층을 쓴다
 store.chat.append({session, role, content, extra}) / list({session, limit}) / sessions() / clear(session)
 store.kv.get(key, fallback) / set(key, value)                 // JSON 값
 store.exportAll() -> object      store.wipe()      store.close()
 ```
+
+**기억 층 `memory/index.js`** — `createMemory({store})`. AI를 부르지 않습니다.
+
+```js
+memory.save({kind, text, title}) -> {ok, updated, item}   // kind: preference(취향) style(글 스타일) fact(사실) skill(업무 절차). 비밀번호·토큰은 거절
+memory.recall({text, limitChars=1500}) -> [string]        // 지금 말과 관련 있는 것만 골라 프롬프트에 넣는다
+memory.logWork({text, ref})                               // 할 일 완료, 이슈 공유 때 코드가 남기는 업무 이력. 최대 1000건
+memory.list / search / get / remove
+```
+
+개인 기억은 팀으로 저절로 가지 않습니다. 팀 지식은 `team_knowledge_share` 도구로 전문을 보고 승인한 것만 `<팀폴더>/knowledge/<authorId>/<id>.json`에 저장됩니다.
 
 ## 3. 자료 넣기 `ingest/`
 
@@ -91,7 +106,24 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - `report.js`: `buildOverview(issues, {now, staleDays=5}) -> {counts, byCustomer, attention:[{issue, reasons:[...]}], recentClosed, trend:[{week, opened, closed}]}`, `buildWeeklyMarkdown(issues, {now, days=7}) -> string`(보고용 격식체).
 - **사람 순위, 개인별 처리량, 접속 시간은 만들지 않습니다.** 화면은 이슈와 고객 중심이고, 팀원 모두가 같은 화면을 봅니다.
 
-## 6. LLM `llm/client.js`
+## 6. 두뇌: OpenCode `opencode/`
+
+팀원 120명이 공용 API 하나를 나눠 쓰면 분당 호출 제한에 걸립니다. 그래서 **각자 PC의 사내 OpenCode**가 AI를 부르고, CE몽은 캐릭터·도구·승인·기억을 맡습니다.
+
+```
+대화창 → engine.js → OpenCode(사용자 로그인으로 AI 호출) → 도구가 필요하면 → mcpServer.js(127.0.0.1)
+                                                         → turn.js → gate.js(승인) → tools/*.js
+```
+
+- **도구는 CE몽 것만.** OpenCode의 명령 실행, 파일 수정, 웹 접속은 권한 설정으로 모두 끕니다. CE몽 도구는 전부 `turn.js`와 `gate.js`를 지납니다. OpenCode 쪽 자동 승인 설정과 상관없이 CE몽 승인 카드가 뜹니다.
+- **연결 방식**(`opencode.transport`): `auto`는 2.x면 전용 로컬 서버(글자가 실시간으로 옴), 1.x거나 서버가 안 뜨면 `opencode run --format json`(답이 한꺼번에 옴). 사용자가 켜 둔 OpenCode와는 따로 돕니다.
+- **확인한 버전**: 1.19.6(명령줄), 2.2.7(서버, 명령줄). 사내 배포판은 확인하지 못했습니다.
+- **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
+- **세션**: 대화를 이어 쓰다가 20번마다 새로 만들고, 다 쓴 것과 멈춘 것은 OpenCode 기록에서 지웁니다. 대화 원본은 CE몽 DB에 있습니다.
+- **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
+- 다른 두뇌를 붙이려면 `engine.js`가 돌려주는 모양(`run chat stop busy forget inspect models test stats close`)을 맞춥니다.
+
+### 예비: 직접 API `llm/client.js` (`engine.kind: 'api'`)
 
 OpenAI Chat Completions 호환, 스트리밍.
 
@@ -113,6 +145,7 @@ module.exports = [{
   parameters: {type:'object', properties:{...}, required:[...]},
   risk: 'read',                  // read | personal | sensitive | write | external | control
   capability: 'todo',            // 설정에서 끌 수 있는 단위
+  askEveryTime: true,            // 선택. sensitive여도 "이번 대화 동안"을 허용하지 않음
   preview(args, ctx) { return {title, body, confirmLabel, bind} },   // sensitive 이상은 필수. async 가능
   async run(args, ctx) { return {ok, verified, summary, data} }
 }];
@@ -130,7 +163,7 @@ module.exports = [{
 | sensitive | 매번 또는 "이번 대화 동안" | 클립보드 읽기, 지금 창 글자 읽기 |
 | write / external / control | **항상 매번** | 파일 저장, 팀 공유, PC 조작 |
 
-`ctx = {store, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
+`ctx = {store, memory, knowledge, overlay, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
 
 ## 8. 이벤트와 캐릭터 `bus.js`, `petState.js`
 
@@ -162,7 +195,8 @@ cemong.chat.send({text, session}) / stop() / history(session) / clear(session) /
 cemong.approval.respond(id, 'once'|'session'|'deny')
 cemong.feed.addText({text,title,source}) / addFiles(FileList) / list({query,limit}) / get(id) / remove(id)
 cemong.todo.list({status}) / add(todo) / update(id,patch) / remove(id)
-cemong.memory.list() / add({text}) / remove(id)
+cemong.memory.list() / add({text, kind}) / remove(id)
+cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
 cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
@@ -185,6 +219,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 {type:'start', session} {type:'reasoning'} {type:'delta', text}
 {type:'tool', callId, name, label, status:'running'|'done'|'failed'|'denied', summary}
 {type:'approval', id, risk, title, body, confirmLabel, allowSession} {type:'approval_closed', id, decision}
+{type:'waiting', message}            // 호출 한도 때문에 기다리는 중
 {type:'final', content} {type:'error', message} {type:'stopped'}
 ```
 
@@ -192,6 +227,8 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 
 ```js
 { user:{id, name, nickname}, persona:{speech:'banmal'|'jondaemal'}, 
+  engine:{kind:'opencode'|'api'},
+  opencode:{path, model:'제공자/모델', allowedProviders:[], transport:'auto'|'server'|'cli', maxCallsPerMinute:0, timeoutSec:180},
   llm:{baseUrl, model, temperature, maxTokens, timeoutSec, maxContextChars, toolMode:'auto'|'native'|'text'},
   pet:{x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
@@ -209,7 +246,10 @@ OpenDive와 **같은 동작 이름과 좌표계(0~1000)**, 같은 모드 이름�
 
 ```js
 adapter = { id, async available()->{ok, reason}, async listWindows()->[{handle,title,app}], async readActiveWindow()->{title, app, text},
+            async findElements({handle,title,signal})->[{name,type,enabled,x,y,box}],
             async perform(action)->{ok, verified, summary}, async stop() }
 ```
+
+도구 세 가지로 나뉩니다. `ui_find`(승인한 창 하나에서 버튼·입력칸 찾기) → `screen_guide`(그 자리에 고리와 글 띄우기, 클릭하지 않음) → `computer_action`(승인 후 한 동작). `computer_action`의 `expect`에 적은 글자가 **입력 뒤 같은 창에 새로** 나타나야 `verified`입니다. 화면을 그림으로 찍지 않고 Windows 접근성 정보의 이름과 위치만 읽으며, 암호칸 안쪽은 읽지 않습니다.
 
 기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다. 입력 직전에 승인한 창이 맨 앞인지, 누를 자리가 그 창인지 다시 확인합니다. 웹 주소는 `computer.urlHosts`에 적힌 사이트만 엽니다. 알려진 제한: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가릴 수 없어 거절합니다.

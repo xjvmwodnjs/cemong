@@ -25,7 +25,8 @@ function app() {
   fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, main: pkg.main }, null, 2));
   const policy = path.join(root, 'policy.json');
   if (fs.existsSync(policy)) fs.copyFileSync(policy, path.join(out, 'policy.json'));
-  else console.log('주의: policy.json이 없어 팀원이 사내 AI 주소를 직접 넣어야 해. policy.example.json을 복사해 만들면 돼.');
+  else console.log('주의: policy.json이 없어 팀원이 AI와 팀 폴더를 직접 골라야 해. policy.example.json을 복사해 만들면 돼.');
+  for (const d of ['OPENCODE_SETUP.md', 'PRIVACY.md']) fs.copyFileSync(path.join(root, 'docs', d), path.join(out, d));
   crlf(path.join(out, 'install.cmd'), ['@echo off', 'start "" "%~dp0CEmong.exe" --install']);
   fs.writeFileSync(path.join(root, 'dist', 'latest.json'), JSON.stringify({ version: pkg.version, notes: '', path: `CEmong-${pkg.version}` }, null, 2));
   return out;
