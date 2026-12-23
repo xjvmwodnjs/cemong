@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createTurn } = require('../agent/turn');
+const { prefetch } = require('../agent/prefetch');
 const { pickHistory, clip, recallFor } = require('../agent/loop');
 const { buildPersona, buildContext } = require('../llm/persona');
 const { find, exec, parseVersion } = require('./locate');
@@ -21,7 +22,7 @@ const RESULT_LIMIT = 12000;
 const TURNS_PER_SESSION = 20; // 이보다 길어지면 새 세션에 최근 대화만 옮긴다. 길수록 느리고 한도를 많이 쓴다.
 const COOL_MS = 60000;
 
-function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
+function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, instant, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
   const work = path.join(dir, 'opencode');       // 빈 폴더에서 돌려 다른 프로젝트의 지침이나 파일이 섞이지 않게 한다
   // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
   const stateFile = path.join(dir, 'engine-state.json');
@@ -31,6 +32,9 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   let transport = null;
   let signature = '';
   let starting = null;
+  let warming = null;
+  let retryPrepareAt = 0;
+  let timing = { readyMs: 0, firstTextMs: 0, totalMs: 0, toolCalls: 0 };
   let current = null;                             // 진행 중인 대화 {turn, ctx, sessionId, send, waiting}
   let running = null;
   let queue = Promise.resolve();
@@ -159,6 +163,16 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     return starting;
   }
 
+  function prepare() {
+    if (closed || Date.now() < retryPrepareAt) return Promise.resolve({ ok: false });
+    if (running || active) return Promise.resolve({ ok: true });
+    if (!warming) warming = ensure().then(() => ({ ok: true }), () => {
+      retryPrepareAt = Date.now() + 30000;
+      return { ok: false };
+    }).finally(() => { warming = null; });
+    return warming;
+  }
+
   function retireAll() { for (const s of sessions.values()) stale.add(s.id); sessions.clear(); }
 
   // 대화 내용이 OpenCode 기록에 쌓이지 않게 다 쓴 세션을 지운다. 세 번 실패하면 다음에 켤 때 다시 한다.
@@ -187,6 +201,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   async function askNow({ agent, compose, controller, slot }) {
     checkCool();
     const t = await orAbort(ensure(), controller.signal);
+    if (slot.timing) slot.timing.readyMs = Math.round(performance.now() - slot.started);
     checkClosed();
     await pacer.slot(controller.signal, (ms) => slot.send({ type: 'waiting', message: waitText(ms) }));
     checkClosed();
@@ -223,7 +238,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     } finally { clearInterval(watch); }
   }
 
-  async function run({ text, session = 'main', send }) {
+  async function run({ text, session = 'main', send, feedIds }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
@@ -233,17 +248,31 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const ctx = { ...baseCtx, session, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: MAX_TOOL_CALLS });
     let known = null;
-    const slot = { agent: AGENT, turn, ctx, send, sessionId: null, waiting: 0, calls: 0, active: Date.now() };
+    const started = performance.now();
+    const measured = { readyMs: 0, firstTextMs: 0, totalMs: 0, toolCalls: 0 };
+    let firstText = false;
+    const slot = { agent: AGENT, turn, ctx, send, sessionId: null, waiting: 0, calls: 0, active: Date.now(), started, timing: measured };
     slot.onEvent = (e) => {
       if (e.type === 'reasoning') { bus.emit('reasoning_started'); send({ type: 'reasoning' }); }
-      else if (e.type === 'delta') send(e);
+      else if (e.type === 'delta') {
+        if (!firstText && e.text) { firstText = true; measured.firstTextMs = Math.round(performance.now() - started); }
+        send(e);
+      }
     };
-    current = slot;
-    send({ type: 'start', session });
-    bus.emit('reasoning_started');
     try {
+      const local = await instant?.run({ text, session, feedIds, signal: controller.signal, send: (event) => {
+        if (event.type === 'final') measured.firstTextMs = Math.round(performance.now() - started);
+        if (event.type === 'tool' && event.status === 'running') slot.calls += 1;
+        send(event);
+      } });
+      if (local) return local;
+      current = slot;
+      send({ type: 'start', session });
+      bus.emit('reasoning_started');
       const budget = config.llm.maxContextChars;
-      const past = pickHistory(store.chat.list({ session, limit: 40 }), Math.floor(budget * 0.3));
+      const rows = store.chat.list({ session, limit: 40 });
+      let attached = await prefetch({ store, config, text: clean, feedIds });
+      controller.signal.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const context = buildContext({
@@ -254,23 +283,30 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       // 이어 쓸 세션이 있는지는 OpenCode가 준비된 뒤에 정한다. 설정이 바뀌면 옛 세션은 버려진다.
       const compose = () => {
         known = sessions.get(session) || null;
+        if (getConfig().capabilities.feed !== true) attached = { context: '', sources: [] };
+        const historyBudget = Math.floor((budget - attached.context.length) * 0.3);
         slot.sessionId = known?.id || null;
-        const history = known ? [] : past;
+        const last = known?.lastMessageId ? rows.findIndex((m) => m.id === known.lastMessageId) : -1;
+        const history = pickHistory(known ? rows.slice(last + 1).filter((m) => m.extra?.instant) : rows, historyBudget);
+        ctx.tainted ||= attached.sources.length > 0 || known?.tainted === true;
         const text = [
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
-          clip(clean, Math.floor(budget * 0.5))
+          attached.context,
+          clip(clean, Math.floor((budget - attached.context.length) * 0.5))
         ].filter(Boolean).join('\n\n');
         return { sessionId: known?.id, text };
       };
       const reply = await ask({ agent: AGENT, compose, controller, slot });
       controller.signal.throwIfAborted();
       const turns = (known?.turns || 0) + 1;
-      if (turns >= TURNS_PER_SESSION) { sessions.delete(session); stale.add(reply.sessionId); sweep(); } else sessions.set(session, { id: reply.sessionId, turns });
-      saveState();
       const content = reply.text.trim() || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
-      store.chat.append({ session, role: 'assistant', content });
-      send({ type: 'final', content });
+      const details = attached.sources.length ? { sources: attached.sources } : {};
+      const saved = store.chat.append({ session, role: 'assistant', content, extra: details });
+      if (turns >= TURNS_PER_SESSION) { sessions.delete(session); stale.add(reply.sessionId); sweep(); }
+      else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted });
+      saveState();
+      send({ type: 'final', content, ...details });
       bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
       return { ok: true, content };
     } catch (e) {
@@ -287,6 +323,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       return { ok: false, error: message };
     } finally {
       controller.abort(new Error('finished')); // 늦게 도착한 승인이나 도구가 실행되지 않게 닫는다
+      timing = { ...measured, totalMs: Math.round(performance.now() - started), toolCalls: slot.calls };
       current = null;
       running = null;
     }
@@ -305,7 +342,8 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   }
 
   return {
-    run, chat, inspect,
+    run, chat, inspect, prepare,
+    lastTiming: () => ({ ...timing }),
     stop() { const was = Boolean(running); running?.abort(new Error('stopped')); return was; },
     busy: () => Boolean(running),
     forget(session) { const s = sessions.get(session); sessions.delete(session); if (s) { stale.add(s.id); if (transport?.alive()) sweep(); else saveState(); } },
