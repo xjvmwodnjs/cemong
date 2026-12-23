@@ -224,7 +224,8 @@ test('가-6 알림용 GET 스트림은 Last-Event-ID로 점점 늘려 재연결�
   assert.equal(changed, 1);
   assert.equal(lastIds[1], 'evt-1');
   assert.equal(lastIds[2], 'evt-1');
-  assert.ok(getTimes[2] - getTimes[1] >= getTimes[1] - getTimes[0] - 5, '재연결 간격이 늘어나야 한다');
+  // 첫 간격은 PC가 바쁘면 얼마든지 길어지므로 서로 비교하지 않는다. 두 번째는 기본 30ms의 두 배를 기다려야 한다.
+  assert.ok(getTimes[2] - getTimes[1] >= 55, '재연결 간격이 늘어나야 한다');
 });
 
 test('가-7 응답 전 SSE 종료 시 id가 있으면 GET+Last-Event-ID로 이어 받고, 실패하거나 id가 없어도 쓰기 도구는 재호출하지 않는다', { timeout: 6000 }, async (t) => {

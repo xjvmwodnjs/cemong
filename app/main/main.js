@@ -338,12 +338,15 @@ function start() {
       agent.stop();
       agent.forget('main');
       store.wipe();
-      secrets.clearAll();
+      // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
+      let secretError = null;
+      try { secrets.clearAll(); } catch (e) { secretError = e; }
       integrations.wipe();
       opened.cleanArtifacts();
       cleanConfigArtifacts(path.join(data, 'settings.json'));
       log.clearAll();
       bus.emit('data', { kind: 'all' });
+      if (secretError) throw secretError;
     },
     async testLlm() {
       if (policyBroken()) return { ok: false, error: POLICY_BLOCKED };

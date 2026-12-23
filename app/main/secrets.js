@@ -16,9 +16,18 @@ function createSecrets(file, getOrigin = () => '') {
       return new Map();
     }
   };
+  // 읽기 오류(잠금·권한)는 그대로 알린다. 내용이 깨져 풀 수 없는 파일은 따로 치워 두고 새로 시작한다.
+  // 그러지 않으면 새 비밀값을 영영 저장할 수 없다.
+  const readForChange = () => {
+    try { return readNamed(true); } catch (err) {
+      if (err.code && /^E[A-Z]+$/.test(err.code)) throw err;
+      fs.renameSync(namedFile, namedFile + '.broken');
+      return new Map();
+    }
+  };
   const changeNamed = (key, entry) => {
     try {
-      const values = readNamed(true);
+      const values = readForChange();
       if (entry) values.set(key, entry);
       else values.delete(key);
       return writeNamed(values, Boolean(entry));
@@ -81,7 +90,7 @@ function createSecrets(file, getOrigin = () => '') {
     },
     clearAll() {
       try {
-        for (const target of [file, namedFile + '.tmp', namedFile]) fs.rmSync(target, { force: true });
+        for (const target of [file, namedFile + '.tmp', namedFile + '.broken', namedFile]) fs.rmSync(target, { force: true });
       } catch (cause) {
         throw Object.assign(new Error('저장된 비밀값을 모두 지우지 못했어. 저장소 사용 권한과 파일 상태를 확인해 줘.', { cause }), { code: 'SECRETS_CLEAR_FAILED' });
       }
