@@ -22,15 +22,16 @@ function createSecrets(file, getOrigin = () => '') {
       write({ key: clean, origin: getOrigin() });
       return { ok: true, saved: true };
     },
-    // 키가 없으면 '', 다른 주소의 키면 null.
+    // 실제로 요청을 보낼 때만 부른다. 키가 없으면 '', 다른 주소의 키면 null.
+    // 주소보다 키를 먼저 넣었다면 처음 쓰는 순간의 주소에 묶는다. 주소를 입력하는 도중의 값에 묶이지 않게 하려는 것이다.
     getApiKey() {
       const v = read();
+      const origin = getOrigin();
       if (!v) return '';
-      return v.origin === getOrigin() ? v.key : null;
+      if (!v.origin && origin) { write({ ...v, origin }); return v.key; }
+      return v.origin === origin ? v.key : null;
     },
-    // 주소보다 키를 먼저 넣은 경우에만, 처음 정해진 주소에 묶는다.
-    adoptOrigin() { const v = read(); if (v && !v.origin && getOrigin()) write({ ...v, origin: getOrigin() }); },
-    has() { return Boolean(this.getApiKey()); }
+    has() { const v = read(); return Boolean(v && (!v.origin || v.origin === getOrigin())); }
   };
 }
 module.exports = { createSecrets };

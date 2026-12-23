@@ -105,11 +105,8 @@ function registerIpc(d) {
   on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));
   let previewDir = null; // 미리보기를 본 팀 폴더에만 올린다
   on('team:preview', (issue) => { previewDir = config.get().team.dir; return teamService.prepare(issue); });
-  on('team:share', withTeam(async (t, issue) => {
-    if (previewDir !== config.get().team.dir) return { ok: false, error: '팀 폴더가 바뀌었어. 미리보기를 다시 눌러 줘.' };
-    const p = await teamService.prepare(issue);
-    if (!p.ok) return { ok: false, error: p.errors.join(' '), errors: p.errors };
-    const r = await t.share(p.issue);
+  on('team:share', withTeam(async (_t, issue) => {
+    const r = await teamService.share(issue, previewDir);
     if (r.ok && r.verified) { changed('team'); bus.emit('action_completed_verified'); }
     return r;
   }));

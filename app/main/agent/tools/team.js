@@ -32,12 +32,9 @@ module.exports = [
       return { title: '팀에게 이렇게 보여. 올릴까?', body: (p.issue ? describe(p.issue) : p.errors.join('\n')) + (masked ? `\n\n(민감해 보이는 ${masked}곳은 가렸어)` : ''), confirmLabel: '팀에 올려줘', bind: { ok: p.ok, issue: p.issue, errors: p.errors, dir: getConfig().team.dir } };
     },
     // 승인 카드에 보인 그 이슈를, 그때의 팀 폴더에만 올린다.
-    async run(_args, { team, getConfig, approved, bus }) {
-      const t = team();
-      if (!t) return { ok: false, verified: false, summary: '팀 폴더가 아직 연결 안 됐어.' };
+    async run(_args, { shareIssue, approved, bus }) {
       if (!approved?.ok) return { ok: false, verified: false, summary: (approved?.errors || []).join(' ') || '공유할 내용을 다시 확인해 줘.' };
-      if (approved.dir !== getConfig().team.dir) return { ok: false, verified: false, summary: '승인한 뒤에 팀 폴더가 바뀌어서 멈췄어. 다시 확인해 줘.' };
-      const r = await t.share(structuredClone(approved.issue));
+      const r = await shareIssue(structuredClone(approved.issue), approved.dir);
       if (r.ok) bus.emit('data', { kind: 'team' });
       return { ok: r.ok === true, verified: r.verified === true, summary: r.ok ? '팀에 올렸어!' : (r.error || '팀 폴더에 저장하지 못했어.') };
     }

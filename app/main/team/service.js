@@ -34,6 +34,18 @@ function createTeamService({ getConfig, getClient, store, policy = () => ({}), n
     return { ok: n.ok, issue: n.issue, errors: n.errors || [], hits: masked.hits };
   }
 
+  // 미리 본 것과 저장될 것이 한 글자라도 다르면 올리지 않는다. 기다리는 사이 팀 폴더나 분류표가 바뀔 수 있다.
+  async function share(seen, dir) {
+    const again = { ok: false, verified: false };
+    if (!team()) return { ...again, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
+    if (dir !== getConfig().team.dir) return { ...again, error: '팀 폴더가 바뀌었어. 미리보기를 다시 확인해 줘.' };
+    const p = await prepare(seen);
+    if (!p.ok) return { ...again, error: p.errors.join(' ') };
+    const fields = ['title', 'summary', 'customer', 'project', 'category', 'severity', 'status', 'nextAction', 'due', 'tags'];
+    if (fields.some((k) => JSON.stringify(p.issue[k] ?? null) !== JSON.stringify(seen[k] ?? null))) return { ...again, error: '팀 설정이 바뀌어서 내용이 달라졌어. 미리보기를 다시 확인해 줘.' };
+    return team().share(p.issue);
+  }
+
   async function draft({ text, feedId, signal }) {
     const source = feedId ? store.feeds.get(feedId)?.text : text;
     if (!source?.trim()) return { ok: false, error: '정리할 내용이 없어. 글을 붙여넣어 줘.' };
@@ -57,6 +69,6 @@ function createTeamService({ getConfig, getClient, store, policy = () => ({}), n
     const p = await prepare(raw);
     return { ok: Boolean(p.issue), issue: p.issue, hits: p.hits, by, error: p.issue ? undefined : p.errors.join(' ') };
   }
-  return { team, prepare, draft, me: () => author().id };
+  return { team, prepare, share, draft, me: () => author().id };
 }
 module.exports = { createTeamService, firstJson };

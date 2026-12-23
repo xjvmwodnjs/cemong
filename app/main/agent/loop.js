@@ -42,7 +42,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     const report = (status, summary) => send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary });
     if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.` };
     const checked = validateArgs(tool.parameters, call.arguments);
-    if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, summary: checked.error }; }
+    if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
     // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
@@ -120,7 +120,9 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
           const result = await runTool(call, ctx, send, seen);
           const tool = registry.get(call.name);
           if (tool && tool.risk !== 'read') {
-            if (result.ok && result.verified) { didWork = true; unresolved.delete(tool.name); } else unresolved.add(tool.name);
+            // 형식이 틀린 호출은 고쳐서 다시 부르면 풀리고, 실행했다가 실패한 일은 같은 일이 성공해야 풀린다.
+            const job = `${tool.name}:${call.arguments}`;
+            if (result.ok && result.verified) { didWork = true; unresolved.delete(job); unresolved.delete(tool.name); } else unresolved.add(result.invalid ? tool.name : job);
           }
           messages.push({ role: 'tool', tool_call_id: call.id, content: clip(JSON.stringify(result), RESULT_LIMIT) });
         }

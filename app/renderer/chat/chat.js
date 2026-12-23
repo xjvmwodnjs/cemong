@@ -180,6 +180,7 @@
     const res = await api.chat.history(sessionId);
     if (!res || res.ok === false || !Array.isArray(res.items)) return;
     ui.clear(messageList);
+    streamCtrl.reset(); // 그리는 사이 먼저 온 승인 카드는 지워졌으므로, 아래에서 다시 받아 그린다
     for (const m of res.items) {
       if (m.role === 'user') appendUserMessage(m.content, m.createdAt);
       else if (m.role === 'assistant') appendAssistantHistory(m.content, m.createdAt);

@@ -101,7 +101,7 @@ function start() {
   const registry = createRegistry({ getConfig });
   const agent = createAgent({
     getClient, registry, gate, store, bus, getConfig,
-    baseCtx: { store, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare }
+    baseCtx: { store, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share }
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, isBusy: agent.busy });
 
@@ -126,7 +126,6 @@ function start() {
       if (before.pet.dnd !== next.pet.dnd) { hush(); bus.emit(next.pet.dnd ? 'dnd_on' : 'dnd_off'); }
       if (['size', 'visible', 'alwaysOnTop', 'lowPower'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
       if (before.app.autostart !== next.app.autostart && app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: next.app.autostart });
-      if (!before.llm.baseUrl && next.llm.baseUrl) secrets.adoptOrigin();
       if (next.computer.mode === 'off') computer.stop();
       nativeTheme.themeSource = next.app.theme;
       tray?.refresh();

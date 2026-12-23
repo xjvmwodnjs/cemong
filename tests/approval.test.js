@@ -13,6 +13,7 @@ const { createComputer } = require('../app/main/computer');
 const { createWindowsAdapter } = require('../app/main/computer/windowsAdapter');
 const { canOpen } = require('../app/main/computer/modes');
 const { createClient } = require('../app/main/llm/client');
+const { createTeamService } = require('../app/main/team/service');
 const { DEFAULTS } = require('../app/main/config');
 const { startFake, sse } = require('./fakeLlm');
 const tool = (file, name) => require(`../app/main/agent/tools/${file}`).find((t) => t.name === name);
@@ -32,19 +33,37 @@ function setup({ tools, calls, ctx = {}, config = DEFAULTS, before = () => {}, d
   return { run: () => agent.run({ text: 'x', send }), agent, gate, events, fired, statuses: () => events.filter((e) => e.type === 'tool').map((e) => e.status) };
 }
 
-test('팀 공유: 승인 카드에 보인 이슈를 그대로 올리고, 팀 폴더가 바뀌었으면 멈춘다', async () => {
-  for (const change of [false, true]) {
-    const config = structuredClone(DEFAULTS); config.team.dir = 'A';
-    const shared = []; let n = 0;
-    const s = setup({
-      tools: [tool('team', 'team_share_issue')], config, calls: [['team_share_issue', { title: 't', summary: 's' }]],
-      ctx: { team: () => ({ share: async (i) => { shared.push(i); return { ok: true, verified: true }; } }), prepareIssue: async (a) => ({ ok: true, issue: { ...a, n: (n += 1) }, hits: [], errors: [] }) },
-      before: () => { if (change) config.team.dir = 'B'; }
-    });
-    await s.run();
-    assert.equal(shared.length, change ? 0 : 1);
-    if (!change) assert.equal(shared[0].n, 1, '승인 뒤에 다시 만들지 않는다');
-  }
+test('팀 공유: 승인한 그대로만 올리고, 기다리는 사이 팀 폴더나 분류가 바뀌면 멈춘다', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-team-'));
+  const teamFile = (dir, categories) => { fs.mkdirSync(path.join(dir, 'issues'), { recursive: true }); fs.writeFileSync(path.join(dir, 'team.json'), JSON.stringify({ name: 't', schema: 1, customers: [], categories })); };
+  const count = (dir) => fs.readdirSync(path.join(dir, 'issues'), { recursive: true }).filter((f) => String(f).endsWith('.json')).length;
+  try {
+    for (const change of ['none', 'dir', 'category']) {
+      const a = path.join(root, change, 'a'); const b = path.join(root, change, 'b');
+      teamFile(a, ['장비', '기타']); teamFile(b, ['장비', '기타']);
+      const config = structuredClone(DEFAULTS); config.team.dir = a; config.user = { id: 'u12345678', name: '연습이', nickname: '' };
+      const service = createTeamService({ getConfig: () => config, getClient: () => ({ mock: true }), store: {} });
+      const s = setup({
+        tools: [tool('team', 'team_share_issue')], config, calls: [['team_share_issue', { title: '제목', summary: '요약', category: '장비' }]],
+        ctx: { team: service.team, prepareIssue: service.prepare, shareIssue: service.share },
+        before: (e) => { assert.ok(e.body.includes('장비')); if (change === 'dir') config.team.dir = b; if (change === 'category') teamFile(a, ['기타', '아주 다른 분류']); }
+      });
+      await s.run();
+      assert.deepEqual([count(a), count(b)], [change === 'none' ? 1 : 0, 0], change);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('같은 도구의 다른 일이 성공해도 앞의 실패는 남는다', async () => {
+  let n = 0;
+  const t = { name: 'do_it', label: 'd', risk: 'personal', capability: 'todo', parameters: { type: 'object', properties: { v: { type: 'string' } }, required: ['v'] }, run: async () => { n += 1; return { ok: n > 1, verified: n > 1 }; } };
+  const other = setup({ tools: [t], calls: [['do_it', { v: 'a' }], ['do_it', { v: 'b' }]] });
+  await other.run();
+  assert.ok(!other.fired.includes('action_completed_verified'));
+  n = 0;
+  const retry = setup({ tools: [t], calls: [['do_it', {}], ['do_it', { v: 'a' }], ['do_it', { v: 'a' }]] });
+  await retry.run();
+  assert.ok(retry.fired.includes('action_completed_verified'), '고쳐서 다시 성공하면 기뻐한다');
 });
 
 test('파일 저장: 카드에 실제 위치를 보여주고, 위치가 바뀌면 저장하지 않는다', async () => {
