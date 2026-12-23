@@ -14,7 +14,7 @@ function flatten(obj, prefix = '', out = {}) {
 const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
 
 function registerIpc(d) {
-  const { store, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say } = d;
+  const { store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -87,7 +87,7 @@ function registerIpc(d) {
   });
   on('todo:remove', (id) => { store.todos.remove(id); changed('todo'); });
   on('memory:list', () => ({ ok: true, items: store.memories.list({}) }));
-  on('memory:add', (p) => { const m = store.memories.add({ text: String(p.text || '').slice(0, 300), category: 'user' }); changed('memory'); return { ok: true, item: m }; });
+  on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : 'fact', text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
   on('memory:remove', (id) => { store.memories.remove(id); changed('memory'); });
 
   // 팀

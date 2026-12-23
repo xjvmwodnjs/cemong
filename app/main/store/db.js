@@ -107,7 +107,8 @@ function identity() {
 }
 
 // 저장소 하나가 데이터베이스 수명과 버전 관리를 맡는다.
-function openStore(filePath) {
+// onTodoDone: 할 일이 끝난 순간 한 번 불린다. 말풍선, 화면, 도구 어디서 끝내도 빠지지 않게 여기서 알린다.
+function openStore(filePath, { onTodoDone } = {}) {
   const db = new DatabaseSync(filePath);
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
@@ -195,7 +196,8 @@ function openStore(filePath) {
     },
     // 허용된 필드만 고치고 완료 시각은 상태가 바뀔 때 기록한다.
     update(id, patch) {
-      return transaction(db, () => {
+      let finished = false;
+      const result = transaction(db, () => {
         const todo = todos.get(id);
         if (!todo) return undefined;
         const before = todo.status;
@@ -203,12 +205,15 @@ function openStore(filePath) {
         for (const field of todoFields) {
           if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = patch[field];
         }
+        finished = todo.status === 'done' && before !== 'done';
         if (todo.status !== before) todo.doneAt = todo.status === 'done' ? new Date().toISOString() : null;
         if (todo.due !== due && !Object.hasOwn(patch, 'remindedAt')) todo.remindedAt = null;
         run(`UPDATE todos SET ${todoFields.map((field) => field + ' = ?').join(', ')} WHERE id = ?`,
           ...todoFields.map((field) => todo[field]), id);
         return todo;
       });
+      if (finished) onTodoDone?.({ ...result });
+      return result;
     },
     // 없는 할 일은 변경 행 수로 구분한다.
     remove(id) {

@@ -33,7 +33,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
       deepFreeze(args);
       const suspicious = ctx.tainted === true && tool.confirmAfterReading === true;
       if (NO_APPROVAL.has(tool.risk) && !suspicious) return true;
-      const allowSession = tool.risk === 'sensitive';
+      const allowSession = tool.risk === 'sensitive' && !tool.askEveryTime;
       const sessionKey = `${ctx.session}|${tool.name}`;
       if (allowSession && sessionAllowed.has(sessionKey)) return true;
       const view = await (tool.preview ? tool.preview(args, ctx) : plain(tool, args));

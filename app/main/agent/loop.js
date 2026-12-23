@@ -21,6 +21,11 @@ function pickHistory(rows, budget) {
   return out;
 }
 
+// 지금 말과 관련 있는 기억만 고른다. 기억 층이 없으면 최근 기억을 쓴다.
+function recallFor(baseCtx, store, text) {
+  return baseCtx?.memory ? baseCtx.memory.recall({ text }).map((t) => ({ text: t })) : store.memories.list({});
+}
+
 function clip(text, limit) {
   return text.length <= limit ? text : `${text.slice(0, limit)}\n...(길어서 여기까지만. 필요하면 범위를 좁혀 다시 찾을 것)`;
 }
@@ -54,7 +59,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
       const caps = config.capabilities;
       const system = buildSystemPrompt({
         config, now: now(),
-        memories: caps.memory ? store.memories.list({}) : [],
+        memories: caps.memory ? recallFor(baseCtx, store, clean) : [],
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });
       const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: clip(clean, Math.floor(budget * 0.5)) }];
@@ -107,4 +112,4 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     busy: () => Boolean(running)
   };
 }
-module.exports = { createAgent, pickHistory, trimToolResults, clip };
+module.exports = { createAgent, pickHistory, trimToolResults, clip, recallFor };

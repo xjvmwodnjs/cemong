@@ -23,7 +23,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {
         report('denied', '안 하기로 했어');
-        return { ok: false, verified: false, denied: true, summary: '사용자가 하지 말라고 했다. 다시 시도하지 말 것.' };
+        return { ok: false, verified: false, denied: true, summary: '사용자가 승인 카드에서 안 하겠다고 눌렀다. 오류나 중복이 아니다. 다른 이유를 지어내지 말고, 안 했다고만 짧게 답할 것. 다시 시도하지 말 것.' };
       }
       ctx.signal.throwIfAborted();
       bus.emit(tool.pose === 'guide' ? 'guidance_started' : 'tool_started', { name: tool.name });

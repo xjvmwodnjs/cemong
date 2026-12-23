@@ -1,6 +1,6 @@
 'use strict';
 // 시작점. 부품을 만들어 서로 연결만 한다. 실제 일은 각 모듈이 한다.
-const { app, nativeTheme, session, shell, clipboard, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -17,13 +17,15 @@ const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { checkModel } = require('./opencode/settings');
 const { openStore } = require('./store/db');
+const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
 const { createComputer } = require('./computer');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
 const { describeAction } = require('./computer/modes');
-const { createTeamService } = require('./team/service');
+const { createTeamService, createKnowledgeService } = require('./team/service');
+const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
 const { createWindows } = require('./windows');
 const { createTray } = require('./tray');
@@ -51,7 +53,10 @@ function start() {
   const getConfig = config.get;
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
-  const store = openStore(path.join(data, 'cemong.db'));
+  const store = openStore(path.join(data, 'cemong.db'), { onTodoDone: (t) => logWork(`할 일 완료: ${t.title}`, `todo:${t.id}`) });
+  const memory = createMemory({ store });
+  // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
+  const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };
   const bus = createBus();
   const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/cemong/icon.png'));
 
@@ -99,11 +104,13 @@ function start() {
 
   const feeder = createFeeder({ store, bus, getConfig });
   const connectors = createConnectors({ store, feeder, getConfig });
-  const teamService = createTeamService({ getConfig, getClient, store, policy: config.policy });
+  const teamService = createTeamService({ getConfig, getClient, store, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
+  const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
+  const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   const registry = createRegistry({ getConfig });
-  const baseCtx = { store, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir: data });
   const engine = () => (!isMock() && useOpenCode() ? openCode : direct);
@@ -173,7 +180,7 @@ function start() {
   };
 
   bus.on('data', (p) => windows.send('data:changed', p));
-  registerIpc({ store, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say });
+  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });
@@ -196,7 +203,7 @@ function start() {
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
-  app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); windows.destroy(); openCode.close(); });
+  app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); openCode.close(); });
   app.on('quit', () => store.close());
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
 }

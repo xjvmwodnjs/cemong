@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createTurn } = require('../agent/turn');
-const { pickHistory, clip } = require('../agent/loop');
+const { pickHistory, clip, recallFor } = require('../agent/loop');
 const { buildPersona, buildContext } = require('../llm/persona');
 const { find, exec, parseVersion } = require('./locate');
 const { AGENT, TEXT_AGENT, checkModel, buildInlineConfig, buildEnv } = require('./settings');
@@ -185,7 +185,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
       const caps = config.capabilities;
       const context = buildContext({
         config, now: now(),
-        memories: caps.memory ? recall(clean) : [],
+        memories: caps.memory ? recallFor(baseCtx, store, clean) : [],
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });
       const prompt = [
@@ -220,9 +220,6 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
       running = null;
     }
   }
-
-  // 지금 말과 관련 있는 기억만 넣는다. 기억 층이 없으면 최근 기억을 쓴다.
-  const recall = (text) => (baseCtx.memory ? baseCtx.memory.recall({ text }).map((t) => ({ text: t })) : store.memories.list({}));
 
   // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다.
   async function chat({ messages, signal }) {

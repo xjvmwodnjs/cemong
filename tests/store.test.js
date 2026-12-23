@@ -27,7 +27,7 @@ test('파일 저장소가 WAL과 스키마 버전을 유지하고 색인도 함�
     const raw = new DatabaseSync(file, { readOnly: true });
     try {
       assert.equal(raw.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
-      assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 1);
+      assert.equal(raw.prepare('PRAGMA user_version').get().user_version, 2);
     } finally {
       raw.close();
     }
