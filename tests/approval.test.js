@@ -15,6 +15,7 @@ const { canOpen } = require('../app/main/computer/modes');
 const { createClient } = require('../app/main/llm/client');
 const { createTeamService } = require('../app/main/team/service');
 const { DEFAULTS } = require('../app/main/config');
+const { loadPacks } = require('../app/main/packs');
 const { startFake, sse } = require('./fakeLlm');
 const tool = (file, name) => require(`../app/main/agent/tools/${file}`).find((t) => t.name === name);
 
@@ -44,7 +45,7 @@ test('팀 공유: 승인한 그대로만 올리고, 기다리는 사이 팀 폴�
       const config = structuredClone(DEFAULTS); config.team.dir = a; config.user = { id: 'u12345678', name: '연습이', nickname: '' };
       const service = createTeamService({ getConfig: () => config, getClient: () => ({ mock: true }), store: {} });
       const s = setup({
-        tools: [tool('team', 'team_share_issue')], config, calls: [['team_share_issue', { title: '제목', summary: '요약', category: '장비' }]],
+        tools: [loadPacks().tools.get('team_share_issue')], config, calls: [['team_share_issue', { title: '제목', summary: '요약', category: '장비' }]],
         ctx: { team: service.team, prepareIssue: service.prepare, shareIssue: service.share },
         before: (e) => { assert.ok(e.body.includes('장비')); if (change === 'dir') config.team.dir = b; if (change === 'category') teamFile(a, ['기타', '아주 다른 분류']); }
       });

@@ -62,9 +62,11 @@
     const updated = unwrap(res);
     if (updated && Object.keys(updated).length > 0 && !Object.prototype.hasOwnProperty.call(updated, 'ok')) {
       state.settings = updated;
+      state.packs = res.packs || state.packs;
     } else {
       const fresh = await api.settings.get();
       state.settings = unwrap(fresh);
+      state.packs = fresh.packs;
     }
     setSaveBadge('saved', '저장됨');
     if (headerMascot) {
@@ -99,6 +101,7 @@
 
     return {
       settings: state.settings,
+      packs: state.packs,
       policy: state.policy,
       hasApiKey: state.hasApiKey,
       savePatch: savePatch,
@@ -226,6 +229,7 @@
     ]);
 
     state.settings = unwrap(setRes);
+    state.packs = setRes?.packs;
     state.hasApiKey = Boolean(setRes && (setRes.hasApiKey || f.getPath(state.settings, 'llm.hasApiKey', false)));
     state.policy = unwrap(polRes);
 

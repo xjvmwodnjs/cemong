@@ -131,7 +131,7 @@
       onClick: () => ctx.openScreen('team')
     });
 
-    return makeCard('team', '팀 공유 폴더', '서버 없이 사내 공유 폴더로 팀원들과 같은 이슈 보드를 봐.',
+    return makeCard('team', '팀 공유 폴더', `서버 없이 사내 공유 폴더로 팀원들과 같은 ${ctx.packs?.terms.issue || '이슈'} 보드를 봐.`,
       ui.el('div', { className: 'field-row' },
         ui.el('div', { className: 'field-label-bar' },
           ui.el('label', { className: 'field-label', for: 'field-team-dir', text: '팀 공유 폴더 경로' }),

@@ -17,7 +17,7 @@ function checkTool(t, file) {
   if (!['read', 'personal'].includes(t.risk) && typeof t.preview !== 'function') fail('승인이 필요한 도구는 preview 필수');
 }
 
-function loadTools(dir = path.join(__dirname, 'tools')) {
+function loadCommonTools(dir = path.join(__dirname, 'tools')) {
   const tools = new Map();
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !f.startsWith('_')).sort()) {
     for (const t of require(path.join(dir, file))) {
@@ -29,7 +29,11 @@ function loadTools(dir = path.join(__dirname, 'tools')) {
   return tools;
 }
 
-function createRegistry({ getConfig, tools = loadTools(), integrations }) {
+function loadTools(dir) {
+  return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
+}
+
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
   const list = () => [...tools.values(), ...(integrations?.tools().filter((t) => !tools.has(t.name)) || [])];
   return {
@@ -86,4 +90,4 @@ function checkValue(s, v, at) {
   return { value: v };
 }
 
-module.exports = { createRegistry, loadTools, validateArgs, RISKS };
+module.exports = { createRegistry, loadTools, loadCommonTools, checkTool, validateArgs, RISKS };

@@ -16,6 +16,7 @@ const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
 const { createRegistry } = require('./agent/registry');
+const { loadPacks } = require('./packs');
 const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
@@ -156,6 +157,8 @@ function start() {
   const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: DEMO ? [] : policyFiles, log });
   extraRedact = () => config.policy().redactPatterns || [];
   const getConfig = config.get;
+  const packs = loadPacks({ enabled: getConfig().packs.enabled });
+  const packStatus = () => packs.status(getConfig().packs.enabled, config.packReferences());
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   const opened = openSafeStore(path.join(data, 'cemong.db'), {
@@ -217,7 +220,7 @@ function start() {
 
   const feeder = createFeeder({ store, bus, getConfig });
   const connectors = createConnectors({ store, feeder, getConfig });
-  const teamService = createTeamService({ getConfig, getClient, store, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
+  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
@@ -232,10 +235,10 @@ function start() {
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, integrations });
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
-  const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx });
-  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir: data });
+  const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
+  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const engine = () => (!isMock() && useOpenCode() ? openCode : direct);
   const agent = {
     run(p) {
@@ -253,6 +256,7 @@ function start() {
     ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
     : openCode;
   const diagnose = createDiagnose({
+    packStatus,
     connections: integrations,
     appVersion: app.getVersion(),
     dataDir: data,
@@ -262,7 +266,7 @@ function start() {
     log,
     isEncryptionAvailable: checkSafeStorage
   });
-  const scheduler = createScheduler({ getConfig, store, connectors, say, isBusy: agent.busy });
+  const scheduler = createScheduler({ getConfig, store, connectors, say, jobs: policyBroken() ? [] : packs.jobs, isBusy: agent.busy });
 
   function ask(text) {
     const w = windows.openPage('chat');
@@ -345,7 +349,7 @@ function start() {
   };
 
   bus.on('data', (p) => windows.send('data:changed', p));
-  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations });
+  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations, packStatus });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });

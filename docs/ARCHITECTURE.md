@@ -20,7 +20,7 @@ app/main/            Electron 메인 프로세스 (Node)
   main.js            시작점, 부품 조립
   windows.js tray.js ipc.js
   bus.js petState.js 이벤트 → 캐릭터 상태
-  config.js secrets.js netGuard.js
+  config.js secrets.js netGuard.js packs.js(업무 묶음 검사 및 조립)
   opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js errors.js
   llm/       persona.js(말투) mock.js(연습 모드) client.js(예비: 사내 API 직접 연결)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
@@ -34,12 +34,15 @@ app/main/            Electron 메인 프로세스 (Node)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
   computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 openDiveAdapter.js
   overlay.js 화면에 고리와 안내 글 띄우기
+app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
 app/preload/preload.js   window.cemong API
 app/renderer/{pet,chat,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
 `app/main`의 파일은 `main.js windows.js tray.js ipc.js secrets.js`를 빼고 **`electron`을 require하지 않습니다**(테스트하려면 필요). 필요한 것은 인자로 받습니다.
+
+`packs.js`는 앱에 동봉한 `app/packs/<id>/pack.js`를 검사하고, 시작 시 `packs.enabled`에 따라 도구·지침·화면 데이터·안내 작업을 조립합니다. 정책 `locked.packs.enabled`는 사용자 선택보다 우선합니다. 묶음 오류는 진단에 표시합니다. 작성 계약과 설정 예시는 [업무 묶음](PACKS.md)을 참고합니다.
 
 ## 2. 개인 데이터 `store/db.js`
 
@@ -211,6 +214,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 
 - `team.draft` → `{ok, issue, hits, by:'llm'|'rule'}`. `team.preview(issue)` → `{ok, issue, hits, errors}`: **실제 저장될 내용 그대로**. `team.share(issue)`는 화면에서 사람이 버튼을 눌러 부르는 것이라 별도 승인 카드가 없고, 저장 직전에 정규화와 가리기를 한 번 더 합니다.
 - `team.list` → `{ok, issues, me:authorId}`, `team.overview` → `{ok, overview, me}`, `team.status` → `{ok, connected, dir, name, categories, customers, broken}`.
+- `settings.get()`과 `settings.set(patch)` 응답의 `packs`는 `{active, terms, categories, starters, items, issues}`입니다. `active`와 화면용 값은 이번 실행에 적용된 묶음에서 오며, `item.packs.enabled`는 다시 켤 때 적용할 선택입니다.
 - `connections.list` → `{ok, items, errors:[string], file}`. 항목은 `{id, label, kind:'mcp'|'api', source:'team'|'mine', target, enabled, needsSecret, hasSecret, status:'off'|'checking'|'ok'|'error', error, tools:[{name,label,description,risk,classified}]}`. 연결 상태나 도구가 바뀌면 `data:changed`에 `{kind:'connections'}`를 보냅니다. `connections.test(id)` → `{ok, message|error, toolCount}`.
 - `app.diagnose` → `{ok, items:[{id,label,status:'ok'|'warn'|'fail'|'skip',detail,fix}], text}`. `text`는 가림을 마친 공유용 보고서입니다.
 - 나머지 목록은 `{ok, items}`, 단건은 `{ok, item}`.
