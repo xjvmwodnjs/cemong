@@ -26,6 +26,9 @@ function app() {
   const policy = path.join(root, 'policy.json');
   if (fs.existsSync(policy)) fs.copyFileSync(policy, path.join(out, 'policy.json'));
   else console.log('주의: policy.json이 없어 팀원이 AI와 팀 폴더를 직접 골라야 해. policy.example.json을 복사해 만들면 돼.');
+  const conn = path.join(root, 'connections.json'); // 팀 공용 사내 연결. 비밀값은 들어 있지 않다.
+  if (fs.existsSync(conn)) fs.copyFileSync(conn, path.join(out, 'connections.json'));
+  fs.copyFileSync(path.join(root, 'connections.example.json'), path.join(out, 'connections.example.json'));
   for (const d of ['OPENCODE_SETUP.md', 'PRIVACY.md']) fs.copyFileSync(path.join(root, 'docs', d), path.join(out, d));
   crlf(path.join(out, 'install.cmd'), ['@echo off', 'start "" "%~dp0CEmong.exe" --install']);
   fs.copyFileSync(path.join(root, 'doctor.cmd'), path.join(out, 'doctor.cmd'));
@@ -37,7 +40,7 @@ function kit() {
   const out = path.join(root, 'dist', 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
   for (const d of ['app', 'docs', 'tests', 'scripts']) copy(path.join(root, d), path.join(out, d));
-  for (const f of ['package.json', 'policy.example.json', 'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'input-check.cmd', 'build.cmd', '.gitignore']) fs.copyFileSync(path.join(root, f), path.join(out, f));
+  for (const f of ['package.json', 'policy.example.json', 'connections.example.json', 'connections.fake.json', 'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd', 'input-check.cmd', 'build.cmd', '.gitignore']) fs.copyFileSync(path.join(root, f), path.join(out, f));
   fs.copyFileSync(path.join(root, 'docs/GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
   return out;

@@ -291,7 +291,8 @@ function createDiagnose({
           const fix = !cfg.opencode?.model
             ? '설정 화면에서 사용할 AI 모델을 골라줘.'
             : '설정 화면에서 회사가 허용한 제공자의 모델을 골라줘.';
-          return { status: 'fail', detail: m.error, fix };
+          // 아직 안 고른 것은 고장이 아니라 남은 준비 단계다.
+          return { status: cfg.opencode?.model ? 'fail' : 'warn', detail: m.error, fix };
         }
         return { status: 'ok', detail: `${cfg.opencode.model} (허용 제공자 확인됨)` };
       }
