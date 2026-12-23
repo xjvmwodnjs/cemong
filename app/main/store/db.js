@@ -35,10 +35,48 @@ const migrations = [
   CREATE INDEX chat_session ON chat(session);
   CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  `
+  ALTER TABLE memories ADD COLUMN title TEXT NOT NULL DEFAULT '';
+  ALTER TABLE memories ADD COLUMN ref TEXT;
+  ALTER TABLE memories ADD COLUMN updatedAt TEXT NOT NULL DEFAULT '';
+  UPDATE memories SET updatedAt = createdAt WHERE updatedAt = '';
+  CREATE UNIQUE INDEX memories_work_ref ON memories(category, ref) WHERE ref IS NOT NULL;
+  CREATE INDEX memories_category_updated ON memories(category, updatedAt DESC);
+  CREATE VIRTUAL TABLE memory_search USING fts5(
+    title, text, content='memories', content_rowid='rowid', tokenize='trigram'
+  );
+  INSERT INTO memory_search(rowid, title, text) SELECT rowid, title, text FROM memories;
+  CREATE TRIGGER memory_insert AFTER INSERT ON memories BEGIN
+    INSERT INTO memory_search(rowid, title, text) VALUES (new.rowid, new.title, new.text);
+  END;
+  CREATE TRIGGER memory_delete AFTER DELETE ON memories BEGIN
+    INSERT INTO memory_search(memory_search, rowid, title, text)
+    VALUES ('delete', old.rowid, old.title, old.text);
+  END;
+  CREATE TRIGGER memory_update AFTER UPDATE ON memories BEGIN
+    INSERT INTO memory_search(memory_search, rowid, title, text)
+    VALUES ('delete', old.rowid, old.title, old.text);
+    INSERT INTO memory_search(rowid, title, text) VALUES (new.rowid, new.title, new.text);
+  END;
+  `,
 ];
 
 const newest = 'ORDER BY createdAt DESC, rowid DESC';
+const newestMemory = 'ORDER BY updatedAt DESC, createdAt DESC, rowid DESC';
 const todoFields = ['title', 'note', 'due', 'customer', 'status', 'feedId', 'remindedAt', 'doneAt'];
+
+// 기존 category 'user' 자료를 사실(fact) 기억으로 일관되게 읽는다.
+function unpackMemory(row) {
+  if (!row) return undefined;
+  return { ...row, kind: row.category === 'user' ? 'fact' : row.category };
+}
+
+// 기억 종류 필터에 기존 category 'user'를 fact에 포함시킨다.
+function kindClause(kinds, args) {
+  const list = [...new Set(kinds.flatMap((k) => (k === 'fact' ? ['fact', 'user'] : [k])))];
+  args.push(...list);
+  return `category IN (${list.map(() => '?').join(', ')})`;
+}
 
 // 데이터와 스키마 버전을 함께 바꿔 실패 시 다시 시도할 수 있게 한다.
 function transaction(db, run) {
@@ -185,16 +223,77 @@ function openStore(filePath) {
 
   const memories = {
     // 카테고리를 지정하지 않아도 짧은 메모를 저장할 수 있다.
-    add({ text, category = 'general' }) {
-      const memory = { ...identity(), text, category };
-      run('INSERT INTO memories VALUES (?, ?, ?, ?)', memory.id, text, category, memory.createdAt);
-      return memory;
+    add({ text, category = 'general', kind, title = '', ref = null, createdAt, updatedAt }) {
+      const cat = kind || category || 'general';
+      const base = identity();
+      const created = createdAt || base.createdAt;
+      const updated = updatedAt || created;
+      run('INSERT INTO memories (id, text, category, createdAt, title, ref, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        base.id, text, cat, created, title, ref, updated);
+      return unpackMemory({ id: base.id, text, category: cat, createdAt: created, title, ref, updatedAt: updated });
     },
-    // 메모는 본문과 카테고리에서 글자 그대로 찾는다.
-    list({ query = '' } = {}) {
-      const pattern = likePattern(query);
-      return all(`SELECT * FROM memories WHERE text LIKE ? ESCAPE '\\'
-        OR category LIKE ? ESCAPE '\\' ${newest}`, pattern, pattern).map((row) => ({ ...row }));
+    // 단건 기억을 kind와 함께 돌려준다.
+    get(id) {
+      return unpackMemory(get('SELECT * FROM memories WHERE id = ?', id));
+    },
+    // 3자 이상 검색어는 FTS5 trigram을 쓰고, 2자 이하 한국어 단어는 LIKE로 보완한다.
+    list({ query = '', kind, kinds, since, limit } = {}) {
+      const clauses = [];
+      const args = [];
+      if (Array.isArray(kinds) && kinds.length) clauses.push(kindClause(kinds, args));
+      else if (kind) clauses.push(kindClause([kind], args));
+      if (since) {
+        clauses.push('createdAt >= ?');
+        args.push(since);
+      }
+      if (query) {
+        if (query.includes('\0')) {
+          clauses.push('(instr(title, ?) OR instr(text, ?) OR instr(category, ?))');
+          args.push(query, query, query);
+        } else if ([...query].length >= 3) {
+          clauses.push("(rowid IN (SELECT rowid FROM memory_search WHERE memory_search MATCH ?) OR category LIKE ? ESCAPE '\\')");
+          args.push('"' + query.replace(/"/g, '""') + '"', likePattern(query));
+        } else {
+          const pattern = likePattern(query);
+          clauses.push("(title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')");
+          args.push(pattern, pattern, pattern);
+        }
+      }
+      const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+      const cap = typeof limit === 'number' ? 'LIMIT ?' : '';
+      if (typeof limit === 'number') args.push(limit);
+      return all(`SELECT * FROM memories ${where} ${newestMemory} ${cap}`, ...args).map(unpackMemory);
+    },
+    // 같은 기억을 갱신할 때 FTS5 색인 트리거도 함께 작동하게 한다.
+    update(id, patch = {}) {
+      return transaction(db, () => {
+        const row = get('SELECT * FROM memories WHERE id = ?', id);
+        if (!row) return undefined;
+        const next = {
+          ...row,
+          text: Object.hasOwn(patch, 'text') ? patch.text : row.text,
+          title: Object.hasOwn(patch, 'title') ? patch.title : row.title,
+          category: patch.kind || (Object.hasOwn(patch, 'category') ? patch.category : row.category),
+          updatedAt: patch.updatedAt || new Date().toISOString(),
+        };
+        run('UPDATE memories SET text = ?, title = ?, category = ?, updatedAt = ? WHERE id = ?',
+          next.text, next.title, next.category, next.updatedAt, id);
+        return unpackMemory(next);
+      });
+    },
+    // 업무 이력의 ref 중복 저장을 막기 위해 같은 ref가 있는지 먼저 찾는다.
+    findByRef(ref, kind = 'work') {
+      if (!ref) return undefined;
+      return unpackMemory(get('SELECT * FROM memories WHERE category = ? AND ref = ?', kind, ref));
+    },
+    // 이력이 무한정 늘어나지 않게 최신 상한만 남기고 오래된 항목을 지운다.
+    prune(kind, maxCount) {
+      return run(
+        `DELETE FROM memories WHERE id IN (
+          SELECT id FROM memories WHERE category = ? ${newestMemory} LIMIT -1 OFFSET ?
+        )`,
+        kind, Math.max(0, maxCount)
+      ).changes;
     },
     // 삭제 여부를 변경 행 수로 확인한다.
     remove(id) {
