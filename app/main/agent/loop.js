@@ -1,6 +1,7 @@
 'use strict';
 // 대화 한 번 = 생각 → 도구 → 결과 확인을 답이 나올 때까지 반복. 단계 수와 글자 수에 상한이 있다.
 const { createTurn } = require('./turn');
+const { prefetch } = require('./prefetch');
 const { buildSystemPrompt } = require('../llm/persona');
 
 const MAX_STEPS = 10;
@@ -39,10 +40,10 @@ function trimToolResults(messages, budget) {
   }
 }
 
-function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, now = () => new Date() }) {
+function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, instant, now = () => new Date() }) {
   let running = null;
 
-  async function run({ text, session = 'main', send }) {
+  async function run({ text, session = 'main', send, feedIds }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
@@ -51,10 +52,15 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
     const config = getConfig();
     const ctx = { ...baseCtx, session, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx });
-    send({ type: 'start', session });
     try {
+      const local = await instant?.run({ text, session, send, feedIds, signal: controller.signal });
+      if (local) return local;
+      send({ type: 'start', session });
+      const { context, sources } = await prefetch({ store, config, text: clean, feedIds });
+      controller.signal.throwIfAborted();
+      ctx.tainted ||= sources.length > 0;
       const budget = config.llm.maxContextChars;
-      const history = pickHistory(store.chat.list({ session, limit: 40 }), Math.floor(budget * 0.4));
+      const history = pickHistory(store.chat.list({ session, limit: 40 }), Math.floor((budget - context.length) * 0.4));
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
@@ -62,7 +68,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         memories: caps.memory ? recallFor(baseCtx, store, clean) : [],
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });
-      const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: clip(clean, Math.floor(budget * 0.5)) }];
+      const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: [context, clip(clean, Math.floor((budget - context.length) * 0.5))].filter(Boolean).join('\n\n') }];
       for (let step = 0; step < MAX_STEPS; step += 1) {
         bus.emit('reasoning_started');
         const lastChance = step === MAX_STEPS - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
@@ -77,8 +83,9 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         }
         if (!reply.toolCalls.length || lastChance) {
           const content = reply.content || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
-          store.chat.append({ session, role: 'assistant', content });
-          send({ type: 'final', content });
+          const details = sources.length ? { sources } : {};
+          store.chat.append({ session, role: 'assistant', content, extra: details });
+          send({ type: 'final', content, ...details });
           bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
         }

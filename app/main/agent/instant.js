@@ -1,0 +1,169 @@
+'use strict';
+
+const { createTurn } = require('./turn');
+const { calculate } = require('./instant/arithmetic');
+const { dayPattern, dateTimePattern, parseDay, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg } = require('./instant/dates');
+
+const lines = {
+  hello: [['안녕! 오늘도 반가워.', '왔구나, 반가워!', '안녕, 같이 시작해 볼까?'], ['안녕하세요, 반가워요!', '오셨군요, 반가워요!', '안녕하세요, 같이 시작해 볼까요?']],
+  thanks: [['천만에!', '도움이 돼서 좋아.', '언제든 불러줘.'], ['천만에요!', '도움이 돼서 좋아요.', '언제든 불러 주세요.']],
+  night: [['잘 자, 푹 쉬어.', '편안한 밤 보내!', '오늘도 수고했어. 잘 자!'], ['잘 자요, 푹 쉬어요.', '편안한 밤 보내세요!', '오늘도 수고했어요. 잘 자요!']],
+  added: [['할 일에 넣었어!', '할 일로 챙겨뒀어.', '할 일에 적어뒀어.'], ['할 일에 넣었어요!', '할 일로 챙겨뒀어요.', '할 일에 적어뒀어요.']],
+  reminder: [['에 알려줄게!', '에 알림을 줄게.', '에 잊지 않게 알려줄게.'], ['에 알려드릴게요!', '에 알림을 드릴게요.', '에 잊지 않게 알려드릴게요.']]
+};
+const deadline = new RegExp('^(' + dateTimePattern + ')까지\\s+(.+)\\s+할\\s*일\\s*(?:추가|등록)(?:해\\s*(?:줘|주세요))?$');
+const reminder = new RegExp('^(' + dateTimePattern + ')(?:에)?\\s+(.+?)\\s+(?:알려\\s*(?:줘|주세요)|알림\\s*(?:설정|등록)(?:해\\s*(?:줘|주세요))?)$');
+const until = new RegExp('^(' + dayPattern + ')까지\\s*며칠\\s*남았(?:어|나요|어요)$');
+const add = /^(.+?)\s+할\s*일\s*(?:추가|등록)(?:해\s*(?:줘|주세요))?$/;
+const addFirst = /^할\s*일\s*(?:추가|등록)\s*[:：]\s*(.+)$/;
+
+function todoTitle(raw) {
+  const title = raw.trim().replace(/하라고$/, '').trim();
+  // 두 가지 부탁이나 인용이 섞였으면 뜻을 넘겨짚지 않는다.
+  if (!/^[가-힣a-z0-9][가-힣a-z0-9 ._-]{0,59}$/i.test(title)) return null;
+  if (/(?:알려|말해|보여|써\s*줘|해\s*줘|해\s*주세요|하라고|그리고|추가하고|초안|답장|인용|번역|대신|말고|따로|인지|어떻게|하는 법)/.test(title)) return null;
+  if (/^(?:오늘|내일|모레|글피|이번|다음|오전|오후|아침|저녁|정오|[일월화수목금토]요일|\d+\s*(?:월|일|시|분))/.test(title)) return null;
+  return title;
+}
+
+function createInstant({ store, registry, gate, bus, getConfig, focus, now = () => new Date(), baseCtx }) {
+  const previous = new Map();
+  function match(text, feedIds) {
+    if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
+    const clean = text.trim().replace(/[.?!。！？，]$/, '').trim();
+    if (/^(안녕|안녕하세요|하이|반가워|반가워요)$/.test(clean)) return { kind: 'hello' };
+    if (/^(고마워|고마워요|고맙습니다|감사해|감사해요|감사합니다|땡큐)$/.test(clean)) return { kind: 'thanks' };
+    if (/^(잘\s*자|잘\s*자요|좋은\s*밤|굿나잇)$/.test(clean)) return { kind: 'night' };
+    if (/^(도움말|(?:뭐|뭘|무엇을)\s*(?:할\s*수\s*있어(?:요)?|해\s*줄\s*수\s*있어(?:요)?))$/.test(clean)) return { kind: 'help' };
+    if (/^(오늘\s*(?:날짜(?:가)?|며칠|요일(?:이)?|무슨\s*요일|몇\s*월\s*며칠)(?:\s*(?:뭐야|뭐예요|이야|이니|이에요|인가요|야|예요|알려\s*줘))?)$/.test(clean)) return { kind: 'date' };
+    if (/^((?:지금\s*(?:시각|시간|몇\s*시)|몇\s*시)(?:\s*(?:야|예요|이야|이에요|알려\s*줘))?)$/.test(clean)) return { kind: 'time' };
+    const after = clean.match(/^(\d{1,4})\s*일\s*뒤(?:에)?\s*(?:며칠(?:이야|이에요|인가요)?|날짜\s*알려\s*줘)$/);
+    if (after) return { kind: 'after', days: Number(after[1]) };
+    const target = clean.match(until);
+    if (target) {
+      const current = now();
+      const date = parseDay(target[1], current);
+      return date ? { kind: 'until', date, days: serialDay(date) - serialDay(current) } : null;
+    }
+    const math = calculate(clean);
+    if (math) return math;
+    const minutes = clean.match(/^(\d{1,3})\s*분\s*집중(?:\s*(?:시작|시작해\s*(?:줘|주세요)))?$/);
+    if (minutes) return focus && Number(minutes[1]) >= 1 && Number(minutes[1]) <= 180 ? { kind: 'focusStart', minutes: Number(minutes[1]) } : null;
+    if (/^집중\s*(?:그만|종료|멈춰|중지)$/.test(clean)) return focus ? { kind: 'focusStop' } : null;
+    if (/^(?:집중\s*(?:상태|시간)|집중\s*시간\s*얼마\s*남았어)$/.test(clean)) return focus ? { kind: 'focusGet' } : null;
+    if (getConfig().capabilities?.todo !== true) return null;
+    const list = clean.match(/^(?:(전체|오늘|이번\s*주|지난|밀린|남은)\s*)?할\s*일(?:\s*(?:목록|보기|보여\s*(?:줘|주세요)|알려\s*(?:줘|주세요)|뭐\s*있어(?:요)?))?$/);
+    if (list && !['할 일', '할일'].includes(clean)) return { kind: 'list', range: list[1]?.replace(/\s/g, '') };
+    const timedTask = clean.match(deadline);
+    const timed = timedTask || clean.match(reminder);
+    if (timed) {
+      if (!timedTask && /(?:일정|시간|시각|장소|위치|내용|결과|여부|참석자|주소|순서|상태|현황|방법|정보|목록|언제|어디|누구|뭔지|몇 시)/.test(timed[2])) return null;
+      const due = parseDue(timed[1], now());
+      const title = todoTitle(timed[2]);
+      return title && due && registry?.get?.('todo_add') ? { kind: 'add', title, due } : null;
+    }
+    const plain = clean.match(add) || clean.match(addFirst);
+    const title = plain && todoTitle(plain[1]);
+    return title && registry?.get?.('todo_add') ? { kind: 'add', title } : null;
+  }
+
+  function listText(range, polite, current) {
+    const day = midnight(current);
+    const tomorrow = shiftDay(day, 1);
+    const monday = shiftDay(day, -((day.getDay() + 6) % 7));
+    const sundayEnd = shiftDay(monday, 7);
+    const items = store.todos.list({ status: 'open' }).filter((todo) => {
+      const due = todo.due ? new Date(todo.due) : null;
+      if (range === '오늘') return due && due >= day && due < tomorrow;
+      if (range === '이번주') return due && due >= monday && due < sundayEnd;
+      if (range === '지난' || range === '밀린') return due && due < current;
+      return true;
+    });
+    if (!items.length) return polite ? '해당하는 할 일이 없어요.' : '해당하는 할 일이 없어.';
+    const heading = polite ? '할 일이 ' + items.length + '개 있어요.' : '할 일이 ' + items.length + '개 있어.';
+    const titles = items.slice(0, 10).map((t) => {
+      const due = t.due && new Date(t.due);
+      return '- ' + t.title + (due && Number.isFinite(due.getTime()) ? ' · ' + dateLabel(due) + ' ' + timeLabel(due) : '');
+    });
+    return [heading, ...titles, ...(items.length > 10 ? ['외 ' + (items.length - 10) + '개'] : [])].join('\n');
+  }
+
+  async function run({ text, session = 'main', send, feedIds, signal }) {
+    const intent = match(text, feedIds);
+    if (!intent) return null;
+    const { kind } = intent;
+    const polite = getConfig().persona?.speech === 'jondaemal';
+    const say = (casual, formal) => polite ? formal : casual;
+    const variant = (key) => {
+      const choices = lines[key][Number(polite)];
+      const index = ((previous.get(key) ?? -1) + 1) % choices.length;
+      previous.set(key, index);
+      return choices[index];
+    };
+    const fail = () => say('앗, 여기서 막혔어. 한 번 더 해볼까?', '여기서 잠깐 막혔어요. 한 번 더 해볼까요?');
+    const current = now();
+    const clean = text.trim();
+    let content;
+    let undo;
+    let succeeded = false;
+    try {
+      store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
+      send({ type: 'start', session });
+      if (kind === 'add') {
+        const ctx = { ...baseCtx, store, bus, getConfig, now, session, signal: signal || new AbortController().signal };
+        const turn = createTurn({ registry, gate, bus, send, ctx });
+        const args = { title: intent.title, due: intent.due ? dueArg(intent.due) : undefined };
+        const result = await turn.call({ id: 'instant_todo_add', name: 'todo_add', arguments: JSON.stringify(args) });
+        succeeded = turn.succeeded();
+        if (result.denied) content = say('할 일은 추가하지 않았어.', '할 일은 추가하지 않았어요.');
+        else if (!succeeded) content = fail();
+        else {
+          if (result.data?.id) undo = { todoId: result.data.id };
+          const due = result.data?.due ? new Date(result.data.due) : intent.due;
+          content = intent.title + ' · ' + (due ? dateLabel(due) + ' ' + timeLabel(due) + variant('reminder') : variant('added'));
+        }
+      } else if (kind.startsWith('focus')) {
+        const result = kind === 'focusStart' ? await focus.start({ minutes: intent.minutes, label: '' })
+          : kind === 'focusStop' ? await focus.stop() : await focus.get();
+        if (!result?.ok) content = fail();
+        else if (kind === 'focusStart') content = intent.minutes + say('분 집중을 시작했어!', '분 집중을 시작했어요!');
+        else if (kind === 'focusStop') content = say('집중을 멈췄어.', '집중을 멈췄어요.');
+        else if (result.item?.active) content = say('집중 중이야. ', '집중 중이에요. ') + dateLabel(new Date(result.item.endsAt)) + ' ' + timeLabel(new Date(result.item.endsAt)) + say('에 끝나.', '에 끝나요.');
+        else content = say('지금은 집중 중이 아니야.', '지금은 집중 중이 아니에요.');
+      } else if (lines[kind]) content = variant(kind);
+      else if (kind === 'date') content = current.getFullYear() + '년 ' + dateLabel(current) + say('이야.', '이에요.');
+      else if (kind === 'time') content = dateLabel(current) + ' ' + timeLabel(current) + say('이야.', '이에요.');
+      else if (kind === 'after') content = dateLabel(shiftDay(current, intent.days)) + say('이야.', '이에요.');
+      else if (kind === 'until') {
+        const days = Math.abs(intent.days);
+        content = dateLabel(intent.date) + ' · ' + (intent.days > 0 ? days + say('일 남았어.', '일 남았어요.')
+          : intent.days < 0 ? days + say('일 지났어.', '일 지났어요.') : say('오늘이야.', '오늘이에요.'));
+      } else if (kind === 'math') {
+        content = intent.error === 'zero' ? say('0으로는 나눌 수 없어.', '0으로는 나눌 수 없어요.')
+          : intent.error === 'large' ? say('결과가 너무 커서 정확히 표시하기 어려워.', '결과가 너무 커서 정확히 표시하기 어려워요.') : intent.value;
+      } else if (kind === 'list') content = listText(intent.range, polite, current);
+      else content = say('날짜와 시간, 계산을 바로 답해줄 수 있어.', '날짜와 시간, 계산을 바로 답해드릴 수 있어요.')
+        + (getConfig().capabilities?.todo ? say(' 할 일과 알림도 챙겨줄게.', ' 할 일과 알림도 챙겨드릴게요.') : '')
+        + (focus ? say(' 집중 시간도 시작할 수 있어.', ' 집중 시간도 시작할 수 있어요.') : '');
+
+      const details = { instant: true, ...(undo ? { undo } : {}) };
+      store.chat.append({ session, role: 'assistant', content, extra: details });
+      send({ type: 'final', content, ...details });
+      bus.emit(succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
+      return { ok: true, content, ...details };
+    } catch {
+      if (signal?.aborted) {
+        send({ type: 'stopped' });
+        bus.emit('idle');
+        return { ok: true, stopped: true };
+      }
+      const error = fail();
+      send({ type: 'error', message: error });
+      bus.emit('task_failed');
+      return { ok: false, error };
+    }
+  }
+  return { match, run };
+}
+
+module.exports = { createInstant };
