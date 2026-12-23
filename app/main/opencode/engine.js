@@ -128,7 +128,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       if (cfg.transport === 'server' && found.major < 2) throw new EngineError(`이 OpenCode(${found.version})는 실시간 방식을 못 써. 설정에서 연결 방식을 "자동"으로 바꿔줘.`, 'server');
       const endpoint = await mcp.start();
       checkClosed();
-      const env = buildEnv(buildInlineConfig({ ...cfg, persona, tools, mcp: endpoint }));
+      const env = buildEnv(buildInlineConfig({ ...cfg, persona, tools, mcp: endpoint, major: found.major }));
       const options = { exe: found.exe, env, cwd: work, major: found.major, model: cfg.model };
       let made = null;
       try {

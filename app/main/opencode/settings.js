@@ -17,10 +17,17 @@ function checkModel({ model, allowedProviders = [] }) {
   return { ok: true, ...m };
 }
 
-function buildInlineConfig({ model, allowedProviders, persona, mcp, tools = [], maxSteps = 8 }) {
+// 2.x에 들어 있는 기능 가운데 CE몽에 필요 없는 것. 개인 지침(AGENTS.md)과 스킬이 섞이거나, 몰래 AI를 더 부르는 것을 막는다.
+// 사용자의 OpenCode에는 영향이 없다. 모르는 이름은 OpenCode가 무시한다.
+const only = (action, name) => [{ action, resource: '*', effect: 'deny' }, ...(name ? [{ action, resource: name, effect: 'allow' }] : [])];
+const POLICIES = [...only('mcp.use', 'cemong'), ...only('skill.use'), ...only('websearch.use')]; // 사용자의 다른 MCP를 덩달아 켜지 않는다
+const OFF = ['config.instruction', 'config.reference', 'config.skill', 'skill', 'tool.*', 'config.worktree', 'warming', 'goal', 'plan', 'btw'].map((id) => `-opencode.${id}`);
+
+function buildInlineConfig({ model, allowedProviders, persona, mcp, tools = [], maxSteps = 8, major = 2 }) {
   const { providerID } = parseModel(model);
   return {
     share: 'disabled', autoupdate: false, snapshot: false, model, small_model: model,
+    ...(major >= 2 ? { plugins: OFF, policies: POLICIES, compaction: { background: false } } : {}),
     enabled_providers: allowedProviders.filter((p) => p === providerID),
     // 명령 실행, 파일 수정, 웹 접속 같은 OpenCode 기본 도구는 전부 끈다. CE몽 도구만 승인 장치를 지나 실행된다.
     agent: {

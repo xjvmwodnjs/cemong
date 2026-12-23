@@ -170,6 +170,12 @@ test('OpenCode에 주는 설정: 기본 도구는 끄고, 상태 파일은 설�
   assert.equal(c.share, 'disabled');
   assert.deepEqual(c.agent.cemong.permission, { '*': 'deny', skill: 'deny', cemong_todo_add: 'allow' }); // 이름이 비슷한 남의 도구가 끼지 못한다
   assert.deepEqual(Object.values(c.agent.cemong_text.permission), ['deny', 'deny']);
+  // 2.x: 개인 지침·스킬이 섞이거나, 사용자의 다른 MCP가 덩달아 켜지거나, 몰래 AI를 더 부르지 않는다
+  for (const id of ['config.instruction', 'skill', 'warming']) assert.ok(c.plugins.includes(`-opencode.${id}`), id);
+  assert.deepEqual(c.policies.filter((p) => p.action === 'mcp.use'), [{ action: 'mcp.use', resource: '*', effect: 'deny' }, { action: 'mcp.use', resource: 'cemong', effect: 'allow' }]);
+  assert.equal(c.compaction.background, false);
+  const old = buildInlineConfig({ model: 'company/glm', allowedProviders: ['company'], persona: 'p', mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' }, major: 1 });
+  assert.deepEqual([old.plugins, old.policies, old.compaction], [undefined, undefined, undefined]); // 1.x는 모르는 칸이다
   const env = buildEnv(c, {}, { PWD: '/x', OPENCODE_PASSWORD: 'mine', OPENCODE_SERVER_USERNAME: 'me', OPENCODE_PERMISSION: '{"*":"allow"}', NO_PROXY: 'a' });
   assert.deepEqual([env.PWD, env.OPENCODE_PASSWORD, env.OPENCODE_SERVER_USERNAME], [undefined, undefined, undefined]);
   assert.equal(env.OPENCODE_PERMISSION, undefined);
