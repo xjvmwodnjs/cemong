@@ -35,6 +35,9 @@ function buildInlineConfig({ model, allowedProviders, persona, mcp, maxSteps = 8
 function buildEnv(inline, extra = {}, base = process.env) {
   const env = { ...base, ...extra, OPENCODE_CONFIG_CONTENT: JSON.stringify(inline) };
   for (const k of ['PWD', 'ELECTRON_RUN_AS_NODE', 'OPENCODE_SERVER', 'OPENCODE_PERMISSION']) delete env[k];
+  // 다른 폴더의 설정과 지침이 섞이거나, 켤 때마다 밖에서 목록을 받아 오지 않게 한다. 이름은 버전마다 다르다.
+  Object.assign(env, { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_CONFIG_PROJECT_DISABLE: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1' });
+  if (!env.OPENCODE_MODELS_URL) env.OPENCODE_DISABLE_MODELS_FETCH = '1'; // 사내 목록 주소가 따로 있으면 그대로 둔다
   // 회사 프록시가 있어도 내 PC 안의 통신은 밖으로 돌지 않게 한다.
   const local = '127.0.0.1,localhost';
   for (const k of ['NO_PROXY', 'no_proxy']) env[k] = env[k] ? `${env[k]},${local}` : local;

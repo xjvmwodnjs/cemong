@@ -21,7 +21,8 @@ const COOL_MS = 60000;
 
 function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
   const work = path.join(dir, 'opencode');       // 빈 폴더에서 돌려 다른 프로젝트의 지침이나 파일이 섞이지 않게 한다
-  const stateFile = path.join(dir, 'opencode.json');
+  // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
+  const stateFile = path.join(dir, 'engine-state.json');
   const sessions = new Map();                     // CE몽 대화 → {id, turns}
   const stale = new Set();                        // 지울 OpenCode 세션
   const pacer = createPacer({ getLimit: () => getConfig().opencode.maxCallsPerMinute });
@@ -91,6 +92,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
         for (const id of old.sessions || []) stale.add(id);
       }
       const env = buildEnv(buildInlineConfig({ ...cfg, persona: buildPersona(getConfig()), mcp: await mcp.start() }));
+      if (cfg.transport === 'server' && found.major < 2) throw new EngineError(`이 OpenCode(${found.version})는 실시간 방식을 못 써. 설정에서 연결 방식을 "자동"으로 바꿔줘.`, 'server');
       const options = { exe: found.exe, env, cwd: work, major: found.major, model: cfg.model };
       let made = null;
       if (cfg.transport === 'server' || (cfg.transport === 'auto' && found.major >= 2)) {
@@ -142,7 +144,9 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
           if (e.type === 'step') pacer.count();
           if (e.type === 'retry') {
             pacer.count();
-            const limited = classify(e.raw) === 'limit';
+            const why = classify(e.raw);
+            if (why === 'auth' || why === 'model') return; // 기다려도 안 풀린다. 곧 오류로 끝난다.
+            const limited = why === 'limit';
             const wait = Number.isFinite(e.at) ? e.at - Date.now() : 0;
             if (limited && (e.attempt > 3 || wait > 90000)) inner.abort(new EngineError(TEXT.limit, 'limit'));
             else slot.send({ type: 'waiting', message: limited ? '사내 AI가 붐벼서 차례를 기다리고 있어...' : '연결이 잠깐 끊겨서 다시 해보는 중이야...' });

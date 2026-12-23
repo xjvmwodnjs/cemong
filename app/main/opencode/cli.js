@@ -19,6 +19,12 @@ function parseLine(line) {
   return { ...base, type: 'other' };
 }
 
+// 받은 오류로 먼저 판단하고, 그걸로 모르겠을 때만 기록을 본다.
+function explain(failed, log) {
+  const e = toError(failed || '');
+  return e.kind === 'other' ? toError(log) : e;
+}
+
 function createCliTransport({ exe, env, cwd, major, model, spawn = nodeSpawn, kill = killTree }) {
   const v2 = major >= 2; // 2.x는 켜져 있는 공용 서비스에 붙으려 하므로 따로 돌린다
   const live = new Set();
@@ -26,12 +32,16 @@ function createCliTransport({ exe, env, cwd, major, model, spawn = nodeSpawn, ki
   function prompt({ sessionId, agent, text, signal, onEvent }) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(signal.reason);
-      const args = ['run', ...(v2 ? ['--standalone', '--archived'] : []), '--format', 'json', '--agent', agent, '--model', model, ...(sessionId ? ['--session', sessionId] : ['--title', 'CE몽'])];
+      // 1.x는 진짜 원인을 기록에만 남긴다. 오류 기록만 받아 어떤 안내를 할지 고르는 데 쓴다.
+      const args = ['run', ...(v2 ? ['--standalone', '--archived'] : ['--print-logs', '--log-level', 'ERROR']), '--format', 'json', '--agent', agent, '--model', model, ...(sessionId ? ['--session', sessionId] : ['--title', 'CE몽'])];
       let child;
-      try { child = spawn(exe, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return reject(new EngineError('OpenCode를 실행하지 못했어. 설치를 확인해 줘.', 'missing')); }
+      try { child = spawn(exe, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch { return reject(new EngineError('OpenCode를 실행하지 못했어. 설치를 확인해 줘.', 'missing')); }
       live.add(child);
       let id = sessionId;
       let buffer = '';
+      let log = '';
+      let errors = '';
+      let retries = 1;
       let last = '';
       let step = '';
       let failed = null;
@@ -58,12 +68,23 @@ function createCliTransport({ exe, env, cwd, major, model, spawn = nodeSpawn, ki
       };
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', (d) => { buffer += d; let i; while ((i = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, i)); buffer = buffer.slice(i + 1); } });
+      child.stderr?.setEncoding('utf8');
+      child.stderr?.on('data', (d) => {
+        log = (log + d).slice(-8000);
+        errors += d;
+        let i;
+        while ((i = errors.indexOf('\n')) >= 0) {
+          // 1.x는 다시 부르는 것을 사건으로 알려주지 않고 기록만 남긴다. 한도에 걸린 채 계속 부르지 않게 여기서 알린다.
+          if (!v2 && errors.slice(0, i).includes('message="stream error"')) onEvent({ type: 'retry', sessionId: id, attempt: retries += 1, raw: errors.slice(0, i) });
+          errors = errors.slice(i + 1);
+        }
+      });
       child.on('error', () => done(new EngineError('OpenCode를 실행하지 못했어. 설치를 확인해 줘.', 'missing')));
       child.on('close', (code) => {
         take(buffer);
-        if (failed || (code !== 0 && !step)) return done(toError(failed || ''));
+        if (failed || (code !== 0 && !step)) return done(explain(failed, log));
         // 마지막 사건이 빠진 채 끝나는 버전이 있다. 글이 있으면 답으로 인정하고, 없으면 실패로 본다.
-        done(step || last ? null : toError(''));
+        done(step || last ? null : explain(null, log));
       });
       child.stdin.on('error', () => {});
       child.stdin.end(text, 'utf8');

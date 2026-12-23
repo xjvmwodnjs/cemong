@@ -29,14 +29,14 @@ module.exports = [
     async preview(a, { prepareIssue, getConfig }) {
       const p = await prepareIssue(a);
       const masked = (p.hits || []).reduce((n, h) => n + h.count, 0);
-      return { title: '팀에게 이렇게 보여. 올릴까?', body: (p.issue ? describe(p.issue) : p.errors.join('\n')) + (masked ? `\n\n(민감해 보이는 ${masked}곳은 가렸어)` : ''), confirmLabel: '팀에 올려줘', bind: { ok: p.ok, issue: p.issue, errors: p.errors, dir: getConfig().team.dir } };
+      return { title: '팀에게 이렇게 보여. 올릴까?', body: (p.issue ? describe(p.issue) : p.errors.join('\n')) + (masked ? `\n\n(민감해 보이는 ${masked}곳은 가렸어)` : ''), confirmLabel: '팀에 올려줘', bind: { ok: p.ok, issue: p.issue, errors: p.errors, masked, dir: getConfig().team.dir } };
     },
     // 승인 카드에 보인 그 이슈를, 그때의 팀 폴더에만 올린다.
     async run(_args, { shareIssue, approved, bus }) {
       if (!approved?.ok) return { ok: false, verified: false, summary: (approved?.errors || []).join(' ') || '공유할 내용을 다시 확인해 줘.' };
       const r = await shareIssue(structuredClone(approved.issue), approved.dir);
       if (r.ok) bus.emit('data', { kind: 'team' });
-      return { ok: r.ok === true, verified: r.verified === true, summary: r.ok ? '팀에 올렸어!' : (r.error || '팀 폴더에 저장하지 못했어.') };
+      return { ok: r.ok === true, verified: r.verified === true, summary: r.ok ? `팀에 올렸어!${approved.masked ? ` 연락처 같은 민감한 정보 ${approved.masked}곳은 가리고 올렸어.` : ''}` : (r.error || '팀 폴더에 저장하지 못했어.') };
     }
   }
 ];
