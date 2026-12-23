@@ -13,10 +13,13 @@
 | `demo.cmd` | 연습 모드. 사내 AI 없이 가상 데이터로 모든 화면을 볼 수 있음 |
 | `run.cmd` | 진짜로 실행. 처음이면 3단계 안내가 나옴 |
 | `test.cmd` | 자동 테스트와 화면 점검 |
+| `doctor.cmd` | 창 없이 PC 상태를 점검해 결과를 콘솔과 `doctor-report.txt`로 알려줌 |
 | `input-check.cmd` | (선택) 마우스·키보드 대신 눌러주기가 이 PC에서 되는지 시험용 창으로 확인 |
 | `build.cmd` | 팀원에게 나눠줄 폴더 만들기 (`dist/CEmong`) |
 
 ## 사내에서 처음 할 일
+
+처음 받은 날 순서가 궁금하면 `docs/LANDING.md`의 첫날 체크리스트를 따라가세요.
 
 1. ZIP을 푼 뒤 `demo.cmd`로 뜨는지 봅니다. 안 뜨면 `docs/CHECKLIST.md`의 "안 뜰 때".
 2. OpenCode를 설치하고 로그인한 뒤 `run.cmd` → 안내에 따라 모델을 고르고 "연결 확인". 자세한 순서는 `docs/OPENCODE_SETUP.md`.
@@ -36,10 +39,12 @@
 
 ## 문서
 
+- `docs/LANDING.md` 첫날 체크리스트 (팀원용)
 - `docs/ARCHITECTURE.md` 설계 계약서
 - `docs/GLM_GUIDE.md` 이어서 개발할 모델을 위한 지침 (키트에서는 `AGENTS.md`)
 - `docs/BACKLOG.md` 다음 작업 카드
 - `docs/OPENCODE_SETUP.md` 팀원용 OpenCode 연결 안내
+- `docs/INTEGRATIONS.md` 사내 API·MCP 연결 안내 (`connections.example.json` 참고)
 - `docs/PRIVACY.md` 무엇을 보고 무엇을 안 보는지 (팀원 안내용)
 - `docs/OPENDIVE.md` OpenDive 도입 방법
 - `docs/CHECKLIST.md` 배포 전 점검, 안 뜰 때

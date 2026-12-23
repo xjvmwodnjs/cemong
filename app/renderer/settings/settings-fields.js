@@ -13,6 +13,7 @@
     { key: 'window', label: '지금 창 글자 읽기', desc: '열려 있는 창 내용을 승인받고 참고해.' },
     { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },
     { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀 폴더에 이슈를 올려.' },
+    { key: 'connections', label: '사내 연결 도구', desc: '연결 파일(connections.json)에 등록한 사내 API·MCP 도구를 승인 규칙대로 써.' },
     { key: 'computer', label: 'PC 도와주기', desc: '선택한 PC 도움 모드 범위 안에서 도와줘.' }
   ];
 

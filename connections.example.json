@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "mcp": [
+    {
+      "id": "wiki",
+      "label": "사내 위키",
+      "url": "https://mcp.example.internal/mcp",
+      "auth": { "type": "bearer" },
+      "tools": { "search": "read", "create_page": "write", "delete_page": "off" }
+    },
+    {
+      "id": "local1",
+      "label": "내 PC 도구",
+      "command": "C:\\tools\\server.exe",
+      "args": ["--stdio"],
+      "env": { "API_TOKEN": "{secret}" }
+    }
+  ],
+  "api": [
+    {
+      "id": "issue",
+      "label": "사내 이슈 시스템",
+      "baseUrl": "https://issue.example.internal/api/v1",
+      "auth": { "type": "header", "header": "X-Api-Key" },
+      "tools": [
+        {
+          "name": "search",
+          "description": "이슈를 검색한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/issues",
+          "query": { "q": "{keyword}", "limit": "{limit}" },
+          "parameters": {
+            "type": "object",
+            "properties": { "keyword": { "type": "string" }, "limit": { "type": "integer" } },
+            "required": ["keyword"]
+          },
+          "pick": "items"
+        },
+        {
+          "name": "comment",
+          "description": "이슈에 댓글을 단다",
+          "risk": "external",
+          "method": "POST",
+          "path": "/issues/{id}/comments",
+          "body": { "text": "{text}" },
+          "parameters": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
+            "required": ["id", "text"]
+          },
+          "confirm": "id"
+        }
+      ]
+    }
+  ]
+}
