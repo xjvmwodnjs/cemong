@@ -43,7 +43,9 @@ function createTeamService({ getConfig, getClient, store, policy = () => ({}), n
     const client = getClient();
     if (!client.mock) {
       try {
-        const r = await client.chat({ messages: [{ role: 'system', content: DRAFT_PROMPT }, { role: 'user', content: `<자료>\n${clean}\n</자료>` }], signal });
+        const conf = team() ? await team().config() : { categories: [], customers: [] };
+        const hints = `분류는 다음 중 하나: ${conf.categories.join(', ') || '기타'}. 고객 이름은 되도록 다음 표기를 쓴다: ${conf.customers.join(', ') || '자료의 표기'}.`;
+        const r = await client.chat({ messages: [{ role: 'system', content: `${DRAFT_PROMPT}\n${hints}` }, { role: 'user', content: `<자료>\n${clean}\n</자료>` }], signal });
         raw = firstJson(r.content);
       } catch (e) { console.error('[draft]', e.message); }
     }

@@ -26,7 +26,7 @@ const ENUMS = {
 };
 const RANGES = {
   'llm.temperature': [0, 2], 'llm.maxTokens': [256, 131072], 'llm.timeoutSec': [10, 1800],
-  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 260], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440]
+  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440]
 };
 const TIMES = new Set(['proactive.morning', 'proactive.evening', 'proactive.quietStart', 'proactive.quietEnd']);
 

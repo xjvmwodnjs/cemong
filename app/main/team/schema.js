@@ -60,8 +60,8 @@ function normalizeIssue(input, { author, now = new Date(), categories = DEFAULT_
     id,
     authorId: author?.id,
     authorName: cleanText(author?.name),
-    customer: cleanText(input.customer),
-    project: cleanText(input.project),
+    customer: cleanText(input.customer, 60),
+    project: cleanText(input.project, 60),
     category: typeof input.category === 'string' && Array.isArray(categories)
       && categories.includes(input.category) ? input.category : '기타',
     severity: SEVERITIES.includes(input.severity) ? input.severity : 'mid',
@@ -70,10 +70,10 @@ function normalizeIssue(input, { author, now = new Date(), categories = DEFAULT_
     summary,
     nextAction: cleanText(input.nextAction, 200),
     due: isValidDate(input.due) ? input.due : null,
-    tags: Array.isArray(input.tags) ? input.tags.map((tag) => cleanText(tag)).filter(Boolean) : [],
+    tags: Array.isArray(input.tags) ? input.tags.slice(0, 10).map((tag) => cleanText(tag, 30)).filter(Boolean) : [],
     history: Array.isArray(input.history) ? input.history
       .filter((entry) => isTimestamp(entry?.at) && cleanText(entry.text))
-      .map(({ at, text }) => ({ at, text: cleanText(text) })) : [],
+      .slice(-50).map(({ at, text }) => ({ at, text: cleanText(text, 200) })) : [],
     createdAt: isTimestamp(input.createdAt) ? input.createdAt : date,
     updatedAt: isTimestamp(input.updatedAt) ? input.updatedAt : date,
     closedAt: status === 'closed' ? (isTimestamp(input.closedAt) ? input.closedAt : date) : null

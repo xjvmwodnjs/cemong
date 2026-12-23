@@ -100,5 +100,5 @@ test('캐릭터: 일하는 중에 옮겨도 일하던 표정으로 돌아온다'
 
 test('설정: 이상한 값은 버리고 범위를 지킨다', () => {
   const c = mergeValid(DEFAULTS, { pet: { size: 9999 }, computer: { mode: 'root' }, llm: { model: 5 }, evil: 1, proactive: { morning: '99:99' } });
-  assert.equal(c.pet.size, 260); assert.equal(c.computer.mode, 'off'); assert.equal(c.llm.model, ''); assert.equal(c.evil, undefined); assert.equal(c.proactive.morning, '08:50');
+  assert.equal(c.pet.size, 240); assert.equal(c.computer.mode, 'off'); assert.equal(c.llm.model, ''); assert.equal(c.evil, undefined); assert.equal(c.proactive.morning, '08:50');
 });
