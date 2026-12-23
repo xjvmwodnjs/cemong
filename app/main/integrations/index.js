@@ -75,9 +75,9 @@ function createIntegrations({
         error: '', note: '', lastTest: null, probed: false, life: new AbortController()
       };
       next.set(id, state);
-      if (old && old !== state) stop(old);
+      if (old && old !== state) { login.cancel(id); stop(old); }
     }
-    for (const [id, old] of states) if (!next.has(id)) stop(old);
+    for (const [id, old] of states) if (!next.has(id)) { login.cancel(id); stop(old); }
     entries = loaded.entries;
     states = next;
     errors = loaded.errors;
@@ -97,16 +97,23 @@ function createIntegrations({
       const e = state.entry;
       if (!ready(e)) {
         if (!state.life.signal.aborted) stop(state);
+        let nextStatus = 'off';
         let error = '';
-        if (!hostAllowed(e)) error = '팀 정책에서 이 서버 주소를 허용하지 않아.';
-        else if (hasMovedSecret(secrets, e)) error = movedSecret;
+        if (!hostAllowed(e)) { nextStatus = 'error'; error = '팀 정책에서 이 서버 주소를 허용하지 않아.'; }
+        else if (hasMovedSecret(secrets, e)) { nextStatus = 'error'; error = movedSecret; }
         else if (enabled(e)) {
           const missing = missingSecrets(secrets, e);
-          error = !missing.length ? login.needMessage(e) : missing.length > 1
-            ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
-            : '설정에서 이 연결의 키를 넣어줘.';
+          if (missing.length) {
+            nextStatus = 'error';
+            error = missing.length > 1
+              ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
+              : '설정에서 이 연결의 키를 넣어줘.';
+          } else if (isOauth(e) && !login.signedIn(e)) {
+            nextStatus = 'login';
+            error = login.needMessage(e);
+          }
         }
-        setStatus(state, error ? 'error' : 'off', error);
+        setStatus(state, nextStatus, error);
       } else if (state.life.signal.aborted) {
         state.life = new AbortController();
         state.retryAt = 0;
@@ -165,9 +172,10 @@ function createIntegrations({
         let message = '연결됐어.';
         let changed = false;
         if (e.kind === 'mcp') {
+          const prevKeys = keysFor(e);
           const rawList = await authed(state, () => client(state).list(life.signal));
           if (life.signal.aborted) return { message };
-          const keys = [...keysFor(e), ...(state.client?.sensitive() || [])];
+          const keys = [...prevKeys, ...keysFor(e), ...(state.client?.sensitive() || [])];
           const { tools: nextList, skipped } = safeTools(e, rawList, keys);
           const nextNote = formatSkipped(skipped);
           if (hash(nextList) !== hash(state.list)) { state.list = nextList; changed = true; }
@@ -246,13 +254,14 @@ function createIntegrations({
             setStatus(state, 'ok');
             return toolResult(e, tool, r.value, tool.risk === 'read' || r.confirmed, keys);
           }
+          const prevKeys = keysFor(e);
           const r = await authed(state, () => client(state).call(tool.name, args, { signal, read: tool.risk === 'read', check }));
           signal.throwIfAborted();
           if (!r || typeof r !== 'object' || !Array.isArray(r.content) && !Object.hasOwn(r, 'structuredContent')) {
             throw new ConnectionError('MCP 응답 형식을 확인해 줘.');
           }
           setStatus(state, 'ok');
-          return toolResult(e, tool, mcpText(r), tool.risk === 'read', [...keysFor(e), ...client(state).sensitive()], !r.isError);
+          return toolResult(e, tool, mcpText(r), tool.risk === 'read', [...prevKeys, ...keysFor(e), ...client(state).sensitive()], !r.isError);
         } catch (err) {
           const summary = friendly(err);
           if (e.kind === 'api' && !life.signal.aborted && !ctx.signal?.aborted && (!(err instanceof ConnectionError) || err.status)) {
@@ -334,7 +343,7 @@ function createIntegrations({
       config.set({ connections: { [field]: [...revised] } });
       sync();
       const state = states.get(id);
-      if (!value) { state.probed = false; state.lastTest = null; state.note = ''; }
+      if (!value) { login.cancel(id); state.probed = false; state.lastTest = null; state.note = ''; }
       onChange();
       const now = preferences()[field].includes(e.source === 'team' ? id : consent(e));
       if ((e.source === 'team' ? !now : now) !== value) return failure('팀 정책에서 이 설정을 바꿀 수 없게 했어.');
@@ -394,7 +403,7 @@ function createIntegrations({
         return { ok: true, message, toolCount: state.list.length };
       } catch (err) {
         const errMsg = friendly(err);
-        if (!life.signal.aborted && states.get(id) === state && (!state.lastTest || state.lastTest.ok || state.lastTest.message !== errMsg)) {
+        if ((!life.signal.aborted || err?.relogin) && states.get(id) === state && (!state.lastTest || state.lastTest.ok || state.lastTest.message !== errMsg)) {
           state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
           onChange();
         }

@@ -101,7 +101,7 @@ function sendJson(res, status, payload, extraHeaders = {}) {
   res.end(body);
 }
 
-async function readJsonBody(req) {
+async function readRawBody(req) {
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -113,7 +113,11 @@ async function readJsonBody(req) {
     }
     chunks.push(chunk);
   }
-  const text = Buffer.concat(chunks).toString('utf8').trim();
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function readJsonBody(req) {
+  const text = (await readRawBody(req)).trim();
   if (!text) return {};
   try {
     return JSON.parse(text);
@@ -124,11 +128,170 @@ async function readJsonBody(req) {
   }
 }
 
-function createFakeCorpHandler({ token, state, slowMs, timers }) {
+function escapeHtml(text) {
+  return String(text || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function isLoopbackCallback(uri) {
+  try {
+    const u = new URL(uri);
+    return u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) &&
+      u.pathname === '/callback' && !u.username && !u.password && !u.hash;
+  } catch { return false; }
+}
+
+function createFakeCorpHandler({ token, state, slowMs, timers, getOrigin, autoApprove = false, tokenTtlSec = 3600, oauthState }) {
   const sessions = new Set();
 
   function checkBearer(req) {
     return req.headers.authorization === 'Bearer ' + token;
+  }
+
+  function checkOauth(req) {
+    const auth = String(req.headers.authorization || '');
+    if (!auth.startsWith('Bearer ')) return false;
+    const rec = oauthState.accessTokens.get(auth.slice(7));
+    if (!rec) return false;
+    if (rec.expiresAt <= Date.now()) { oauthState.accessTokens.delete(auth.slice(7)); return false; }
+    return rec.resource === getOrigin() + '/mcp-oauth';
+  }
+
+  function issueCode(grant) {
+    const code = 'fake-code-' + crypto.randomBytes(12).toString('hex');
+    oauthState.codes.set(code, { ...grant, expiresAt: Date.now() + 5 * 60 * 1000 });
+    return code;
+  }
+
+  function issueTokens({ clientId, resource, scope }) {
+    const access = 'fake-oauth-at-' + crypto.randomBytes(16).toString('hex');
+    const refresh = 'fake-oauth-rt-' + crypto.randomBytes(16).toString('hex');
+    oauthState.accessTokens.set(access, { clientId, resource, scope, expiresAt: Date.now() + tokenTtlSec * 1000 });
+    oauthState.refreshTokens.set(refresh, { clientId, resource, scope });
+    return { access_token: access, token_type: 'Bearer', expires_in: tokenTtlSec, refresh_token: refresh, ...(scope ? { scope } : {}) };
+  }
+
+  function redirectWith(res, redirectUri, params) {
+    const target = new URL(redirectUri);
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') target.searchParams.set(k, v);
+    res.writeHead(302, { Location: target.href, 'Cache-Control': 'no-store' }).end();
+  }
+
+  async function handleOauth(req, res, url) {
+    const origin = getOrigin();
+    const issuer = origin + '/oauth';
+    const resource = origin + '/mcp-oauth';
+    const pathname = url.pathname;
+
+    if (req.method === 'GET' && (pathname === '/.well-known/oauth-protected-resource/mcp-oauth' || pathname === '/.well-known/oauth-protected-resource')) {
+      return sendJson(res, 200, {
+        resource,
+        authorization_servers: [issuer],
+        scopes_supported: ['mcp:read', 'mcp:write']
+      });
+    }
+    if (req.method === 'GET' && [
+      '/.well-known/oauth-authorization-server/oauth',
+      '/.well-known/openid-configuration/oauth',
+      '/oauth/.well-known/openid-configuration'
+    ].includes(pathname)) {
+      return sendJson(res, 200, {
+        issuer,
+        authorization_endpoint: issuer + '/authorize',
+        token_endpoint: issuer + '/token',
+        registration_endpoint: issuer + '/register',
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code', 'refresh_token'],
+        code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['none', 'client_secret_basic', 'client_secret_post'],
+        authorization_response_iss_parameter_supported: true
+      });
+    }
+    if (req.method === 'POST' && pathname === '/oauth/register') {
+      const body = await readJsonBody(req);
+      const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+      if (!uris.length || !uris.every(isLoopbackCallback)) {
+        return sendJson(res, 400, { error: 'invalid_redirect_uri' });
+      }
+      const clientId = 'fake-client-' + crypto.randomBytes(6).toString('hex');
+      oauthState.clients.set(clientId, { redirectUris: uris });
+      return sendJson(res, 201, { client_id: clientId, redirect_uris: uris, token_endpoint_auth_method: 'none' });
+    }
+    if (req.method === 'GET' && pathname === '/oauth/authorize') {
+      const q = url.searchParams;
+      const clientId = q.get('client_id') || '';
+      const redirectUri = q.get('redirect_uri') || '';
+      const challenge = q.get('code_challenge') || '';
+      const method = q.get('code_challenge_method') || '';
+      const stateParam = q.get('state') || '';
+      const reqResource = q.get('resource') || '';
+      const scope = q.get('scope') || '';
+      const client = oauthState.clients.get(clientId);
+      if (q.get('response_type') !== 'code' || !client || !isLoopbackCallback(redirectUri) ||
+        (client.redirectUris && !client.redirectUris.includes(redirectUri)) ||
+        method !== 'S256' || !challenge || !stateParam || reqResource !== resource) {
+        return sendJson(res, 400, { error: 'invalid_request' });
+      }
+      const grant = { clientId, redirectUri, codeChallenge: challenge, resource: reqResource, scope };
+      if (autoApprove) {
+        return redirectWith(res, redirectUri, { code: issueCode(grant), state: stateParam, iss: issuer });
+      }
+      const ticket = crypto.randomBytes(16).toString('hex');
+      oauthState.pending.set(ticket, { ...grant, state: stateParam, expiresAt: Date.now() + 5 * 60 * 1000 });
+      const html = '<!doctype html><meta charset="utf-8"><title>CE몽 연습용 사내 로그인</title>' +
+        '<body style="font-family:sans-serif;max-width:460px;margin:48px auto;padding:24px;border:1px solid #cce3da;border-radius:14px">' +
+        '<h2>연습용 사내 계정 로그인</h2>' +
+        '<p><strong>CE몽</strong>이 아래 연습 서버에 연결하려고 해.</p>' +
+        '<p>대상: <code>' + escapeHtml(reqResource) + '</code><br>범위: <code>' + escapeHtml(scope || '(기본)') + '</code></p>' +
+        '<form method="POST" action="/oauth/approve" style="display:flex;gap:10px;margin-top:20px">' +
+        '<input type="hidden" name="ticket" value="' + ticket + '">' +
+        '<button type="submit" name="action" value="approve" style="padding:10px 16px;background:#2d7060;color:#fff;border:0;border-radius:8px;cursor:pointer">연습 계정으로 로그인</button>' +
+        '<button type="submit" name="action" value="deny" style="padding:10px 16px;background:#eee;border:0;border-radius:8px;cursor:pointer">취소</button>' +
+        '</form></body>';
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/oauth/approve') {
+      const form = new URLSearchParams(await readRawBody(req));
+      const ticket = form.get('ticket') || '';
+      const entry = oauthState.pending.get(ticket);
+      oauthState.pending.delete(ticket);
+      if (!entry || entry.expiresAt <= Date.now()) return sendJson(res, 400, { error: 'expired_ticket' });
+      if (form.get('action') !== 'approve') {
+        return redirectWith(res, entry.redirectUri, { error: 'access_denied', state: entry.state, iss: issuer });
+      }
+      return redirectWith(res, entry.redirectUri, { code: issueCode(entry), state: entry.state, iss: issuer });
+    }
+    if (req.method === 'POST' && pathname === '/oauth/token') {
+      const form = new URLSearchParams(await readRawBody(req));
+      const grantType = form.get('grant_type');
+      const clientId = form.get('client_id') || '';
+      const reqResource = form.get('resource') || '';
+      if (grantType === 'authorization_code') {
+        const code = form.get('code') || '';
+        const redirectUri = form.get('redirect_uri') || '';
+        const verifier = form.get('code_verifier') || '';
+        const entry = oauthState.codes.get(code);
+        oauthState.codes.delete(code);
+        const expected = crypto.createHash('sha256').update(verifier).digest('base64url');
+        if (!entry || entry.expiresAt <= Date.now() || entry.clientId !== clientId ||
+          entry.redirectUri !== redirectUri || entry.resource !== reqResource || expected !== entry.codeChallenge) {
+          return sendJson(res, 400, { error: 'invalid_grant' }, { 'Cache-Control': 'no-store' });
+        }
+        return sendJson(res, 200, issueTokens(entry), { 'Cache-Control': 'no-store' });
+      }
+      if (grantType === 'refresh_token') {
+        const refresh = form.get('refresh_token') || '';
+        const entry = oauthState.refreshTokens.get(refresh);
+        oauthState.refreshTokens.delete(refresh);
+        if (!entry || entry.clientId !== clientId || (reqResource && entry.resource !== reqResource)) {
+          return sendJson(res, 400, { error: 'invalid_grant' }, { 'Cache-Control': 'no-store' });
+        }
+        return sendJson(res, 200, issueTokens(entry), { 'Cache-Control': 'no-store' });
+      }
+      return sendJson(res, 400, { error: 'unsupported_grant_type' }, { 'Cache-Control': 'no-store' });
+    }
+    return sendJson(res, 404, { error: 'not_found' });
   }
 
   function filterIssues({ keyword = '', status = '', limit = 50 }) {
@@ -320,8 +483,15 @@ function createFakeCorpHandler({ token, state, slowMs, timers }) {
     return null;
   }
 
-  async function handleMcp(req, res) {
-    if (!checkBearer(req)) {
+  async function handleMcp(req, res, { useOauth = false } = {}) {
+    if (useOauth) {
+      if (!checkOauth(req)) {
+        const metaUrl = getOrigin() + '/.well-known/oauth-protected-resource/mcp-oauth';
+        return sendJson(res, 401, { error: 'unauthorized' }, {
+          'WWW-Authenticate': 'Bearer resource_metadata="' + metaUrl + '", scope="mcp:read mcp:write"'
+        });
+      }
+    } else if (!checkBearer(req)) {
       return sendJson(res, 401, { error: 'unauthorized' });
     }
     if (req.method === 'GET') {
@@ -406,7 +576,11 @@ function createFakeCorpHandler({ token, state, slowMs, timers }) {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname === '/mcp') {
-        await handleMcp(req, res);
+        await handleMcp(req, res, { useOauth: false });
+      } else if (url.pathname === '/mcp-oauth') {
+        await handleMcp(req, res, { useOauth: true });
+      } else if (url.pathname.startsWith('/.well-known/') || url.pathname === '/oauth' || url.pathname.startsWith('/oauth/')) {
+        await handleOauth(req, res, url);
       } else if (url.pathname === '/api/v1' || url.pathname.startsWith('/api/v1/')) {
         await handleRest(req, res, url);
       } else {
@@ -420,11 +594,21 @@ function createFakeCorpHandler({ token, state, slowMs, timers }) {
   };
 }
 
-async function startFakeCorp({ port = DEFAULT_PORT, token, slowMs = 3000 } = {}) {
+async function startFakeCorp({ port = DEFAULT_PORT, token, slowMs = 3000, autoApprove = false, tokenTtlSec = 3600 } = {}) {
   const practiceToken = token || 'practice-' + crypto.randomBytes(8).toString('hex');
   const state = createInitialState();
   const timers = new Set();
-  const server = http.createServer(createFakeCorpHandler({ token: practiceToken, state, slowMs, timers }));
+  const oauthState = {
+    clients: new Map([['practice-client', { redirectUris: null }]]),
+    pending: new Map(),
+    codes: new Map(),
+    accessTokens: new Map(),
+    refreshTokens: new Map()
+  };
+  let origin = '';
+  const server = http.createServer(createFakeCorpHandler({
+    token: practiceToken, state, slowMs, timers, getOrigin: () => origin, autoApprove, tokenTtlSec, oauthState
+  }));
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -435,7 +619,7 @@ async function startFakeCorp({ port = DEFAULT_PORT, token, slowMs = 3000 } = {})
   });
 
   const actualPort = server.address().port;
-  const origin = 'http://127.0.0.1:' + actualPort;
+  origin = 'http://127.0.0.1:' + actualPort;
 
   async function close() {
     for (const timer of timers) clearTimeout(timer);
@@ -450,6 +634,13 @@ async function startFakeCorp({ port = DEFAULT_PORT, token, slowMs = 3000 } = {})
     origin,
     apiBaseUrl: origin + '/api/v1',
     mcpUrl: origin + '/mcp',
+    oauthMcpUrl: origin + '/mcp-oauth',
+    oauthIssuer: origin + '/oauth',
+    oauth: {
+      state: oauthState,
+      expireAccessTokens() { for (const rec of oauthState.accessTokens.values()) rec.expiresAt = 0; },
+      revokeRefreshTokens() { oauthState.refreshTokens.clear(); }
+    },
     token: practiceToken,
     state,
     close
@@ -472,8 +663,10 @@ if (require.main === module) {
     console.log('');
     console.log('=== CE몽 연습용 가짜 사내 서버 시작 ===');
     console.log('주소(127.0.0.1 전용): ' + srv.origin);
-    console.log('  - REST API : ' + srv.apiBaseUrl);
-    console.log('  - MCP HTTP : ' + srv.mcpUrl);
+    console.log('  - REST API  : ' + srv.apiBaseUrl);
+    console.log('  - MCP HTTP  : ' + srv.mcpUrl);
+    console.log('  - MCP OAuth : ' + srv.oauthMcpUrl);
+    console.log('  - OAuth SSO : ' + srv.oauthIssuer);
     console.log('연습용 Bearer 토큰 (설정 화면의 비밀 칸에 붙여 넣어줘):');
     console.log('  ' + srv.token);
     console.log('');

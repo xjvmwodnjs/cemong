@@ -12,7 +12,40 @@
 
   // 데모용 연결 상태. 실제 백엔드(formatListItem)와 같은 모양으로 맞춘다.
   const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+  const ssoTools = {
+    sso_wiki: [
+      { name: 'wiki_search', label: 'wiki_search', description: '사내 위키 문서를 검색한다', risk: 'read', classified: true },
+      { name: 'wiki_edit', label: 'wiki_edit', description: '사내 위키 문서를 수정한다', risk: 'write', classified: true }
+    ],
+    sso_docs: [
+      { name: 'docs_search', label: 'docs_search', description: '사내 기술 문서를 찾는다', risk: 'read', classified: true },
+      { name: 'docs_publish', label: 'docs_publish', description: '문서를 팀 공간에 게시한다', risk: 'external', classified: false }
+    ]
+  };
+  const ssoAuthOrigin = { sso_wiki: 'https://sso.example.internal' };
+  const ssoConsented = new Set();
+
   let items = [
+    {
+      id: 'sso_wiki', label: '사내 위키 (회사 계정)', kind: 'mcp', source: 'team',
+      target: 'sso-wiki.example.internal', enabled: true,
+      needsSecret: false, hasSecret: false, secrets: [],
+      login: { needed: true, signedIn: false, busy: false },
+      status: 'login',
+      error: '로그인이 필요해. 연결 카드에서 "로그인"을 눌러 줘.',
+      note: '',
+      lastTest: null,
+      tools: []
+    },
+    {
+      id: 'sso_docs', label: '사내 문서고 (회사 계정)', kind: 'mcp', source: 'team',
+      target: 'docs.example.internal', enabled: true,
+      needsSecret: false, hasSecret: false, secrets: [],
+      login: { needed: false, signedIn: true, busy: false },
+      status: 'ok', error: '', note: '',
+      lastTest: { ok: true, message: '연결됐어.', at: minutesAgo(2) },
+      tools: clone(ssoTools.sso_docs)
+    },
     {
       id: 'wiki', label: '사내 위키', kind: 'mcp', source: 'team',
       target: 'mcp.example.internal', enabled: true,
@@ -83,6 +116,9 @@
       item.error = missing.length > 1
         ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
         : '설정에서 이 연결의 키를 넣어줘.';
+    } else if (item.login && !item.login.signedIn) {
+      item.status = 'login';
+      item.error = '로그인이 필요해. 연결 카드에서 "로그인"을 눌러 줘.';
     } else {
       item.status = 'ok';
       item.error = '';
@@ -93,6 +129,7 @@
   function tryConnect(item) {
     if (!item.enabled) return { ok: false, error: '먼저 연결을 켜고 키를 확인해 줘.' };
     if (item.needsSecret && !item.hasSecret) return { ok: false, error: '먼저 연결을 켜고 키를 확인해 줘.' };
+    if (item.login && !item.login.signedIn) return { ok: false, error: '로그인이 필요해. 연결 카드에서 "로그인"을 눌러 줘.' };
     if (item.id === 'issue' && !issueKeyFresh) return { ok: false, error: '인증이나 권한을 확인해 줘.' };
     return { ok: true, toolCount: item.tools.length };
   }
@@ -139,6 +176,44 @@
       changed();
       return { ok: true, message: has ? '키를 저장했어.' : '키를 지웠어.', toolCount: item.tools.length };
     },
+    login: async (id, confirm) => {
+      const r = findBy(id);
+      if (!r.ok) return r;
+      const item = r.item;
+      if (!item.login) return { ok: false, error: '로그인으로 쓰는 연결이 아니야.' };
+      if (!item.enabled) return { ok: false, error: '먼저 연결을 켜 줘.' };
+      const authOrigin = ssoAuthOrigin[item.id];
+      if (authOrigin && !ssoConsented.has(item.id)) {
+        const host = new URL(authOrigin).host;
+        if (confirm !== authOrigin && confirm !== host) {
+          return {
+            ok: false, needsConsent: true, host: host, origin: authOrigin,
+            error: '로그인은 다른 주소(' + authOrigin + ')에서 해. 주소를 확인하고 계속해 줘.'
+          };
+        }
+        ssoConsented.add(item.id);
+      }
+      item.login = { needed: false, signedIn: true, busy: false };
+      if (ssoTools[item.id]) item.tools = clone(ssoTools[item.id]);
+      item.lastTest = { ok: true, message: '연결됐어.', at: new Date().toISOString() };
+      syncSecretFlags(item);
+      changed();
+      return { ok: true, message: '로그인했어! 이제 이 연결을 쓸 수 있어.' };
+    },
+    logout: async (id) => {
+      const r = findBy(id);
+      if (!r.ok) return r;
+      const item = r.item;
+      if (!item.login) return { ok: false, error: '로그인으로 쓰는 연결이 아니야.' };
+      ssoConsented.delete(item.id);
+      item.login = { needed: true, signedIn: false, busy: false };
+      item.tools = [];
+      item.lastTest = null;
+      item.note = '';
+      syncSecretFlags(item);
+      changed();
+      return { ok: true, message: '로그아웃했어. 다시 쓰려면 로그인해 줘.' };
+    },
     test: async (id) => {
       const r = findBy(id);
       if (!r.ok) return r;
@@ -152,7 +227,7 @@
         changed();
         return { ok: true, message: msg, toolCount: res.toolCount };
       }
-      if (item.enabled) { item.status = 'error'; item.error = res.error; }
+      if (item.enabled && !(item.login && !item.login.signedIn)) { item.status = 'error'; item.error = res.error; }
       item.lastTest = { ok: false, message: res.error, at: at };
       changed();
       return { ok: false, error: res.error };
@@ -171,7 +246,7 @@
     { id: 'model', label: '고른 모델', status: 'fail', detail: '아직 모델을 고르지 않았어', fix: '설정의 "사내 AI"에서 모델을 골라줘.' },
     { id: 'tools', label: '도구 서버', status: 'ok', detail: '127.0.0.1 응답 정상', fix: '' },
     { id: 'team', label: '팀 공유 폴더', status: 'skip', detail: '팀 폴더를 지정하지 않았어', fix: '쓸 거면 설정의 "팀 공유 폴더"에서 골라줘.' },
-    { id: 'connections', label: '사내 연결', status: 'warn', detail: '3개 중 1개에 비밀값이 없어', fix: '설정의 "사내 연결"에서 비밀 칸을 채워줘.' }
+    { id: 'connections', label: '외부 연결', status: 'warn', detail: '회사 계정 로그인이 필요한 연결이 1개 있어(사내 위키 (회사 계정)).', fix: '설정 화면의 사내 연결에서 해당 연결의 "로그인"을 눌러 줘.' }
   ]);
 
   root.cemong.app.diagnose = async () => {

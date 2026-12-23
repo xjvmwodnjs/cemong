@@ -13,17 +13,30 @@
   const STATUS = {
     off: { dot: 'conn-dot', text: '꺼짐' },
     checking: { dot: 'conn-dot is-checking', text: '확인하는 중' },
+    login: { dot: 'conn-dot is-checking', text: '로그인 필요' },
     ok: { dot: 'conn-dot is-ok', text: '연결됨' },
     error: { dot: 'conn-dot is-bad', text: '오류 있음' }
   };
 
-  // 카드를 다시 그려도 접힌 도구 목록, 열려 있는 동의 상자, 입력 중인 비밀값, 확인 상태가 사라지지 않게 남긴다.
+  // 카드를 다시 그려도 접힌 도구 목록, 열려 있는 동의 상자, 입력 중인 비밀값, 확인·로그인 상태가 사라지지 않게 남긴다.
   const openTools = new Set();
   const openConsents = new Set();
+  const openAuthConsents = new Map();
   const testingIds = new Set();
+  const loggingIds = new Set();
   const secretDrafts = new Map();
   const testNotes = {};
   let activeRefresh = null;
+
+  function callLogin(ctx, id, confirm) {
+    const fn = (ctx.connections && ctx.connections.login) || (root.cemong && root.cemong.connections && root.cemong.connections.login);
+    return fn ? fn(id, confirm) : Promise.resolve({ ok: false, error: '이 실행에서는 회사 계정 로그인을 아직 지원하지 않아.' });
+  }
+
+  function callLogout(ctx, id) {
+    const fn = (ctx.connections && ctx.connections.logout) || (root.cemong && root.cemong.connections && root.cemong.connections.logout);
+    return fn ? fn(id) : Promise.resolve({ ok: false, error: '이 실행에서는 로그아웃을 아직 지원하지 않아.' });
+  }
 
   // data:changed(kind: connections)가 오면 지금 떠 있는 연결 카드만 다시 그린다.
   if (root.cemong && root.cemong.on) {
@@ -227,6 +240,36 @@
     return { slot: slot, ask: () => { openConsents.add(item.id); render(); } };
   }
 
+  // 연결 서버와 다른 주소에서 회사 계정 로그인할 때 주소를 보여 주고 동의를 받는다.
+  function authConsentBox(item, startLogin) {
+    const info = openAuthConsents.get(item.id);
+    if (!info || !item.enabled || (item.login && item.login.signedIn)) return null;
+    const addr = info.origin || info.host || '';
+    return ui.el('div', { className: 'consent-box', role: 'alert' },
+      ui.el('p', { text: '로그인은 연결 서버와 다른 주소에서 진행돼. 사내 인증 주소가 맞는지 확인해 줘.' }),
+      ui.el('p', { className: 'consent-target', text: '인증 주소: ' + addr }),
+      ui.el('div', { className: 'danger-actions' },
+        ui.el('button', {
+          type: 'button',
+          className: 'btn btn-primary btn-sm',
+          text: '네, 브라우저에서 로그인',
+          dataset: { focusKey: 'auth-consent-yes:' + item.id },
+          onClick: () => startLogin(addr)
+        }),
+        ui.el('button', {
+          type: 'button',
+          className: 'btn btn-sm',
+          text: '취소',
+          dataset: { focusKey: 'auth-consent-no:' + item.id },
+          onClick: () => {
+            openAuthConsents.delete(item.id);
+            if (activeRefresh) activeRefresh();
+          }
+        })
+      )
+    );
+  }
+
   // 마지막 확인 결과 상자를 만든다. 진행 중·lastTest·구형 폴백 순으로 보여 준다.
   function buildTestBox(item) {
     const box = ui.el('div', { className: 'status-box hidden', role: 'status', 'aria-live': 'polite' });
@@ -252,10 +295,12 @@
     return box;
   }
 
-  // 연결 하나 칸: 상태 점·이름·스위치, 대상, 오류·안내(note), 비밀, 연결 확인·마지막 확인, 접히는 도구 목록.
+  // 연결 하나 칸: 상태 점·이름·스위치, 대상, 오류·안내(note), 비밀, 로그인/로그아웃·연결 확인, 접히는 도구 목록.
   function connItem(ctx, item, refresh) {
     const st = STATUS[item.status] || STATUS.off;
     const consent = consentBox(ctx, item, refresh);
+    const login = item.login && typeof item.login === 'object' ? item.login : null;
+    const loginBusy = Boolean(login && (login.busy || loggingIds.has(item.id)));
 
     const toggle = ui.el('input', {
       id: domId('conn-toggle-', item.id),
@@ -267,6 +312,7 @@
       onChange: async () => {
         if (!toggle.checked) {
           openConsents.delete(item.id);
+          openAuthConsents.delete(item.id);
           const res = await ctx.connections.setEnabled(item.id, false);
           if (res && res.ok === false) ctx.toast(res.error || '끄지 못했어.', 'error');
           refresh();
@@ -284,12 +330,82 @@
       }
     });
 
+    async function startLogin(confirm) {
+      openAuthConsents.delete(item.id);
+      loggingIds.add(item.id);
+      refresh();
+      let res;
+      try {
+        res = await callLogin(ctx, item.id, confirm);
+      } finally {
+        loggingIds.delete(item.id);
+      }
+      if (res && res.needsConsent) {
+        openAuthConsents.set(item.id, { origin: res.origin || '', host: res.host || '', error: res.error || '' });
+        refresh();
+        return;
+      }
+      if (res && res.ok) {
+        ctx.toast(res.message || '로그인했어! 이제 이 연결을 쓸 수 있어.');
+      } else {
+        ctx.toast((res && res.error) || '로그인을 마치지 못했어.', 'error');
+      }
+      refresh();
+    }
+
+    const actionButtons = [];
+    if (login) {
+      if (loginBusy) {
+        actionButtons.push(ui.el('button', {
+          type: 'button',
+          className: 'btn btn-primary btn-sm',
+          text: '브라우저에서 로그인 중...',
+          disabled: true
+        }));
+        actionButtons.push(ui.el('button', {
+          type: 'button',
+          className: 'btn btn-ghost btn-sm',
+          text: '취소',
+          dataset: { focusKey: 'login-cancel:' + item.id },
+          onClick: async () => {
+            openAuthConsents.delete(item.id);
+            await callLogout(ctx, item.id);
+            ctx.toast('로그인을 취소했어.');
+            refresh();
+          }
+        }));
+      } else if (login.signedIn) {
+        actionButtons.push(ui.el('button', {
+          type: 'button',
+          className: 'btn btn-sm',
+          text: '로그아웃',
+          dataset: { focusKey: 'logout:' + item.id },
+          onClick: async () => {
+            openAuthConsents.delete(item.id);
+            const res = await callLogout(ctx, item.id);
+            if (res && res.ok === false) ctx.toast(res.error || '로그아웃하지 못했어.', 'error');
+            else ctx.toast((res && res.message) || '로그아웃했어. 다시 쓰려면 로그인해 줘.');
+            refresh();
+          }
+        }));
+      } else {
+        actionButtons.push(ui.el('button', {
+          type: 'button',
+          className: 'btn btn-primary btn-sm',
+          text: '로그인',
+          disabled: !item.enabled,
+          dataset: { focusKey: 'login:' + item.id },
+          onClick: () => startLogin()
+        }));
+      }
+    }
+
     const testBox = buildTestBox(item);
     const testBtn = ui.el('button', {
       type: 'button',
       className: 'btn btn-sm',
       text: '연결 확인',
-      disabled: testingIds.has(item.id),
+      disabled: testingIds.has(item.id) || loginBusy,
       dataset: { focusKey: 'test:' + item.id },
       onClick: async () => {
         testingIds.add(item.id);
@@ -308,6 +424,22 @@
         refresh();
       }
     });
+    actionButtons.push(testBtn);
+
+    const loginBadge = login
+      ? (login.signedIn
+        ? ui.el('span', { className: 'badge', text: '로그인됨' })
+        : (loginBusy ? ui.el('span', { className: 'badge badge-warn', text: '로그인 중' }) : null))
+      : null;
+
+    const loginHint = login && !login.signedIn
+      ? ui.el('p', {
+        className: 'field-help conn-login-hint',
+        text: !item.enabled
+          ? '위 스위치를 먼저 켜면 회사 계정으로 로그인할 수 있어.'
+          : '로그인을 누르면 기본 브라우저가 열려. CE몽 안에서는 비밀번호를 입력하지 않아.'
+      })
+      : null;
 
     const tools = Array.isArray(item.tools) ? item.tools : [];
     const unclassified = tools.filter((t) => t && t.classified === false).length;
@@ -324,8 +456,21 @@
         else openTools.delete(item.id);
       });
     } else {
-      toolsEl = ui.el('p', { className: 'field-help', text: '아직 도구 목록이 없어. 연결을 켜고 "연결 확인"을 눌러봐.' });
+      toolsEl = ui.el('p', {
+        className: 'field-help',
+        text: login && !login.signedIn
+          ? '회사 계정으로 로그인하면 도구 목록을 불러올 수 있어.'
+          : '아직 도구 목록이 없어. 연결을 켜고 "연결 확인"을 눌러봐.'
+      });
     }
+
+    const errorEl = item.error
+      ? ui.el('p', {
+        className: item.status === 'login' ? 'conn-note' : 'conn-error',
+        role: item.status === 'login' ? 'status' : 'alert',
+        text: item.error
+      })
+      : null;
 
     return ui.el('div', { className: 'conn-item' },
       ui.el('div', { className: 'conn-head' },
@@ -334,14 +479,17 @@
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
         ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : 'MCP' }),
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
+        loginBadge,
         ui.el('span', { className: 'switch' }, toggle)
       ),
       ui.el('p', { className: 'conn-target', text: targetLabel(item) }),
-      item.error ? ui.el('p', { className: 'conn-error', role: 'alert', text: item.error }) : null,
+      errorEl,
       item.note ? ui.el('p', { className: 'conn-note', role: 'note', text: item.note }) : null,
       consent.slot,
+      authConsentBox(item, startLogin),
       secretBlock(ctx, item, refresh),
-      ui.el('div', { className: 'input-row' }, testBtn),
+      ui.el('div', { className: 'input-row conn-actions' }, ...actionButtons),
+      loginHint,
       testBox,
       toolsEl
     );
@@ -439,10 +587,15 @@
           }
 
           const items = Array.isArray(res.items) ? res.items : [];
-          // 사라진 연결·슬롯의 임시 입력값은 메모리에서 비운다.
+          // 사라진 연결·슬롯의 임시 입력값과 동의 상자는 메모리에서 비운다.
+          const validIds = new Set(items.map((item) => item.id));
           const validKeys = new Set();
           for (const item of items) {
+            if (!item.enabled || (item.login && item.login.signedIn)) openAuthConsents.delete(item.id);
             for (const spec of secretSpecsOf(item)) validKeys.add(secretKey(item.id, spec.name || ''));
+          }
+          for (const id of Array.from(openAuthConsents.keys())) {
+            if (!validIds.has(id)) openAuthConsents.delete(id);
           }
           for (const k of Array.from(secretDrafts.keys())) {
             if (!validKeys.has(k)) secretDrafts.delete(k);

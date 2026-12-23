@@ -124,13 +124,19 @@ function registerIpc(d) {
   }));
   on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
 
-  // 연결 동의와 키는 전용 통로에서만 처리한다.
+  // 연결 동의와 키, 회사 계정 로그인은 전용 통로에서만 처리한다.
   on('connections:list', () => integrations.list());
   on('connections:setEnabled', ({ id, value }) => integrations.setEnabled(id, value));
   on('connections:setSecret', ({ id, value, name }) => integrations.setSecret(id, value, name));
   on('connections:test', (id) => integrations.test(id));
   on('connections:openFile', () => integrations.openFile());
   on('connections:reload', () => integrations.reload());
+  on('connections:login', (p) => {
+    const id = typeof p === 'string' ? p : p?.id;
+    const confirm = typeof p === 'object' && p ? p.confirm : undefined;
+    return integrations.login(id, confirm);
+  });
+  on('connections:logout', (p) => integrations.logout(typeof p === 'string' ? p : p?.id));
 
   // 설정과 앱
   on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has(), packs: packStatus() }));

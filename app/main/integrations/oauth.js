@@ -29,6 +29,12 @@ const trimSlash = (s) => String(s).replace(/\/+$/, '');
 const sameIssuer = (a, b) => typeof a === 'string' && typeof b === 'string' && trimSlash(a) === trimSlash(b);
 const printable = (s, max) => typeof s === 'string' && s.length > 0 && s.length <= max && /^[\x21-\x7e]+$/.test(s);
 const random = (bytes) => crypto.randomBytes(bytes).toString('base64url');
+function equalSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a, 'utf8');
+  const bb = Buffer.from(b, 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
 
 // 메타데이터에 적힌 주소는 https(내 PC만 http)이고 인증 서버와 같은 출처여야 한다.
 function endpoint(value, origin) {
@@ -52,12 +58,17 @@ async function getJson(fetch, url, { signal, method = 'GET', headers = {}, body 
 
 const tolerate = (signal) => (e) => { if (signal?.aborted) throw e; return null; };
 
-// WWW-Authenticate의 Bearer 매개변수(resource_metadata, scope)를 읽는다.
+// WWW-Authenticate의 Bearer 매개변수(resource_metadata, scope)만 읽는다.
 function parseChallenge(header) {
   const out = {};
   const text = String(header || '');
-  if (!/\bBearer\b/i.test(text)) return out;
-  for (const m of text.matchAll(/([A-Za-z_]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/g)) {
+  const bearer = /(?:^|,)\s*Bearer(?:\s+|$)/i.exec(text);
+  if (!bearer) return out;
+  let rest = text.slice(bearer.index + bearer[0].length);
+  // Bearer 뒤에 다른 인증 스킴(예: Basic realm=...)이 이어지면 그 앞에서 자른다.
+  const nextScheme = /,\s*[A-Za-z][A-Za-z0-9_-]*\s+(?=[A-Za-z_]+\s*=)/.exec(rest);
+  if (nextScheme) rest = rest.slice(0, nextScheme.index);
+  for (const m of rest.matchAll(/([A-Za-z_]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/g)) {
     const key = m[1].toLowerCase();
     if (!(key in out)) out[key] = (m[2] ?? m[3]).replace(/\\(.)/g, '$1');
   }
@@ -83,7 +94,7 @@ async function discoverResource(fetch, mcpUrl, signal) {
   if (challenge.resource_metadata) {
     try {
       const u = new URL(challenge.resource_metadata);
-      if (u.origin === target.origin && !u.username && !u.password) candidates.push(u.href);
+      if (secureUrl(u) && u.origin === target.origin && !u.username && !u.password && !u.hash) candidates.push(u.href);
     } catch { /* 이상한 안내는 무시하고 표준 위치를 본다. */ }
   }
   candidates.push(target.origin + '/.well-known/oauth-protected-resource' + path);
@@ -92,10 +103,11 @@ async function discoverResource(fetch, mcpUrl, signal) {
     const r = await getJson(fetch, url, { signal }).catch(tolerate(signal));
     if (!r?.ok || !object(r.json)) continue;
     const meta = r.json;
+    if (typeof meta.resource !== 'string' || /[?#\s]|\/\.\.?(\/|$)/.test(meta.resource)) throw fail(MSG.badMetadata);
     let resource;
     try { resource = new URL(meta.resource); } catch { throw fail(MSG.badMetadata); }
     // resource는 연결 주소와 같은 출처이고, 연결 주소를 포함하는 경로여야 한다.
-    if (typeof meta.resource !== 'string' || resource.origin !== target.origin || resource.search || resource.hash ||
+    if (!secureUrl(resource) || resource.origin !== target.origin || resource.username || resource.password || resource.search || resource.hash ||
       !(trimSlash(target.href) + '/').startsWith(trimSlash(resource.href) + '/')) throw fail(MSG.badMetadata);
     const strings = (v) => Array.isArray(v) ? v.filter((s) => typeof s === 'string') : [];
     return { resource: meta.resource, servers: strings(meta.authorization_servers), scopes: strings(meta.scopes_supported), challengeScope: challenge.scope };
@@ -105,7 +117,9 @@ async function discoverResource(fetch, mcpUrl, signal) {
 
 // 2단계: 인증 서버 메타데이터. OAuth(RFC 8414)와 OIDC 두 경로를 명세 순서대로 본다.
 async function discoverServer(fetch, issuer, signal) {
-  const url = new URL(issuer);
+  let url;
+  try { url = new URL(issuer); } catch { throw fail(MSG.badMetadata); }
+  if (!secureUrl(url) || url.username || url.password || url.search || url.hash) throw fail(MSG.insecure);
   const path = url.pathname === '/' ? '' : trimSlash(url.pathname);
   const list = path
     ? [url.origin + '/.well-known/oauth-authorization-server' + path, url.origin + '/.well-known/openid-configuration' + path,
@@ -113,15 +127,16 @@ async function discoverServer(fetch, issuer, signal) {
     : [url.origin + '/.well-known/oauth-authorization-server', url.origin + '/.well-known/openid-configuration'];
   for (const candidate of list) {
     const r = await getJson(fetch, candidate, { signal }).catch(tolerate(signal));
-    if (!r?.ok) continue;
+    if (!r?.ok || r.json === undefined) continue;
     const meta = r.json;
     if (!object(meta) || !sameIssuer(meta.issuer, issuer)) throw fail(MSG.badMetadata);
     const authorize = endpoint(meta.authorization_endpoint, url.origin);
     const token = endpoint(meta.token_endpoint, url.origin);
-    const register = meta.registration_endpoint === undefined ? null : endpoint(meta.registration_endpoint, url.origin);
+    const register = meta.registration_endpoint == null ? null : endpoint(meta.registration_endpoint, url.origin);
     // PKCE S256을 밝히지 않은 서버는 쓰지 않는다(명세: 없으면 거절).
     if (!Array.isArray(meta.code_challenge_methods_supported) || !meta.code_challenge_methods_supported.includes('S256')) throw fail(MSG.noPkce);
     if (Array.isArray(meta.response_types_supported) && !meta.response_types_supported.includes('code')) throw fail(MSG.badMetadata);
+    if (Array.isArray(meta.grant_types_supported) && !meta.grant_types_supported.includes('authorization_code')) throw fail(MSG.badMetadata);
     return { issuer: meta.issuer, authorize, token, register, iss: meta.authorization_response_iss_parameter_supported === true };
   }
   throw fail(MSG.noMetadata);
@@ -148,29 +163,42 @@ async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT
   let done = false;
   let timer;
   let onAbort;
-  const close = () => {
+  const close = (force = true) => {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
     server.close();
-    for (const s of sockets) s.destroy();
+    if (force) for (const s of sockets) s.destroy();
+    else server.closeIdleConnections?.();
   };
   const result = new Promise((resolve, reject) => {
     const finish = (fn, value) => { if (!done) { done = true; fn(value); } };
     server.on('request', (req, res) => {
-      const url = new URL(req.url, 'http://127.0.0.1');
+      let url;
+      try { url = new URL(req.url, 'http://127.0.0.1'); } catch { res.writeHead(400, { Connection: 'close' }).end(); return; }
       if (req.method !== 'GET' || url.pathname !== '/callback') { res.writeHead(404, { Connection: 'close' }).end(); return; }
       if (done) { page(res, 410, '이미 끝난 로그인이야. CE몽에서 다시 해 줘.'); return; }
       const q = url.searchParams;
       let error = '';
-      if (q.get('state') !== state) error = MSG.badState;
+      if (!equalSecret(q.get('state'), state)) error = MSG.badState;
       else if (q.get('error')) error = q.get('error') === 'access_denied' ? MSG.cancelled : MSG.notDone;
       else if (q.has('iss') ? !sameIssuer(q.get('iss'), issuer) : requireIss) error = MSG.badMetadata;
       else if (!printable(q.get('code'), 4096)) error = MSG.notDone;
-      page(res, error ? 400 : 200, error ? '로그인을 마치지 못했어. CE몽 화면을 확인해 줘.' : '로그인 끝! 이 창을 닫고 CE몽으로 돌아가도 돼.', close);
-      if (error) finish(reject, fail(error)); else finish(resolve, q.get('code'));
+      // 새 연결을 바로 막고, 브라우저가 안내 문구를 다 받은 뒤에 결과를 넘긴다.
+      done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      server.close();
+      let settled = false;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        if (error) reject(fail(error)); else resolve(q.get('code'));
+      };
+      res.once('close', settle);
+      page(res, error ? 400 : 200, error ? '로그인을 마치지 못했어. CE몽 화면을 확인해 줘.' : '로그인 끝! 이 창을 닫고 CE몽으로 돌아가도 돼.', settle);
     });
-    timer = setTimeout(() => { finish(reject, fail(MSG.timeout)); close(); }, timeoutMs);
-    onAbort = () => { finish(reject, fail(MSG.cancelled)); close(); };
+    timer = setTimeout(() => { finish(reject, fail(MSG.timeout)); close(true); }, timeoutMs);
+    onAbort = () => { finish(reject, fail(MSG.cancelled)); close(true); };
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   });
   result.catch(() => {});
@@ -194,7 +222,7 @@ function tokenCall(fetch, record, params, signal) {
   const body = new URLSearchParams({ ...params, client_id: record.clientId });
   const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
   if (record.clientSecret && record.authMethod === 'client_secret_post') body.set('client_secret', record.clientSecret);
-  else if (record.clientSecret) {
+  else if (record.clientSecret && record.authMethod !== 'none') {
     headers.Authorization = 'Basic ' + Buffer.from(encodeURIComponent(record.clientId) + ':' + encodeURIComponent(record.clientSecret)).toString('base64');
   }
   return getJson(fetch, record.tokenEndpoint, { method: 'POST', headers, body: body.toString(), signal });
@@ -208,14 +236,18 @@ async function register(fetch, server, redirectUri, signal) {
   });
   if (!r.ok || !object(r.json) || !printable(r.json.client_id, 500)) throw fail(MSG.register);
   const secret = printable(r.json.client_secret, 4096) ? r.json.client_secret : undefined;
-  return { clientId: r.json.client_id, clientSecret: secret, authMethod: secret ? (r.json.token_endpoint_auth_method || 'client_secret_basic') : 'none' };
+  const authMethod = typeof r.json.token_endpoint_auth_method === 'string'
+    ? r.json.token_endpoint_auth_method
+    : (secret ? 'client_secret_basic' : 'none');
+  return { clientId: r.json.client_id, clientSecret: secret, authMethod: secret ? authMethod : 'none' };
 }
 
 // 3단계: 브라우저 로그인 → 콜백 → 토큰 교환. 돌려주는 기록은 암호화 저장소에만 들어간다.
 async function authorize({ fetch, openBrowser, server, resource, clientId, scope, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
   const state = random(32);
-  const step = () => AbortSignal.any([signal, AbortSignal.timeout(stepMs)]);
+  const step = () => (signal ? AbortSignal.any([signal, AbortSignal.timeout(stepMs)]) : AbortSignal.timeout(stepMs));
   const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, timeoutMs, signal });
+  let callbackHandled = false;
   try {
     let client = { clientId, authMethod: 'none' };
     if (!clientId) {
@@ -225,26 +257,28 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
     const verifier = random(48);
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
     const url = new URL(server.authorize);
+    if (!secureUrl(url)) throw fail(MSG.insecure);
     const params = { response_type: 'code', client_id: client.clientId, redirect_uri: listener.redirectUri,
       code_challenge: challenge, code_challenge_method: 'S256', state, resource, ...(scope ? { scope } : {}) };
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     await openBrowser(url.href);
     const code = await listener.result;
+    callbackHandled = true;
     const record = { v: 1, issuer: server.issuer, resource, tokenEndpoint: server.token, ...client };
     const r = await tokenCall(fetch, record, {
       grant_type: 'authorization_code', code, redirect_uri: listener.redirectUri, code_verifier: verifier, resource
     }, step());
     if (!r.ok) throw fail(MSG.token);
     return { ...record, ...readTokens(r.json, now()) };
-  } finally { listener.close(); }
+  } finally { listener.close(!callbackHandled); }
 }
 
 // 갱신. 인증 서버가 거절(400/401)하면 다시 로그인해야 하므로 relogin 표시를 붙인다.
-async function refresh({ fetch, record, signal, now = Date.now() }) {
+async function refresh({ fetch, record, signal, now = Date.now }) {
   const r = await tokenCall(fetch, record, { grant_type: 'refresh_token', refresh_token: record.refresh, resource: record.resource }, signal);
   if ([400, 401].includes(r.status)) { const e = fail(MSG.expired); e.relogin = true; throw e; }
   if (!r.ok) throw new ConnectionError('인증 서버에 문제가 생겼어. 잠시 뒤에 다시 해줘.', r.status);
-  const next = readTokens(r.json, now);
+  const next = readTokens(r.json, typeof now === 'function' ? now() : now);
   return { ...record, ...next, refresh: next.refresh || record.refresh };
 }
 

@@ -70,11 +70,11 @@
 - 파일: `assets/cemong/cemong.js`, `petState.js`, `renderer/pet/`
 - 끝: 절전 모드에서 움직이지 않음, 업무 클릭을 막지 않음
 
-## 14. SSO/OAuth 로그인 MCP
-- 사람이 줄 것: 사내 MCP 서버의 OAuth/SSO 인증 방식(클라이언트 ID, 권한 범위, 사내 인증 서버 주소 `*.example.internal`)
-- 할 일: MCP 인증 흐름(PKCE 등)으로 토큰을 받아 Windows 암호화 저장소에 보관하고 만료 시 재로그인 안내. 토큰 원문은 파일·로그에 남기지 않음
-- 파일: `app/main/integrations/`, `app/main/secrets.js`, `app/renderer/settings/settings-connections.js`
-- 끝: 만료된 토큰은 친근한 재로그인 안내가 뜨고, 승인 규칙과 출처 제한은 기존과 동일하게 동작
+## 14. SSO/OAuth 로그인 MCP (완료 — 실사내 IdP 연동 확인만 남음)
+- 구현됨: MCP 표준 Authorization(2025-06-18 / 2025-11-25) — 401 `WWW-Authenticate` → RFC 9728 보호 자원 메타데이터 → OAuth(RFC 8414)/OIDC 인증 서버 메타데이터 → PKCE(`S256` 필수)·`state`·`resource` → 기본 브라우저(`shell.openExternal`, `https`만, 내 PC 예외) → `127.0.0.1` 1회 콜백(5분 제한) → 동적 등록/고정 `clientId` → 토큰 교환·자동 갱신(동시 1회)·재로그인 안내
+- 보안: 토큰·`client_secret`은 `secrets.js` DPAPI 저장소에 연결 주소와 인증 서버에 묶어 보관, 리다이렉트 차단, `connectionSession` 허용 목록(`allowedHosts`)·교차 도메인 동의 적용, 토큰 가림·로그아웃·종료 시 포트 정리
+- 연습·문서: 설정 화면 로그인/로그아웃 단추 및 가짜 백엔드, `scripts/fake-corp.js` 연습 OAuth 서버(`/mcp-oauth`, `/oauth`), `connections.fake.json`/`connections.example.json`, `docs/INTEGRATIONS.md`(Kerberos/NTLM 등 미지원 방식과 stdio MCP 대안 포함)
+- 남은 확인: 실제 사내 MCP 서버가 정해지면 `clientId`, `scopes`, `authServer`(`*.example.internal` 자리)를 넣어 종단 검증
 
 ## 15. OpenCode에 이미 설정된 MCP 활용
 - 사람이 줄 것: OpenCode 설정 파일에 등록된 MCP 목록(비밀값은 지우고 구조만)

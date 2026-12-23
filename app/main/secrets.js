@@ -3,12 +3,27 @@
 const fs = require('node:fs');
 const { safeStorage } = require('electron');
 
+const normIssuer = (s) => (typeof s === 'string' ? s.trim().replace(/\/+$/, '') : '');
+const oauthSlot = (id) => id + ':(oauth)';
+
 // LLM 키는 origin에, 연결별 키는 정규화한 연결 주소에 묶인다.
 function createSecrets(file, getOrigin = () => '') {
   const namedFile = file + '.connections';
   const readNamed = () => {
     try { return new Map(Object.entries(JSON.parse(safeStorage.decryptString(fs.readFileSync(namedFile))))); }
     catch { return new Map(); }
+  };
+  const writeNamed = (values, saved) => {
+    if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
+    if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+      return { ok: false, error: '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.' };
+    }
+    const tmp = namedFile + '.tmp';
+    try {
+      fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(Object.fromEntries(values))), { mode: 0o600 });
+      fs.renameSync(tmp, namedFile);
+    } finally { fs.rmSync(tmp, { force: true }); }
+    return { ok: true, saved };
   };
   const read = () => {
     try {
@@ -31,16 +46,31 @@ function createSecrets(file, getOrigin = () => '') {
     setNamed(name, binding, value) {
       const values = readNamed();
       if (value) values.set(name, { binding, value }); else values.delete(name);
-      if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
-      if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
-        return { ok: false, error: '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.' };
+      return writeNamed(values, Boolean(value));
+    },
+    // OAuth 토큰·client secret은 연결 주소(binding)와 인증 서버(authServer) 둘 다에 묶어 보관한다.
+    getOauth(id, binding, authServer) {
+      const v = readNamed().get(oauthSlot(id));
+      if (!v || v.binding !== binding || typeof v.authServer !== 'string' || !v.authServer || typeof v.value !== 'string') return '';
+      if (authServer && normIssuer(v.authServer) !== normIssuer(authServer)) return '';
+      return v.value;
+    },
+    hasOauthAtDifferentBinding(id, binding, authServer) {
+      const v = readNamed().get(oauthSlot(id));
+      if (!v?.value) return false;
+      return v.binding !== binding || Boolean(authServer && normIssuer(v.authServer) !== normIssuer(authServer));
+    },
+    setOauth(id, binding, authServer, value) {
+      const values = readNamed();
+      const key = oauthSlot(id);
+      if (value) {
+        const issuer = normIssuer(authServer);
+        if (!binding || !issuer) return { ok: false, error: '연결 주소와 인증 서버 정보가 필요해.' };
+        values.set(key, { binding, authServer: issuer, value });
+      } else {
+        values.delete(key);
       }
-      const tmp = namedFile + '.tmp';
-      try {
-        fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(Object.fromEntries(values))), { mode: 0o600 });
-        fs.renameSync(tmp, namedFile);
-      } finally { fs.rmSync(tmp, { force: true }); }
-      return { ok: true, saved: Boolean(value) };
+      return writeNamed(values, Boolean(value));
     },
     clearAll() {
       for (const target of [file, namedFile, namedFile + '.tmp']) fs.rmSync(target, { force: true });

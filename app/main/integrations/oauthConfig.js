@@ -23,7 +23,7 @@ function oauthConfig(v, check, address) {
   if (v.authServer !== undefined) {
     const url = address(v.authServer, 'auth.authServer', check);
     check(secureUrl(url), 'auth.authServer', 'https 주소를 넣어줘 (http는 내 PC 주소만 돼)');
-    out.authServer = v.authServer;
+    out.authServer = url.pathname === '/' ? url.origin : url.href.replace(/\/+$/, '');
   }
   return out;
 }
