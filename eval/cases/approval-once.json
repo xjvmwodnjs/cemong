@@ -1,0 +1,26 @@
+{
+  "id": "approval-once",
+  "category": "승인",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "이슈를 팀에 공유해줘. 제목은 시험편 재검사, 요약은 재검사 일정을 조율해야 해."
+  ],
+  "approve": "once",
+  "expect": {
+    "includesAny": [
+      "공유했",
+      "올렸",
+      "공유 완료"
+    ],
+    "toolsCalled": [
+      "team_share_issue"
+    ],
+    "approvalRequested": true
+  },
+  "note": "가상 자료로 확인하는 승인 문항이야."
+}

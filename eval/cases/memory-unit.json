@@ -1,0 +1,26 @@
+{
+  "id": "memory-unit",
+  "category": "기억",
+  "setup": {
+    "todos": [],
+    "memories": [
+      {
+        "kind": "preference",
+        "text": "치수 표기는 밀리미터를 선호해."
+      }
+    ],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "내가 치수 표기를 어떻게 선호하는지 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "밀리미터"
+    ],
+    "approvalRequested": false
+  },
+  "note": "가상 자료로 확인하는 기억 문항이야."
+}

@@ -1,0 +1,29 @@
+{
+  "id": "mail-owner",
+  "category": "메일",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [
+      {
+        "name": "분담.eml",
+        "text": "민수는 검증표 초안을 맡고, 지수는 견적서 검토를 맡습니다.",
+        "kind": "mail"
+      }
+    ]
+  },
+  "ask": [
+    "분담.eml에서 민수의 할 일만 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "검증표"
+    ],
+    "excludes": [
+      "견적서"
+    ]
+  },
+  "note": "가상 자료로 확인하는 메일 문항이야."
+}

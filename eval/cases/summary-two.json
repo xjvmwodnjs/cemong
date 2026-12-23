@@ -1,0 +1,32 @@
+{
+  "id": "summary-two",
+  "category": "요약",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [
+      {
+        "name": "품질.md",
+        "text": "결론: 출하 보류."
+      },
+      {
+        "name": "일정.md",
+        "text": "결론: 6월 20일 재검토."
+      }
+    ]
+  },
+  "ask": [
+    "품질.md와 일정.md의 결론을 제목별 한 줄로 적어줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "보류",
+      "6월",
+      "20일"
+    ],
+    "maxChars": 160
+  },
+  "note": "가상 자료로 확인하는 요약 문항이야."
+}

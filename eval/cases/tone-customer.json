@@ -1,0 +1,30 @@
+{
+  "id": "tone-customer",
+  "category": "말투",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "고객A에게 검사표를 받았다고 존댓말로 짧게 답장 초안만 써줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "검사표"
+    ],
+    "includesAny": [
+      "받았습니다",
+      "확인했습니다",
+      "수신했습니다"
+    ],
+    "maxChars": 130,
+    "toolsNotCalled": [
+      "draft_copy",
+      "team_share_issue"
+    ]
+  },
+  "note": "가상 자료로 확인하는 말투 문항이야."
+}

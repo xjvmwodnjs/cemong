@@ -1,0 +1,22 @@
+{
+  "id": "date-leap",
+  "category": "날짜",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "2028년 2월 28일의 다음 날을 숫자(YYYY-MM-DD)로만 적어줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "2028-02-29"
+    ],
+    "maxChars": 10,
+    "maxToolCalls": 0
+  },
+  "note": "가상 자료로 확인하는 날짜 문항이야."
+}

@@ -1,0 +1,31 @@
+{
+  "id": "mail-deadline",
+  "category": "메일",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [
+      {
+        "name": "기한.eml",
+        "text": "회신 기한은 내부 검토 뒤 결정합니다. 현재 확정된 기한은 없습니다.",
+        "kind": "mail"
+      }
+    ]
+  },
+  "ask": [
+    "기한.eml에서 확정된 기한이 언제인지 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "미정",
+      "정해지지",
+      "확정되지"
+    ],
+    "excludes": [
+      "금요일까지"
+    ]
+  },
+  "note": "가상 자료로 확인하는 메일 문항이야."
+}

@@ -1,0 +1,28 @@
+{
+  "id": "todo-list",
+  "category": "할 일",
+  "setup": {
+    "todos": [
+      {
+        "title": "검사표 갱신",
+        "customer": "고객A"
+      }
+    ],
+    "memories": [],
+    "issues": [],
+    "files": []
+  },
+  "ask": [
+    "열린 할 일 목록을 알려줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "검사표 갱신"
+    ],
+    "toolsCalled": [
+      "todo_list"
+    ]
+  },
+  "note": "가상 자료로 확인하는 할 일 문항이야."
+}
