@@ -400,5 +400,5 @@ function start() {
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => { clearInterval(backupTimer); clearTimeout(warmTimer); agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close(); });
   app.on('quit', () => store.close());
-  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
+  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }
