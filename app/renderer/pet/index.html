@@ -16,15 +16,23 @@
       <span class="pet-bubble-tail" aria-hidden="true"></span>
     </section>
 
+    <div id="focusPill" class="pet-focus-pill hidden" aria-hidden="true">
+      <span class="pet-focus-dot" aria-hidden="true"></span>
+      <span id="focusLabel" class="pet-focus-label hidden"></span>
+      <span id="focusTime" class="pet-focus-time"></span>
+    </div>
+
     <div id="petWrap" class="pet-wrap" role="button" tabindex="0" aria-label="CE몽, 왼쪽 클릭하면 대화창이 열리고 오른쪽 클릭하면 메뉴가 열려">
       <div id="dropRing" class="pet-drop-ring" aria-hidden="true"></div>
       <canvas id="petCanvas" class="pet-canvas" width="150" height="150"></canvas>
     </div>
   </main>
 
+  <script src="../../assets/cemong/cemong-extras.js"></script>
   <script src="../../assets/cemong/cemong.js"></script>
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="pet-life.js"></script>
   <script src="pet.js"></script>
 </body>
 </html>
