@@ -333,7 +333,10 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, 
       closing = (async () => {
         const interrupt = Promise.resolve().then(() => pending?.close());
         // 시작 도중 닫기 요청을 놓친 실행기도 시작이 끝날 때 다시 정리한다.
-        await Promise.allSettled([starting, interrupt]);
+        // 시작이 어딘가에서 막혀도 종료는 끝나야 하므로 3초까지만 기다린다. 늦게 깨어난 시작은 checkClosed가 정리한다.
+        let timer;
+        await Promise.race([Promise.allSettled([starting, interrupt]), new Promise((r) => { timer = setTimeout(r, 3000); })]);
+        clearTimeout(timer);
         const live = transport;
         transport = null;
         await Promise.allSettled([mcp.stop(), Promise.resolve().then(() => live?.close())]);
