@@ -11,6 +11,19 @@
       "tools": { "search": "read", "create_page": "write", "delete_page": "off" }
     },
     {
+      "id": "sso_wiki",
+      "label": "사내 SSO 위키",
+      "url": "https://sso-mcp.example.internal/mcp",
+      "timeoutSec": 20,
+      "auth": {
+        "type": "oauth",
+        "clientId": "cemong-mcp-client",
+        "scopes": ["mcp:read"],
+        "authServer": "https://sso.example.internal"
+      },
+      "tools": { "search": "read", "create_page": "write" }
+    },
+    {
       "id": "local1",
       "label": "내 PC 도구",
       "command": "C:\\tools\\server.exe",

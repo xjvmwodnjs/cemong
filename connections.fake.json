@@ -12,6 +12,20 @@
         "wiki_search": "read",
         "wiki_get": "read"
       }
+    },
+    {
+      "id": "fake_oauth_mcp",
+      "label": "연습 SSO 위키 MCP",
+      "url": "http://127.0.0.1:43100/mcp-oauth",
+      "timeoutSec": 5,
+      "auth": {
+        "type": "oauth",
+        "scopes": ["mcp:read", "mcp:write"]
+      },
+      "tools": {
+        "wiki_search": "read",
+        "wiki_get": "read"
+      }
     }
   ],
   "api": [

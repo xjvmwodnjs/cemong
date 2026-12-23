@@ -323,3 +323,20 @@ test('붙여 넣은 비밀값 안내는 비밀값을 넣고 나면 사라진다'
     assert.deepEqual(integrations.list().errors, []);
   } finally { integrations.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('비밀값 파일이 깨져도 새 비밀값을 저장할 수 있고, 깨진 파일은 따로 남는다', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-secret-'));
+  try {
+    const file = path.join(dir, 'secret.bin');
+    assert.equal(testSecrets(file).setNamed('a', 'https://a.example.internal', 'value-12345').ok, true);
+    const named = fs.readdirSync(dir).find((n) => n !== 'secret.bin');
+    fs.writeFileSync(path.join(dir, named), '깨진 내용');
+    const secrets = testSecrets(file);
+    assert.equal(secrets.setNamed('b', 'https://b.example.internal', 'value-67890').ok, true);
+    assert.equal(secrets.getNamed('b', 'https://b.example.internal'), 'value-67890');
+    assert.ok(fs.existsSync(path.join(dir, named + '.broken')));
+    secrets.clearAll();
+    assert.deepEqual(fs.readdirSync(dir), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -24,13 +24,14 @@ CE몽에 사내 REST API와 MCP 서버를 붙이는 법입니다. 코드를 고�
    npm run fake-corp
    ```
 
-   화면에 `http://127.0.0.1:43100`(REST `/api/v1`, MCP `/mcp`)과 **연습용 Bearer 토큰**이 출력됩니다.
+   화면에 `http://127.0.0.1:43100`(REST `/api/v1`, MCP `/mcp`, OAuth MCP `/mcp-oauth`, 연습 OAuth `/oauth`)과 **연습용 Bearer 토큰**이 출력됩니다.
 2. 설정 → **사내 연결 (API · MCP)** → **연결 파일 열기**로 `connections.json`을 열고, 배포본의 `connections.fake.json` 내용을 복사해 붙여 넣습니다.
-3. 설정 화면에서 **다시 읽기**를 누르면 `연습 이슈 API`와 `연습 위키 MCP`가 나타납니다.
-4. 각 연결을 켜고(내 파일이므로 대상 확인에서 **네, 켤래**), 비밀 칸에 1단계에서 출력된 Bearer 토큰을 붙여 넣어 **비밀 저장**을 누릅니다.
+3. 설정 화면에서 **다시 읽기**를 누르면 `연습 이슈 API`, `연습 위키 MCP`, `연습 SSO 위키 MCP`가 나타납니다.
+4. 각 연결을 켜고(내 파일이므로 대상 확인에서 **네, 켤래**), Bearer 연결은 비밀 칸에 1단계에서 출력된 토큰을 넣어 **비밀 저장**을 누릅니다.
+   - `연습 SSO 위키 MCP`는 비밀 칸 대신 **로그인** 단추가 뜹니다. **로그인**을 누르면 기본 브라우저에 연습용 사내 로그인 화면이 열리고, **연습 계정으로 로그인**을 누르면 자동으로 CE몽에 돌아와 연결됩니다.
 5. **연결 확인**을 누르면:
    - `연습 이슈 API`: `/health`로 확인되어 "연결됐어."와 마지막 확인 시각이 뜹니다. GET 목록·상세, POST 검색(`risk: "read"`), EUC-KR 한글 공지, 댓글 등록(`risk: "external"`, 매번 승인), 401/500/느린 응답 경로까지 들어 있습니다.
-   - `연습 위키 MCP`: 조회 도구 2개(`wiki_search`, `wiki_get`), 분류 안 된 쓰기 도구 1개(`memo_create` → 안전하게 `external` 승인), 그리고 형식이 낯선 도구 1개(`broken_schema_tool`)가 건너뛰어져 카드 안내(`note`)에 표시됩니다.
+   - `연습 위키 MCP` / `연습 SSO 위키 MCP`: 조회 도구 2개(`wiki_search`, `wiki_get`), 분류 안 된 쓰기 도구 1개(`memo_create` → 안전하게 `external` 승인), 그리고 형식이 낯선 도구 1개(`broken_schema_tool`)가 건너뛰어져 카드 안내(`note`)에 표시됩니다.
 
 ## MCP 서버 5분에 붙이기
 
@@ -71,6 +72,52 @@ stdio 실행 프로그램(`command`) 규칙:
 - `.exe` 파일이거나 `node`·`python`의 절대 경로만 허용됩니다(셸 없이 직접 실행).
 - stdio에는 `auth`, `headers`, `secretHeaders`를 쓸 수 없으며, 대신 `env`(일반 환경 변수)와 `secretEnv`(비밀 환경 변수)를 씁니다.
 - `PATH`, `COMSPEC`, `SYSTEMROOT`, `WINDIR`, `NODE_OPTIONS`, `ELECTRON_RUN_AS_NODE`, `LD_PRELOAD` 같은 시스템·실행기 환경 변수는 덮어쓸 수 없습니다.
+
+## 회사 계정 로그인(OAuth / SSO) MCP 붙이기
+
+MCP 표준 인증(Authorization, 명세 2025-06-18 / 2025-11-25)을 지원하는 원격 MCP 서버는 API 키 대신 회사 계정(OAuth/SSO)으로 로그인할 수 있습니다.
+
+```json
+{
+  "schema": 1,
+  "mcp": [
+    {
+      "id": "sso_wiki",
+      "label": "사내 SSO 위키",
+      "url": "https://sso-mcp.example.internal/mcp",
+      "timeoutSec": 20,
+      "auth": {
+        "type": "oauth",
+        "clientId": "cemong-mcp-client",
+        "scopes": ["mcp:read"],
+        "authServer": "https://sso.example.internal"
+      },
+      "tools": { "search": "read", "create_page": "write" }
+    }
+  ]
+}
+```
+
+동작과 보안 규칙:
+- `clientId`, `scopes`, `authServer`는 모두 선택 항목입니다. `clientId`가 없으면 동적 클라이언트 등록(RFC 7591)을 시도하고, 서버가 지원하지 않으면 **"관리자에게 clientId를 받아 줘"**라고 안내합니다. `clientSecret`이나 토큰은 파일에 적지 않습니다.
+- 원격 MCP와 인증 서버는 **`https://`만** 허용됩니다(`http://`는 내 PC 연습 서버 `127.0.0.1`·`localhost`·`[::1]`만 예외).
+- 메타데이터(RFC 9728 보호 자원 → OAuth RFC 8414 / OIDC 인증 서버)로 찾은 인증 서버도 팀 정책의 허용 목록(`connections.allowedHosts`)을 통과해야 합니다. 연결 서버와 인증 서버 주소가 다르면 로그인 전에 인증 주소를 보여 주고 동의를 받습니다.
+- **PKCE(`S256`)는 필수**이며, `state`와 `resource`를 함께 확인합니다. PKCE를 지원하지 않거나 `issuer`·`resource`가 맞지 않는 서버는 로그인을 중단합니다.
+- 로그인은 사용자가 연결 카드의 **로그인** 단추를 눌렀을 때만 시작합니다(저절로 브라우저를 열지 않음). 앱 안에 로그인 창을 띄우지 않고 **Windows 기본 브라우저**만 열며, `127.0.0.1` 임의 포트에서 5분 제한으로 콜백을 한 번만 받고 포트를 닫습니다.
+- 받은 토큰과 동적 등록 `client_secret`은 Windows 암호화 저장소(DPAPI)에 연결 주소와 인증 서버 주소에 묶어 보관합니다. 만료가 가까워지거나 401이 오면 자동으로 한 번만 갱신하고, 갱신이 거절되면 토큰을 지우고 **"다시 로그인해 줘"**라고 안내합니다.
+- 토큰·비밀값은 모델·화면·로그·진단 보고서에 나오지 않으며, 리다이렉트를 따라 다른 주소로 보내지 않습니다.
+
+### 안 되는 것과 대안 (사내 전용 인증)
+
+CE몽은 MCP 표준 OAuth 2.1(Authorization Code + PKCE S256)만 직접 지원합니다. 아래 같은 사내 전용 인증 방식은 CE몽 안에 따로 만들지 않습니다.
+
+- **Kerberos / NTLM / Windows 통합 인증(Negotiate)**
+- **브라우저 쿠키 복사·스크래핑이나 사내 전용 비표준 SAML·폼 로그인**
+- **클라이언트 인증서(.pfx) 기반 상호 TLS(mTLS) 전용 커스텀 프로토콜**
+
+**대안 — 직접 실행형(stdio) MCP로 감싸기:**
+- 사내 인증을 처리할 수 있는 사내 도구·래퍼 프로그램(`.exe` 또는 로컬 `node`/`python` 스크립트)을 **직접 실행형(stdio) MCP**(`command` + `args`)로 연결하세요.
+- 이렇게 감싸면 인증 절차는 사내 래퍼가 담당하고, CE몽은 도구 목록·위험 분류(`tools`)·승인 카드·가림 규칙을 그대로 적용할 수 있습니다.
 
 ## REST API 10분에 붙이기 (API 문서만 있으면)
 
@@ -146,7 +193,7 @@ API 문서에서 네 가지만 찾으면 됩니다.
 |---|---|---|
 | `id` | 공통 (필수) | 영문·숫자·`_`·`-` 1~80자. 파일 전체에서 유일해야 함 |
 | `label` | 공통 | 화면에 보일 이름(생략 시 `id`) |
-| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header", "header"?: "..." }`. 값은 파일에 넣지 않음 (`basic`은 설정 비밀 칸에 `아이디:비밀번호` 형식) |
+| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header" \| "oauth", ... }`. `oauth`는 원격 MCP 전용(`clientId?`, `scopes?`, `authServer?`만 지정, 비밀값 금지). 나머지는 설정 비밀 칸에 입력(`basic`은 `아이디:비밀번호`) |
 | `headers` | API · 원격 MCP | 고정 일반 헤더 객체(예: `{ "X-Client": "cemong" }`). 비밀처럼 보이는 이름(`Authorization`, `Cookie`, `*-Key`, `*-Token`, `*-Secret` 등)은 평문 저장 금지. `"{secret}"`으로 두면 비밀 칸으로 바뀜. 전송 예약 헤더(`Host`, `Content-*`, `Accept`, `Origin`, `Proxy-*`, `Sec-*`, `Mcp-*` 등) 금지 |
 | `secretHeaders` | API · 원격 MCP | 비밀 헤더 이름 배열(예: `["X-Tenant-Key"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
 | `env` | stdio MCP | 고정 일반 환경 변수 객체(예: `{ "LOG_LEVEL": "info" }`). 비밀처럼 보이는 이름은 평문 저장 금지(`"{secret}"` 또는 `secretEnv` 사용) |
@@ -207,6 +254,8 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | 목록이 비어 있음 | 파일이 올바른 JSON인지, **다시 읽기**를 눌렀는지 |
 | 카드 맨 위에 오류 줄 | 그 항목의 이름과 필드 규칙을 확인하세요. 나머지는 정상 동작합니다 |
 | "비밀 필요" 배지 | 그 연결의 해당 비밀 칸에 값을 넣고 **비밀 저장** |
+| "로그인 필요" 배지 / "다시 로그인해 줘" | 연결 카드의 **로그인** 단추를 눌러 기본 브라우저에서 회사 계정 로그인. 다른 주소 인증 서버라면 주소를 확인하고 동의 |
+| "관리자에게 clientId를 받아 줘" | 인증 서버가 동적 등록을 지원하지 않음. 팀 관리자에게 받은 `clientId`를 `auth.clientId`에 적고 **다시 읽기** |
 | "형식이 낯선 도구 N개를 건너뛰었어" | MCP 서버의 일부 도구 스키마가 규격(`object`)과 달라 건너뛴 안내입니다. 정상 도구는 그대로 쓸 수 있습니다 |
 | 연결 확인 실패 | 같은 카드의 **연결 확인**(마지막 확인 결과·시각 표시) → 안 되면 설정 → **진단** → **지금 점검** → **결과 복사** 해서 팀장에게 |
 | 도구가 안 보임 | `tools`에서 `off`로 두지 않았는지, 설정 → 볼 수 있는 것의 "사내 연결 도구"가 켜져 있는지 |

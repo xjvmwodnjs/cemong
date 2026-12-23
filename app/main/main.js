@@ -12,6 +12,7 @@ const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
 const { loadConnections } = require('./integrations/schema');
+const { secureUrl } = require('./integrations/oauthConfig');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -228,12 +229,16 @@ function start() {
   const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
-  // 연결 전용 세션에는 켜진 연결의 출처만 열어 둔다.
+  // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
   const integrations = createIntegrations({
     file: path.join(data, 'connections.json'),
     teamFiles: DEMO ? [] : connectionTeamFiles(),
     config, secrets, active: !DEMO, openPath: (file) => shell.openPath(file),
+    openExternal: (url) => {
+      try { if (!secureUrl(new URL(url))) return Promise.resolve(false); } catch { return Promise.resolve(false); }
+      return shell.openExternal(url);
+    },
     fetch: (url, options) => connectionSession.fetch(url, options),
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
@@ -333,12 +338,15 @@ function start() {
       agent.stop();
       agent.forget('main');
       store.wipe();
-      secrets.clearAll();
+      // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
+      let secretError = null;
+      try { secrets.clearAll(); } catch (e) { secretError = e; }
       integrations.wipe();
       opened.cleanArtifacts();
       cleanConfigArtifacts(path.join(data, 'settings.json'));
       log.clearAll();
       bus.emit('data', { kind: 'all' });
+      if (secretError) throw secretError;
     },
     async testLlm() {
       if (policyBroken()) return { ok: false, error: POLICY_BLOCKED };

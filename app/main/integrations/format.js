@@ -165,7 +165,7 @@ function isHostAllowed(entry, policy, preferences) {
 }
 
 // 화면 목록용 항목을 만든다. 비밀값 원문은 절대 포함하지 않는다.
-function formatListItem(state, { enabled, secrets, keys }) {
+function formatListItem(state, { enabled, secrets, keys, login }) {
   const { entry: e, status, error, note, lastTest, list } = state;
   const secretList = (e.secretSpecs || []).map((spec) => ({
     name: spec.name,
@@ -182,6 +182,7 @@ function formatListItem(state, { enabled, secrets, keys }) {
     needsSecret: e.requiresSecret,
     hasSecret: e.requiresSecret ? secretList.every((s) => s.set) : false,
     secrets: secretList,
+    ...(login ? { login: { needed: Boolean(login.needed), signedIn: Boolean(login.signedIn), busy: Boolean(login.busy) } } : {}),
     status,
     error: mask(error, keys),
     note: mask(note, keys),

@@ -465,6 +465,14 @@ function createDiagnose({
           fix: '설정 화면의 연결 탭에서 필요한 인증 키를 입력해 줘.'
         };
       }
+      const needLogin = enabled.filter((x) => x.login?.needed);
+      if (needLogin.length) {
+        return {
+          status: 'warn',
+          detail: `회사 계정 로그인이 필요한 연결이 ${needLogin.length}개 있어(${needLogin.map((x) => x.label || x.id).slice(0, 3).join(', ')}).`,
+          fix: '설정 화면의 사내 연결에서 해당 연결의 "로그인"을 눌러 줘.'
+        };
+      }
       return { status: 'ok', detail: `활성 연결 ${enabled.length}개 정상` };
     }, '설정 화면에서 외부 연결 상태를 확인해 줘.'));
 

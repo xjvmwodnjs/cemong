@@ -3,12 +3,52 @@
 const fs = require('node:fs');
 const { safeStorage } = require('electron');
 
+const normIssuer = (s) => (typeof s === 'string' ? s.trim().replace(/\/+$/, '') : '');
+const oauthSlot = (id) => id + ':(oauth)';
+
 // LLM 키는 origin에, 연결별 키는 정규화한 연결 주소에 묶인다.
 function createSecrets(file, getOrigin = () => '') {
   const namedFile = file + '.connections';
-  const readNamed = () => {
+  const readNamed = (strict = false) => {
     try { return new Map(Object.entries(JSON.parse(safeStorage.decryptString(fs.readFileSync(namedFile))))); }
-    catch { return new Map(); }
+    catch (err) {
+      if (strict && err.code !== 'ENOENT') throw err;
+      return new Map();
+    }
+  };
+  // 읽기 오류(잠금·권한)는 그대로 알린다. 내용이 깨져 풀 수 없는 파일은 따로 치워 두고 새로 시작한다.
+  // 그러지 않으면 새 비밀값을 영영 저장할 수 없다.
+  const readForChange = () => {
+    try { return readNamed(true); } catch (err) {
+      if (err.code && /^E[A-Z]+$/.test(err.code)) throw err;
+      fs.renameSync(namedFile, namedFile + '.broken');
+      return new Map();
+    }
+  };
+  const changeNamed = (key, entry) => {
+    try {
+      const values = readForChange();
+      if (entry) values.set(key, entry);
+      else values.delete(key);
+      return writeNamed(values, Boolean(entry));
+    } catch {
+      const action = entry ? '저장하지' : '지우지';
+      return { ok: false, error: '비밀값을 ' + action + ' 못했어. 저장소 사용 권한과 파일 상태를 확인해 줘.' };
+    }
+  };
+  const writeNamed = (values, saved) => {
+    if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
+    if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+      return { ok: false, error: saved
+        ? '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.'
+        : '이 PC에서 암호화 저장을 못 써서 비밀값을 지우지 못했어.' };
+    }
+    const tmp = namedFile + '.tmp';
+    try {
+      fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(Object.fromEntries(values))), { mode: 0o600 });
+      fs.renameSync(tmp, namedFile);
+    } finally { fs.rmSync(tmp, { force: true }); }
+    return { ok: true, saved };
   };
   const read = () => {
     try {
@@ -29,21 +69,31 @@ function createSecrets(file, getOrigin = () => '') {
       return Boolean(v?.value && v.binding !== binding);
     },
     setNamed(name, binding, value) {
-      const values = readNamed();
-      if (value) values.set(name, { binding, value }); else values.delete(name);
-      if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
-      if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
-        return { ok: false, error: '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.' };
-      }
-      const tmp = namedFile + '.tmp';
-      try {
-        fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(Object.fromEntries(values))), { mode: 0o600 });
-        fs.renameSync(tmp, namedFile);
-      } finally { fs.rmSync(tmp, { force: true }); }
-      return { ok: true, saved: Boolean(value) };
+      return changeNamed(name, value ? { binding, value } : null);
+    },
+    // OAuth 토큰·client secret은 연결 주소(binding)와 인증 서버(authServer) 둘 다에 묶어 보관한다.
+    getOauth(id, binding, authServer) {
+      const v = readNamed().get(oauthSlot(id));
+      if (!v || v.binding !== binding || typeof v.authServer !== 'string' || !v.authServer || typeof v.value !== 'string') return '';
+      if (authServer && normIssuer(v.authServer) !== normIssuer(authServer)) return '';
+      return v.value;
+    },
+    hasOauthAtDifferentBinding(id, binding, authServer) {
+      const v = readNamed().get(oauthSlot(id));
+      if (!v?.value) return false;
+      return v.binding !== binding || Boolean(authServer && normIssuer(v.authServer) !== normIssuer(authServer));
+    },
+    setOauth(id, binding, authServer, value) {
+      const issuer = normIssuer(authServer);
+      if (value && (!binding || !issuer)) return { ok: false, error: '연결 주소와 인증 서버 정보가 필요해.' };
+      return changeNamed(oauthSlot(id), value ? { binding, authServer: issuer, value } : null);
     },
     clearAll() {
-      for (const target of [file, namedFile, namedFile + '.tmp']) fs.rmSync(target, { force: true });
+      try {
+        for (const target of [file, namedFile + '.tmp', namedFile + '.broken', namedFile]) fs.rmSync(target, { force: true });
+      } catch (cause) {
+        throw Object.assign(new Error('저장된 비밀값을 모두 지우지 못했어. 저장소 사용 권한과 파일 상태를 확인해 줘.', { cause }), { code: 'SECRETS_CLEAR_FAILED' });
+      }
     },
     setApiKey(key) {
       const clean = String(key || '').trim();

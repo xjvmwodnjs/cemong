@@ -121,7 +121,9 @@
         setSecret: connFn('setSecret'),
         test: connFn('test'),
         openFile: connFn('openFile'),
-        reload: connFn('reload')
+        reload: connFn('reload'),
+        login: connFn('login'),
+        logout: connFn('logout')
       },
       // 진단과 기록 폴더. 같은 이유로 감싼다.
       diagnose: async () => (api && api.app && api.app.diagnose ? api.app.diagnose() : { ok: false, error: '이 실행에서는 진단이 아직 준비 안 됐어. 최신 배포본에서 쓸 수 있어!' }),
