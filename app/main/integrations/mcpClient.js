@@ -322,8 +322,13 @@ function createMcpClient({
     },
     call: (name, args, options) => invoke('tools/call', { name, arguments: args }, { ...options, read: options?.read === true }),
     sensitive() {
-      const values = current?.endpoint ? [...new URL(current.endpoint).searchParams.values()] : [];
-      return [...values, current?.sessionId].filter(Boolean);
+      const url = current?.endpoint ? new URL(current.endpoint) : null;
+      const values = url ? [...url.searchParams.values()] : [];
+      for (const pair of (url?.search.slice(1) || '').split('&')) {
+        const separator = pair.indexOf('=');
+        if (separator !== -1) values.push(pair.slice(separator + 1));
+      }
+      return [...values, current?.sessionId].filter((value) => value?.length >= 4);
     },
     close() {
       closed = true;
