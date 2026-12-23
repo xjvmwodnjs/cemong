@@ -1,8 +1,8 @@
 'use strict';
 // 화면 ↔ 메인 연결. 모든 응답은 {ok, ...} 모양이고, 실패해도 예외 대신 친근한 문장을 돌려준다.
-const { ipcMain, dialog, BrowserWindow, app, clipboard } = require('electron');
 const fs = require('node:fs/promises');
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
+const { ACCELERATORS } = require('./shortcuts');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -14,7 +14,8 @@ function flatten(obj, prefix = '', out = {}) {
 const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
 
 function registerIpc(d) {
-  const { store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations, packStatus } = d;
+  const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -37,17 +38,44 @@ function registerIpc(d) {
   on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));
 
   // 대화
-  on('chat:send', ({ text, session }) => {
-    if (agent.busy()) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
-    agent.run({ text, session: session || 'main', send: actions.chatEvent });
-    return { ok: true };
+  on('chat:send', ({ text, session = 'main', feedIds }) => {
+    if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
+    if (typeof session !== 'string' || !session.trim() || session.length > 120) return { ok: false, error: '대화 이름을 확인해 줘.' };
+    if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 3 ||
+      Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
+      return { ok: false, error: '자료는 세 개까지 붙일 수 있어. 골라서 다시 보내줘.' };
+    }
+    const result = agent.launch({ text: text.trim(), session, feedIds, send: actions.chatEvent });
+    return result.ok ? { ok: true } : result;
   });
+  on('chat:prepare', () => { void agent.prepare(); });
   on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards() }));
   on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
   on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
   on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); agent.forget(s); });
   on('chat:typing', (typing) => { if (!agent.busy()) bus.emit(typing === true ? 'listening' : 'listening_end'); });
   on('approval:respond', ({ id, decision }) => ({ ok: gate.respond(id, decision) }));
+
+  on('today:get', () => ({ ok: true, item: today.get() }));
+  on('focus:start', (p) => focus.start(p));
+  on('focus:stop', () => { focus.resume(); return { ok: true, item: focus.stop() }; });
+  on('focus:get', () => ({ ok: true, item: focus.get() }));
+  on('care:get', () => ({ ok: true, item: care.get() }));
+  on('care:pat', () => ({ ok: true, item: pat() }));
+  on('quick:open', (_p, e) => {
+    actions.quickOpen(e.sender === windows.pet()?.webContents ? 'pet' : 'menu');
+  });
+  on('quick:close', () => windows.hideQuick());
+  on('quick:resize', (height) => {
+    if (!Number.isInteger(height) || height < 120 || height > 520) return { ok: false, error: '빠른 창 높이는 120~520 사이로 골라줘.' };
+    return windows.resizeQuick(height) ? { ok: true } : { ok: false, error: '빠른 창을 먼저 열어줘.' };
+  });
+  on('quick:clipboard', (_p, e) => {
+    const win = windows.get('quick');
+    if (!win?.isVisible() || e.sender !== win.webContents) return { ok: false, error: '빠른 창에서 붙여넣기 버튼을 눌러줘.' };
+    const text = clipboard.readText();
+    return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000 };
+  });
 
   // 자료
   on('feed:addText', async (p) => {
@@ -140,8 +168,19 @@ function registerIpc(d) {
   on('connections:logout', (p) => integrations.logout(typeof p === 'string' ? p : p?.id));
 
   // 설정과 앱
-  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has(), packs: packStatus() }));
-  on('settings:set', ({ connections: _connections, ...patch }) => ({ ok: true, item: actions.applySettings(patch), packs: packStatus() }));
+  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has(), packs: packStatus(), shortcut: shortcuts.get() }));
+  on('settings:set', ({ connections: _connections, ...patch }) => {
+    for (const [name, key] of [['shortcut', 'enabled'], ['pet', 'reactions'], ['care', 'enabled']]) {
+      if (patch[name] !== undefined && (!patch[name] || typeof patch[name] !== 'object' || Array.isArray(patch[name]) ||
+        (Object.hasOwn(patch[name], key) && typeof patch[name][key] !== 'boolean'))) {
+        return { ok: false, error: '설정 값을 다시 골라줘.' };
+      }
+    }
+    if (Object.hasOwn(patch.shortcut || {}, 'quick') && !ACCELERATORS.includes(patch.shortcut.quick)) {
+      return { ok: false, error: '목록에 있는 단축키로 골라줘.' };
+    }
+    return { ok: true, item: actions.applySettings(patch), packs: packStatus(), shortcut: shortcuts.get() };
+  });
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());
@@ -157,7 +196,7 @@ function registerIpc(d) {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openDirectory'], title: '폴더 고르기' });
     return r.canceled ? { ok: false, canceled: true, error: '폴더를 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
   });
-  on('app:open', (name) => (windows.openPage(name) ? { ok: true } : { ok: false, error: '그런 화면은 없어.' }));
+  on('app:open', (name) => (typeof name === 'string' && windows.openPage(name) ? { ok: true } : { ok: false, error: '그런 화면은 없어.' }));
   on('app:info', () => ({ ok: true, name: 'CE몽', version: app.getVersion(), mock: actions.isMock(), dataDir: app.getPath('userData') }));
   on('app:close', (_p, event) => BrowserWindow.fromWebContents(event.sender)?.close());
   on('app:copy', (text) => { clipboard.writeText(String(text)); return { ok: clipboard.readText().length > 0 }; });

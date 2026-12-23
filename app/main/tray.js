@@ -7,6 +7,8 @@ function createTray({ icon, actions, getConfig }) {
     const c = getConfig();
     return Menu.buildFromTemplate([
       { label: '대화하기', click: actions.chat },
+      { label: c.shortcut.enabled ? `빠르게 물어보기 (${c.shortcut.quick})` : '빠르게 물어보기', click: () => actions.quickOpen('menu') },
+      { label: actions.focusActive() ? '집중 그만' : '25분 집중', click: actions.toggleFocus },
       { label: '팀 현황판', click: actions.team },
       { type: 'separator' },
       { label: '바탕화면에 보이기', type: 'checkbox', checked: c.pet.visible, click: (i) => actions.setPet({ visible: i.checked }) },

@@ -1,6 +1,6 @@
 'use strict';
 // 시작점. 부품을 만들어 서로 연결만 한다. 실제 일은 각 모듈이 한다.
-const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage, dialog, safeStorage, ipcMain, globalShortcut, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -11,7 +11,6 @@ const { createLog } = require('./log');
 const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
-const { loadConnections } = require('./integrations/schema');
 const { secureUrl } = require('./integrations/oauthConfig');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
@@ -23,7 +22,7 @@ const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { checkModel } = require('./opencode/settings');
 const { openSafeStore } = require('./store/open');
-const { createDiagnose, writeDoctorReport, doctorExitCode } = require('./diagnose');
+const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
@@ -37,6 +36,8 @@ const { createScheduler } = require('./proactive/scheduler');
 const { createWindows } = require('./windows');
 const { createTray } = require('./tray');
 const { registerIpc } = require('./ipc');
+const { createCareServices, createChatService } = require('./care/services');
+const { createShortcuts } = require('./shortcuts');
 
 const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
@@ -84,70 +85,13 @@ const connectionTeamFiles = () => [...new Set(policyPaths().map((p) => path.join
 
 if (INSTALL) app.whenReady().then(() => require('./install').install());
 else if (ROLLBACK) app.whenReady().then(() => require('./install').rollback());
-else if (DOCTOR) app.whenReady().then(runDoctor).catch((e) => { console.error(e); cleanupDoctor(); app.exit(1); });
+else if (DOCTOR) app.whenReady().then(() => require('./demo').runDoctor({ app, screen, data: realDataDir, temp: doctorTempDir, demo: DEMO,
+  policyPaths, connectionTeamFiles, checkSafeStorage, setRedaction: (fn) => { extraRedact = fn; }, log })).catch((e) => { console.error(e);
+  try { fs.rmSync(doctorTempDir, { recursive: true, force: true }); } catch {}
+  app.exit(1);
+});
 else if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
-
-function cleanupDoctor() {
-  if (doctorTempDir) try { fs.rmSync(doctorTempDir, { recursive: true, force: true }); } catch { /* 무시 */ }
-}
-
-// --doctor: 창을 띄우지 않고 자가 진단만 돌려 출력·저장한다. 실제 DB는 건드리지 않는다.
-async function runDoctor() {
-  let code = 1;
-  let out = '';
-  try {
-    const config = createConfig({ file: path.join(realDataDir, 'settings.json'), policyFiles: DEMO ? [] : policyPaths(), readOnly: true });
-    extraRedact = () => config.policy().redactPatterns || [];
-    const openCode = DEMO
-      ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
-      : createOpenCodeEngine({ getConfig: config.get, registry: { specs: () => [] }, gate: {}, store: {}, bus: createBus(), baseCtx: {}, dir: doctorTempDir });
-    const computer = createComputer({ getConfig: config.get, adapters: { windows: createWindowsAdapter({ spawn, screen }), opendive: createOpenDiveAdapter() } });
-    // 접속은 하지 않고 연결 파일의 형식만 본다.
-    const connections = { list() {
-      const l = loadConnections(DEMO ? [] : connectionTeamFiles(), path.join(realDataDir, 'connections.json'));
-      return { ok: true, fileOnly: true, errors: l.errors.filter((t) => !l.secretNotices.has(t)), items: [...l.entries.values()].map((e) => ({ id: e.id, enabled: false })) };
-    } };
-    const diagnose = createDiagnose({
-      connections,
-      appVersion: app.getVersion(),
-      dataDir: realDataDir,
-      config,
-      engine: openCode,
-      computer,
-      log,
-      isEncryptionAvailable: checkSafeStorage
-    });
-    const result = await diagnose.run();
-    const argIdx = process.argv.indexOf('--report-dir');
-    const preferredDir = (argIdx >= 0 && process.argv[argIdx + 1])
-      || process.env.CEMONG_DOCTOR_DIR
-      || (app.isPackaged ? path.dirname(app.getPath('exe')) : process.cwd());
-    const saved = writeDoctorReport({ text: result.text, preferredDir, fallbackDir: realDataDir });
-    // 보고서를 못 저장했으면 실패 항목이 없어도 종료 코드 1로 알린다.
-    code = doctorExitCode({ items: result.items, saved });
-    const footer = saved.ok
-      ? `\n보고서 저장: ${saved.path}`
-      : '\n보고서 파일을 저장하지 못했어. 위에 나온 결과를 그대로 복사해 줘.';
-    out = `${result.text}${footer}\n`;
-  } catch (e) {
-    out = `진단을 끝내지 못했어: ${e?.message || e}\n`;
-    code = 1;
-  }
-  // stdout에 보고서가 다 나간 뒤에 종료해야 파이프로 받는 쪽에서 잘리지 않는다.
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    cleanupDoctor();
-    app.exit(code);
-  };
-  try {
-    process.stdout.write(out, finish);
-  } catch { finish(); }
-  // 콜백이 오지 않는 극단적인 경우에도 프로세스가 남지 않게 한다.
-  setTimeout(finish, 5000).unref?.();
-}
 
 function start() {
   const data = realDataDir;
@@ -166,7 +110,11 @@ function start() {
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   const opened = openSafeStore(path.join(data, 'cemong.db'), {
-    onTodoDone: (t) => logWork(`할 일 완료: ${t.title}`, `todo:${t.id}`),
+    onTodoDone(t) {
+      logWork(`할 일 완료: ${t.title}`, `todo:${t.id}`);
+      if (!agent.busy() && !getConfig().pet.dnd) notify({ text: lines.todo(), ttlMs: 4000 });
+      care.award('todo', t.id);
+    },
     log,
     autoBackup: !DEMO
   });
@@ -184,7 +132,6 @@ function start() {
   const llmSession = session.fromPartition('cemong-llm');
   llmSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !isAllowed(d.url, getConfig().llm.baseUrl) }));
   const fetch = createGuardedFetch({ fetch: (url, o) => llmSession.fetch(url, o), getBaseUrl: () => getConfig().llm.baseUrl });
-
   const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey() });
   const mock = createMockClient();
   const policyBroken = () => Boolean(config.policy().broken);
@@ -193,36 +140,63 @@ function start() {
   // 연결 전에는 연습 모드로 답한다. 정책 파일이 깨지면 안전하게 실패(fail-closed)해 AI를 끈다.
   const isMock = () => !policyBroken() && (DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !getConfig().llm.baseUrl || !getConfig().llm.model));
   const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
-
-  const windows = createWindows({ getConfig, savePet: (at) => config.set({ pet: at }), icon });
+  const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
+    prepare: () => agent.prepare(), keepQuick: () => agent.busy() || gate.pending() > 0,
+    onQuickOpen: () => { if (bubbleKind === 'reply' || bubbleKind === 'approval') hush(); } });
   let bubble = null;
   let bubbleTimer = null;
   let tray = null;
-  const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', { state: petState.get(), bubble }); };
+  const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
+    state: petState.get(), bubble, stage: getConfig().care.enabled ? care.peek().stage : 0
+  }); };
   const petState = createPetState({ bus, onChange: pushPet });
 
   // 말풍선. 언제 사라질지는 여기서 정한다.
-  function say({ event, text, actions: list = [], ttlMs = 8000 }) {
+  let bubbleKind = '';
+  const notices = [];
+  function say({ event, text, actions: list = [], ttlMs = 8000, kind = '' }) {
     clearTimeout(bubbleTimer);
+    bubbleKind = kind;
     bubble = { text, actions: list.slice(0, 2), ttlMs };
-    bubbleTimer = setTimeout(() => { bubble = null; pushPet(); }, ttlMs + 500);
+    bubbleTimer = setTimeout(hush, ttlMs + 500);
     if (event) bus.emit(event); else pushPet();
   }
   sayRef.fn = say;
-  function hush() { clearTimeout(bubbleTimer); if (bubble) { bubble = null; pushPet(); } }
-
-  const chatVisible = () => { const w = windows.get('chat'); return Boolean(w && !w.isDestroyed() && w.isVisible() && w.isFocused()); };
+  function hush() {
+    clearTimeout(bubbleTimer);
+    bubbleKind = '';
+    bubble = null;
+    if (notices.length) say(notices.shift()); else pushPet();
+  }
+  function notify(msg, stage = false) {
+    if (stage || msg.priority) {
+      const notice = { ...msg, kind: 'notice' };
+      if (msg.priority && bubbleKind === 'approval') notices.unshift(notice);
+      else if (stage && bubble) notices.push(notice);
+      else say(notice);
+    } else if (!bubbleKind) say(msg);
+    else if (msg.event) bus.emit(msg.event);
+  }
+  const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify });
+  const chatVisible = () => ['chat', 'quick'].some((name) => {
+    const w = windows.get(name);
+    return w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused());
+  });
   function chatEvent(e) {
     windows.send('chat:event', e);
+    if (e.type === 'approval_closed' && bubbleKind === 'approval') hush();
     if (chatVisible()) return;
     // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다.
-    if (e.type === 'approval') say({ text: `${e.title} 확인해 줄래?`, ttlMs: 120000, actions: [{ id: 'open_chat', label: '볼래' }] });
-    else if (e.type === 'approval_closed') hush();
-    else if (e.type === 'final') say({ text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
-    else if (e.type === 'error') say({ text: e.message, ttlMs: 12000 });
+    if (e.type === 'approval') say({ kind: 'approval', text: `${e.title} 확인해 줄래?`, ttlMs: 120000, actions: [{ id: 'open_chat', label: '볼래' }] });
+    else if (e.type === 'final') say({ kind: 'reply', text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
+    else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
   }
-
-  const feeder = createFeeder({ store, bus, getConfig });
+  const rawFeeder = createFeeder({ store, bus, getConfig });
+  const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
+    const result = add(...args);
+    if (result.ok && !result.duplicate) care.award('feed');
+    return result;
+  }]));
   const connectors = createConnectors({ store, feeder, getConfig });
   const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
@@ -247,19 +221,10 @@ function start() {
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
-  const engine = () => (!isMock() && useOpenCode() ? openCode : direct);
-  const agent = {
-    run(p) {
-      if (policyBroken()) {
-        p.send?.({ type: 'error', message: POLICY_BLOCKED });
-        return Promise.resolve({ ok: false, error: POLICY_BLOCKED });
-      }
-      return agent.busy() ? Promise.resolve({ ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' }) : engine().run(p);
-    },
-    stop: () => { const a = direct.stop(); return openCode.stop() || a; },
-    busy: () => direct.busy() || openCode.busy(),
-    forget: (session) => openCode.forget(session)
-  };
+  const { createInstant } = require('./agent/instant');
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, now: () => new Date(), baseCtx });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE });
+  const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
     ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
     : openCode;
@@ -274,16 +239,18 @@ function start() {
     log,
     isEncryptionAvailable: checkSafeStorage
   });
-  const scheduler = createScheduler({ getConfig, store, connectors, say, jobs: policyBroken() ? [] : packs.jobs, isBusy: agent.busy });
-
+  const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
+    isBusy: agent.busy, isFocused: focus.active, onTick: care.get });
   function ask(text) {
     const w = windows.openPage('chat');
     const go = () => { windows.send('chat:prefill', { text, autoSend: true }); };
     if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(go, 150)); else go();
   }
-
   const actions = {
     pushPet, chatEvent, isMock,
+    quickOpen: windows.openQuick,
+    focusActive: focus.active,
+    toggleFocus: () => { if (focus.get().active) focus.stop(); else focus.start({ minutes: 25 }); },
     chat: () => { hush(); windows.openPage('chat'); },
     team: () => windows.openPage('team'),
     settings: () => windows.openPage('settings'),
@@ -296,9 +263,11 @@ function start() {
       const next = config.set(patch);
       integrations.sync();
       if (before.pet.dnd !== next.pet.dnd) { hush(); bus.emit(next.pet.dnd ? 'dnd_on' : 'dnd_off'); }
-      if (['size', 'visible', 'alwaysOnTop', 'lowPower'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
+      if (['size', 'visible', 'alwaysOnTop', 'lowPower', 'reactions'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
       if (before.app.autostart !== next.app.autostart && app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: next.app.autostart });
       if (next.computer.mode === 'off') computer.stop();
+      if (before.shortcut.enabled !== next.shortcut.enabled || before.shortcut.quick !== next.shortcut.quick) shortcuts.apply(next.shortcut);
+      if (before.care.enabled !== next.care.enabled) pushPet();
       nativeTheme.themeSource = next.app.theme;
       tray?.refresh();
       windows.send('settings:changed', next);
@@ -308,7 +277,7 @@ function start() {
       bus.emit('data', { kind: 'feed' });
       const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
-      say({ event: 'feed_added', ttlMs: 15000, text: dup ? `이건 아까 먹은 거야! "${title}"` : results.length > 1 ? `냠냠... ${results.length}개 다 읽었어!` : `냠냠... "${title}" 읽었어!`,
+      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(),
         actions: results.length > 1 ? [{ id: 'ask:방금 먹인 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘', label: '요약해 줘' }] : [{ id: `ask:방금 먹인 자료 "${title}"을 요약하고 내가 할 일을 뽑아줘`, label: '요약해 줘' }, { id: 'open_chat', label: '물어볼래' }] });
     },
     bubble(id) {
@@ -319,7 +288,7 @@ function start() {
       else if (kind === 'open_settings') windows.openPage('settings');
       else if (kind === 'open_team') windows.openPage('team');
       else if (kind === 'ask') ask(value);
-      else if (kind === 'todo_done') { store.todos.update(value, { status: 'done' }); bus.emit('data', { kind: 'todo' }); say({ event: 'action_completed_verified', text: '짜잔! 하나 해냈다!', ttlMs: 4000 }); }
+      else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
       else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: '알았어, 10분 뒤에 다시 말해줄게.', ttlMs: 4000 }); }
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
     },
@@ -338,6 +307,9 @@ function start() {
       agent.stop();
       agent.forget('main');
       store.wipe();
+      notices.length = 0;
+      hush();
+      reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
       let secretError = null;
       try { secrets.clearAll(); } catch (e) { secretError = e; }
@@ -358,11 +330,14 @@ function start() {
       } catch (e) { return { ok: false, error: e.name === 'LlmError' || e.name === 'NetBlockedError' ? e.message : '연결하지 못했어.' }; }
     }
   };
-
   bus.on('data', (p) => windows.send('data:changed', p));
-  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations, packStatus });
+  bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });
+  bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
+  registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
+  shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });
 
   windows.pet().webContents.once('did-finish-load', () => {
@@ -378,20 +353,28 @@ function start() {
     } else if (!getConfig().app.firstRunDone) {
       say({ event: 'greeting', text: '안녕! 나는 CE몽이야. 처음이니까 같이 준비해 볼까?', ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] });
       windows.openPage('settings');
-    } else {
-      say({ event: 'greeting', text: '왔어?! 오늘도 같이 해보자!', ttlMs: 5000 });
+    } else if (!focus.active()) {
+      say({ event: 'greeting', text: today.get().greeting, ttlMs: 5000 });
     }
+    const item = focus.resume();
+    if (item.active) bus.emit('focus:changed', item);
+    care.get();
   });
+  powerMonitor.on('resume', focus.resume);
   let backupTimer = null;
   let warmTimer = null;
+  let prepareTimer = null;
   if (!SMOKE) {
     scheduler.start();
     setTimeout(checkUpdate, 20000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); }, 3000);
+    prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
     if (!DEMO) backupTimer = setInterval(() => opened.backup(), 6 * 3600000);
   }
 
-  // 팀 폴더에 새 버전이 올라왔는지만 본다. 설치는 사람이 한다.
+  function prewarmWhenIdle() {
+    if (agent.busy()) prepareTimer = setTimeout(prewarmWhenIdle, 1000); else windows.prewarmQuick();
+  }
   function checkUpdate() {
     try {
       const latest = JSON.parse(fs.readFileSync(path.join(getConfig().team.dir, 'releases', 'latest.json'), 'utf8'));
@@ -399,14 +382,19 @@ function start() {
       if (num(latest.version) > num(app.getVersion())) {
         const note = String(latest.notes || '').trim().slice(0, 40);
         const guide = `새 버전 ${latest.version} 나왔어! 폴더의 install.cmd로 업데이트해 줘(문제 생기면 rollback.cmd로 되돌릴 수 있어).`;
-        say({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
+        if (!focus.active() && !getConfig().pet.dnd) notify({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
       }
     } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }
   }
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
-  app.on('before-quit', () => { clearInterval(backupTimer); clearTimeout(warmTimer); agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close(); });
+  app.on('before-quit', () => {
+    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); clearTimeout(bubbleTimer);
+    powerMonitor.removeListener('resume', focus.resume);
+    focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
+    scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
+  });
   app.on('quit', () => store.close());
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }
