@@ -1,0 +1,59 @@
+'use strict';
+// 대화 한 번 동안의 도구 실행. 직접 API 방식과 OpenCode 방식이 이 코드를 함께 쓴다. 승인은 언제나 여기(gate)를 지난다.
+const { validateArgs } = require('./registry');
+
+function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
+  const seen = new Map();
+  const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
+  let didWork = false;
+  let count = 0;
+
+  async function execute(call) {
+    const tool = registry.get(call.name);
+    const report = (status, summary) => send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary });
+    if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.` };
+    if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
+    const checked = validateArgs(tool.parameters, call.arguments);
+    if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
+    // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
+    const key = `${call.name}:${JSON.stringify(checked.args)}`;
+    seen.set(key, (seen.get(key) || 0) + 1);
+    if (seen.get(key) > 2) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
+    ctx.approved = null;
+    try {
+      if (!(await gate.ask(tool, checked.args, ctx))) {
+        report('denied', '안 하기로 했어');
+        return { ok: false, verified: false, denied: true, summary: '사용자가 하지 말라고 했다. 다시 시도하지 말 것.' };
+      }
+      ctx.signal.throwIfAborted();
+      bus.emit(tool.pose === 'guide' ? 'guidance_started' : 'tool_started', { name: tool.name });
+      report('running');
+      const r = await tool.run(checked.args, ctx);
+      const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
+      // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
+      if (result.data && (['team', 'window'].includes(tool.capability) || String(result.data).includes('<자료'))) ctx.tainted = true;
+      report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
+      return result;
+    } catch (e) {
+      if (ctx.signal.aborted) throw e;
+      console.error('[tool]', tool.name, e);
+      report('failed', '하다가 막혔어');
+      return { ok: false, verified: false, summary: `실행 중 오류: ${String(e.message).slice(0, 200)}` };
+    }
+  }
+
+  return {
+    async call(call) {
+      const result = await execute(call);
+      const tool = registry.get(call.name);
+      if (tool && tool.risk !== 'read') {
+        // 형식이 틀린 호출은 고쳐서 다시 부르면 풀리고, 실행했다가 실패한 일은 같은 일이 성공해야 풀린다.
+        const job = `${tool.name}:${call.arguments}`;
+        if (result.ok && result.verified) { didWork = true; unresolved.delete(job); unresolved.delete(tool.name); } else unresolved.add(result.invalid ? tool.name : job);
+      }
+      return result;
+    },
+    succeeded: () => didWork && !unresolved.size
+  };
+}
+module.exports = { createTurn };

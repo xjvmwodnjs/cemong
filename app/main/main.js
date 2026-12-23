@@ -14,6 +14,8 @@ const { createMockClient } = require('./llm/mock');
 const { createRegistry } = require('./agent/registry');
 const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
+const { createOpenCodeEngine } = require('./opencode/engine');
+const { checkModel } = require('./opencode/settings');
 const { openStore } = require('./store/db');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
@@ -63,8 +65,10 @@ function start() {
 
   const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey() });
   const mock = createMockClient();
-  const isMock = () => DEMO || !getConfig().llm.baseUrl || !getConfig().llm.model;
-  const getClient = () => (isMock() ? mock : real);
+  const useOpenCode = () => getConfig().engine.kind === 'opencode';
+  // 연결 전에는 연습 모드로 답한다. 어느 쪽도 다른 쪽으로 몰래 넘어가지 않는다.
+  const isMock = () => DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !getConfig().llm.baseUrl || !getConfig().llm.model);
+  const getClient = () => (isMock() ? mock : useOpenCode() ? openCode : real);
 
   const windows = createWindows({ getConfig, savePet: (at) => config.set({ pet: at }), icon });
   let bubble = null;
@@ -99,10 +103,16 @@ function start() {
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   const registry = createRegistry({ getConfig });
-  const agent = createAgent({
-    getClient, registry, gate, store, bus, getConfig,
-    baseCtx: { store, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share }
-  });
+  const baseCtx = { store, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx });
+  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir: data });
+  const engine = () => (!isMock() && useOpenCode() ? openCode : direct);
+  const agent = {
+    run: (p) => (agent.busy() ? Promise.resolve({ ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' }) : engine().run(p)),
+    stop: () => { const a = direct.stop(); return openCode.stop() || a; },
+    busy: () => direct.busy() || openCode.busy(),
+    forget: (session) => openCode.forget(session)
+  };
   const scheduler = createScheduler({ getConfig, store, connectors, say, isBusy: agent.busy });
 
   function ask(text) {
@@ -151,7 +161,9 @@ function start() {
       else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: '알았어, 10분 뒤에 다시 말해줄게.', ttlMs: 4000 }); }
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
     },
+    openCode,
     async testLlm() {
+      if (useOpenCode()) { const m = checkModel(getConfig().opencode); return m.ok ? openCode.test() : m; }
       if (!getConfig().llm.baseUrl || !getConfig().llm.model) return { ok: false, error: '주소와 모델 이름을 먼저 넣어줘.' };
       try {
         const r = await real.chat({ messages: [{ role: 'user', content: '연결 확인이야. "안녕"이라고만 답해줘.' }] });
@@ -184,7 +196,7 @@ function start() {
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
-  app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); windows.destroy(); });
+  app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); windows.destroy(); openCode.close(); });
   app.on('quit', () => store.close());
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
 }

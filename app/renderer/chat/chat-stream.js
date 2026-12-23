@@ -141,7 +141,11 @@
         ensureTurn();
       } else if (ev.type === 'reasoning') {
         const turn = ensureTurn();
+        turn.thinking.lastChild.textContent = '생각 정리하는 중...';
         if (!turn.text) { ui.clear(turn.bubble); turn.bubble.appendChild(turn.thinking); }
+      } else if (ev.type === 'waiting') {
+        // 호출 한도 때문에 기다릴 때, 멈춘 게 아니라는 걸 알려준다.
+        ensureTurn().thinking.lastChild.textContent = ev.message || '차례를 기다리는 중...';
       } else if (ev.type === 'tool') {
         upsertToolChip(ev);
       } else if (ev.type === 'approval') {

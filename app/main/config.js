@@ -7,6 +7,8 @@ const crypto = require('node:crypto');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
+  engine: { kind: 'opencode' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비)
+  opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
@@ -19,6 +21,8 @@ const DEFAULTS = {
 };
 
 const ENUMS = {
+  'engine.kind': ['opencode', 'api'],
+  'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'],
   'persona.speech': ['banmal', 'jondaemal'],
   'llm.toolMode': ['auto', 'native', 'text'],
@@ -26,6 +30,7 @@ const ENUMS = {
   'computer.adapter': ['windows', 'opendive']
 };
 const RANGES = {
+  'opencode.maxCallsPerMinute': [0, 600], 'opencode.timeoutSec': [30, 1800],
   'llm.temperature': [0, 2], 'llm.maxTokens': [256, 131072], 'llm.timeoutSec': [10, 1800],
   'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440]
 };

@@ -1,6 +1,6 @@
 'use strict';
 // 대화 한 번 = 생각 → 도구 → 결과 확인을 답이 나올 때까지 반복. 단계 수와 글자 수에 상한이 있다.
-const { validateArgs } = require('./registry');
+const { createTurn } = require('./turn');
 const { buildSystemPrompt } = require('../llm/persona');
 
 const MAX_STEPS = 10;
@@ -37,39 +37,6 @@ function trimToolResults(messages, budget) {
 function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx, now = () => new Date() }) {
   let running = null;
 
-  async function runTool(call, ctx, send, seen) {
-    const tool = registry.get(call.name);
-    const report = (status, summary) => send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary });
-    if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.` };
-    const checked = validateArgs(tool.parameters, call.arguments);
-    if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
-    // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
-    const key = `${call.name}:${JSON.stringify(checked.args)}`;
-    seen.set(key, (seen.get(key) || 0) + 1);
-    if (seen.get(key) > 2) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
-    ctx.approved = null;
-    try {
-      if (!(await gate.ask(tool, checked.args, ctx))) {
-        report('denied', '안 하기로 했어');
-        return { ok: false, verified: false, denied: true, summary: '사용자가 하지 말라고 했다. 다시 시도하지 말 것.' };
-      }
-      ctx.signal.throwIfAborted();
-      bus.emit(tool.pose === 'guide' ? 'guidance_started' : 'tool_started', { name: tool.name });
-      report('running');
-      const r = await tool.run(checked.args, ctx);
-      const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
-      // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (result.data && (['team', 'window'].includes(tool.capability) || String(result.data).includes('<자료'))) ctx.tainted = true;
-      report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
-      return result;
-    } catch (e) {
-      if (ctx.signal.aborted) throw e;
-      console.error('[tool]', tool.name, e);
-      report('failed', '하다가 막혔어');
-      return { ok: false, verified: false, summary: `실행 중 오류: ${String(e.message).slice(0, 200)}` };
-    }
-  }
-
   async function run({ text, session = 'main', send }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
@@ -78,9 +45,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     running = controller;
     const config = getConfig();
     const ctx = { ...baseCtx, session, signal: controller.signal, now };
-    const seen = new Map();
-    let didWork = false;
-    const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
+    const turn = createTurn({ registry, gate, bus, send, ctx });
     send({ type: 'start', session });
     try {
       const budget = config.llm.maxContextChars;
@@ -109,7 +74,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
           const content = reply.content || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
           store.chat.append({ session, role: 'assistant', content });
           send({ type: 'final', content });
-          bus.emit(didWork && !unresolved.size ? 'action_completed_verified' : 'idle');
+          bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
         }
         const calls = reply.toolCalls.slice(0, MAX_CALLS_PER_STEP);
@@ -117,13 +82,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
         if (reply.reasoning) assistant.reasoning_content = reply.reasoning;
         messages.push(assistant);
         for (const call of calls) {
-          const result = await runTool(call, ctx, send, seen);
-          const tool = registry.get(call.name);
-          if (tool && tool.risk !== 'read') {
-            // 형식이 틀린 호출은 고쳐서 다시 부르면 풀리고, 실행했다가 실패한 일은 같은 일이 성공해야 풀린다.
-            const job = `${tool.name}:${call.arguments}`;
-            if (result.ok && result.verified) { didWork = true; unresolved.delete(job); unresolved.delete(tool.name); } else unresolved.add(result.invalid ? tool.name : job);
-          }
+          const result = await turn.call(call);
           messages.push({ role: 'tool', tool_call_id: call.id, content: clip(JSON.stringify(result), RESULT_LIMIT) });
         }
         trimToolResults(messages, budget);
@@ -148,4 +107,4 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx
     busy: () => Boolean(running)
   };
 }
-module.exports = { createAgent, pickHistory, trimToolResults };
+module.exports = { createAgent, pickHistory, trimToolResults, clip };

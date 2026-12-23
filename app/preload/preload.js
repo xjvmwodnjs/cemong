@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('cemong', {
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
   },
+  opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick') },
   settings: {
     get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
     testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy')

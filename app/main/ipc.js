@@ -44,7 +44,7 @@ function registerIpc(d) {
   on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards() }));
   on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
   on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
-  on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); });
+  on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); agent.forget(s); });
   on('chat:typing', (typing) => { if (!agent.busy()) bus.emit(typing === true ? 'listening' : 'listening_end'); });
   on('approval:respond', ({ id, decision }) => ({ ok: gate.respond(id, decision) }));
 
@@ -128,6 +128,14 @@ function registerIpc(d) {
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked) } }));
   on('settings:testLlm', () => actions.testLlm());
+  // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
+  on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
+  on('opencode:models', () => actions.openCode.models());
+  on('opencode:stats', () => ({ ok: true, ...actions.openCode.stats() }));
+  on('opencode:pick', async (_p, event) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openFile'], title: 'opencode.exe 고르기', filters: [{ name: '실행 파일', extensions: ['exe'] }] });
+    return r.canceled ? { ok: false, canceled: true, error: '파일을 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
+  });
   on('settings:pickFolder', async (_p, event) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openDirectory'], title: '폴더 고르기' });
     return r.canceled ? { ok: false, canceled: true, error: '폴더를 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
@@ -142,7 +150,7 @@ function registerIpc(d) {
     await fs.writeFile(r.filePath, JSON.stringify(store.exportAll(), null, 2), 'utf8');
     return { ok: true, path: r.filePath };
   });
-  on('app:wipeData', () => { agent.stop(); store.wipe(); secrets.setApiKey(''); changed('all'); });
+  on('app:wipeData', () => { agent.stop(); agent.forget('main'); store.wipe(); secrets.setApiKey(''); changed('all'); });
 }
 
 // 날짜만 고르면 그날 아침 9시로 본다.

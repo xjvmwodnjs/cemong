@@ -1,0 +1,130 @@
+'use strict';
+// CE몽 전용 로컬 서버 방식(2.x). 0.3초 만에 뜨고 답이 글자 단위로 온다. 사용자가 쓰는 OpenCode 서비스와는 따로 돈다.
+const crypto = require('node:crypto');
+const { spawn: nodeSpawn } = require('node:child_process');
+const { killTree } = require('./process');
+const { parseModel } = require('./settings');
+const { toError, EngineError } = require('./errors');
+
+function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch = globalThis.fetch, kill = killTree, startMs = 20000 }) {
+  const password = crypto.randomBytes(24).toString('hex');
+  const headers = { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`, 'content-type': 'application/json' };
+  const listeners = new Map(); // sessionId → {event, fail}
+  const stream = new AbortController();
+  let child = null;
+  let url = '';
+  let ready = false;
+
+  async function api(method, route, body) {
+    const res = await fetch(url + route, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'error' });
+    const text = await res.text();
+    if (!res.ok) throw toError(`${res.status} ${text.slice(0, 2000)}`);
+    return text ? JSON.parse(text) : {};
+  }
+
+  function lost() {
+    ready = false;
+    for (const l of [...listeners.values()]) l.fail(new EngineError('OpenCode와 연결이 끊겼어. 다시 한번 말해줘!', 'lost'));
+  }
+
+  // 사건 통로. 첫 연결 사건이 와야 시작된 것으로 본다. 그 전에 보내면 답의 앞부분을 놓친다.
+  async function listen(onConnected) {
+    const res = await fetch(`${url}/api/event`, { headers, signal: stream.signal });
+    if (!res.ok) throw new Error(`event ${res.status}`);
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true }).replace(/\r/g, '');
+      let i;
+      while ((i = buffer.indexOf('\n\n')) >= 0) {
+        const data = buffer.slice(0, i).split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('\n');
+        buffer = buffer.slice(i + 2);
+        let e;
+        try { e = JSON.parse(data); } catch { continue; }
+        if (e.type === 'server.connected') onConnected();
+        listeners.get(e.data?.sessionID)?.event(e.type, e.data);
+      }
+    }
+  }
+
+  async function start() {
+    child = spawn(exe, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd, env: { ...env, OPENCODE_SERVER_PASSWORD: password }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const opened = child;
+    url = await new Promise((resolve, reject) => {
+      let out = '';
+      const fail = () => { clearTimeout(timer); reject(new Error('serve failed')); };
+      const timer = setTimeout(fail, startMs);
+      const read = (d) => { if (out.length > 20000) return; out += d; const m = out.match(/https?:\/\/127\.0\.0\.1:\d+/); if (m) { clearTimeout(timer); resolve(m[0]); } };
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.once('error', fail);
+      child.once('close', fail);
+    }).catch((e) => { kill(opened); throw e; });
+    child.on('close', lost);
+    // 암호가 걸리지 않은 서버라면 다른 프로그램도 쓸 수 있으므로 쓰지 않는다.
+    const open = await fetch(`${url}/api/session`);
+    await open.body?.cancel();
+    if (open.status !== 401) { kill(child); throw new Error('server without password'); }
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no events')), startMs);
+      listen(() => { clearTimeout(timer); ready = true; resolve(); }).then(lost, (e) => { clearTimeout(timer); lost(); reject(e); });
+    }).catch((e) => { kill(child); throw e; });
+  }
+
+  async function prompt({ sessionId, agent, text, signal, onEvent }) {
+    signal?.throwIfAborted();
+    const m = parseModel(model);
+    const id = sessionId || (await api('POST', '/api/session', { agent, title: 'CE몽', model: { providerID: m.providerID, id: m.modelID }, location: { directory: cwd } })).data.id;
+    onEvent({ type: 'session', sessionId: id });
+    let step = '';
+    let last = '';
+    let finish = null;
+    const answer = new Promise((resolve, reject) => {
+      listeners.set(id, {
+        fail: reject,
+        event(type, d) {
+          if (type === 'session.step.started') { last = step || last; step = ''; onEvent({ type: 'step' }); }
+          else if (type === 'session.reasoning.started') onEvent({ type: 'reasoning' });
+          else if (type === 'session.text.delta') { step += d.delta || ''; onEvent({ type: 'delta', text: d.delta || '' }); }
+          else if (type === 'session.text.ended') { if (typeof d.text === 'string' && d.text.length > step.length) step = d.text; }
+          else if (type === 'session.step.ended') { finish = d.finish || null; onEvent({ type: 'step_end' }); }
+          else if (type === 'session.retry.scheduled') onEvent({ type: 'retry', attempt: d.attempt || 1, at: d.at, raw: d.error });
+          else if (type === 'session.execution.succeeded') resolve();
+          else if (type === 'session.execution.failed') reject(toError(d.error || d));
+          else if (type === 'session.execution.interrupted') reject(new EngineError('중간에 멈췄어. 다시 말해줄래?', 'interrupted'));
+        }
+      });
+    });
+    const onAbort = () => { api('POST', `/api/session/${id}/interrupt`).catch(() => {}); listeners.get(id)?.fail(signal.reason); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      if (signal?.aborted) { answer.catch(() => {}); throw signal.reason; }
+      // 보내기와 답 기다리기를 함께 지켜봐야 어느 쪽이 먼저 실패해도 놓치지 않는다.
+      await Promise.all([api('POST', `/api/session/${id}/prompt`, { text }), answer]);
+      return { sessionId: id, text: step || last, finish };
+    } catch (e) { if (e && typeof e === 'object') e.sessionId = id; throw e; } finally {
+      signal?.removeEventListener('abort', onAbort);
+      listeners.delete(id);
+    }
+  }
+
+  return {
+    kind: 'server', start, prompt,
+    alive: () => ready && child?.exitCode === null,
+    handle: () => ({ pid: child?.pid, url, password }),
+    async remove(sessionId) { await api('DELETE', `/api/session/${sessionId}`); },
+    async close() { ready = false; stream.abort(); kill(child); }
+  };
+}
+
+// 지난번에 CE몽이 갑자기 꺼져서 남은 서버를 끈다. 그때의 암호로 답하는 서버만 우리 것이다.
+async function reapOrphan(saved, { fetch = globalThis.fetch, killPid = (pid) => process.kill(pid) } = {}) {
+  if (!Number.isInteger(saved?.pid) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(saved.url || '') || !saved.password) return false;
+  try {
+    const ask = (h) => fetch(`${saved.url}/api/session/active`, { headers: h, signal: AbortSignal.timeout(2000) }).then((r) => r.status);
+    if ((await ask({})) !== 401 || (await ask({ authorization: `Basic ${Buffer.from(`opencode:${saved.password}`).toString('base64')}` })) !== 200) return false;
+    killPid(saved.pid);
+    return true;
+  } catch { return false; }
+}
+module.exports = { createServerTransport, reapOrphan };
