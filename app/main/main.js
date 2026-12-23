@@ -8,6 +8,7 @@ const { createBus } = require('./bus');
 const { createPetState } = require('./petState');
 const { createConfig } = require('./config');
 const { createSecrets } = require('./secrets');
+const { createIntegrations } = require('./integrations');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -109,7 +110,17 @@ function start() {
   const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
-  const registry = createRegistry({ getConfig });
+  // 연결 전용 세션에는 켜진 연결의 출처만 열어 둔다.
+  const connectionSession = session.fromPartition('cemong-connections');
+  const integrations = createIntegrations({
+    file: path.join(data, 'connections.json'),
+    teamFiles: DEMO ? [] : [...new Set(policyFiles.map((p) => path.join(path.dirname(p), 'connections.json')))],
+    config, secrets, active: !DEMO, openPath: (file) => shell.openPath(file),
+    fetch: (url, options) => connectionSession.fetch(url, options),
+    onChange: () => bus.emit('data', { kind: 'connections' })
+  });
+  connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
+  const registry = createRegistry({ getConfig, integrations });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, baseCtx, dir: data });
@@ -140,6 +151,7 @@ function start() {
     applySettings(patch) {
       const before = structuredClone(getConfig());
       const next = config.set(patch);
+      integrations.sync();
       if (before.pet.dnd !== next.pet.dnd) { hush(); bus.emit(next.pet.dnd ? 'dnd_on' : 'dnd_off'); }
       if (['size', 'visible', 'alwaysOnTop', 'lowPower'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
       if (before.app.autostart !== next.app.autostart && app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: next.app.autostart });
@@ -180,7 +192,7 @@ function start() {
   };
 
   bus.on('data', (p) => windows.send('data:changed', p));
-  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say });
+  registerIpc({ store, memory, bus, config, secrets, windows, agent, gate, feeder, teamService, actions, say, integrations });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });
@@ -190,7 +202,8 @@ function start() {
     if (!getConfig().app.firstRunDone) { say({ event: 'greeting', text: '안녕! 나는 CE몽이야. 처음이니까 같이 준비해 볼까?', ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] }); windows.openPage('settings'); }
     else say({ event: 'greeting', text: '왔어?! 오늘도 같이 해보자!', ttlMs: 5000 });
   });
-  if (!SMOKE) { scheduler.start(); setTimeout(checkUpdate, 20000); }
+  let warmTimer = null;
+  if (!SMOKE) { scheduler.start(); setTimeout(checkUpdate, 20000); warmTimer = setTimeout(() => integrations.warmUp(), 3000); }
 
   // 팀 폴더에 새 버전이 올라왔는지만 본다. 설치는 사람이 한다.
   function checkUpdate() {
@@ -203,7 +216,7 @@ function start() {
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
-  app.on('before-quit', () => { agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); openCode.close(); });
+  app.on('before-quit', () => { clearTimeout(warmTimer); agent.stop(); computer.stop(); scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close(); });
   app.on('quit', () => store.close());
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate });
 }

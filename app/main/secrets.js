@@ -5,6 +5,11 @@ const { safeStorage } = require('electron');
 
 // 키는 저장할 때의 서버 주소(origin)에 묶인다. 주소를 바꾸면 옛 키가 새 서버로 가지 않는다.
 function createSecrets(file, getOrigin = () => '') {
+  const namedFile = file + '.connections';
+  const readNamed = () => {
+    try { return new Map(Object.entries(JSON.parse(safeStorage.decryptString(fs.readFileSync(namedFile))))); }
+    catch { return new Map(); }
+  };
   const read = () => {
     try {
       const text = safeStorage.decryptString(fs.readFileSync(file));
@@ -14,6 +19,28 @@ function createSecrets(file, getOrigin = () => '') {
   };
   const write = (v) => fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify(v)));
   return {
+    // 연결별 키를 따로 묶어서 기존 LLM 키 파일도 그대로 읽을 수 있다.
+    getNamed(name, binding) {
+      const v = readNamed().get(name);
+      return v?.binding === binding && typeof v.value === 'string' ? v.value : '';
+    },
+    setNamed(name, binding, value) {
+      const values = readNamed();
+      if (value) values.set(name, { binding, value }); else values.delete(name);
+      if (!values.size) { fs.rmSync(namedFile, { force: true }); return { ok: true, saved: false }; }
+      if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+        return { ok: false, error: '이 PC에서 암호화 저장을 못 써서 키를 저장하지 않았어.' };
+      }
+      const tmp = namedFile + '.tmp';
+      try {
+        fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(Object.fromEntries(values))), { mode: 0o600 });
+        fs.renameSync(tmp, namedFile);
+      } finally { fs.rmSync(tmp, { force: true }); }
+      return { ok: true, saved: Boolean(value) };
+    },
+    clearAll() {
+      for (const target of [file, namedFile, namedFile + '.tmp']) fs.rmSync(target, { force: true });
+    },
     setApiKey(key) {
       const clean = String(key || '').trim();
       if (!clean) { fs.rmSync(file, { force: true }); return { ok: true, saved: false }; }
