@@ -47,8 +47,18 @@ async function smoke({ app, windows, store, agent, teamService }) {
     for (let i = 0; i < 40 && (i < 3 || agent.busy()); i += 1) await wait(250);
     await wait(600);
     if (!store.todos.list({ status: 'open' }).some((t) => t.title.includes('고객B'))) problems.push('대화로 할 일이 추가되지 않음');
-    const issues = await teamService.team().list({});
-    if (issues.length !== 4) problems.push(`팀 이슈 4건이어야 하는데 ${issues.length}건`);
+    // 승인 카드: 뜨기만 해서는 공유되지 않고, 사람이 버튼을 눌러야 공유되는지 본다.
+    const js = (code) => chat.webContents.executeJavaScript(code);
+    const count = async () => (await teamService.team().list({})).length;
+    await js("cemong.chat.send({ text: '이 이슈 팀에 공유해줘', session: 'main' })");
+    await wait(2000);
+    await shoot('approval', chat);
+    if ((await count()) !== 4) problems.push('승인 전에 공유됨');
+    if (!(await js("(() => { const b = [...document.querySelectorAll('.approval-card button')].find((x) => x.textContent.includes('올려')); b?.click(); return Boolean(b); })()"))) problems.push('승인 버튼이 없음');
+    for (let i = 0; i < 20 && ((await count()) !== 5 || agent.busy()); i += 1) await wait(250);
+    const shared = (await teamService.team().list({ query: '연습 이슈' }))[0];
+    if (!shared) problems.push('승인했는데 공유되지 않음');
+    else if (shared.summary.includes('@')) problems.push('이메일이 가려지지 않음');
     const blocked = await chat.webContents.executeJavaScript("fetch('https://example.com').then(() => false, () => true)");
     if (!blocked) problems.push('화면에서 인터넷이 열림');
     for (const name of ['chat', 'team', 'settings']) await shoot(name, windows.get(name));

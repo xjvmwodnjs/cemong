@@ -90,8 +90,7 @@
   .section-nav {
     position: static;
     flex-direction: row;
-    overflow-x: auto;
-    padding-bottom: 4px;
+    flex-wrap: wrap;
   }
 
   .nav-item {

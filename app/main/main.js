@@ -1,6 +1,6 @@
 'use strict';
 // 시작점. 부품을 만들어 서로 연결만 한다. 실제 일은 각 모듈이 한다.
-const { app, session, shell, clipboard, screen, nativeImage } = require('electron');
+const { app, nativeTheme, session, shell, clipboard, screen, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -46,6 +46,7 @@ function start() {
   const policyFiles = [path.join(app.getAppPath(), 'policy.json'), path.join(path.dirname(app.getPath('exe')), 'policy.json')];
   const config = createConfig({ file: path.join(data, 'settings.json'), policyFiles: DEMO ? [] : policyFiles });
   const getConfig = config.get;
+  nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'));
   const store = openStore(path.join(data, 'cemong.db'));
   const bus = createBus();
@@ -125,6 +126,7 @@ function start() {
       if (['size', 'visible', 'alwaysOnTop', 'lowPower'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();
       if (before.app.autostart !== next.app.autostart && app.isPackaged && !DEMO) app.setLoginItemSettings({ openAtLogin: next.app.autostart });
       if (next.computer.mode === 'off') computer.stop();
+      nativeTheme.themeSource = next.app.theme;
       tray?.refresh();
       windows.send('settings:changed', next);
       return next;

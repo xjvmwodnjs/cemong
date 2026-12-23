@@ -9,7 +9,7 @@
 3. **먹인 것만 본다.** CE몽은 사용자가 끌어다 놓거나, 붙여넣거나, 직접 지정한 폴더만 읽습니다. 화면 녹화, 키 입력 기록, 메신저 자동 수집, 활동 시간 측정은 만들지 않습니다.
 4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
 5. **확인된 것만 완료.** `success` 애니메이션과 "다 했어"는 도구가 `ok && verified`를 돌려줬을 때만 나옵니다. LLM의 말은 근거가 아닙니다.
-6. 원본 캐릭터(`app/assets/character/`)는 고치지 않습니다.
+6. 화면에 쓰는 캐릭터는 다시 그린 v2(`app/assets/cemong/cemong.js`)입니다. 처음 받은 원본(`app/assets/character/`)은 비교용으로 보관하고 고치지 않습니다.
 7. 사내 주소, 키, 고객명, 실명은 코드·테스트·문서에 넣지 않습니다. 예시는 `고객A`, `llm.example.internal`을 씁니다.
 
 ## 1. 폴더
@@ -141,6 +141,9 @@ module.exports = [{
 | action_completed_verified | success (2.2초 뒤 idle) |
 | task_failed | error (3초 뒤 idle) |
 | rest, dnd_on | sleep |
+| feed_hover (자료를 끌어올 때) | hungry |
+| feed_added | munch (3.6초) |
+| drag_start ~ drag_end | held |
 
 ## 9. 렌더러 API `window.cemong`
 
@@ -157,7 +160,7 @@ cemong.memory.list() / add({text}) / remove(id)
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
 cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
-cemong.on('pet:state'|'pet:layout'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
+cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
 ```
 
 - `team.draft` → `{ok, issue, hits, by:'llm'|'rule'}`. `team.preview(issue)` → `{ok, issue, hits, errors}`: **실제 저장될 내용 그대로**. `team.share(issue)`는 화면에서 사람이 버튼을 눌러 부르는 것이라 별도 승인 카드가 없고, 저장 직전에 정규화와 가리기를 한 번 더 합니다.
@@ -166,6 +169,9 @@ cemong.on('pet:state'|'pet:layout'|'chat:event'|'settings:changed'|'data:changed
 
 `pet:state` = `{state, bubble: null | {text, actions:[{id,label}], ttlMs}}`
 `pet:layout` = `{vertical:'up'|'down', size:number, lowPower:bool}` — up이면 캐릭터가 창 아래쪽, 말풍선이 위.
+
+`pet:look` = `null | {x, y}` — 마우스가 가까이 있을 때 바라볼 방향(-1~1)
+`chat:prefill` = `{text, autoSend:bool}`
 
 `chat:event`:
 
@@ -186,7 +192,7 @@ cemong.on('pet:state'|'pet:layout'|'chat:event'|'settings:changed'|'data:changed
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive'},
-  app:{autostart:false, firstRunDone:false} }
+  app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
 ```
 
 `policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다.

@@ -21,7 +21,7 @@ test('민감한 연락처, 숫자, 비밀번호, 토큰, 주소를 가린다', (
 
 // 날짜, 수치, 버전과 로트 식별자는 그대로 남겨야 한다.
 test('일반 업무 표기와 체크섬이 틀린 번호는 오탐하지 않는다', () => {
-  const text = '2026-12-23 / 1.2.3 / 3.5% / AB12345.1 / AB01012341234.1 / 4111-1111-1111-1112 / https://example.test/local';
+  const text = '2026-12-23 / 1.2.3 / 3.5% / AB12345.1 / AB01012341234.1 / 4111-1111-1111-1112 / https://example.test/local / bearer of good news / SK-2026 / key=2026-12-23';
   assert.deepEqual(redact(text), { text, hits: [] });
 });
 

@@ -15,10 +15,11 @@ const DEFAULTS = {
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '' },
   computer: { mode: 'off', adapter: 'windows' },
-  app: { autostart: false, firstRunDone: false }
+  app: { autostart: false, firstRunDone: false, theme: 'light' }
 };
 
 const ENUMS = {
+  'app.theme': ['light', 'dark', 'system'],
   'persona.speech': ['banmal', 'jondaemal'],
   'llm.toolMode': ['auto', 'native', 'text'],
   'computer.mode': ['off', 'guide', 'background', 'drive'],

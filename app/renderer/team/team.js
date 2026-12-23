@@ -274,7 +274,7 @@ async function doDraft() { // 1단계: 붙여넣은 글 → team.draft
   if (!text) return say("step1-msg", "글이 비었어. 내용을 붙여 넣어 줘.", true);
   $("btn-draft").disabled = true;
   say("step1-msg", "나누는 중...");
-  const r = await api.team.draft({ text });
+  const r = await api.team.draft({ text }); S.dlg.masked = (r.hits || []).map((h) => h.type);
   $("btn-draft").disabled = false;
   if (!r.ok) return say("step1-msg", fail(r), true);
   S.dlg.by = r.by || "rule"; S.dlg.base = r.issue || {};
@@ -310,7 +310,9 @@ async function doPreview() { // 3단계: 실제 저장될 내용 그대로(team.
     ["분류", is.category || "—"], ["기한", is.due || "없음"], ["다음 할 일", is.nextAction || "—"], ["요약", is.summary || "—"]]) kvAdd(p, k, v);
   kvAdd(p, "심각도", sevBadge(is.severity)); kvAdd(p, "상태", STATUS_LABEL[is.status] || is.status);
   if (is.tags && is.tags.length) kvAdd(p, "꼬리표", is.tags.join(", "));
-  const n = (S.dlg.preview.hits || []).reduce((a, h) => a + (h.count || 0), 0);
+  // 1단계에서 이미 가린 것도 함께 센다: 미리보기 글에 남은 [이메일] 같은 표시를 센다
+  const types = new Set((S.dlg.masked || []).concat(S.dlg.preview.hits.map((h) => h.type)));
+  const n = Array.from(types).reduce((a, t) => a + p.textContent.split("[" + t + "]").length - 1, 0);
   $("hidden-count").textContent = "가려진 항목: " + n + "개" + (n ? " — 이메일·전화 같은 개인정보를 [이메일]처럼 바꿨어. 원문은 저장되지 않아." : "");
   gotoStep(3);
 }

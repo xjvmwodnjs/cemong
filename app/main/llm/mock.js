@@ -16,6 +16,7 @@ function decide(messages) {
     return `${r.summary || '확인했어.'} (연습 모드라서 정해진 말로 답하고 있어)`;
   }
   const text = String(last.content).split('\n<자료')[0];
+  if (/이슈.*(공유|올려)/.test(text)) return call('team_share_issue', { title: '연습 이슈', summary: '연습 모드에서 만든 가상 이슈다. 문의: test@example.com', customer: '고객A', category: '요청', severity: 'mid', nextAction: '확인 후 회신' });
   if (/할 ?일.*(뭐|보여|알려|목록)|뭐 해야/.test(text)) return call('todo_list', {});
   if (/(할 ?일|챙겨|기억해|리마인드|알림)/.test(text)) return call('todo_add', { title: text.replace(/(할 ?일(에|로)?|추가|챙겨 ?줘|해줘|리마인드|알림)/g, '').trim().slice(0, 80) || '새 할 일' });
   if (/(자료|찾아|검색|메일)/.test(text)) return call('feed_search', { query: text.replace(/(자료|에서|찾아 ?줘?|검색|해줘|메일)/g, '').trim().slice(0, 40) });

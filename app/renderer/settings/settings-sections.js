@@ -43,6 +43,15 @@
           { value: 'jondaemal', label: '부드러운 존댓말', desc: '부드럽고 다정하게 존댓말로 말해.' }
         ]
       }),
+      f.radioCardsField(ctx, {
+        path: 'app.theme',
+        label: '화면 색',
+        options: [
+          { value: 'light', label: '밝게', desc: 'CE몽이랑 제일 잘 어울려.' },
+          { value: 'dark', label: '어둡게', desc: '눈이 편한 어두운 색이야.' },
+          { value: 'system', label: 'Windows처럼', desc: 'Windows 설정을 따라가.' }
+        ]
+      }),
       f.toggleField(ctx, {
         path: 'app.autostart',
         label: 'Windows 켜질 때 함께 시작',

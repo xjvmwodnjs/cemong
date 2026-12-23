@@ -2,7 +2,9 @@
 // 팀 이슈. 공유는 매번 승인받고, 카드에는 실제 저장될 글이 그대로 보인다.
 const { buildOverview } = require('../../team/report');
 const FIELD = { type: 'string' };
-const describe = (i) => [`제목: ${i.title}`, `고객: ${i.customer || '-'}   프로젝트: ${i.project || '-'}`, `분류: ${i.category}   심각도: ${i.severity}   상태: ${i.status}`, `요약: ${i.summary}`, `다음 할 일: ${i.nextAction || '-'}   기한: ${i.due || '-'}`].join('\n');
+const SEVERITY = { high: '높음', mid: '중간', low: '낮음' };
+const STATUS = { open: '진행 중', waiting: '답 기다림', closed: '해결' };
+const describe = (i) => [`제목: ${i.title}`, `고객: ${i.customer || '-'}   프로젝트: ${i.project || '-'}`, `분류: ${i.category}   심각도: ${SEVERITY[i.severity] || i.severity}   상태: ${STATUS[i.status] || i.status}`, `요약: ${i.summary}`, `다음 할 일: ${i.nextAction || '-'}   기한: ${i.due || '-'}`].join('\n');
 
 module.exports = [
   {

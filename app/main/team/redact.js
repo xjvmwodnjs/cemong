@@ -35,9 +35,17 @@ function isInternalUrl(value) {
   }
 }
 
+// 'bearer of', 'SK-2026', 'key=2026-12-23' 같은 일반 표기는 토큰으로 보지 않는다.
+function isToken(value) {
+  const bearer = value.match(/^Bearer[ \t]+(.+)$/i);
+  if (bearer) return bearer[1].length >= 16 || (bearer[1].length >= 8 && /[\d._+/=]/.test(bearer[1]));
+  if (/^sk-/i.test(value)) return value.startsWith('sk-') && value.length >= 11;
+  return !/^key\s*=\s*\d{4}-\d{2}-\d{2}$/i.test(value);
+}
+
 const RULES = [
   ['비밀번호', /(?:비밀번호|password|passwd|pwd)\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;]+)/gi],
-  ['토큰', /\bBearer[ \t]+[A-Z0-9_~+/=-]+(?:\.[A-Z0-9_~+/=-]+)*|\bsk-[A-Z0-9_-]+|\b(?:api[_-]?key|key)\s*=\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;&]+)/gi],
+  ['토큰', /\bBearer[ \t]+[A-Z0-9_~+/=-]+(?:\.[A-Z0-9_~+/=-]+)*|\bsk-[A-Z0-9_-]+|\b(?:api[_-]?key|key)\s*=\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;&]+)/gi, isToken],
   ['내부 주소', /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"']+/gi, isInternalUrl],
   ['이메일', /[A-Z0-9.!#$%&'*+/=?^_~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi],
   ['내부 주소', /(?<![a-z0-9.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:internal|local|corp)(?![a-z0-9-]|\.[a-z0-9])(?::\d+)?(?:\/[^\s<>"']*)?/gi],

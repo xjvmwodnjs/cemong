@@ -6,7 +6,7 @@ const { BrowserWindow, screen } = require('electron');
 const PET = { width: 300, height: 340 };
 const PAGES = {
   chat: { file: 'chat/index.html', width: 420, height: 640, minWidth: 360, minHeight: 480, frame: false },
-  settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: false },
+  settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }
 };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
