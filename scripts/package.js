@@ -155,7 +155,9 @@ function buildKit({
   }
   // eval/ 폴더는 다른 작업이 만드는 중일 수 있어 있을 때만 포함한다.
   const evalDir = path.join(root, 'eval');
-  if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'));
+  // 채점 결과와 각자 만든 문항에는 실제 업무 내용이 들어갈 수 있어 키트에 넣지 않는다.
+  const evalPrivate = new Set([path.join(evalDir, 'results'), path.join(evalDir, 'cases', 'local')]);
+  if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'), (src) => !evalPrivate.has(path.normalize(src)));
 
   const kitFiles = [
     'package.json', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
