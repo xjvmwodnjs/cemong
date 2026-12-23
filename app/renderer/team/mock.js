@@ -66,6 +66,12 @@
     }
     return { text: out, hits };
   }
+  // 같은 종류의 가림 개수를 합친다
+  function mergeHits(list) {
+    const map = new Map();
+    for (const h of list) map.set(h.type, (map.get(h.type) || 0) + h.count);
+    return Array.from(map, ([type, count]) => ({ type, count }));
+  }
   // 이슈의 글 칸(제목·요약·다음 할 일)을 가린다
   function redactIssueFields(is) {
     const all = [];
@@ -74,9 +80,7 @@
       is[k] = r.text;
       all.push(...r.hits);
     }
-    const merged = new Map();
-    for (const h of all) merged.set(h.type, (merged.get(h.type) || 0) + h.count);
-    return Array.from(merged, ([type, count]) => ({ type, count }));
+    return mergeHits(all);
   }
 
   // ===== 정규화(계약 schema.js 흉내: 칸 길이·값 점검) =====
@@ -139,7 +143,7 @@
         customer: c,
         open: live.filter((i) => i.status === "open").length,
         high: live.filter((i) => i.severity === "high").length,
-        oldestDays: live.length ? Math.round((NOW - Date.parse(live[0].createdAt)) / DAY) : 0,
+        oldestDays: live.length ? Math.max.apply(null, live.map((i) => Math.round((NOW - Date.parse(i.createdAt)) / DAY))) : 0,
       });
     }
     const closedThisWeek = issues.filter((i) => i.closedAt && NOW - Date.parse(i.closedAt) < 7 * DAY);
@@ -155,7 +159,7 @@
       byCustomer, attention: attention.slice(0, 6), recentClosed, trend: [],
     };
   }
-  // 1단계: 붙여넣은 글을 칸에 맞게 나누기. 진짜는 LLM이 하지만 연습 모드에선 규칙으로만(by:'rule')
+  // 1단계: 붙여넣은 글을 칸에 맞게 나누기. 진짜 가리기는 preview·share에서 하니 여기선 개수만 알려 준다
   async function draftIssue(input) {
     const text = String(input.text || "");
     const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -169,14 +173,13 @@
       : /문의|질문|어떻게/.test(text) ? "기술문의" : "기타";
     const due = (text.match(/\d{4}-\d{2}-\d{2}/) || [null])[0];
     const nextLine = lines.find((l) => /^(할 일|다음|action)[:：]/i.test(l));
-    const red = redactText(summary);
+    const nextAction = (nextLine ? nextLine.replace(/^(할 일|다음|action)[:：]\s*/i, "") : "").slice(0, 200);
+    const hits = mergeHits([redactText(title).hits, redactText(summary).hits, redactText(nextAction).hits].flat());
     return {
-      ok: true, by: "rule", hits: red.hits,
+      ok: true, by: "rule", hits,
       issue: {
         schema: 1, customer, project: "", category, severity, status: "open",
-        title: redactText(title).text, summary: red.text,
-        nextAction: redactText(nextLine ? nextLine.replace(/^(할 일|다음|action)[:：]\s*/i, "") : "").text.slice(0, 200),
-        due, tags: [],
+        title, summary, nextAction, due, tags: [],
       },
     };
   }

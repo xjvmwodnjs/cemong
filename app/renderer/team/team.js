@@ -4,8 +4,7 @@
 
 // ===== 작은 도우미 =====
 function el(tag, cls, text) { // 요소 만들기. 글자는 textContent로만
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
+  const n = document.createElement(tag); if (cls) n.className = cls;
   if (text != null) n.textContent = text;
   return n;
 }
@@ -16,15 +15,12 @@ function opt(sel, value, text) { const o = el("option", null, text); o.value = v
 // dt+dd 한 줄 추가. 값이 요소면 그대로 담는다
 function kvAdd(dl, k, v) {
   dl.appendChild(el("dt", null, k));
-  const dd = el("dd");
-  if (v && v.nodeType) dd.appendChild(v); else dd.textContent = v;
-  dl.appendChild(dd);
-  return dd;
+  const dd = el("dd"); if (v && v.nodeType) dd.appendChild(v); else dd.textContent = v;
+  return dl.appendChild(dd);
 }
 function say(id, text, bad) { // 안내 문구 표시(오류면 붉은 글자로)
   const n = $(id);
-  n.className = "form-msg" + (bad ? " err" : "");
-  n.textContent = text;
+  n.className = "form-msg" + (bad ? " err" : ""); n.textContent = text;
 }
 const STATUS_LABEL = { open: "진행 중", waiting: "답 기다림", closed: "해결" };
 const SEV_LABEL = { high: "높음", mid: "중간", low: "낮음" };
@@ -71,8 +67,7 @@ async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 te
   $("notice").hidden = !r.broken;
   $("notice").textContent = r.broken ? "읽을 수 없는 이슈 파일이 " + r.broken + "개 있어서 건너뛰었어." : "";
   $("btn-new").disabled = false;
-  fillCustomers(r.customers || []);
-  fillCategories(r.categories || []);
+  fillLists(r);
 }
 async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기는 loadTab이
   S.tab = name;
@@ -87,31 +82,27 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
 async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그린다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
   if (!S.status.connected) return showState("off");
-  if (S.stale[S.tab]) {
-    const r = S.tab === "today" ? await api.team.overview()
-      : S.tab === "issues" ? await api.team.list(S.filters)
-      : await api.team.weekly({ days: 7 });
-    if (!r.ok) return showState("error", fail(r));
-    if (S.tab === "today") { S.overview = r.overview; S.me = r.me || S.me; }
-    else if (S.tab === "issues") { S.issues = r.issues; S.me = r.me || S.me; }
-    else S.weekly = r.markdown || r.text || "";
-    S.stale[S.tab] = false;
-  }
-  renderTab();
+  if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : S.tab === "issues" ? renderIssues : renderWeekly)();
+  const r = S.tab === "today" ? await api.team.overview()
+    : S.tab === "issues" ? await api.team.list(S.filters)
+    : await api.team.weekly({ days: 7 });
+  if (!r.ok) return showState("error", fail(r));
+  if (S.tab === "today") { S.overview = r.overview; S.me = r.me || S.me; }
+  else if (S.tab === "issues") { S.issues = r.issues; S.me = r.me || S.me; }
+  else S.weekly = r.markdown || r.text || "";
+  S.stale[S.tab] = false;
+  (S.tab === "today" ? renderToday : S.tab === "issues" ? renderIssues : renderWeekly)();
 }
-function renderTab() { (S.tab === "today" ? renderToday : S.tab === "issues" ? renderIssues : renderWeekly)(); }
 
 // ===== 상태 화면(연결 안 됨 · 비었음 · 실패) =====
-const STATES = {
+const STATES = { // 캐릭터 표정·버튼·안내 문구
   off: { pet: "sleep", btn: "설정 열기", text: "팀 폴더가 연결 안 됐어. 설정에서 팀 폴더를 정해 주면 여기에 현황이 쌓여." },
   empty: { pet: "greet", btn: "이슈 올리기", text: "아직 팀에 올린 이슈가 없어. 첫 이슈를 올려 보자!" },
   error: { pet: "error", btn: "다시 시도", text: "" },
   quiet: { pet: "idle", btn: "새로고침", text: "이번 주엔 올린 이슈가 없어서 보고서가 비었어. 이슈를 올리면 자동으로 채워." },
 };
 function showState(mode, msg) { // 작은 CE몽 + 안내 + '다음에 할 일 하나'
-  S.stateMode = mode;
-  $("views").hidden = true;
-  $("state-view").hidden = false;
+  S.stateMode = mode; $("views").hidden = true; $("state-view").hidden = false;
   const st = STATES[mode];
   $("state-text").textContent = mode === "error" ? msg : st.text;
   $("state-action").textContent = st.btn;
@@ -123,8 +114,7 @@ function hideState() { // 자료가 있으면 캐릭터 화면을 치우고 목�
   if (S.mascot) { S.mascot.destroy(); S.mascot = null; }
   if (!S.stateMode) return;
   S.stateMode = null;
-  $("state-view").hidden = true;
-  $("views").hidden = false;
+  $("state-view").hidden = true; $("views").hidden = false;
 }
 async function onStateAction() { // 상태 화면의 '다음에 할 일 하나'
   if (S.stateMode === "off") return api.app.open("settings");
@@ -138,27 +128,22 @@ function renderToday() { // 아침 요약: 숫자 → 챙길 것 → 고객별 �
   const ov = S.overview || {}, c = ov.counts || {}, recent = ov.recentClosed || [];
   if (!((c.open || 0) + (c.waiting || 0) + (c.closedThisWeek || 0) + recent.length)) return showState("empty");
   hideState();
-  $("c-open").textContent = c.open || 0;
-  $("c-waiting").textContent = c.waiting || 0;
-  $("c-closed").textContent = c.closedThisWeek || 0;
-  $("c-attention").textContent = c.attention || 0;
+  $("c-open").textContent = c.open || 0; $("c-waiting").textContent = c.waiting || 0;
+  $("c-closed").textContent = c.closedThisWeek || 0; $("c-attention").textContent = c.attention || 0;
   const at = $("attention"); at.textContent = "";
   if (!(ov.attention || []).length) at.appendChild(el("li", "muted", "지금은 딱히 챙길 게 없어!"));
   for (const a of ov.attention || []) at.appendChild(attentionItem(a));
   const tb = $("customers-body"); tb.textContent = "";
   for (const row of ov.byCustomer || []) tb.appendChild(customerRow(row));
   const rc = $("recent-closed"); rc.textContent = "";
-  for (const is of recent) {
-    rc.appendChild(el("li", null, is.title))
-      .appendChild(el("p", "muted small", (is.customer || "") + " · 해결 " + fmtDay(is.closedAt)));
-  }
+  for (const is of recent) rc.appendChild(el("li", null, is.title))
+    .appendChild(el("p", "muted small", (is.customer || "") + " · 해결 " + fmtDay(is.closedAt)));
 }
 function attentionItem(a) { // 이유를 배지로. '보기'로 바로 점프
   const is = a.issue || {};
   const li = el("li");
   const head = li.appendChild(el("div", "att-head"));
-  head.appendChild(sevBadge(is.severity));
-  head.appendChild(el("span", "att-title", is.title || ""));
+  head.appendChild(sevBadge(is.severity)); head.appendChild(el("span", "att-title", is.title || ""));
   const go = head.appendChild(el("button", "linkish", "보기"));
   go.addEventListener("click", () => jumpToIssue(is.id));
   const rs = li.appendChild(el("div", "reasons"));
@@ -168,10 +153,8 @@ function attentionItem(a) { // 이유를 배지로. '보기'로 바로 점프
 }
 function customerRow(row) { // 고객 | 진행 중 | 높음 | 가장 오래된 이슈 나이
   const tr = el("tr");
-  td(tr, null, row.customer || "—");
-  td(tr, null, String(row.open || 0));
-  td(tr, null, String(row.high || 0));
-  td(tr, null, row.oldestDays ? row.oldestDays + "일째" : "—");
+  td(tr, null, row.customer || "—"); td(tr, null, String(row.open || 0));
+  td(tr, null, String(row.high || 0)); td(tr, null, row.oldestDays ? row.oldestDays + "일째" : "오늘");
   return tr;
 }
 async function jumpToIssue(id) { // '보기' → 전체 이슈 탭에서 그 이슈를 바로 띄운다
@@ -202,14 +185,10 @@ function renderIssues() { // 표 그리기(검색·필터 결과)
 }
 function issueRow(is) { // 표 한 줄. 마우스 클릭·엔터로 상세를 띄운다
   const tr = el("tr"); tr.tabIndex = 0; tr.dataset.id = is.id;
-  td(tr, "td-title", is.title);
-  td(tr, null, is.customer || "—");
-  td(tr).appendChild(statusBadge(is.status));
-  td(tr).appendChild(sevBadge(is.severity));
+  td(tr, "td-title", is.title); td(tr, null, is.customer || "—");
+  td(tr).appendChild(statusBadge(is.status)); td(tr).appendChild(sevBadge(is.severity));
   td(tr, "td-next", is.nextAction || "—");
-  td(tr, null, is.due || "—");
-  td(tr, null, is.authorName || "—");
-  td(tr, null, fmtDay(is.updatedAt));
+  td(tr, null, is.due || "—"); td(tr, null, is.authorName || "—"); td(tr, null, fmtDay(is.updatedAt));
   on(tr, "click", () => markSelection(is.id));
   on(tr, "keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); markSelection(is.id); } });
   return tr;
@@ -227,22 +206,16 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
   d.hidden = false;
   const h = d.appendChild(el("h3", null, is.title)); h.tabIndex = -1;
   const badges = d.appendChild(el("div", "row"));
-  badges.appendChild(statusBadge(is.status));
-  badges.appendChild(sevBadge(is.severity));
+  badges.appendChild(statusBadge(is.status)); badges.appendChild(sevBadge(is.severity));
   if (is.due) badges.appendChild(el("span", "badge reason", "기한 " + is.due));
   const kv = d.appendChild(el("dl", "kv"));
   for (const [k, v] of [["고객", is.customer || "—"], ["프로젝트", is.project || "—"], ["분류", is.category || "—"],
     ["다음 할 일", is.nextAction || "—"], ["담당", is.authorName || "—"], ["마지막 업데이트", fmtDay(is.updatedAt)]]) kvAdd(kv, k, v);
   for (const x of (is.history || []).slice(-3)) d.appendChild(el("p", "hist", fmtDay(x.at) + " · " + x.text));
   const msg = d.appendChild(el("p", "form-msg"));
-  if (S.detailMsg && S.detailMsg.id === is.id) {
-    msg.className = "form-msg" + (S.detailMsg.bad ? " err" : "");
-    msg.textContent = S.detailMsg.text;
-  }
-  if (is.authorId !== S.me) { // 남의 이슈는 읽기만(담당자 표시만 한다)
-    d.appendChild(el("p", "muted small", "내 이슈가 아니라서 여기선 고칠 수 없어."));
-    return;
-  }
+  const dm = (S.detailMsg && S.detailMsg.id === is.id) ? S.detailMsg : null;
+  if (dm) { msg.textContent = dm.text; if (dm.bad) msg.className = "form-msg err"; }
+  if (is.authorId !== S.me) return d.appendChild(el("p", "muted small", "내 이슈가 아니라서 여기선 고칠 수 없어.")); // 남의 이슈는 읽기만
   const st = d.appendChild(el("label", "row-label", "상태 바꾸기"));
   const stSel = st.appendChild(el("select"));
   for (const [v, t] of Object.entries(STATUS_LABEL)) opt(stSel, v, t);
@@ -252,31 +225,20 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
   });
   const nl = d.appendChild(el("label", "row-label", "다음 할 일 수정"));
   const inp = nl.appendChild(el("input")); inp.value = is.nextAction || ""; inp.maxLength = 200;
-  const save = nl.appendChild(el("button", "primary", "저장"));
-  on(save, "click", () => {
-    const v = inp.value.trim();
-    if (v !== (is.nextAction || "")) patchIssue(is, { nextAction: v }, "다음 할 일을 저장했어!");
-  });
-  on(inp, "keydown", (e) => { if (e.key === "Enter") save.click(); });
-  const w = d.appendChild(el("div", "row")).appendChild(el("button", "danger", "공유 취소"));
-  on(w, "click", () => confirmWithdraw(is, d, msg));
+  const saveIt = () => { const v = inp.value.trim(); if (v !== (is.nextAction || "")) patchIssue(is, { nextAction: v }, "다음 할 일을 저장했어!"); };
+  on(nl.appendChild(el("button", "primary", "저장")), "click", saveIt);
+  on(inp, "keydown", (e) => { if (e.key === "Enter") saveIt(); });
+  on(d.appendChild(el("div", "row")).appendChild(el("button", "danger", "공유 취소")), "click", () => confirmWithdraw(is, d, msg));
 }
-async function patchIssue(is, patch, said) { // 내 이슈 고치기(계약 team.update). 성공 문구를 상세에 띄운다
+async function patchIssue(is, patch, said) { // 내 이슈 고치기(계약 team.update). 결과 문구를 상세에 띄운다
   const r = await api.team.update(is.id, patch);
-  if (!r.ok) return detailSay(is.id, fail(r), true);
-  Object.assign(is, patch, { updatedAt: new Date().toISOString() });
-  S.detailMsg = { id: is.id, text: said };
-  renderIssues(); // 표와 상세를 다시 그린다(문구도 표시)
-  $("detail").querySelector("h3").focus();
-  S.stale.today = true; S.stale.weekly = true; // 다른 탭은 열 때 다시 읽게
-}
-function detailSay(id, text, bad) { // 상세 아래 안내 문구 갱신
-  S.detailMsg = { id, text, bad };
-  const d = $("detail");
-  if (!d.hidden && S.sel === id) {
-    const msg = d.querySelector(".form-msg");
-    if (msg) { msg.className = "form-msg" + (bad ? " err" : ""); msg.textContent = text; }
+  if (!r.ok) S.detailMsg = { id: is.id, text: fail(r), bad: true };
+  else {
+    Object.assign(is, patch, { updatedAt: new Date().toISOString() });
+    S.detailMsg = { id: is.id, text: said }; S.stale.today = true; S.stale.weekly = true; // 다른 탭은 열 때 다시 읽게
   }
+  renderIssues(); // 표와 상세를 다시 그리고(문구도 표시) 초점을 상세로
+  $("detail").querySelector("h3").focus();
 }
 function confirmWithdraw(is, d, msg) { // 되돌릴 수 없는 일이라 화면 안에서 한 번 더 확인
   msg.textContent = "정말 공유를 취소할까? 팀 폴더에서 이 이슈가 지워져.";
@@ -286,8 +248,7 @@ function confirmWithdraw(is, d, msg) { // 되돌릴 수 없는 일이라 화면 
   on(yes, "click", async () => {
     const r = await api.team.withdraw(is.id);
     if (!r.ok) { msg.textContent = fail(r); msg.className = "form-msg err"; return; }
-    S.sel = null; $("detail").hidden = true;
-    markStale();
+    S.sel = null; $("detail").hidden = true; markStale();
   });
 }
 
@@ -295,14 +256,12 @@ function confirmWithdraw(is, d, msg) { // 되돌릴 수 없는 일이라 화면 
 function openShare() { // 3단계 첫 화면
   S.dlg = { open: true, step: 1, by: "llm", base: null, preview: null, clean: false };
   $("paste").value = "";
-  say("step1-msg", ""); say("step2-msg", ""); say("step3-msg", "");
+  for (const id of ["step1-msg", "step2-msg", "step3-msg"]) say(id, "");
   $("overlay").hidden = false;
   gotoStep(1);
 }
 function closeShare() { // 닫고 초점을 '이슈 올리기'로 돌려준다
-  $("overlay").hidden = true;
-  S.dlg.open = false;
-  $("btn-new").focus();
+  $("overlay").hidden = true; S.dlg.open = false; $("btn-new").focus();
 }
 function gotoStep(n) { // 단계 표시 + 초점 이동(키보드로도 쓸 수 있게)
   S.dlg.step = n;
@@ -318,8 +277,7 @@ async function doDraft() { // 1단계: 붙여넣은 글 → team.draft
   const r = await api.team.draft({ text });
   $("btn-draft").disabled = false;
   if (!r.ok) return say("step1-msg", fail(r), true);
-  S.dlg.by = r.by || "rule";
-  S.dlg.base = r.issue || {};
+  S.dlg.by = r.by || "rule"; S.dlg.base = r.issue || {};
   fillForm(r.issue || {});
   $("rule-note").hidden = S.dlg.by !== "rule"; // by:'rule'이면 AI 없이 나눴다는 뜻
   gotoStep(2);
@@ -331,34 +289,26 @@ function fillForm(is) { // 2단계 칸 채우기
 function readForm() { // 칸 값을 이슈로 모은다(미리보기에 그대로 넘긴다)
   const is = { status: "open", tags: (S.dlg.base || {}).tags || [] };
   for (const [id, k] of FORM) is[k] = $(id).value.trim();
-  is.due = $("i-due").value || null;
-  is.category = $("i-category").value;
-  is.severity = $("i-severity").value;
+  is.due = $("i-due").value || null; is.category = $("i-category").value; is.severity = $("i-severity").value;
   return is;
 }
 function onEditField() { // 미리본 뒤 고쳤으면 공유를 잠그고 다시 미리보기를 청한다
   if (S.dlg.step === 2 && S.dlg.preview && S.dlg.clean) {
-    S.dlg.clean = false;
-    say("step2-msg", "내용을 고쳤어. 공유하려면 다시 미리보기를 눌러 줘.", true);
+    S.dlg.clean = false; say("step2-msg", "내용을 고쳤어. 공유하려면 다시 미리보기를 눌러 줘.", true);
   }
 }
 async function doPreview() { // 3단계: 실제 저장될 내용 그대로(team.preview)
   $("btn-preview").disabled = true;
   const r = await api.team.preview(readForm());
   $("btn-preview").disabled = false;
-  if (!r.ok) { // 칸이 규칙에 안 맞으면 고칠 것을 알려 준다
-    const errs = (r.errors && r.errors.length) ? r.errors.join(" ") : fail(r);
-    return say("step2-msg", errs, true);
-  }
-  S.dlg.preview = { issue: r.issue, hits: r.hits || [] };
-  S.dlg.clean = true;
+  if (!r.ok) return say("step2-msg", (r.errors && r.errors.length) ? r.errors.join(" ") : fail(r), true);
+  S.dlg.preview = { issue: r.issue, hits: r.hits || [] }; S.dlg.clean = true;
   say("step2-msg", "");
   const p = $("preview"); p.textContent = "";
   const is = r.issue;
   for (const [k, v] of [["제목", is.title || "—"], ["고객", is.customer || "—"], ["프로젝트", is.project || "—"],
     ["분류", is.category || "—"], ["기한", is.due || "없음"], ["다음 할 일", is.nextAction || "—"], ["요약", is.summary || "—"]]) kvAdd(p, k, v);
-  kvAdd(p, "심각도", sevBadge(is.severity));
-  kvAdd(p, "상태", STATUS_LABEL[is.status] || is.status);
+  kvAdd(p, "심각도", sevBadge(is.severity)); kvAdd(p, "상태", STATUS_LABEL[is.status] || is.status);
   if (is.tags && is.tags.length) kvAdd(p, "꼬리표", is.tags.join(", "));
   const n = (S.dlg.preview.hits || []).reduce((a, h) => a + (h.count || 0), 0);
   $("hidden-count").textContent = "가려진 항목: " + n + "개" + (n ? " — 이메일·전화 같은 개인정보를 [이메일]처럼 바꿨어. 원문은 저장되지 않아." : "");
@@ -371,9 +321,8 @@ async function doShare() { // 공유! 저장 직전에 서버가 정규화·가�
   const r = await api.team.share(S.dlg.preview.issue);
   $("btn-share").disabled = false;
   if (!r.ok) return say("step3-msg", fail(r), true);
-  if (r.verified === false) { // 저장된 걸 다시 읽어 봤는데 달랐어(계약 0-5)
+  if (r.verified === false) // 저장된 걸 다시 읽어 봤는데 달랐어(계약 0-5: 확인된 것만 완료)
     return say("step3-msg", "저장한 걸 다시 읽어 봤는데 내용이 달라. 미리보기를 다시 눌러 줄래?", true);
-  }
   closeShare();
   markStale();
 }
@@ -387,8 +336,7 @@ function ensureCategory(c) { // 팀이 정한 분류 밖의 값이면 선택 칸
 function renderWeekly() { // team.weekly 마크다운을 읽기 좋게
   if (!S.weekly.trim()) return showState("quiet");
   hideState();
-  const box = $("weekly");
-  box.textContent = "";
+  const box = $("weekly"); box.textContent = "";
   renderMarkdown(box, S.weekly);
 }
 async function doCopy() { // 보고서를 클립보드로(계약 app.copy)
@@ -398,10 +346,7 @@ async function doCopy() { // 보고서를 클립보드로(계약 app.copy)
   $("copy-msg").textContent = r.ok ? "복사했어! 메일이나 메모에 붙여 넣으면 돼." : fail(r);
 }
 function addRuns(node, text) { // **굵게** 조각을 텍스트 노드로 풀어 붙인다
-  String(text).split("**").forEach((part, i) => {
-    if (!part) return;
-    node.appendChild(i % 2 ? el("strong", null, part) : document.createTextNode(part));
-  });
+  String(text).split("**").forEach((p, i) => { if (p) node.appendChild(i % 2 ? el("strong", null, p) : document.createTextNode(p)); });
 }
 function renderMarkdown(box, md) { // 작은 마크다운 표시기: 제목·목록·표·굵게만 알아들어
   let list = null, table = null;
@@ -410,24 +355,15 @@ function renderMarkdown(box, md) { // 작은 마크다운 표시기: 제목·목
     if (!line) { list = null; table = null; continue; }
     if (line[0] === "|") { // 표. 첫 줄(방금 tr을 넣어 rows가 1)은 머리 칸
       const cs = line.split("|").slice(1, -1).map((x) => x.trim());
-      if (!cs.length || cs.every((x) => /^:?-{3,}:?$/.test(x))) continue;
+      if (!cs.length || cs.every((x) => /^:?-{3,}:?$/.test(x))) continue; // | --- | 구분선
       table = table || box.appendChild(el("table", "md"));
       const tr = table.appendChild(el("tr"));
       for (const x of cs) tr.appendChild(el(table.rows.length === 1 ? "th" : "td", null, x));
       continue;
     }
     table = null;
-    if (/^#{1,3} /.test(line)) { // 제목
-      list = null;
-      const h = box.appendChild(el("h" + (line.match(/^#+/)[0].length + 1)));
-      addRuns(h, line.replace(/^#+\s/, ""));
-      continue;
-    }
-    if (/^[-*] /.test(line)) { // 목록
-      list = list || box.appendChild(el("ul"));
-      addRuns(list.appendChild(el("li")), line.slice(2));
-      continue;
-    }
+    if (/^#{1,3} /.test(line)) { const h = box.appendChild(el("h" + (line.match(/^#+/)[0].length + 1))); addRuns(h, line.replace(/^#+\s/, "")); list = null; continue; }
+    if (/^[-*] /.test(line)) { list = list || box.appendChild(el("ul")); addRuns(list.appendChild(el("li")), line.slice(2)); continue; }
     list = null;
     addRuns(box.appendChild(el("p")), line);
   }
@@ -462,8 +398,7 @@ function wireEvents() {
   });
 }
 function trapTab(e) { // Tab이 공유 창 밖으로 안 샜다 가게
-  const f = Array.from($("dialog").querySelectorAll("button, input, select, textarea"))
-    .filter((n) => !n.disabled && n.offsetParent !== null);
+  const f = Array.from($("dialog").querySelectorAll("button, input, select, textarea")).filter((n) => !n.disabled && n.offsetParent !== null);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
   if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
@@ -471,21 +406,15 @@ function trapTab(e) { // Tab이 공유 창 밖으로 안 샜다 가게
 }
 
 // ===== 목록 채우기 =====
-function fillCustomers(customers) { // 필터 선택·고치기 칸에 고객 목록
-  const sel = $("f-customer");
-  const cur = sel.value;
-  sel.textContent = "";
+function fillLists(r) { // 필터 선택·고치기 칸에 고객·분류 목록
+  const sel = $("f-customer"), cur = sel.value, dl = $("customers-list");
+  sel.textContent = ""; dl.textContent = "";
   opt(sel, "", "모든 고객");
-  for (const c of customers) opt(sel, c, c);
-  sel.value = customers.includes(cur) ? cur : "";
-  const dl = $("customers-list");
-  dl.textContent = "";
-  for (const c of customers) opt(dl, c, c);
-}
-function fillCategories(categories) { // 고치기 칸의 분류 선택
-  const sel = $("i-category");
-  sel.textContent = "";
-  for (const c of categories) opt(sel, c, c);
+  for (const c of r.customers || []) { opt(sel, c, c); opt(dl, c, c); }
+  sel.value = (r.customers || []).includes(cur) ? cur : "";
+  const cat = $("i-category");
+  cat.textContent = "";
+  for (const c of r.categories || []) opt(cat, c, c);
 }
 
 boot();
