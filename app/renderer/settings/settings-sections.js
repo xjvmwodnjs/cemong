@@ -4,6 +4,7 @@
 
   const ui = root.CEmongUI;
   const f = root.CEmongSettingsFields;
+  const oc = root.CEmongSettingsOpenCode;
 
   const SECTION_LIST = [
     { id: 'profile', label: '나와 말투' },
@@ -60,28 +61,65 @@
     );
   }
 
-  // 2) 사내 AI 카드
+  // 2) 사내 AI 카드: 맨 위는 OpenCode 연결, 아래는 접어 둔 사내 API 직접 연결(예비)
   function buildLlm(ctx) {
-    return makeCard('llm', '사내 AI', '외부 인터넷 없이 사내 LLM 주소로만 연결해.',
-      f.textField(ctx, { path: 'llm.baseUrl', label: '사내 AI 주소', placeholder: 'https://llm.example.internal/v1' }),
-      f.textField(ctx, { path: 'llm.model', label: '모델 이름', placeholder: '예: internal-chat-v1' }),
-      f.apiKeyField(ctx),
-      f.llmTestControl(ctx),
+    // engine.kind가 'api'일 때만 고급 구역을 펼쳐 둔다.
+    const isApi = f.getPath(ctx.settings, 'engine.kind', 'opencode') === 'api';
+
+    const advanced = ui.el('details', { className: 'adv-box', open: isApi },
+      ui.el('summary', { className: 'adv-summary' },
+        ui.icon('settings', 14),
+        ui.el('span', { text: '고급: 사내 LLM API 직접 연결 (예비)' })
+      ),
+      ui.el('div', { className: 'adv-body' },
+        f.radioCardsField(ctx, {
+          path: 'engine.kind',
+          label: 'AI 연결 방식',
+          options: [
+            { value: 'opencode', label: 'OpenCode (기본)', desc: '이 PC의 OpenCode를 통해 사내 AI를 써.' },
+            { value: 'api', label: '사내 API 직접', desc: '공용 API를 직접 불러. 여럿이 함께 쓰면 분당 제한에 걸릴 수 있어.', warn: true }
+          ]
+        }),
+        f.textField(ctx, { path: 'llm.baseUrl', label: '사내 AI 주소', placeholder: 'https://llm.example.internal/v1' }),
+        f.textField(ctx, { path: 'llm.model', label: '모델 이름', placeholder: '예: internal-chat-v1' }),
+        f.apiKeyField(ctx),
+        f.llmTestControl(ctx),
+        f.radioCardsField(ctx, {
+          path: 'llm.toolMode',
+          label: '도구 호출 방식',
+          options: [
+            { value: 'auto', label: '자동 (추천)', desc: '서버가 도구 호출을 거절하면 글 방식으로 자동 전환해.' },
+            { value: 'native', label: '표준 도구 호출', desc: 'OpenAI tools 규격으로만 호출해.' },
+            { value: 'text', label: '글 방식 호출', desc: 'tools를 안 받는 사내 모델에서 써.' }
+          ]
+        }),
+        ui.el('div', { className: 'field-grid-2' },
+          f.textField(ctx, { path: 'llm.temperature', label: '창의성 (temperature)', type: 'number', min: 0, max: 2, step: 0.1 }),
+          f.textField(ctx, { path: 'llm.maxTokens', label: '최대 답변 토큰', type: 'number', min: 128, max: 32000, step: 128 }),
+          f.textField(ctx, { path: 'llm.timeoutSec', label: '응답 기다림(초)', type: 'number', min: 10, max: 300, step: 5 }),
+          f.textField(ctx, { path: 'llm.maxContextChars', label: '최대 문맥 글자 수', type: 'number', min: 4000, max: 200000, step: 1000 })
+        )
+      )
+    );
+
+    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode를 통해 사내 AI를 써. 공용 API보다 팀이 함께 쓰기 좋아.',
+      oc.buildOpenCodeBlock(ctx),
       f.radioCardsField(ctx, {
-        path: 'llm.toolMode',
-        label: '도구 호출 방식',
+        path: 'opencode.transport',
+        label: 'OpenCode 연결 방식',
         options: [
-          { value: 'auto', label: '자동 (추천)', desc: '서버가 도구 호출을 거절하면 글 방식으로 자동 전환해.' },
-          { value: 'native', label: '표준 도구 호출', desc: 'OpenAI tools 규격으로만 호출해.' },
-          { value: 'text', label: '글 방식 호출', desc: 'tools를 안 받는 사내 모델에서 써.' }
+          { value: 'auto', label: '자동 (추천)', desc: '버전에 맞춰 실시간 서버나 명령줄을 골라.' },
+          { value: 'server', label: '실시간 서버', desc: 'OpenCode 서버 방식으로 대화를 이어가.' },
+          { value: 'cli', label: '명령줄', desc: '서버 방식이 안 될 때 쓰는 예비 방식이야.' }
         ]
       }),
-      ui.el('div', { className: 'field-grid-2' },
-        f.textField(ctx, { path: 'llm.temperature', label: '창의성 (temperature)', type: 'number', min: 0, max: 2, step: 0.1 }),
-        f.textField(ctx, { path: 'llm.maxTokens', label: '최대 답변 토큰', type: 'number', min: 128, max: 32000, step: 128 }),
-        f.textField(ctx, { path: 'llm.timeoutSec', label: '응답 기다림(초)', type: 'number', min: 10, max: 300, step: 5 }),
-        f.textField(ctx, { path: 'llm.maxContextChars', label: '최대 문맥 글자 수', type: 'number', min: 4000, max: 200000, step: 1000 })
-      )
+      f.textField(ctx, {
+        path: 'opencode.maxCallsPerMinute',
+        label: '1분 최대 호출 횟수',
+        type: 'number', min: 0, max: 600, step: 1,
+        help: '0이면 제한 없어. 낮추면 사내 AI를 팀이 골고루 쓸 수 있어.'
+      }),
+      advanced
     );
   }
 

@@ -1,10 +1,12 @@
 {
   "defaults": {
+    "opencode": { "maxCallsPerMinute": 6 },
     "llm": { "baseUrl": "https://llm.example.internal/v1", "model": "모델-이름", "maxContextChars": 60000 },
     "team": { "dir": "\\\\share.example.internal\\ce-team\\cemong" },
     "mail": { "extensions": [".eml"] }
   },
   "locked": {
+    "opencode": { "allowedProviders": ["허용할-제공자-ID"] },
     "llm": { "baseUrl": "https://llm.example.internal/v1" },
     "computer": { "mode": "off", "urlHosts": ["portal.example.internal"] }
   },

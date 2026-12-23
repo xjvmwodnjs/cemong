@@ -99,6 +99,13 @@
       savePatch: savePatch,
       saveApiKey: saveApiKey,
       testLlm: async () => (api && api.settings && api.settings.testLlm ? api.settings.testLlm() : { ok: false }),
+      // OpenCode 설치 확인·모델 목록·사용량. 미리보기(모의 API)에는 없을 수 있어 감싼다.
+      opencode: {
+        inspect: async () => (api && api.opencode && api.opencode.inspect ? api.opencode.inspect() : { ok: false, error: '이 화면 미리보기에서는 OpenCode를 확인할 수 없어.' }),
+        models: async () => (api && api.opencode && api.opencode.models ? api.opencode.models() : { ok: false, error: '이 화면 미리보기에서는 모델을 불러올 수 없어.' }),
+        stats: async () => (api && api.opencode && api.opencode.stats ? api.opencode.stats() : { ok: false }),
+        pick: async () => (api && api.opencode && api.opencode.pick ? api.opencode.pick() : { ok: false, error: '이 화면 미리보기에서는 위치를 고를 수 없어.' })
+      },
       pickFolder: async (purpose) => {
         if (!api || !api.settings || !api.settings.pickFolder) return '';
         const res = await api.settings.pickFolder(purpose);

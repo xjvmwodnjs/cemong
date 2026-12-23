@@ -4,6 +4,7 @@
 
   const ui = root.CEmongUI;
   const f = root.CEmongSettingsFields;
+  const oc = root.CEmongSettingsOpenCode;
 
   const STEP_META = [
     {
@@ -13,9 +14,9 @@
       state: 'greet'
     },
     {
-      title: '2. 사내 AI 연결',
-      hero: '이제 사내 AI랑 연결해 볼까?',
-      desc: '주소와 모델, 키를 넣고 연결 확인을 눌러봐. 나중에 설정에서 바꿔도 돼.',
+      title: '2. OpenCode 연결',
+      hero: '이제 OpenCode랑 연결해 볼까?',
+      desc: '설치하고 로그인해 둔 OpenCode를 통해 사내 AI를 써. 아직 설치 전이면 팀 안내서를 따라 먼저 설치해 줘.',
       state: 'guide'
     },
     {
@@ -72,19 +73,11 @@
           ]
         }));
       } else if (step === 1) {
-        body.appendChild(f.textField(wizardCtx, {
-          path: 'llm.baseUrl',
-          label: '사내 AI 주소',
-          placeholder: 'https://llm.example.internal/v1',
-          help: 'OpenAI 호환 사내 주소만 연결해. 외부 인터넷은 쓰지 않아.'
+        body.appendChild(oc.buildOpenCodeBlock(wizardCtx));
+        body.appendChild(ui.el('p', {
+          className: 'field-help',
+          text: '지금 건너뛰면 CE몽은 연습 모드(가상으로만 답하는)로 시작해! 나중에 설정의 "사내 AI"에서 언제든 다시 연결할 수 있어.'
         }));
-        body.appendChild(f.textField(wizardCtx, {
-          path: 'llm.model',
-          label: '모델 이름',
-          placeholder: '예: internal-chat-v1'
-        }));
-        body.appendChild(f.apiKeyField(wizardCtx));
-        body.appendChild(f.llmTestControl(wizardCtx));
       } else {
         for (const cap of f.CAPABILITY_ITEMS) {
           body.appendChild(f.toggleField(wizardCtx, {
