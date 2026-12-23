@@ -1,8 +1,8 @@
-/* 안전한 마크다운 DOM 렌더러: 굵게, 목록, 코드, 표만 만들고 링크는 글자로만 표시 */
+/* 안전한 마크다운 DOM 렌더러 + 메일용 평문 변환, 영어 판별, 할 일 제목 추출 */
 (function (root) {
   'use strict';
 
-  const ui = root.CEmongUI;
+  const ui = root && root.CEmongUI;
 
   // 인라인 요소(굵게, 인라인 코드, 글자 전용 링크)를 안전하게 노드로 쪼갠다.
   function renderInline(text) {
@@ -58,7 +58,7 @@
         if (root.cemong && root.cemong.app && root.cemong.app.copy) {
           await root.cemong.app.copy(codeText);
         }
-        copyBtn.textContent = '복사됨';
+        copyBtn.textContent = '복사했어';
         setTimeout(() => { copyBtn.textContent = '복사'; }, 1400);
       }
     });
@@ -80,7 +80,6 @@
     while (i < lines.length) {
       const line = lines[i];
 
-      // 1) 코드 펜스 블록
       if (line.trim().startsWith('```')) {
         const lang = line.trim().slice(3).trim();
         const buf = [];
@@ -94,13 +93,11 @@
         continue;
       }
 
-      // 2) 빈 줄 건너뛰기
       if (!line.trim()) {
         i += 1;
         continue;
       }
 
-      // 3) 표 블록
       if (line.includes('|') && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
         const headers = parseTableRow(line);
         const theadRow = ui.el('tr', null, ...headers.map((h) => ui.el('th', null, renderInline(h))));
@@ -123,7 +120,6 @@
         continue;
       }
 
-      // 4) 제목 줄(#, ##, ###)
       const headMatch = /^(#{1,3})\s+(.+)$/.exec(line.trim());
       if (headMatch) {
         frag.appendChild(ui.el('div', { className: 'md-h' }, renderInline(headMatch[2])));
@@ -131,7 +127,6 @@
         continue;
       }
 
-      // 5) 순서 없는 목록
       if (/^\s*[-*•]\s+/.test(line)) {
         const ul = ui.el('ul', { className: 'md-list' });
         while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
@@ -143,7 +138,6 @@
         continue;
       }
 
-      // 6) 순서 있는 목록
       if (/^\s*\d+\.\s+/.test(line)) {
         const ol = ui.el('ol', { className: 'md-list' });
         while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
@@ -155,7 +149,6 @@
         continue;
       }
 
-      // 7) 일반 문단(연속된 보통 줄을 줄바꿈으로 합친다)
       const para = ui.el('p', { className: 'md-p' });
       let firstLine = true;
       while (
@@ -178,5 +171,84 @@
     return frag;
   }
 
-  root.CEmongMarkdown = { render: render };
-})(window);
+  // 인라인 마크다운 기호를 제거해 메일에 바로 붙여 넣기 좋은 줄로 바꾼다.
+  function stripInlineMarkdown(line) {
+    return String(line || '')
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => (label && label !== url ? label + ' (' + url + ')' : url))
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/~~([^~\n]+)~~/g, '$1')
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1$2')
+      .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1$2');
+  }
+
+  // 메일에 바로 붙여 넣어도 깨지지 않게 마크다운 기호만 걷어낸다.
+  function stripMarkdownForMail(source) {
+    const lines = String(source || '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let inFence = false;
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.trim().startsWith('```')) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) {
+        out.push(line.replace(/\s+$/, ''));
+        continue;
+      }
+      if (isTableDivider(line)) continue;
+      if (line.includes('|') && /^\s*\|?[^|]+\|/.test(line)) {
+        const nextIsDiv = i + 1 < lines.length && isTableDivider(lines[i + 1]);
+        const prevWasTable = i > 0 && (isTableDivider(lines[i - 1]) || lines[i - 1].includes('|'));
+        if (nextIsDiv || prevWasTable) {
+          out.push(parseTableRow(line).map(stripInlineMarkdown).join(' | '));
+          continue;
+        }
+      }
+      let clean = line
+        .replace(/^\s*#{1,6}\s+/, '')
+        .replace(/^\s*>\s?/, '')
+        .replace(/^(\s*)[*•]\s+/, '$1- ');
+      clean = stripInlineMarkdown(clean).replace(/\s+$/, '');
+      out.push(clean);
+    }
+
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  // 이미 영어로 쓰인 답변인지 판별해 "영어로/한국어로" 버튼 라벨을 정한다.
+  function isMostlyEnglish(text) {
+    const clean = String(text || '').replace(/https?:\/\/\S+/g, ' ').replace(/`[^`\n]+`/g, ' ');
+    const latin = (clean.match(/[A-Za-z]/g) || []).length;
+    const hangul = (clean.match(/[\uAC00-\uD7A3\u3131-\u318E]/g) || []).length;
+    if (latin < 12) return false;
+    return latin / (latin + hangul) >= 0.75;
+  }
+
+  // 답변 본문에서 할 일 제목으로 쓰기 좋은 한 줄을 골라 80자 안으로 줄인다.
+  function extractTodoTitle(source) {
+    const plain = stripMarkdownForMail(source);
+    const lines = plain.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return '확인할 일';
+    const bullet = lines.find((l) => /^([-•]|\d+\.)\s+/.test(l));
+    let picked = bullet ? bullet.replace(/^([-•]|\d+\.)\s+/, '').trim() : lines[0];
+    if (!bullet && lines.length > 1 && /(정리해 봤어|정리했어|요약했어|안내해 줄게|초안이야)[:!.]?$/.test(picked)) {
+      picked = lines[1];
+    }
+    picked = picked.replace(/\s+/g, ' ').trim();
+    return picked.length > 80 ? picked.slice(0, 79).trim() + '…' : picked;
+  }
+
+  const exported = {
+    render: render,
+    stripMarkdownForMail: stripMarkdownForMail,
+    isMostlyEnglish: isMostlyEnglish,
+    extractTodoTitle: extractTodoTitle
+  };
+
+  if (root && typeof root === 'object') root.CEmongMarkdown = exported;
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="chat.css">
   <link rel="stylesheet" href="chat-extras.css">
+  <link rel="stylesheet" href="chat-today.css">
+  <link rel="stylesheet" href="chat-panels.css">
 </head>
 <body>
   <div id="appShell" class="chat-shell">
@@ -22,6 +24,8 @@
       </div>
 
       <div class="titlebar-actions">
+        <button id="btnToggleToday" type="button" class="btn btn-ghost btn-icon" aria-label="오늘 카드 보기" aria-pressed="false" title="오늘 카드"></button>
+        <button id="btnHelp" type="button" class="btn btn-ghost btn-icon titlebar-help-btn" aria-label="할 수 있는 일 도움말" aria-expanded="false" title="도움말">?</button>
         <button id="btnOpenTeam" type="button" class="btn btn-ghost btn-icon" aria-label="팀 보드 열기" title="팀 보드"></button>
         <button id="btnOpenSettings" type="button" class="btn btn-ghost btn-icon" aria-label="설정 열기" title="설정"></button>
         <button id="btnNewChat" type="button" class="btn btn-ghost btn-icon" aria-label="새 대화 시작" title="새 대화"></button>
@@ -46,16 +50,20 @@
 
     <!-- 탭 1: 대화 -->
     <section id="panelChat" class="tab-panel is-active" role="tabpanel" aria-labelledby="tabChat">
-      <div id="chatScroll" class="chat-scroll">
-        <div id="emptyState" class="empty-state">
-          <div class="empty-card">
-            <p class="empty-title">왔어?! 오늘 어떤 일부터 같이 해볼까?</p>
-            <p class="empty-desc">파일이나 메일을 여기 끌어다 놓으면 내가 읽고 정리해 줄게.</p>
+      <!-- 대화가 있을 때 제목줄 버튼으로 다시 여는 오늘 카드 서랍 -->
+      <div id="todayDrawer" class="today-drawer hidden" aria-label="오늘 카드 서랍"></div>
+
+      <div class="chat-stage">
+        <div id="chatScroll" class="chat-scroll">
+          <div id="emptyState" class="empty-state">
+            <div id="emptyTodaySlot"></div>
+            <div id="starterList" class="starter-list" aria-label="추천 말"></div>
           </div>
-          <div id="starterList" class="starter-list" aria-label="추천 말"></div>
+
+          <div id="messageList" class="message-list" role="log" aria-live="polite" aria-relevant="additions text"></div>
         </div>
 
-        <div id="messageList" class="message-list" role="log" aria-live="polite" aria-relevant="additions text"></div>
+        <button id="btnNewReply" type="button" class="btn btn-primary btn-sm new-reply-btn hidden" aria-label="새 답 보기">새 답 보기</button>
       </div>
 
       <!-- 긴 글 붙여넣기 제안 배너 -->
@@ -67,13 +75,29 @@
         </div>
       </div>
 
+      <!-- 답하는 동안 줄 서 있는 다음 말(최대 1개) -->
+      <div id="queueBar" class="queue-bar hidden" role="status" aria-live="polite">
+        <div class="queue-bar-main">
+          <span class="queue-bar-label">다음에 보낼 말</span>
+          <span id="queueBarText" class="queue-bar-text"></span>
+        </div>
+        <button id="btnCancelQueue" type="button" class="btn btn-ghost btn-sm">취소</button>
+      </div>
+
+      <!-- 붙인 자료 칩(최대 3개)과 빠른 요청 버튼 -->
+      <div id="attachTray" class="attach-tray hidden" role="region" aria-label="붙인 자료">
+        <div id="attachChips" class="attach-chips"></div>
+        <div id="attachActions" class="attach-actions hidden"></div>
+      </div>
+
       <!-- 입력 영역 -->
       <form id="composerForm" class="composer">
         <input id="fileInput" type="file" class="sr-only" multiple>
-        <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 먹이기" title="파일 먹이기"></button>
+        <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 붙이기" title="파일 붙이기"></button>
         <label for="chatInput" class="sr-only">CE몽에게 보낼 말</label>
-        <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기... (Shift+Enter 줄바꿈)"></textarea>
+        <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..."></textarea>
         <button id="btnSend" type="submit" class="btn btn-primary composer-send" aria-label="보내기"></button>
+        <button id="btnQueueSend" type="submit" class="btn btn-primary composer-queue hidden" aria-label="줄 세우기" title="답변 끝나면 바로 보내기">예약</button>
         <button id="btnStop" type="button" class="btn btn-warn composer-stop hidden" aria-label="답변 멈추기"></button>
       </form>
     </section>
@@ -116,11 +140,14 @@
       <div id="feedList" class="sub-scroll feed-list" aria-live="polite"></div>
     </section>
 
+    <!-- 도움말("?") 다이얼로그 -->
+    <div id="helpOverlay" class="help-overlay hidden" aria-hidden="true"></div>
+
     <!-- 파일 끌어놓기 오버레이 -->
     <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
       <div class="drop-overlay-box">
-        <p class="drop-overlay-title">냠! 여기에 놓으면 자료로 먹일게</p>
-        <p class="drop-overlay-desc">문서, 메일, 메모를 바로 읽고 대화에서 찾아줄 수 있어.</p>
+        <p class="drop-overlay-title">냠! 여기에 놓으면 자료로 붙일게</p>
+        <p class="drop-overlay-desc">문서, 메일, 메모를 바로 읽고 대화에 붙여서 물어볼 수 있어.</p>
       </div>
     </div>
 
@@ -131,6 +158,11 @@
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="markdown.js"></script>
+  <script src="chat-today.js"></script>
+  <script src="chat-help.js"></script>
+  <script src="chat-actions.js"></script>
+  <script src="chat-attach.js"></script>
+  <script src="chat-input.js"></script>
   <script src="chat-stream.js"></script>
   <script src="chat-tabs.js"></script>
   <script src="chat.js"></script>

@@ -1,4 +1,4 @@
-/* CE몽 대화창 기본 레이아웃, 제목줄, 탭, 말풍선, 마크다운, 입력창 */
+/* CE몽 대화창 기본 레이아웃, 제목줄, 탭, 말풍선, 마크다운, 첨부 트레이, 입력창 */
 html,
 body {
   height: 100%;
@@ -20,7 +20,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 10px 6px 12px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
@@ -34,16 +34,8 @@ body {
   min-width: 0;
 }
 
-.mini-pet {
-  display: block;
-  flex-shrink: 0;
-}
-
-.brand-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
+.mini-pet { display: block; flex-shrink: 0; }
+.brand-meta { display: flex; flex-direction: column; min-width: 0; }
 
 .brand-title {
   margin: 0;
@@ -66,6 +58,24 @@ body {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
+}
+
+.titlebar-help-btn {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.titlebar-actions .btn.is-active {
+  background: var(--mint-soft);
+  color: var(--mint-deep);
+}
+
+@media (max-width: 390px) {
+  .titlebar { padding: 7px 8px 6px 9px; }
+  .titlebar-brand { gap: 6px; }
+  .titlebar-actions .btn-icon { width: 27px; height: 27px; min-height: 27px; }
+  .brand-title { font-size: 14px; }
 }
 
 /* 상단 탭 */
@@ -85,20 +95,18 @@ body {
   justify-content: center;
   gap: 5px;
   min-height: 32px;
-  padding: 5px 10px;
+  padding: 5px 8px;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: var(--bg-subtle);
   color: var(--ink-muted);
   font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.tab-btn:hover {
-  background: var(--mint-soft);
-  color: var(--ink);
-}
+.tab-btn:hover { background: var(--mint-soft); color: var(--ink); }
 
 .tab-btn.is-active {
   background: var(--mint-btn);
@@ -125,60 +133,41 @@ body {
   color: var(--mint-btn-ink);
 }
 
-.tab-panel {
-  display: none;
-  flex: 1 1 auto;
-  min-height: 0;
-  flex-direction: column;
-}
-
-.tab-panel.is-active {
-  display: flex;
-}
+.tab-panel { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.tab-panel.is-active { display: flex; }
 
 /* 대화 영역 & 빈 화면 */
+.chat-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .chat-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 12px 10px;
+  padding: 12px 12px 14px;
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 6px 2px;
+.new-reply-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 15;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
 }
 
-.empty-card {
-  padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: var(--cream);
-  border: 1px solid var(--cream-border);
-}
-
-.empty-title {
-  margin: 0 0 4px;
-  font-size: 14.5px;
-  font-weight: 800;
-}
-
-.empty-desc {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-
-.starter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.empty-state { display: flex; flex-direction: column; gap: 12px; padding: 2px 0; }
+.starter-list { display: flex; flex-direction: column; gap: 7px; }
 
 .starter-btn {
   text-align: left;
-  padding: 10px 13px;
+  padding: 9px 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--mint-border);
   background: var(--bg-surface);
@@ -196,29 +185,10 @@ body {
 }
 
 /* 말풍선 */
-.message-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.msg-row {
-  display: flex;
-  flex-direction: column;
-  max-width: 90%;
-  gap: 5px;
-}
-
-.msg-row.is-user {
-  align-self: flex-end;
-  align-items: flex-end;
-}
-
-.msg-row.is-assistant {
-  align-self: flex-start;
-  align-items: flex-start;
-  max-width: 96%;
-}
+.message-list { display: flex; flex-direction: column; gap: 10px; }
+.msg-row { display: flex; flex-direction: column; max-width: 90%; gap: 5px; }
+.msg-row.is-user { align-self: flex-end; align-items: flex-end; }
+.msg-row.is-assistant { align-self: flex-start; align-items: flex-start; max-width: 96%; }
 
 .msg-bubble {
   padding: 10px 13px;
@@ -244,20 +214,7 @@ body {
   width: 100%;
 }
 
-.msg-time {
-  font-size: 11px;
-  color: var(--ink-soft);
-  padding: 0 4px;
-}
-
-.msg-thinking {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--mint-deep);
-}
+.msg-time { font-size: 11px; color: var(--ink-soft); padding: 0 4px; }
 
 .msg-error {
   padding: 9px 12px;
@@ -269,11 +226,7 @@ body {
   font-weight: 600;
 }
 
-.msg-stopped {
-  font-size: 12px;
-  color: var(--ink-soft);
-  font-style: italic;
-}
+.msg-stopped { margin: 4px 0 0; font-size: 12px; color: var(--ink-soft); font-style: italic; }
 
 /* 마크다운 */
 .md-body > :first-child { margin-top: 0; }
@@ -325,31 +278,10 @@ body {
   line-height: 1.45;
 }
 
-.md-table-wrap {
-  margin: 8px 0;
-  overflow-x: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-}
-
-.md-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.md-table th,
-.md-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-}
-
-.md-table th {
-  background: var(--mint-soft);
-  font-weight: 700;
-}
-
+.md-table-wrap { margin: 8px 0; overflow-x: auto; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.md-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.md-table th, .md-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.md-table th { background: var(--mint-soft); font-weight: 700; }
 .md-table tr:last-child td { border-bottom: 0; }
 
 /* 입력창 */
@@ -365,6 +297,7 @@ body {
 
 .composer-input {
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 36px;
   max-height: 120px;
   padding: 7px 11px;
@@ -383,9 +316,11 @@ body {
 }
 
 .composer-send,
+.composer-queue,
 .composer-stop {
   min-height: 36px;
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: 12px;
   flex-shrink: 0;
+  white-space: nowrap;
 }

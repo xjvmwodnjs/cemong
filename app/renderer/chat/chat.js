@@ -1,4 +1,4 @@
-/* CE몽 대화창 메인: 헤더 캐릭터, 탭 전환, 입력·IME 보호, 붙여넣기·끌어놓기 */
+/* CE몽 대화창 메인: 헤더 캐릭터, 오늘 카드, 도움말, 탭 전환, 스마트 스크롤, 메시지 조립 */
 (function () {
   'use strict';
 
@@ -6,79 +6,111 @@
   const md = window.CEmongMarkdown;
   const api = window.cemong;
 
-  let issueTerm = '이슈';
-
-  const LONG_PASTE_CHARS = 360;
-  const LONG_PASTE_LINES = 8;
-
-  const miniPetCanvas = document.getElementById('miniPetCanvas');
-  const petStatusText = document.getElementById('petStatusText');
-  const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
-  const panels = {
-    chat: document.getElementById('panelChat'),
-    todos: document.getElementById('panelTodos'),
-    feeds: document.getElementById('panelFeeds')
+  const NEAR_BOTTOM_PX = 48;
+  const EXTRA_STATE_LABELS = {
+    pat: '기분 좋아!', cheer: '최고야!', focus: '집중하는 중',
+    yawn: '하암...', stretch: '쭈욱~', hum: '흥얼흥얼'
   };
-  const badgeTodos = document.getElementById('badgeTodos');
-  const badgeFeeds = document.getElementById('badgeFeeds');
-  const chatScroll = document.getElementById('chatScroll');
-  const emptyState = document.getElementById('emptyState');
-  const starterList = document.getElementById('starterList');
-  const messageList = document.getElementById('messageList');
-  const pasteSuggest = document.getElementById('pasteSuggest');
-  const btnFeedPaste = document.getElementById('btnFeedPaste');
-  const btnKeepPaste = document.getElementById('btnKeepPaste');
-  const composerForm = document.getElementById('composerForm');
-  const chatInput = document.getElementById('chatInput');
-  const fileInput = document.getElementById('fileInput');
-  const btnAttach = document.getElementById('btnAttach');
-  const btnSend = document.getElementById('btnSend');
-  const btnStop = document.getElementById('btnStop');
-  const dropOverlay = document.getElementById('dropOverlay');
-  const toastSlot = document.getElementById('toastSlot');
 
-  const btnOpenTeam = document.getElementById('btnOpenTeam');
-  const btnOpenSettings = document.getElementById('btnOpenSettings');
-  const btnNewChat = document.getElementById('btnNewChat');
-  const btnCloseWin = document.getElementById('btnCloseWin');
+  let issueTerm = '이슈', sessionId = 'main', isStreaming = false, userScrolledUp = false, lastSentPayload = null;
 
-  btnOpenTeam.appendChild(ui.icon('team', 16));
-  btnOpenSettings.appendChild(ui.icon('settings', 16));
-  btnNewChat.appendChild(ui.icon('refresh', 15));
-  btnCloseWin.appendChild(ui.icon('close', 16));
-  btnAttach.appendChild(ui.icon('paperclip', 16));
-  btnSend.appendChild(ui.icon('send', 15));
-  btnSend.appendChild(ui.el('span', { text: '보내기' }));
-  btnStop.appendChild(ui.icon('stop', 14));
-  btnStop.appendChild(ui.el('span', { text: '멈추기' }));
+  const $ = (id) => document.getElementById(id);
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+  const panels = { chat: $('panelChat'), todos: $('panelTodos'), feeds: $('panelFeeds') };
+  const petStatusText = $('petStatusText'), badgeTodos = $('badgeTodos'), badgeFeeds = $('badgeFeeds');
+  const todayDrawer = $('todayDrawer'), emptyTodaySlot = $('emptyTodaySlot'), chatScroll = $('chatScroll');
+  const emptyState = $('emptyState'), starterList = $('starterList'), messageList = $('messageList');
+  const btnNewReply = $('btnNewReply'), chatInput = $('chatInput'), fileInput = $('fileInput');
+  const btnSend = $('btnSend'), btnQueueSend = $('btnQueueSend'), btnStop = $('btnStop'), toastSlot = $('toastSlot');
+  const btnToggleToday = $('btnToggleToday'), btnHelp = $('btnHelp');
 
-  const miniPet = ui.createMascotController(miniPetCanvas, { state: 'idle', shadow: false, size: 40, lowPower: false });
+  // ui.js를 고치지 않고 제목줄 오늘 카드용 달력 아이콘을 안전하게 만든다.
+  function makeTodayIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [k, v] of [['width', '15'], ['height', '15'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) {
+      svg.setAttribute(k, v);
+    }
+    for (const d of ['M4 6H20V20H4Z', 'M8 3V7', 'M16 3V7', 'M4 11H20']) {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    }
+    return svg;
+  }
 
-  let sessionId = 'main';
-  let isStreaming = false;
-  let isComposing = false;
-  let typingTimer = null;
-  let pendingPasteText = '';
-  let dragDepth = 0;
+  btnToggleToday.appendChild(makeTodayIcon());
+  $('btnOpenTeam').appendChild(ui.icon('team', 16));
+  $('btnOpenSettings').appendChild(ui.icon('settings', 16));
+  $('btnNewChat').appendChild(ui.icon('refresh', 15));
+  $('btnCloseWin').appendChild(ui.icon('close', 16));
+  $('btnAttach').appendChild(ui.icon('paperclip', 16));
+  btnSend.append(ui.icon('send', 15), ui.el('span', { text: '보내기' }));
+  btnStop.append(ui.icon('stop', 14), ui.el('span', { text: '멈추기' }));
 
-  // 대화 영역을 맨 아래로 내린다.
-  function scrollToBottom() {
+  const miniPet = ui.createMascotController($('miniPetCanvas'), { state: 'idle', shadow: false, size: 38, lowPower: false });
+
+  function formatPetStatus(state) { return EXTRA_STATE_LABELS[state] || ui.stateLabel(state); }
+
+  // AI를 부르지 않고 두뇌만 미리 켠다. 실패해도 조용히 넘긴다.
+  function prepareBrain() {
+    if (api && api.chat && typeof api.chat.prepare === 'function') Promise.resolve(api.chat.prepare()).catch(() => {});
+  }
+
+  // 새싹 단계가 바뀌면 캐릭터 마스코트에도 반영한다(setStage가 있는 버전에서만).
+  function syncMascotStage(care) {
+    if (care && typeof care.stage === 'number' && miniPet && miniPet.mascot && typeof miniPet.mascot.setStage === 'function') {
+      miniPet.mascot.setStage(care.stage);
+    }
+  }
+
+  // 위로 올려 읽고 있으면 스크롤을 끌어내리지 않고 "새 답 보기"를 띄운다.
+  function scrollIfFollowing() {
+    if (userScrolledUp) { btnNewReply.classList.remove('hidden'); return; }
     requestAnimationFrame(() => { chatScroll.scrollTop = chatScroll.scrollHeight; });
   }
 
-  // 대화 목록이 비었으면 추천 말 화면을 보여준다.
-  function syncEmptyState() {
-    emptyState.classList.toggle('hidden', messageList.childElementCount > 0);
+  function forceScrollToBottom() {
+    userScrolledUp = false;
+    btnNewReply.classList.add('hidden');
+    requestAnimationFrame(() => { chatScroll.scrollTop = chatScroll.scrollHeight; });
   }
 
-  // 스트리밍 여부에 따라 보내기/멈추기 버튼을 전환한다.
+  function closeTodayDrawer() {
+    todayDrawer.classList.add('hidden');
+    btnToggleToday.classList.remove('is-active');
+    btnToggleToday.setAttribute('aria-pressed', 'false');
+  }
+
+  function syncEmptyState() {
+    const empty = messageList.childElementCount === 0;
+    emptyState.classList.toggle('hidden', !empty);
+    if (empty) closeTodayDrawer();
+  }
+
+  function toggleTodayDrawer() {
+    switchTab('chat');
+    if (messageList.childElementCount === 0) { chatScroll.scrollTop = 0; todayCtrl.refresh(); return; }
+    const opening = todayDrawer.classList.contains('hidden');
+    todayDrawer.classList.toggle('hidden', !opening);
+    btnToggleToday.classList.toggle('is-active', opening);
+    btnToggleToday.setAttribute('aria-pressed', opening ? 'true' : 'false');
+    if (opening) todayCtrl.refresh();
+  }
+
+  function syncComposerButtons() {
+    const hasText = chatInput.value.trim().length > 0;
+    btnSend.classList.toggle('hidden', isStreaming);
+    btnStop.classList.toggle('hidden', !isStreaming);
+    btnQueueSend.classList.toggle('hidden', !isStreaming || !hasText || attachCtrl.hasQueued());
+  }
+
   function setStreaming(active) {
     isStreaming = active;
-    btnSend.classList.toggle('hidden', active);
-    btnStop.classList.toggle('hidden', !active);
+    if (!active) petStatusText.textContent = formatPetStatus(miniPet.getState());
+    syncComposerButtons();
   }
 
-  // 상단 탭(대화/할 일/먹인 자료)을 바꾼다.
   function switchTab(tabName) {
     for (const btn of tabBtns) {
       const active = btn.dataset.tab === tabName;
@@ -93,129 +125,196 @@
     if (tabName === 'chat') chatInput.focus();
   }
 
-  // 입력창 높이를 글 줄 수에 맞춰 조절한다.
-  function autoResizeInput() {
-    chatInput.style.height = 'auto';
-    chatInput.style.height = Math.min(120, Math.max(36, chatInput.scrollHeight)) + 'px';
-  }
-
-  // 긴 글 붙여넣기 제안 배너를 숨긴다.
-  function hidePasteSuggest() {
-    pendingPasteText = '';
-    pasteSuggest.classList.add('hidden');
-  }
-
-  // 사용자 말풍선을 대화 목록에 붙인다.
-  function appendUserMessage(text, isoTime) {
-    messageList.appendChild(ui.el(
-      'div',
-      { className: 'msg-row is-user' },
+  // 사용자 말풍선(붙인 자료 이름 포함)을 대화 목록에 붙인다.
+  function appendUserMessage(text, isoTime, feeds) {
+    const feedRow = Array.isArray(feeds) && feeds.length > 0
+      ? ui.el('div', { className: 'user-feeds', 'aria-label': '함께 보낸 자료' },
+          ...feeds.map((f) => ui.el('span', { className: 'user-feed-tag' },
+            ui.icon('file', 11), ui.el('span', { className: 'user-feed-name', text: f.title || '자료' })
+          )))
+      : null;
+    messageList.appendChild(ui.el('div', { className: 'msg-row is-user' },
+      feedRow,
       ui.el('div', { className: 'msg-bubble', text: text }),
       ui.el('span', { className: 'msg-time', text: ui.formatTime(isoTime || new Date().toISOString()) })
     ));
     syncEmptyState();
-    scrollToBottom();
+    if (messageList.childElementCount > 0) forceScrollToBottom();
+    else chatScroll.scrollTop = 0;
   }
 
   // 과거 대화 기록의 어시스턴트 답변을 안전하게 마크다운 렌더링한다.
   function appendAssistantHistory(text, isoTime) {
-    messageList.appendChild(ui.el(
-      'div',
-      { className: 'msg-row is-assistant' },
+    messageList.appendChild(ui.el('div', { className: 'msg-row is-assistant' },
       ui.el('div', { className: 'msg-bubble md-body' }, md.render(text)),
       ui.el('span', { className: 'msg-time', text: ui.formatTime(isoTime) })
     ));
     syncEmptyState();
   }
 
-  const streamCtrl = window.CEmongChatStream.createStreamController({
-    messageList: messageList,
-    api: api,
-    onScroll: scrollToBottom,
-    onSyncEmpty: syncEmptyState,
-    onStreaming: setStreaming,
-    onSession: (s) => { sessionId = s; },
+  const todayCtrl = window.CEmongChatToday.createTodayController({
+    api: api, ui: ui, emptySlot: emptyTodaySlot, drawerSlot: todayDrawer,
+    onCare: syncMascotStage, onCloseDrawer: closeTodayDrawer,
+    onOpenTodos: () => { closeTodayDrawer(); switchTab('todos'); },
+    onTodosChanged: () => tabsCtrl.refreshTodos(),
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
   });
 
-  // 메시지를 메인 chat.send로 보낸다.
-  async function sendMessage(rawText) {
-    const text = String(rawText || '').trim();
-    if (!text || isStreaming || !api || !api.chat) return;
-    hidePasteSuggest();
-    switchTab('chat');
-    appendUserMessage(text);
-    chatInput.value = '';
-    autoResizeInput();
-    if (api.chat.typing) api.chat.typing(false);
-    setStreaming(true);
-
-    const res = await api.chat.send({ text: text, session: sessionId });
-    if (res && res.ok === false) {
-      streamCtrl.handleEvent({ type: 'error', message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
+  const helpCtrl = window.CEmongChatHelp.createHelpController({
+    ui: ui, overlay: $('helpOverlay'), triggerBtn: btnHelp,
+    onPick: (promptText) => {
+      switchTab('chat');
+      chatInput.value = promptText;
+      inputCtrl.autoResize();
+      syncComposerButtons();
+      chatInput.focus();
+      chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
     }
-  }
-
-  // 선택한 파일이나 끌어온 파일을 먹인 자료에 추가한다.
-  async function ingestFiles(files) {
-    if (!files || files.length === 0 || !api || !api.feed) return;
-    const res = await api.feed.addFiles(files);
-    if (res && res.ok === false) {
-      ui.showToast(toastSlot, res.error || '파일을 못 읽었어. 지원하는 문서인지 확인해 봐.', 'error');
-    } else {
-      const count = Array.isArray(res.items) ? res.items.length : files.length;
-      ui.showToast(toastSlot, '자료 ' + count + '건을 먹였어! 이제 대화로 물어봐.');
-      tabsCtrl.refreshFeeds();
-    }
-  }
-
-  // 저장된 대화 기록을 불러와 화면에 복원한다.
-  async function loadHistory() {
-    if (!api || !api.chat || !api.chat.history) return;
-    const res = await api.chat.history(sessionId);
-    if (!res || res.ok === false || !Array.isArray(res.items)) return;
-    ui.clear(messageList);
-    streamCtrl.reset(); // 그리는 사이 먼저 온 승인 카드는 지워졌으므로, 아래에서 다시 받아 그린다
-    for (const m of res.items) {
-      if (m.role === 'user') appendUserMessage(m.content, m.createdAt);
-      else if (m.role === 'assistant') appendAssistantHistory(m.content, m.createdAt);
-    }
-    // 창을 닫았다 열어도 하던 일과 승인 카드를 이어서 보여준다.
-    const now = api.chat.resume ? await api.chat.resume() : null;
-    if (now && now.busy) {
-      streamCtrl.handleEvent({ type: 'start' });
-      for (const card of now.cards || []) streamCtrl.handleEvent(card);
-    }
-    syncEmptyState();
-    scrollToBottom();
-  }
-
-  async function loadPackPresentation() {
-    const { packs } = await api.settings.get();
-    if (!packs) return;
-    issueTerm = packs.terms.issue || '이슈';
-    const customer = packs.terms.customer || '고객';
-    document.querySelector('label[for="todoCustomerInput"]').textContent = customer;
-    document.getElementById('todoCustomerInput').placeholder = customer + ' (선택)';
-    tabsCtrl.setIssueTerm(issueTerm);
-    starterList.append(...packs.starters.map(({ label, text }) => ui.el('button', {
-      type: 'button',
-      className: 'starter-btn',
-      text: label,
-      onClick: () => sendMessage(text)
-    })));
-  }
+  });
 
   const tabsCtrl = window.CEmongChatTabs.init({
     onTodoCount: (n) => { badgeTodos.textContent = String(n); badgeTodos.classList.toggle('hidden', n <= 0); },
     onFeedCount: (n) => { badgeFeeds.textContent = String(n); badgeFeeds.classList.toggle('hidden', n <= 0); },
     onPickFile: () => fileInput.click(),
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind),
-    onRequestIssueFromFeed: (item) => {
-      sendMessage('먹인 자료 "' + (item.title || '선택한 자료') + '"(ID: ' + item.id + ') 내용을 바탕으로 팀 공유 ' + issueTerm + ' 초안을 만들어 줘.');
+    onRequestIssueFromFeed: (item) => sendOrQueue(
+      '먹인 자료 "' + (item.title || '선택한 자료') + '"(ID: ' + item.id + ') 내용을 바탕으로 팀 공유 ' + issueTerm + ' 초안을 만들어 줘.',
+      [{ id: item.id, title: item.title || '선택한 자료' }]
+    )
+  });
+
+  const attachCtrl = window.CEmongChatAttach.createAttachController({
+    api: api, ui: ui, trayEl: $('attachTray'), chipsEl: $('attachChips'),
+    actionsEl: $('attachActions'), queueBarEl: $('queueBar'), queueTextEl: $('queueBarText'),
+    onQuickPrompt: (prompt) => sendOrQueue(prompt),
+    onFeedsChanged: () => tabsCtrl.refreshFeeds(),
+    onQueueChanged: syncComposerButtons,
+    onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
+  });
+
+  const streamCtrl = window.CEmongChatStream.createStreamController({
+    messageList: messageList, api: api, ui: ui, md: md,
+    onScroll: scrollIfFollowing, onSyncEmpty: syncEmptyState, onStreaming: setStreaming,
+    onSession: (s) => { sessionId = s; },
+    onPhase: (_phase, text) => { if (isStreaming) petStatusText.textContent = text; },
+    onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind),
+    onTodosChanged: () => { tabsCtrl.refreshTodos(); todayCtrl.refresh(); },
+    onOpenFeed: (feedId) => { switchTab('feeds'); tabsCtrl.openFeed(feedId); },
+    onFollowUp: (prompt) => sendOrQueue(prompt),
+    onAddTodoFromAnswer: async (answerText) => {
+      if (!api || !api.todo || !api.todo.add) return false;
+      const title = md.extractTodoTitle(answerText);
+      const res = await api.todo.add({ title: title, note: md.stripMarkdownForMail(answerText).slice(0, 300) });
+      if (res && res.ok === false) { ui.showToast(toastSlot, res.error || '할 일을 못 넣었어.', 'error'); return false; }
+      ui.showToast(toastSlot, '할 일에 적어뒀어: ' + title);
+      tabsCtrl.refreshTodos();
+      todayCtrl.refresh();
+      return true;
+    },
+    onRetry: (payload) => sendMessageNow(payload.text, payload.feeds || []),
+    getLastSent: () => lastSentPayload,
+    onTurnFinished: (reason) => {
+      if (reason === 'final' && attachCtrl.hasQueued()) {
+        const next = attachCtrl.takeQueued();
+        if (next) setTimeout(() => sendMessageNow(next.text, next.feeds), 0);
+      }
     }
   });
-  loadPackPresentation().catch(() => {});
+
+  const inputCtrl = window.CEmongChatInput.bindChatInput({
+    api: api, chatInput: chatInput, composerForm: $('composerForm'), pasteSuggest: $('pasteSuggest'),
+    btnFeedPaste: $('btnFeedPaste'), btnKeepPaste: $('btnKeepPaste'),
+    btnStop: btnStop, btnAttach: $('btnAttach'), fileInput: fileInput, dropOverlay: $('dropOverlay'),
+    onSubmit: (val) => sendOrQueue(val),
+    onInputChanged: syncComposerButtons,
+    onFeedFiles: (files) => attachCtrl.ingestFiles(files),
+    onFeedText: (text, src, lbl) => attachCtrl.ingestText(text, src, lbl),
+    onEscape: () => {
+      if (helpCtrl.isOpen()) { helpCtrl.close(true); return true; }
+      if (!todayDrawer.classList.contains('hidden')) { closeTodayDrawer(); return true; }
+      if (isStreaming && api && api.chat && api.chat.stop) { api.chat.stop(); return true; }
+      if (api && api.app && api.app.close) { api.app.close(); return true; }
+      return false;
+    }
+  });
+
+  // 메시지를 즉시 화면에 띄우고(100ms 안) 메인 chat.send로 보낸다.
+  async function sendMessageNow(rawText, explicitFeeds) {
+    const text = String(rawText || '').trim();
+    if (!text || isStreaming || !api || !api.chat) return;
+    inputCtrl.hidePasteSuggest();
+    closeTodayDrawer();
+    switchTab('chat');
+    const feedsToSend = explicitFeeds || attachCtrl.takeReadyFeeds();
+
+    inputCtrl.pushHistory(text);
+    lastSentPayload = { text: text, feeds: feedsToSend };
+    appendUserMessage(text, null, feedsToSend);
+    chatInput.value = '';
+    inputCtrl.autoResize();
+    if (api.chat.typing) api.chat.typing(false);
+    setStreaming(true);
+    streamCtrl.beginPendingTurn(lastSentPayload);
+
+    const req = { text: text, session: sessionId };
+    if (feedsToSend.length > 0) req.feedIds = feedsToSend.map((f) => f.id);
+    const res = await api.chat.send(req);
+    if (res && res.ok === false) {
+      streamCtrl.handleEvent({ type: 'error', message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
+    }
+  }
+
+  // 답하는 중이면 최대 1개 줄 세우고, 아니면 즉시 보낸다.
+  function sendOrQueue(rawText, explicitFeeds) {
+    const text = String(rawText || '').trim();
+    if (!text) return;
+    if (!isStreaming) { sendMessageNow(text, explicitFeeds); return; }
+    const feedsToQueue = explicitFeeds || attachCtrl.takeReadyFeeds();
+    if (attachCtrl.enqueue(text, feedsToQueue)) { chatInput.value = ''; inputCtrl.autoResize(); }
+  }
+
+  // 저장된 대화 기록과 진행 중인 승인 카드를 복원한다.
+  async function loadHistory() {
+    if (!api || !api.chat || !api.chat.history) return;
+    const res = await api.chat.history(sessionId);
+    if (!res || res.ok === false || !Array.isArray(res.items)) return;
+    ui.clear(messageList);
+    streamCtrl.reset();
+    const userMsgs = [];
+    for (const m of res.items) {
+      if (m.role === 'user') { userMsgs.push(m.content); appendUserMessage(m.content, m.createdAt); }
+      else if (m.role === 'assistant') appendAssistantHistory(m.content, m.createdAt);
+    }
+    inputCtrl.setHistory(userMsgs);
+    const now = api.chat.resume ? await api.chat.resume() : null;
+    if (now && now.busy) {
+      streamCtrl.handleEvent({ type: 'start' });
+      for (const card of now.cards || []) streamCtrl.handleEvent(card);
+    }
+    syncEmptyState();
+    if (messageList.childElementCount > 0) forceScrollToBottom();
+    else chatScroll.scrollTop = 0;
+  }
+
+  // 업무 묶음 문구, 추천 말, 새싹 표시 설정을 불러온다.
+  async function loadSettingsAndPack() {
+    if (!api || !api.settings || !api.settings.get) return;
+    const res = await api.settings.get();
+    if (!res) return;
+    if (res.item && res.item.care) todayCtrl.setCareEnabled(res.item.care.enabled !== false);
+    const packs = res.packs;
+    if (!packs) return;
+    issueTerm = (packs.terms && packs.terms.issue) || '이슈';
+    const customer = (packs.terms && packs.terms.customer) || '고객';
+    document.querySelector('label[for="todoCustomerInput"]').textContent = customer;
+    $('todoCustomerInput').placeholder = customer + ' (선택)';
+    tabsCtrl.setIssueTerm(issueTerm);
+    helpCtrl.setIssueTerm(issueTerm);
+    ui.clear(starterList);
+    starterList.append(...(packs.starters || []).map(({ label, text }) => ui.el('button', {
+      type: 'button', className: 'starter-btn', text: label, onClick: () => sendOrQueue(text)
+    })));
+  }
 
   tabBtns.forEach((btn, idx) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -229,111 +328,58 @@
     });
   });
 
-  btnOpenTeam.addEventListener('click', () => api && api.app && api.app.open('team'));
-  btnOpenSettings.addEventListener('click', () => api && api.app && api.app.open('settings'));
-  btnCloseWin.addEventListener('click', () => api && api.app && api.app.close());
-  btnNewChat.addEventListener('click', async () => {
+  btnToggleToday.addEventListener('click', toggleTodayDrawer);
+  btnHelp.addEventListener('click', () => helpCtrl.toggle());
+  $('btnOpenTeam').addEventListener('click', () => api && api.app && api.app.open('team'));
+  $('btnOpenSettings').addEventListener('click', () => api && api.app && api.app.open('settings'));
+  $('btnCloseWin').addEventListener('click', () => api && api.app && api.app.close());
+  btnNewReply.addEventListener('click', forceScrollToBottom);
+  $('btnCancelQueue').addEventListener('click', () => {
+    const canceled = attachCtrl.cancelQueued();
+    if (canceled && !chatInput.value.trim()) { chatInput.value = canceled.text; inputCtrl.autoResize(); syncComposerButtons(); }
+    chatInput.focus();
+  });
+  $('btnNewChat').addEventListener('click', async () => {
     if (isStreaming && api && api.chat) await api.chat.stop();
     if (api && api.chat && api.chat.clear) await api.chat.clear(sessionId);
+    attachCtrl.clearQueue();
     ui.clear(messageList);
     streamCtrl.reset();
     setStreaming(false);
     syncEmptyState();
+    todayCtrl.refresh();
     switchTab('chat');
     ui.showToast(toastSlot, '새 대화를 시작했어!');
   });
 
-  chatInput.addEventListener('compositionstart', () => { isComposing = true; });
-  chatInput.addEventListener('compositionend', () => { isComposing = false; });
-  chatInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      if (e.isComposing || isComposing || e.keyCode === 229) return;
-      e.preventDefault();
-      sendMessage(chatInput.value);
-    }
+  chatScroll.addEventListener('scroll', () => {
+    userScrolledUp = (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) > NEAR_BOTTOM_PX;
+    if (!userScrolledUp) btnNewReply.classList.add('hidden');
   });
-
-  chatInput.addEventListener('input', () => {
-    autoResizeInput();
-    if (!api || !api.chat || !api.chat.typing) return;
-    api.chat.typing(chatInput.value.trim().length > 0);
-    clearTimeout(typingTimer);
-    typingTimer = setTimeout(() => api.chat.typing(false), 1800);
-  });
-
-  chatInput.addEventListener('paste', (e) => {
-    const pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
-    const lineCount = pasted ? pasted.split(/\r?\n/).length : 0;
-    if (pasted && (pasted.length >= LONG_PASTE_CHARS || lineCount >= LONG_PASTE_LINES)) {
-      pendingPasteText = pasted;
-      pasteSuggest.classList.remove('hidden');
-    }
-  });
-
-  btnFeedPaste.addEventListener('click', async () => {
-    const text = pendingPasteText.trim();
-    if (!text || !api || !api.feed) return;
-    const res = await api.feed.addText({ text: text, title: '', source: 'paste' });
-    if (res && res.ok === false) {
-      ui.showToast(toastSlot, res.error || '자료로 못 먹였어. 다시 붙여넣어 봐.', 'error');
-      return;
-    }
-    if (chatInput.value.includes(pendingPasteText)) {
-      chatInput.value = chatInput.value.replace(pendingPasteText, '').trim();
-      autoResizeInput();
-    }
-    hidePasteSuggest();
-    ui.showToast(toastSlot, '긴 글을 자료로 먹였어! 먹인 자료 탭에서 볼 수 있어.');
-    tabsCtrl.refreshFeeds();
-  });
-
-  btnKeepPaste.addEventListener('click', hidePasteSuggest);
-  composerForm.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(chatInput.value); });
-  btnStop.addEventListener('click', () => api && api.chat && api.chat.stop());
-  btnAttach.addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', () => {
-    if (fileInput.files && fileInput.files.length > 0) { ingestFiles(fileInput.files); fileInput.value = ''; }
-  });
-
-  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth += 1; dropOverlay.classList.remove('hidden'); });
-  window.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
-  window.addEventListener('dragleave', (e) => { e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) dropOverlay.classList.add('hidden'); });
-  window.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    dragDepth = 0;
-    dropOverlay.classList.add('hidden');
-    const dt = e.dataTransfer;
-    if (!dt) return;
-    if (dt.files && dt.files.length > 0) {
-      ingestFiles(dt.files);
-    } else {
-      const text = dt.getData('text/plain');
-      if (text && text.trim() && api && api.feed) {
-        const res = await api.feed.addText({ text: text.trim(), title: '', source: 'drop' });
-        if (res && res.ok !== false) { ui.showToast(toastSlot, '끌어온 글을 자료로 먹였어!'); tabsCtrl.refreshFeeds(); }
-      }
-    }
-  });
+  window.addEventListener('focus', () => { prepareBrain(); todayCtrl.refresh(); });
 
   if (api && api.on) {
-    api.on('pet:state', (payload) => {
-      if (payload && payload.state) {
-        miniPet.setState(payload.state);
-        petStatusText.textContent = ui.stateLabel(payload.state);
-      }
-    });
+    api.on('pet:state', (p) => { if (p && p.state) { miniPet.setState(p.state); if (!isStreaming) petStatusText.textContent = formatPetStatus(p.state); } });
     api.on('chat:event', streamCtrl.handleEvent);
-    api.on('data:changed', () => tabsCtrl.refreshAll());
-    api.on('chat:prefill', (payload) => {
-      if (!payload || !payload.text) return;
+    api.on('data:changed', () => { tabsCtrl.refreshAll(); todayCtrl.refresh(); });
+    api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });
+    api.on('focus:changed', (focus) => todayCtrl.setFocus(focus));
+    api.on('settings:changed', (next) => { if (next && next.care) todayCtrl.setCareEnabled(next.care.enabled !== false); });
+    api.on('chat:prefill', (p) => {
+      if (!p || !p.text) return;
       switchTab('chat');
-      chatInput.value = payload.text;
-      autoResizeInput();
+      chatInput.value = p.text;
+      inputCtrl.autoResize();
+      syncComposerButtons();
       chatInput.focus();
-      if (payload.autoSend) sendMessage(payload.text);
+      if (p.autoSend) sendOrQueue(p.text);
     });
   }
 
+  prepareBrain();
+  loadSettingsAndPack().catch(() => {});
   loadHistory();
+  todayCtrl.refresh();
   syncEmptyState();
+  syncComposerButtons();
 })();
