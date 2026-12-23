@@ -5,6 +5,7 @@ const { spawn: nodeSpawn } = require('node:child_process');
 const { killTree } = require('./process');
 const { parseModel } = require('./settings');
 const { toError, EngineError } = require('./errors');
+const { orAbort } = require('./abort');
 
 function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch = globalThis.fetch, kill = killTree, startMs = 20000 }) {
   const password = crypto.randomBytes(24).toString('hex');
@@ -14,9 +15,10 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
   let child = null;
   let url = '';
   let ready = false;
+  const settling = new Map(); // 멈춘 세션 → 정말 멈췄는지 확인하는 중인 일
 
   async function api(method, route, body) {
-    const res = await fetch(url + route, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'error' });
+    const res = await fetch(url + route, { method, headers, body: body ? JSON.stringify(body) : undefined, redirect: 'error', signal: AbortSignal.timeout(60000) });
     const text = await res.text();
     if (!res.ok) throw toError(`${res.status} ${text.slice(0, 2000)}`);
     return text ? JSON.parse(text) : {};
@@ -48,7 +50,7 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
   }
 
   async function start() {
-    child = spawn(exe, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd, env: { ...env, OPENCODE_SERVER_PASSWORD: password }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    child = spawn(exe, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd, env: { ...env, OPENCODE_SERVER_PASSWORD: password, OPENCODE_PASSWORD: password }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const opened = child;
     url = await new Promise((resolve, reject) => {
       let out = '';
@@ -74,7 +76,12 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
   async function prompt({ sessionId, agent, text, signal, onEvent }) {
     signal?.throwIfAborted();
     const m = parseModel(model);
-    const id = sessionId || (await api('POST', '/api/session', { agent, title: 'CE몽', model: { providerID: m.providerID, id: m.modelID }, location: { directory: cwd } })).data.id;
+    let id = sessionId;
+    if (!id) {
+      const made = api('POST', '/api/session', { agent, title: 'CE몽', model: { providerID: m.providerID, id: m.modelID }, location: { directory: cwd } });
+      // 만드는 사이에 멈췄다면 뒤늦게 생긴 빈 세션을 치운다.
+      try { id = (await orAbort(made, signal)).data.id; } catch (e) { made.then((r) => remove(r.data.id)).catch(() => {}); throw e; }
+    }
     onEvent({ type: 'session', sessionId: id });
     let step = '';
     let last = '';
@@ -95,12 +102,20 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
         }
       });
     });
-    const onAbort = () => { api('POST', `/api/session/${id}/interrupt`).catch(() => {}); listeners.get(id)?.fail(signal.reason); };
+    let sent = null;
+    // 보내기가 등록되기 전에 멈춤이 먼저 닿으면 AI가 계속 돈다. 등록이 끝난 뒤 한 번 더 멈춘다.
+    const halt = () => api('POST', `/api/session/${id}/interrupt`).catch(() => {});
+    const onAbort = () => {
+      const work = Promise.all([halt(), Promise.resolve(sent).catch(() => {}).then(halt)]).finally(() => settling.delete(id));
+      settling.set(id, work);
+      listeners.get(id)?.fail(signal.reason);
+    };
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       if (signal?.aborted) { answer.catch(() => {}); throw signal.reason; }
       // 보내기와 답 기다리기를 함께 지켜봐야 어느 쪽이 먼저 실패해도 놓치지 않는다.
-      await Promise.all([api('POST', `/api/session/${id}/prompt`, { text }), answer]);
+      sent = api('POST', `/api/session/${id}/prompt`, { text });
+      await Promise.all([sent, answer]);
       return { sessionId: id, text: step || last, finish };
     } catch (e) { if (e && typeof e === 'object') e.sessionId = id; throw e; } finally {
       signal?.removeEventListener('abort', onAbort);
@@ -108,11 +123,18 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
     }
   }
 
+  async function remove(sessionId) {
+    await settling.get(sessionId);
+    const res = await fetch(`${url}/api/session/${sessionId}`, { method: 'DELETE', headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    await res.body?.cancel();
+    if (!res.ok && res.status !== 404) throw new Error(`remove ${res.status}`);
+  }
+
   return {
     kind: 'server', start, prompt,
     alive: () => ready && child?.exitCode === null,
     handle: () => ({ pid: child?.pid, url, password }),
-    async remove(sessionId) { await api('DELETE', `/api/session/${sessionId}`); },
+    remove,
     async close() { ready = false; stream.abort(); kill(child); }
   };
 }

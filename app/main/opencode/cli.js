@@ -96,7 +96,10 @@ function createCliTransport({ exe, env, cwd, major, model, spawn = nodeSpawn, ki
     async start() {},
     alive: () => true,
     prompt,
-    async remove(sessionId) { await exec(exe, ['session', 'delete', ...(v2 ? ['--standalone'] : []), sessionId], { env, cwd }); },
+    async remove(sessionId) {
+      const { code } = await exec(exe, ['session', 'delete', ...(v2 ? ['--standalone'] : []), sessionId], { env, cwd });
+      if (code !== 0) throw new Error(`remove ${code}`);
+    },
     async close() { for (const c of live) kill(c); }
   };
 }

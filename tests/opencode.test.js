@@ -23,7 +23,7 @@ const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 async function until(check) { for (let i = 0; i < 400; i += 1) { if (check()) return; await tick(); } throw new Error('기다리던 일이 안 일어났다'); }
 
 // 도구 하나짜리 엔진. script가 가짜 모델 노릇을 하고, 도구는 진짜처럼 MCP로 부른다.
-function setup(t, { script, major = 2, serverFails = false, edit = () => {}, decide = 'once' }) {
+function setup(t, { script, major = 2, serverFails = false, startGate = null, removeFails = 0, edit = () => {}, decide = 'once' }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-oc-test-'));
   const store = openStore(':memory:');
   const config = structuredClone(DEFAULTS);
@@ -43,7 +43,7 @@ function setup(t, { script, major = 2, serverFails = false, edit = () => {}, dec
     let live = true;
     return {
       kind, alive: () => live,
-      async start() { if (kind === 'server' && serverFails) throw new Error('no'); },
+      async start() { if (startGate) await startGate; if (kind === 'server' && serverFails) throw new Error('no'); },
       async prompt(p) {
         const sessionId = p.sessionId || `ses_${n += 1}`;
         log.prompts.push({ ...p, sessionId: p.sessionId, given: sessionId });
@@ -56,7 +56,7 @@ function setup(t, { script, major = 2, serverFails = false, edit = () => {}, dec
         const text = await Promise.race([script({ call, ...p }), aborted]);
         return { sessionId, text: text || '응!', finish: 'stop' };
       },
-      async remove(id) { log.removed.push(id); },
+      async remove(id) { if (removeFails > 0) { removeFails -= 1; throw new Error('busy'); } log.removed.push(id); },
       async close() { live = false; log.closed += 1; }
     };
   };
@@ -165,19 +165,81 @@ test('같은 세션을 이어 쓰다가 20번이 되면 새로 바꾸고 옛것�
 });
 
 test('OpenCode에 주는 설정: 기본 도구는 끄고, 상태 파일은 설정으로 오해받지 않는다', async (t) => {
-  const c = buildInlineConfig({ model: 'company/glm', allowedProviders: ['company', 'extra'], persona: 'p', mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' } });
+  const c = buildInlineConfig({ model: 'company/glm', allowedProviders: ['company', 'extra'], persona: 'p', mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' }, tools: ['todo_add'] });
   assert.deepEqual(c.enabled_providers, ['company']);
   assert.equal(c.share, 'disabled');
-  assert.equal(c.agent.cemong.permission['*'], 'deny');
+  assert.deepEqual(c.agent.cemong.permission, { '*': 'deny', skill: 'deny', cemong_todo_add: 'allow' }); // 이름이 비슷한 남의 도구가 끼지 못한다
   assert.deepEqual(Object.values(c.agent.cemong_text.permission), ['deny', 'deny']);
-  const env = buildEnv(c, {}, { PWD: '/x', OPENCODE_PERMISSION: '{"*":"allow"}', NO_PROXY: 'a' });
-  assert.equal(env.PWD, undefined);
+  const env = buildEnv(c, {}, { PWD: '/x', OPENCODE_PASSWORD: 'mine', OPENCODE_SERVER_USERNAME: 'me', OPENCODE_PERMISSION: '{"*":"allow"}', NO_PROXY: 'a' });
+  assert.deepEqual([env.PWD, env.OPENCODE_PASSWORD, env.OPENCODE_SERVER_USERNAME], [undefined, undefined, undefined]);
   assert.equal(env.OPENCODE_PERMISSION, undefined);
   assert.equal(env.NO_PROXY, 'a,127.0.0.1,localhost');
   assert.equal(env.OPENCODE_DISABLE_PROJECT_CONFIG, '1');
   const s = setup(t, { script: async () => '응' });
   await s.engine.run({ text: '안녕', send: s.send });
   assert.deepEqual(fs.readdirSync(s.dir).filter((f) => /^opencode\.jsonc?$/.test(f)), []);
+});
+
+test('앞 대화에서 줄 서 있던 도구는 다음 대화에서 실행되지 않는다', async (t) => {
+  let first = true;
+  const s = setup(t, { decide: null, script: async ({ call }) => {
+    if (!first) { await tick(60); return '둘째'; }
+    first = false;
+    const a = call({ text: '하나' });
+    await until(() => s.log.events.some((e) => e.type === 'approval'));
+    call({ text: '줄 서기' }).catch(() => {});
+    await a;
+    return '첫째';
+  } });
+  const job = s.engine.run({ text: '첫째', send: s.send });
+  await until(() => s.log.events.some((e) => e.type === 'approval'));
+  await tick(40);
+  s.engine.stop();
+  await job;
+  await s.engine.run({ text: '둘째', send: s.send });
+  assert.equal(s.log.events.filter((e) => e.type === 'approval').length, 1);
+  assert.deepEqual(s.log.runs, []);
+});
+
+test('답하는 중에 설정이 바뀌면 그 답을 끊지 않고, 다음부터 새 설정과 새 세션을 쓴다', async (t) => {
+  let release;
+  const s = setup(t, { script: async ({ agent }) => { if (agent === 'cemong' && !release) await new Promise((r) => { release = r; }); return '응'; } });
+  const job = s.engine.run({ text: '하나', send: s.send });
+  await until(() => release);
+  Object.assign(s.config.opencode, { model: 'second/m', allowedProviders: ['second'] });
+  await assert.rejects(s.engine.chat({ messages: [{ content: '정리' }] }), { kind: 'busy' });
+  assert.equal(s.log.closed, 0);
+  release();
+  assert.equal((await job).ok, true);
+  await s.engine.run({ text: '둘', send: s.send });
+  assert.equal(s.log.closed, 1);
+  assert.equal(s.log.prompts.at(-1).sessionId, undefined);
+  assert.equal(JSON.parse(s.log.env.OPENCODE_CONFIG_CONTENT).model, 'second/m');
+});
+
+test('켜는 중에 멈추거나 앱을 꺼도 묻지 않고, 켜던 것도 닫는다', async (t) => {
+  let open;
+  const s = setup(t, { script: async () => '응', startGate: new Promise((r) => { open = r; }) });
+  const job = s.engine.run({ text: '안녕', send: s.send });
+  await until(() => s.log.made.length);
+  s.engine.stop();
+  assert.deepEqual(await job, { ok: true, stopped: true });
+  await s.engine.close();
+  open();
+  await tick(20);
+  assert.ok(s.log.closed >= 1);
+  assert.equal(s.log.prompts.length, 0);
+  assert.equal((await s.engine.run({ text: '또', send: s.send })).ok, false);
+});
+
+test('세션을 못 지우면 잊지 않고 다시 지운다', async (t) => {
+  const s = setup(t, { script: async () => '응', removeFails: 1 });
+  await s.engine.chat({ messages: [{ content: '하나' }] });
+  await tick(20);
+  assert.deepEqual(s.log.removed, []);
+  assert.match(fs.readFileSync(path.join(s.dir, 'engine-state.json'), 'utf8'), /ses_1/);
+  await s.engine.chat({ messages: [{ content: '둘' }] });
+  await until(() => s.log.removed.length === 2);
 });
 
 // 가짜 opencode 실행 파일
