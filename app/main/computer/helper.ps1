@@ -1,4 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
+$helperClock = [Diagnostics.Stopwatch]::StartNew()
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
@@ -11,6 +12,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 public static class CemongDesktop {
+  // 응답하지 않는 UI Automation 공급자가 도우미를 잡고 있어도 프로세스를 끝낸다.
+  public static IDisposable Deadline(int milliseconds) {
+    return new System.Threading.Timer(delegate { Environment.Exit(124); }, null, milliseconds, -1);
+  }
+
   public delegate bool EnumCallback(IntPtr hwnd, IntPtr data);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumCallback cb, IntPtr data);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
@@ -23,7 +29,7 @@ public static class CemongDesktop {
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern bool IsProcessDPIAware();
-  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
   [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] inputs, int size);
 
   [StructLayout(LayoutKind.Sequential)]
@@ -331,6 +337,11 @@ function Send-DesktopInput($command) {
   if ($null -ne $command.boundHandle) {
     $bound = [IntPtr]::new([long]$command.boundHandle)
     if (![CemongDesktop]::IsActive($bound)) { return @{ ok = $false; code = 'window_changed' } }
+    if ($null -ne $command.boundOwner) {
+      [uint32]$owner = 0
+      [void][CemongDesktop]::GetWindowThreadProcessId($bound, [ref]$owner)
+      if ($owner -ne $command.boundOwner) { return @{ ok = $false; code = 'window_changed' } }
+    }
     foreach ($pair in @(@('x', 'y'), @('from_x', 'from_y'), @('to_x', 'to_y'))) {
       $x = $command.($pair[0]); $y = $command.($pair[1])
       if ($null -ne $x -and ![CemongDesktop]::OwnsPoint($bound, $x, $y)) { return @{ ok = $false; code = 'window_changed' } }
@@ -354,6 +365,10 @@ function Invoke-DesktopCommand($command) {
       if ($window -eq [IntPtr]::Zero) { return @{ ok = $false; code = 'no_window' } }
       return (Read-Window $window $command.selfPid)
     }
+    'elements' {
+      . (Join-Path $PSScriptRoot 'elements.ps1')
+      return (Find-WindowElements $command)
+    }
     'resolve' { return (Resolve-App $command.target) }
     'focus' {
       $window = [IntPtr]::new([long]$command.handle)
@@ -373,8 +388,12 @@ function Invoke-DesktopCommand($command) {
 try {
   $command = [Console]::ReadLine() | ConvertFrom-Json
   Add-Type -TypeDefinition $native
+  if ($command.type -eq 'elements') {
+    $deadline = [CemongDesktop]::Deadline([Math]::Max(1, 2500 - $helperClock.ElapsedMilliseconds))
+  }
   $result = Invoke-DesktopCommand $command
 } catch {
   $result = @{ ok = $false; code = 'helper_error' }
 }
 [Console]::WriteLine((ConvertTo-Json -InputObject $result -Compress -Depth 5))
+if ($null -ne $deadline) { $deadline.Dispose() }

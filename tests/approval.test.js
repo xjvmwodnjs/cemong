@@ -86,13 +86,18 @@ test('PC 조작: 승인할 때 본 창 번호가 도우미까지 전달되고, �
   const config = structuredClone(DEFAULTS); config.capabilities.computer = true; config.computer.mode = 'drive';
   const go = async (windows) => {
     const got = [];
-    const computer = { listWindows: async () => windows, describe: () => '', perform: async (a, o) => { got.push(o.handle); return { ok: true, verified: false, summary: '' }; } };
-    const s = setup({ tools: [tool('desktop', 'computer_action')], config, ctx: { computer }, calls: [['computer_action', { action: 'click', x: 1, y: 1, expectWindow: '메모', why: 'w' }]] });
+    const computer = { listWindows: async () => windows, describe: () => '', perform: async (a, o) => {
+      assert.equal(a.expect, '저장 완료');
+      got.push(o.handle);
+      return { ok: true, verified: false, summary: '' };
+    } };
+    const s = setup({ tools: [tool('desktop', 'computer_action')], config, ctx: { computer }, calls: [['computer_action', { action: 'click', x: 1, y: 1, expectWindow: '메모', expect: '저장 완료', why: 'w' }]] });
     await s.run();
     return { got, asked: s.events.some((e) => e.type === 'approval'), s };
   };
   const one = await go([{ title: '메모', handle: '77' }]);
   assert.deepEqual(one.got, ['77']);
+  assert.match(one.s.events.find((e) => e.type === 'approval').body, /동작 뒤 확인할 글: 저장 완료/u);
   assert.ok(one.s.statuses().includes('sent') && !one.s.statuses().includes('done'), '확인 못 한 동작은 완료로 표시하지 않는다');
   assert.ok(!one.s.fired.includes('action_completed_verified'));
   for (const list of [[], [{ title: '메모', handle: '1' }, { title: '메모', handle: '2' }]]) assert.equal((await go(list)).asked, false);

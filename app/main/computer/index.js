@@ -30,18 +30,19 @@ function createComputer({ getConfig, adapters }) {
   }
 
   // 창 읽기는 조작과 별개다. '지금 창 읽기'를 켰거나 조작 모드일 때만 허용한다.
-  async function inspect(method) {
+  async function inspect(method, options) {
     const { mode, adapter } = selection();
     const allowed = getConfig()?.capabilities?.window === true || ['background', 'drive'].includes(mode);
     if (!allowed || !adapter) {
       throw new Error('창을 조회할 수 없어. PC 제어 모드와 어댑터를 확인해 줘.');
     }
-    return adapter[method]();
+    if (typeof adapter[method] !== 'function') throw new Error('이 어댑터에서는 창 정보를 읽을 수 없어.');
+    return adapter[method](options);
   }
 
   // 계약의 창 목록 형태를 그대로 돌려준다.
-  function listWindows() {
-    return inspect('listWindows');
+  function listWindows(options) {
+    return inspect('listWindows', options);
   }
 
   // 사용자가 요청한 시점에만 활성 창을 읽는다.
@@ -49,9 +50,13 @@ function createComputer({ getConfig, adapters }) {
     return inspect('readActiveWindow');
   }
 
+  function findElements(options) {
+    return inspect('findElements', options);
+  }
+
   // 입력값, 상시 금지, 모드 순으로 검사한 뒤 한 번에 한 동작만 실행한다.
   // signal: 대화의 멈추기. handle: 승인할 때 본 창 번호.
-  async function perform(raw, { signal, handle = null } = {}) {
+  async function perform(raw, { signal, handle = null, requireBound = false } = {}) {
     if (signal?.aborted) return stopped;
     const { ok, action, error } = validateAction(raw);
     if (!ok) return failure(error);
@@ -62,6 +67,7 @@ function createComputer({ getConfig, adapters }) {
     if (!decision.allowed) {
       return { ok: ['guide', 'dry-run'].includes(decision.reason), verified: false, summary: decision.note };
     }
+    if (requireBound && !handle) return failure('승인한 창 번호가 없어. 대상 창을 다시 확인해 줘.');
     if (!adapter) return failure('PC 어댑터를 찾을 수 없어. 설정에서 어댑터를 확인해 줘.');
     if (stopping) return stopped;
     if (active) return failure('PC 동작이 진행 중이야. 끝난 뒤 다시 요청해 줘.');
@@ -95,7 +101,7 @@ function createComputer({ getConfig, adapters }) {
     return stopping;
   }
 
-  return { status, listWindows, readActiveWindow, perform, stop };
+  return { status, listWindows, readActiveWindow, findElements, perform, stop };
 }
 
 module.exports = { createComputer };

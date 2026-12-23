@@ -9,6 +9,7 @@ function convert(raw) {
   if (!ok) throw new TypeError(error);
   if (action.type === 'focus') throw new TypeError('창 전환은 OpenDive 공통 동작으로 바꿀 수 없어.');
   delete action.expectWindow;
+  delete action.expect;
   return action;
 }
 
@@ -42,7 +43,7 @@ function createOpenDiveAdapter() {
   // 연결이 없어 중단할 프로세스도 없다.
   async function stop() {}
 
-  return { id: 'opendive', available, listWindows: unavailable, readActiveWindow: unavailable, perform, stop };
+  return { id: 'opendive', available, listWindows: unavailable, readActiveWindow: unavailable, findElements: unavailable, perform, stop };
 }
 
 module.exports = { createOpenDiveAdapter, toOpenDive, fromOpenDive };
