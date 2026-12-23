@@ -5,47 +5,195 @@
 process.noAsar = true;
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.join(__dirname, '..');
-const runtime = [path.join(root, 'runtime'), path.join(root, 'node_modules/electron/dist')].find((p) => fs.existsSync(path.join(p, 'electron.exe')));
-if (!runtime) { console.error('실행기를 찾을 수 없어: runtime/electron.exe'); process.exit(1); }
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+
 const LOCALES = new Set(['ko.pak', 'en-US.pak']);
+// 정책·연결 파일처럼 팀이 배포 후 직접 고치는 파일은 무결성 검사에서 제외한다.
+const MANIFEST_EXCLUDES = Object.freeze(new Set([
+  'manifest.json',
+  'policy.json',
+  'connections.json',
+  'doctor-report.txt'
+]));
+
 const keepRuntime = (src) => !(path.basename(path.dirname(src)) === 'locales' && !LOCALES.has(path.basename(src)));
 const copy = (from, to, filter) => fs.cpSync(from, to, { recursive: true, filter });
 const crlf = (file, lines) => fs.writeFileSync(file, `${lines.join('\r\n')}\r\n`, 'ascii'); // cmd 파일은 영문만: 코드페이지 문제 방지
 
-function app() {
-  const out = path.join(root, 'dist', 'CEmong');
+// 저장소 코드에서 현재 DB 스키마 버전을 읽어 manifest에 함께 기록한다.
+function readDbSchemaVersion(root) {
+  try {
+    const text = fs.readFileSync(path.join(root, 'app', 'main', 'store', 'open.js'), 'utf8');
+    const match = text.match(/CURRENT_SCHEMA_VERSION\s*=\s*(\d+)/);
+    if (match) return Number(match[1]);
+  } catch { /* 기본값 사용 */ }
+  return 2;
+}
+
+// 폴더 안의 모든 파일(제외 목록 제외)을 정렬된 상대 경로로 수집한다.
+function collectFiles(dir, prefix = '', out = []) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) collectFiles(full, rel, out);
+    else if (entry.isFile() && !MANIFEST_EXCLUDES.has(rel)) out.push({ rel, full });
+  }
+  return out;
+}
+
+// 배포본 폴더 전체의 파일별 크기와 SHA-256을 계산해 manifest 객체를 만든다.
+function buildManifest(dir, { name = 'CEmong', version, dbSchemaVersion = 2, now = () => new Date() } = {}) {
+  const files = {};
+  for (const { rel, full } of collectFiles(dir)) {
+    const buf = fs.readFileSync(full);
+    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    files[rel] = { size: buf.length, sha256 };
+  }
+  return {
+    schema: 1,
+    name,
+    version,
+    dbSchemaVersion,
+    createdAt: now().toISOString(),
+    excluded: [...MANIFEST_EXCLUDES],
+    files
+  };
+}
+
+// CEMONG_SIGN_CMD 환경 변수가 있으면 CEmong.exe에 서명 명령을 실행한다.
+// 실패하면 즉시 예외를 던져 서명 없는 배포본이 만들어지지 않게 막는다.
+function signExecutable(exePath, { signCmd = process.env.CEMONG_SIGN_CMD, run = spawnSync } = {}) {
+  const raw = String(signCmd || '').trim();
+  if (!raw) return { signed: false, skipped: true };
+  const quoted = `"${exePath}"`;
+  const command = raw.includes('{file}')
+    ? raw.replaceAll('{file}', quoted)
+    : `${raw} ${quoted}`;
+  const res = run(command, {
+    shell: true,
+    stdio: 'inherit',
+    env: { ...process.env, CEMONG_SIGN_FILE: exePath }
+  });
+  if (res.error) {
+    throw new Error(`서명 명령을 실행하지 못했어: ${res.error.message}`);
+  }
+  if (res.status !== 0) {
+    throw new Error(`서명 명령이 실패했어(종료 코드 ${res.status}). 배포본 생성을 멈췄어.`);
+  }
+  return { signed: true, skipped: false, command };
+}
+
+function findRuntime(root) {
+  return [path.join(root, 'runtime'), path.join(root, 'node_modules/electron/dist')]
+    .find((p) => fs.existsSync(path.join(p, 'electron.exe')));
+}
+
+function buildApp({
+  root = path.join(__dirname, '..'),
+  runtime = findRuntime(root),
+  outDir,
+  signCmd = process.env.CEMONG_SIGN_CMD,
+  runSign = spawnSync,
+  now = () => new Date()
+} = {}) {
+  if (!runtime) throw new Error('실행기를 찾을 수 없어: runtime/electron.exe');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const out = outDir || path.join(root, 'dist', 'CEmong');
+  const distDir = path.dirname(out);
   fs.rmSync(out, { recursive: true, force: true });
   copy(runtime, out, keepRuntime);
-  fs.renameSync(path.join(out, 'electron.exe'), path.join(out, 'CEmong.exe'));
+  const exePath = path.join(out, 'CEmong.exe');
+  fs.renameSync(path.join(out, 'electron.exe'), exePath);
   fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
   const dest = path.join(out, 'resources', 'app');
   copy(path.join(root, 'app'), path.join(dest, 'app'), (s) => !s.includes(`${path.sep}assets${path.sep}character`));
   fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, main: pkg.main }, null, 2));
+
   const policy = path.join(root, 'policy.json');
   if (fs.existsSync(policy)) fs.copyFileSync(policy, path.join(out, 'policy.json'));
   else console.log('주의: policy.json이 없어 팀원이 AI와 팀 폴더를 직접 골라야 해. policy.example.json을 복사해 만들면 돼.');
   const conn = path.join(root, 'connections.json'); // 팀 공용 사내 연결. 비밀값은 들어 있지 않다.
   if (fs.existsSync(conn)) fs.copyFileSync(conn, path.join(out, 'connections.json'));
-  fs.copyFileSync(path.join(root, 'connections.example.json'), path.join(out, 'connections.example.json'));
-  for (const d of ['OPENCODE_SETUP.md', 'PRIVACY.md']) fs.copyFileSync(path.join(root, 'docs', d), path.join(out, d));
+  const connExample = path.join(root, 'connections.example.json');
+  if (fs.existsSync(connExample)) fs.copyFileSync(connExample, path.join(out, 'connections.example.json'));
+  for (const d of ['OPENCODE_SETUP.md', 'PRIVACY.md', 'DEPLOY.md']) {
+    const srcDoc = path.join(root, 'docs', d);
+    if (fs.existsSync(srcDoc)) fs.copyFileSync(srcDoc, path.join(out, d));
+  }
   crlf(path.join(out, 'install.cmd'), ['@echo off', 'start "" "%~dp0CEmong.exe" --install']);
-  fs.copyFileSync(path.join(root, 'doctor.cmd'), path.join(out, 'doctor.cmd'));
-  fs.writeFileSync(path.join(root, 'dist', 'latest.json'), JSON.stringify({ version: pkg.version, notes: '', path: `CEmong-${pkg.version}` }, null, 2));
+  const rollbackSrc = path.join(root, 'rollback.cmd');
+  if (fs.existsSync(rollbackSrc)) fs.copyFileSync(rollbackSrc, path.join(out, 'rollback.cmd'));
+  else crlf(path.join(out, 'rollback.cmd'), ['@echo off', 'start "" "%~dp0CEmong.exe" --rollback']);
+  const doctorSrc = path.join(root, 'doctor.cmd');
+  if (fs.existsSync(doctorSrc)) fs.copyFileSync(doctorSrc, path.join(out, 'doctor.cmd'));
+
+  // 서명 후 해시를 계산해야 설치 시 서명된 CEmong.exe의 해시가 일치한다.
+  signExecutable(exePath, { signCmd, run: runSign });
+  const manifest = buildManifest(out, {
+    name: pkg.productName || pkg.name,
+    version: pkg.version,
+    dbSchemaVersion: readDbSchemaVersion(root),
+    now
+  });
+  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(distDir, 'latest.json'), JSON.stringify({ version: pkg.version, notes: '', path: `CEmong-${pkg.version}` }, null, 2));
   return out;
 }
 
-function kit() {
-  const out = path.join(root, 'dist', 'CEmong_DevKit');
+function buildKit({
+  root = path.join(__dirname, '..'),
+  runtime = findRuntime(root),
+  outDir
+} = {}) {
+  if (!runtime) throw new Error('실행기를 찾을 수 없어: runtime/electron.exe');
+  const out = outDir || path.join(root, 'dist', 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
-  for (const d of ['app', 'docs', 'tests', 'scripts']) copy(path.join(root, d), path.join(out, d));
-  for (const f of ['package.json', 'policy.example.json', 'connections.example.json', 'connections.fake.json', 'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd', 'input-check.cmd', 'build.cmd']) fs.copyFileSync(path.join(root, f), path.join(out, f));
+  for (const d of ['app', 'docs', 'tests', 'scripts']) {
+    copy(path.join(root, d), path.join(out, d));
+  }
+  // eval/ 폴더는 다른 작업이 만드는 중일 수 있어 있을 때만 포함한다.
+  const evalDir = path.join(root, 'eval');
+  if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'));
+
+  const kitFiles = [
+    'package.json', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
+    'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'input-check.cmd', 'build.cmd', 'rollback.cmd'
+  ];
+  for (const f of kitFiles) {
+    fs.copyFileSync(path.join(root, f), path.join(out, f));
+  }
+  // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
+  for (const optionalFile of ['soak.cmd', 'eval.cmd']) {
+    const src = path.join(root, optionalFile);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
+  }
+
   // 사내 저장소에서는 팀 설정과 연결 파일(비밀값 없음)도 함께 관리한다.
   const ignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).filter((l) => l && !['policy.json', 'connections.json', '.team/'].includes(l));
   fs.writeFileSync(path.join(out, '.gitignore'), `${ignore.join('\n')}\nruntime/\n`);
-  fs.copyFileSync(path.join(root, 'docs/GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
+  fs.copyFileSync(path.join(root, 'docs', 'GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
   return out;
 }
-console.log('완성:', process.argv.includes('--kit') ? kit() : app());
+
+if (require.main === module) {
+  try {
+    console.log('완성:', process.argv.includes('--kit') ? buildKit() : buildApp());
+  } catch (err) {
+    console.error(err.message || err);
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  MANIFEST_EXCLUDES,
+  readDbSchemaVersion,
+  collectFiles,
+  buildManifest,
+  signExecutable,
+  buildApp,
+  buildKit
+};
