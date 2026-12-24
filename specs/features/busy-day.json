@@ -1,0 +1,11 @@
+{
+  "id": "busy-day",
+  "label": "벅찬 날 미리 알기",
+  "about": "다음 날 회의와 기한이 몰려 있으면 전날 미리 알려줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [],
+  "rules": [{"id": "eve", "when": {"at": "16:30", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": ["later"]
+}

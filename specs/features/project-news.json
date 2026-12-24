@@ -1,0 +1,11 @@
+{
+  "id": "project-news",
+  "label": "월요일 과제 소식",
+  "about": "소식을 받기로 한 과제에서 지난주에 새로 정해진 것과 나온 결과를 월요일 아침에 모아 보여 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "monday", "when": {"at": "09:25", "days": [1]}, "ai": false}],
+  "cards": [],
+  "actions": ["open"]
+}

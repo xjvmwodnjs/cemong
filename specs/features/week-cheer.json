@@ -1,0 +1,11 @@
+{
+  "id": "week-cheer",
+  "label": "이번 주 잘한 것",
+  "about": "금요일 오후에 이번 주에 끝낸 일을 짚어 주고 응원해 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [],
+  "rules": [{"id": "friday", "when": {"at": "17:20", "days": [5]}, "ai": false}],
+  "cards": [],
+  "actions": []
+}

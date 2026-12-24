@@ -1,0 +1,20 @@
+{
+  "id": "project-review",
+  "label": "끝난 과제 돌아보기",
+  "about": "소식을 받기로 한 과제가 끝나면 수고했다고 말해 주고, 돌아보기 글을 쓸 자료를 모아 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [
+    {
+      "name": "project_review",
+      "label": "과제 돌아보기 자료",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "과제 하나를 돌아볼 자료를 모은다(\"고객A 과제 돌아보기 써 줘\", \"이번 과제에서 배운 것 정리해 줘\"). 이 자료로 잘된 것, 아쉬운 것, 다음에 바꿀 것을 쓴다.",
+      "parameters": {"type": "object", "required": ["project"], "properties": {"project": {"type": "string", "description": "과제 이름이나 id"}}}
+    }
+  ],
+  "rules": [{"id": "done", "when": {"at": "17:10", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": []
+}

@@ -1,0 +1,36 @@
+{
+  "id": "replies",
+  "label": "자주 쓰는 답",
+  "about": "자주 쓰는 답을 저장해 두면 비슷한 메일이 왔을 때 꺼내 줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+    {
+      "name": "reply_save",
+      "label": "자주 쓰는 답 저장",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "다음에도 쓸 답장을 저장한다(\"이 답장 저장해 두고 비슷한 거 오면 꺼내 줘\"). words에는 그런 메일에 들어 있을 낱말을 적는다.",
+      "parameters": {
+        "type": "object",
+        "required": ["title", "text", "words"],
+        "properties": {
+          "title": {"type": "string", "description": "짧은 이름. 예: 샘플 일정 안내"},
+          "text": {"type": "string", "description": "저장할 답장 글 전체"},
+          "words": {"type": "array", "items": {"type": "string"}, "description": "이런 메일을 알아볼 낱말 2~5개. 예: 샘플, 입고일"}
+        }
+      }
+    },
+    {
+      "name": "reply_find",
+      "label": "자주 쓰는 답 찾기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "저장해 둔 답장을 찾는다(\"지난번 샘플 일정 답장 어떻게 썼지?\").",
+      "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "제목이나 글의 낱말. 비우면 전부"}}}
+    }
+  ],
+  "rules": [{"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
+  "cards": [{"id": "list", "order": 80}],
+  "actions": ["show", "remove"]
+}

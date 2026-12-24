@@ -1,0 +1,20 @@
+{
+  "id": "issue-story",
+  "label": "이슈 이야기 한 장",
+  "about": "이슈 하나에 얽힌 자료와 할 일을 날짜순으로 모아 줘.",
+  "on": true,
+  "needs": ["team", "feed"],
+  "tools": [
+    {
+      "name": "issue_story",
+      "label": "이슈 흐름 모으기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "이슈 하나가 처음부터 지금까지 어떻게 흘러왔는지 날짜순으로 모은다(\"재부팅 이슈 처음부터 정리해 줘\", \"이 이슈 어디까지 됐어?\"). 이슈 목록만 필요하면 team_issues를 쓴다.",
+      "parameters": {"type": "object", "required": ["issue"], "properties": {"issue": {"type": "string", "description": "이슈 제목의 낱말이나 번호"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

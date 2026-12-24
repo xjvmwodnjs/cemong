@@ -1,0 +1,11 @@
+{
+  "id": "project-deadline",
+  "label": "과제 마감 준비",
+  "about": "소식을 받기로 한 과제의 기한이 2주 앞이면 남은 일을 한 번에 모아 보여 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "ahead", "when": {"at": "09:30", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": ["todo", "open"]
+}

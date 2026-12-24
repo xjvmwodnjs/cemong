@@ -1,0 +1,11 @@
+{
+  "id": "daily-phrase",
+  "label": "오늘의 영어 표현",
+  "about": "받은 영문 메일에서 쓸 만한 표현을 하루 하나 알려줘.",
+  "on": false,
+  "needs": ["feed"],
+  "tools": [],
+  "rules": [{"id": "pick", "when": {"at": "13:10", "days": "weekday"}, "ai": true}],
+  "cards": [],
+  "actions": []
+}

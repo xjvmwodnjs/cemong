@@ -1,0 +1,11 @@
+{
+  "id": "ask-done",
+  "label": "보낸 답으로 요청 닫기",
+  "about": "내가 보낸 메일이 과제의 열린 요청에 대한 답 같으면 그 요청을 닫을지 물어봐 줘.",
+  "on": true,
+  "needs": ["team", "feed"],
+  "tools": [],
+  "rules": [{"id": "sent", "when": {"event": "feed_added"}, "ai": false}],
+  "cards": [],
+  "actions": ["close"]
+}

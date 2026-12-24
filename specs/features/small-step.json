@@ -1,0 +1,11 @@
+{
+  "id": "small-step",
+  "label": "작은 첫걸음",
+  "about": "오래 남아 있는 할 일을 작은 첫걸음으로 나눠 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [],
+  "rules": [{"id": "old", "when": {"at": "11:00", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": ["split", "add"]
+}

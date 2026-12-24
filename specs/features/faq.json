@@ -1,0 +1,11 @@
+{
+  "id": "faq",
+  "label": "자주 묻는 것 모으기",
+  "about": "비슷한 문의가 여러 번 오면 팀 지식으로 남기게 도와줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "monday", "when": {"at": "10:10", "days": [1]}, "ai": false}],
+  "cards": [],
+  "actions": ["draft", "share"]
+}

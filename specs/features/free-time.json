@@ -1,0 +1,20 @@
+{
+  "id": "free-time",
+  "label": "비는 시간 찾기",
+  "about": "일정이 연결되어 있으면 회의 사이 비는 시간을 찾아줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+    {
+      "name": "free_time",
+      "label": "비는 시간 찾기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "하루 업무 시간 안에서 일정이 없는 때를 찾는다(\"내일 오후에 한 시간 비는 데 있어?\", \"집중할 시간 찾아줘\"). 일정 목록만 필요하면 schedule_list를 쓴다.",
+      "parameters": {"type": "object", "properties": {"date": {"type": "string", "description": "YYYY-MM-DD. 비우면 오늘"}, "minutes": {"type": "integer", "description": "적어도 몇 분 비어야 하는지. 비우면 60"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

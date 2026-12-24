@@ -1,0 +1,11 @@
+{
+  "id": "risk-review",
+  "label": "위험 되짚기",
+  "about": "소식을 받기로 한 과제에 기한 없이 2주 넘게 열려 있는 위험을 수요일 오후에 하나씩 되짚어 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "wednesday", "when": {"at": "14:05", "days": [3]}, "ai": false}],
+  "cards": [],
+  "actions": ["solved", "still", "open"]
+}

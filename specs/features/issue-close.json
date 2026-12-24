@@ -1,0 +1,20 @@
+{
+  "id": "issue-close",
+  "label": "닫기 전 확인",
+  "about": "이슈를 닫기 전에 적어 둘 것이 빠졌는지 봐 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [
+    {
+      "name": "issue_ready",
+      "label": "닫기 전 확인",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "이슈를 닫아도 되는지, 기록에서 빠진 것이 있는지 본다(\"재부팅 이슈 닫아도 돼?\", \"이거 마무리해도 될까?\").",
+      "parameters": {"type": "object", "required": ["issue"], "properties": {"issue": {"type": "string", "description": "이슈 제목의 낱말이나 번호"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

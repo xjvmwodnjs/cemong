@@ -1,0 +1,20 @@
+{
+  "id": "threads",
+  "label": "메일 타래 정리",
+  "about": "제목이 같은 메일을 묶어서 지금 누구 차례인지 알려줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+    {
+      "name": "thread_view",
+      "label": "메일 타래 보기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "주고받은 메일 한 타래를 시간순으로 본다(\"샘플 일정 메일 어디까지 얘기됐어?\", \"지금 누가 답할 차례야?\"). 메일 하나만 찾을 때는 feed_search를 쓴다.",
+      "parameters": {"type": "object", "required": ["query"], "properties": {"query": {"type": "string", "description": "제목의 낱말이나 보낸 곳(업체, 부서)"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [{"id": "mine", "order": 28}],
+  "actions": []
+}

@@ -1,0 +1,24 @@
+{
+  "id": "away",
+  "label": "자리 비움 메모",
+  "about": "휴가나 출장 전날, 부재 안내와 넘길 일을 챙기게 도와줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [
+    {
+      "name": "away_material",
+      "label": "자리 비움 자료 모으기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "자리를 비우는 동안 챙겨야 할 것을 모은다(\"내일부터 휴가야, 부재 메모 써 줘\", \"출장 가는 동안 넘길 일 정리해 줘\"). 이 자료로 부재 안내문과 넘길 목록을 쓴다.",
+      "parameters": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {"from": {"type": "string", "description": "첫날 YYYY-MM-DD"}, "to": {"type": "string", "description": "마지막 날 YYYY-MM-DD"}}
+      }
+    }
+  ],
+  "rules": [{"id": "eve", "when": {"at": "16:00", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "project-quiet",
+  "label": "조용한 과제 깨우기",
+  "about": "소식을 받기로 한 과제가 열흘 넘게 조용하면 화요일과 목요일에 하나만 골라 안부를 물어.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "hello", "when": {"at": "10:50", "days": [2, 4]}, "ai": false}],
+  "cards": [],
+  "actions": ["hold"]
+}
