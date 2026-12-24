@@ -20,6 +20,22 @@ const address = { ...text, format: 'cemong-http-address' };
 const secure = { ...text, format: 'cemong-https-or-loopback' };
 const ignoreCase = (pattern) => pattern.replace(/[A-Z]/gi, (c) => '[' + c.toUpperCase() + c.toLowerCase() + ']');
 
+// 자동 가져오기 목록. 칸 이름과 범위는 앱이 쓰는 표를 그대로 가져온다. 종류마다 다른 칸은 앱의 검사가 이름까지 알려 준다.
+function syncDefs() {
+  const { KINDS, FIELDS, PATH, TOOL, LIMITS } = require('../app/main/sync/rules');
+  const whole = (name) => ({ type: 'integer', minimum: LIMITS[name][1], maximum: LIMITS[name][2], default: LIMITS[name][0] });
+  const reads = { from: ref('syncTool'), args: ref('syncArgs'), map: ref('syncMap') };
+  return {
+    syncPlace: { ...text, pattern: PATH.source }, syncTool: { ...text, pattern: TOOL.source },
+    syncArgs: { type: 'object', additionalProperties: { anyOf: ['string', 'number', 'boolean'].map((type) => ({ type })) } },
+    syncMap: map({ enum: ['id', ...new Set(Object.values(FIELDS).flat())] }, ref('syncPlace')),
+    sync: object({
+      id: { ...text, pattern: '^[a-z0-9][a-z0-9-]{0,40}$' }, label: text, kind: { enum: Object.keys(KINDS) }, ...reads, items: ref('syncPlace'),
+      detail: object(reads, ['from', 'map'], { additionalProperties: false }), everyMin: whole('everyMin'), limit: whole('limit'), firstDays: whole('firstDays')
+    }, ['id', 'kind', 'from', 'map'], { additionalProperties: false, 'x-cemong-fields': FIELDS })
+  };
+}
+
 function connectionsSchema() {
   const [minimum, maximum] = find(file, /(raw\.timeoutSec >= \d+ && raw\.timeoutSec <= \d+)/).match(/\d+/g).map(Number);
   const common = { label: nonblank, timeoutSec: { type: 'number', minimum, maximum } };
@@ -72,12 +88,13 @@ function connectionsSchema() {
   return {
     description: '사내 REST와 MCP 연결 파일의 기본 형식과 가져오기 형식을 정합니다.',
     ...object({
-      schema: { const: 1, default: 1 }, api: optional(array(ref('api'))), mcp: optional(ref('mcpList'))
+      schema: { const: 1, default: 1 }, api: optional(array(ref('api'))), mcp: optional(ref('mcpList')), sync: array(ref('sync'))
     }, [], {
       if: { not: { required: ['mcp'], properties: { mcp: { not: { type: 'null' } } } } },
       then: { properties: { mcpServers: optional(ref('mcpList')) } }
     }),
     $defs: {
+      ...syncDefs(),
       headers: map(transportHeader, { ...text, pattern: '^[^\\r\\n\\u0000]*$' }),
       secretHeaders: array(transportHeader),
       envMap: map(envName, noNul),
@@ -118,7 +135,7 @@ function connectionsSchema() {
     $comment: 'x-cemong-check는 앱과 같은 검사로 이름 중복, 경로 겹침, 헤더·환경 변수와 불러온 비밀 슬롯을 확인합니다. 파일 크기는 앱이 파일을 읽을 때 적용합니다.',
     'x-cemong-check': 'connections',
     'x-cemong-fileMaxBytes': find(file, /stat\.size > ([\d *]+)\)/).split('*').map(Number).reduce((a, b) => a * b),
-    'x-cemong-sources': revisions(file, 'app/main/integrations/oauthConfig.js')
+    'x-cemong-sources': revisions(file, 'app/main/integrations/oauthConfig.js', 'app/main/sync/rules.js')
   };
 }
 
