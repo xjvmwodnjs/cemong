@@ -1,0 +1,59 @@
+{
+  "description": "업무 묶음 pack.js가 내보내는 데이터의 형식을 정합니다.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,30}$"},
+    "label": {"type": "string"},
+    "description": {"type": "string"},
+    "version": {"type": "string"},
+    "prompt": {"type": "string"},
+    "terms": {"type": "object", "additionalProperties": {"type": "string"}},
+    "starters": {
+      "type": "array",
+      "items": {"type": "object", "properties": {"label": {"type": "string"}, "text": {"type": "string"}}, "required": ["label", "text"], "additionalProperties": true}
+    },
+    "categories": {"type": "array", "items": {"type": "string"}},
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$"},
+          "label": {"type": "string"},
+          "description": {"type": "string", "pattern": "\\S"},
+          "parameters": {"type": "object", "required": ["type"], "properties": {"type": {"const": "object"}}},
+          "capability": {"type": "string", "pattern": "\\S"},
+          "risk": {"enum": ["read", "personal", "sensitive", "write", "external", "control"]},
+          "confirmAfterReading": {"type": "boolean"},
+          "askEveryTime": {"type": "boolean"}
+        },
+        "required": ["name", "description", "parameters", "capability", "risk"],
+        "additionalProperties": true
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,30}$"},
+          "text": {"type": "string", "pattern": "\\S"},
+          "at": {"type": "string", "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"}
+        },
+        "required": ["id", "text", "at"],
+        "additionalProperties": true
+      }
+    },
+    "legacyPersona": {"type": "object", "properties": {"desktop": {"type": "string"}, "documents": {"type": "string"}, "facts": {"type": "string"}}, "required": [], "additionalProperties": true}
+  },
+  "required": ["id"],
+  "additionalProperties": true,
+  "$comment": "묶음은 폴더 이름과 ID가 같아야 하며 도구의 run과 필요한 preview 함수는 앱의 묶음 로더가 검사합니다.",
+  "x-cemong-check": "pack",
+  "x-cemong-sources": {
+    "app/main/packs.js": "1978ae54dad3e5977cebc16179f7109c59ad6e11536f431385bc2a510c8925aa",
+    "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3",
+    "app/main/agent/registry.js": "78ad169d56aac7a8d66af9f6771552d09a543d72b79f1a7ea2c4c0a106f0fe03"
+  }
+}

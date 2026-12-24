@@ -397,4 +397,4 @@ function createConfig({
     })
   };
 }
-module.exports = { createConfig, mergeValid, DEFAULTS, cleanConfigArtifacts };
+module.exports = { createConfig, mergeValid, DEFAULTS, ENUMS, RANGES, TIMES, KNOWN_POLICY_KEYS, scanPolicyValues, cleanConfigArtifacts };

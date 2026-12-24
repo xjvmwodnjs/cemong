@@ -1,0 +1,62 @@
+{
+  "description": "팀 공유 폴더에 저장되는 이슈 한 건의 형식을 정합니다.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+    "authorId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+    "authorName": {"type": "string"},
+    "customer": {"type": "string", "maxLength": 60},
+    "project": {"type": "string", "maxLength": 60},
+    "category": {"type": "string", "examples": ["기술문의", "일정", "품질", "요청", "기타"], "description": "팀 분류표에서 고른 이름입니다."},
+    "severity": {"enum": ["high", "mid", "low"]},
+    "status": {"enum": ["open", "waiting", "closed"]},
+    "title": {"type": "string", "pattern": "\\S", "maxLength": 80},
+    "summary": {"type": "string", "pattern": "\\S", "maxLength": 600},
+    "nextAction": {"type": "string", "maxLength": 200},
+    "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+    "tags": {"type": "array", "items": {"type": "string", "pattern": "\\S", "maxLength": 30}, "maxItems": 10},
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {"at": {"type": "string", "format": "date-time"}, "text": {"type": "string", "pattern": "\\S", "maxLength": 200}},
+        "required": ["at", "text"],
+        "additionalProperties": false
+      },
+      "maxItems": 50
+    },
+    "createdAt": {"type": "string", "format": "date-time"},
+    "updatedAt": {"type": "string", "format": "date-time"},
+    "closedAt": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]}
+  },
+  "required": [
+    "schema",
+    "id",
+    "authorId",
+    "authorName",
+    "customer",
+    "project",
+    "category",
+    "severity",
+    "status",
+    "title",
+    "summary",
+    "nextAction",
+    "due",
+    "tags",
+    "history",
+    "createdAt",
+    "updatedAt",
+    "closedAt"
+  ],
+  "additionalProperties": false,
+  "if": {"properties": {"status": {"const": "closed"}}},
+  "then": {"properties": {"closedAt": {"type": "string", "format": "date-time"}}},
+  "else": {"properties": {"closedAt": {"type": "null"}}},
+  "x-cemong-sources": {
+    "app/main/team/schema.js": "cc9bada401f11cb9b17045005bdbae85acf4ab9457731abe4b4f5771fc70c212",
+    "app/main/team/store.js": "a841cd16c468efe1fc3c33a4b436c46caf56afb3c1fbd044e7cc26743cdbb5de"
+  }
+}
