@@ -74,9 +74,11 @@
         },
         "pet": {
           "description": "바탕화면 캐릭터 표시 설정.",
-          "default": {"x": null, "y": null, "size": 150, "alwaysOnTop": true, "lowPower": false, "dnd": false, "visible": true, "reactions": true},
+          "default": {"character": "sprout", "name": "", "x": null, "y": null, "size": 150, "alwaysOnTop": true, "lowPower": false, "dnd": false, "visible": true, "reactions": true},
           "type": "object",
           "properties": {
+            "character": {"description": "함께 지낼 친구. sprout 새싹, cat 고양이, bear 아기 곰, bot 꼬마 로봇.", "default": "sprout", "type": "string", "enum": ["sprout", "cat", "bear", "bot"]},
+            "name": {"description": "친구 이름으로, 빈 값이면 친구마다 정해진 이름을 씁니다. 글자와 숫자만 남기고 10자까지 씁니다.", "default": "", "type": "string"},
             "x": {"description": "캐릭터 창의 가로 위치로, null이면 앱이 정합니다.", "default": null, "type": ["number", "null"]},
             "y": {"description": "캐릭터 창의 세로 위치로, null이면 앱이 정합니다.", "default": null, "type": ["number", "null"]},
             "size": {"description": "캐릭터 창 크기(픽셀).", "default": 150, "type": "number", "x-cemong-appliedRange": {"minimum": 90, "maximum": 240}},
@@ -194,5 +196,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "def91865dfac4cb99f8e127b41a94b50a199f871596e7d0a24f40caddacc51cc", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "868b22bfd8c1c22bffd7eefbdc4301777821c482472943357ebf5fcc1f09f935", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

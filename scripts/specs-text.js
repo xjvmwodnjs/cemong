@@ -25,6 +25,8 @@ module.exports = {
   'llm.maxContextChars': 'AI에 함께 보낼 맥락의 최대 글자 수.',
   'llm.toolMode': '도구 호출의 자동 선택, 기본 호출 또는 글 형식.',
   pet: '바탕화면 캐릭터 표시 설정.',
+  'pet.character': '함께 지낼 친구. sprout 새싹, cat 고양이, bear 아기 곰, bot 꼬마 로봇.',
+  'pet.name': '친구 이름으로, 빈 값이면 친구마다 정해진 이름을 씁니다. 글자와 숫자만 남기고 10자까지 씁니다.',
   'pet.x': '캐릭터 창의 가로 위치로, null이면 앱이 정합니다.',
   'pet.y': '캐릭터 창의 세로 위치로, null이면 앱이 정합니다.',
   'pet.size': '캐릭터 창 크기(픽셀).',

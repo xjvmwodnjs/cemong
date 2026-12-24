@@ -11,7 +11,7 @@
 | `eval-case.schema.json` | 새 품질 문항을 작성할 때 | `scripts/eval-rules.js`, `eval/cases/` |
 | `tools.json` | AI 도구의 인자·권한·승인을 살필 때 | `app/main/agent/tools/`, `agent/gate.js`, `app/packs/`, `integrations/index.js` |
 | `bridge.json` | 화면 API를 추가하거나 채널 이름을 바꿀 때 | `app/preload/preload.js`, `app/main/ipc.js`, 이벤트를 보내는 본체 코드 |
-| `events.json` | 대화 이벤트나 캐릭터 표정을 바꿀 때 | 이벤트를 보내는 코드, `app/main/petState.js`, `app/assets/cemong/cemong.js` |
+| `events.json` | 대화 이벤트나 캐릭터 표정을 바꿀 때 | 이벤트를 보내는 코드, `app/main/petState.js`, `app/assets/characters/motion.js` |
 | `storage.json` | 저장 위치, SQLite 스키마 또는 전체 삭제 동작을 바꿀 때 | `app/main/store/`, `app/main/main.js`, `app/main/team/`, 저장 항목 표는 `scripts/specs-storage.js` |
 | `opencode.json` | 지원할 OpenCode 버전, 실행 옵션 또는 통신 형식을 바꿀 때 | `app/main/opencode/`, 버전 근거는 `scripts/specs-network.js` |
 | `network.json` | 요청을 보내는 곳이나 앱이 여는 포트를 추가할 때 | 규격의 각 `sources`와 `scripts/specs-network.js`의 접속 표 |

@@ -34,7 +34,7 @@ function debounce(fn, ms) { let t = 0; return (...a) => { clearTimeout(t); t = s
 
 // ===== 화면 상태 =====
 const api = window.cemong;
-let terms = { customer: "고객", issue: "이슈" };
+const terms = { customer: "고객", issue: "이슈" };
 const termText = (text) => text.replace(/고객|이슈([가를])?/g, (word, particle) => {
   if (word === "고객") return terms.customer;
   const label = terms.issue;
@@ -57,8 +57,7 @@ const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "p
 // ===== 시작과 새로고침 =====
 async function boot() { // 시작: 연결 확인 → 오늘 탭 → 남의 변경 listening
   const settings = await api.settings?.get?.().catch(() => null);
-  S.character = settings?.item?.pet?.character;
-  if (settings?.packs?.terms) terms = { ...terms, ...settings.packs.terms };
+  S.character = settings?.item?.pet?.character; Object.assign(terms, settings?.packs?.terms);
   for (const node of document.querySelectorAll('[data-pack-text]')) node.textContent = termText(node.textContent);
   for (const [id, attr] of [["f-query", "placeholder"], ["f-query", "aria-label"], ["f-customer", "aria-label"], ["detail", "aria-label"]]) {
     $(id).setAttribute(attr, termText($(id).getAttribute(attr)));

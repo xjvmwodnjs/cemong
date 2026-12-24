@@ -104,7 +104,7 @@ const networkRows = [
   }],
   ['opencode', '전용 로컬 서버와 통신합니다. AI 제공자와 선택적 모델 목록 주소로의 통신은 OpenCode가 맡습니다.', {
     [settings]: ['allowedProviders.includes', 'OPENCODE_MODELS_URL', 'enabled_providers'],
-    [engine]: ['buildEnv(buildInlineConfig'],
+    [engine]: ['buildEnv({ ...buildInlineConfig'],
     [server]: ['--hostname', 'fetch('],
     'app/main/diagnose.js': ['http.request(']
   }],
@@ -129,6 +129,7 @@ function networkSpec() {
   const practicePort = Number(find('scripts/fake-corp.js', /const DEFAULT_PORT = (\d+)/));
   const dev = [
     { service: '가짜 사내 REST·MCP·로그인 서버', host: listen('scripts/fake-corp.js'), port: practicePort, source: 'scripts/fake-corp.js' },
+    { service: '착륙 점검용 가짜 AI 서버', host: listen('scripts/landing/fake-ai.js'), port: 0, source: 'scripts/landing/fake-ai.js' },
     { service: '장시간 시험용 AI 및 화면 점검 포트', host: listen('scripts/soak.js'), port: 0, source: 'scripts/soak.js' }
   ];
   anchors('scripts/soak.js', ['--remote-debugging-address=127.0.0.1']);

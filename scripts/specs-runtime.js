@@ -144,7 +144,7 @@ function eventsSpec() {
     /(?:\bsend\??\.?\(|\bonEvent\??\.?\(|\bconst card =|\?)[^{}\n]*\{\s*type: ['"]([^'"]+)['"]/g));
   // OpenCode는 delta를 전달하고, 다른 전송 계층 사건은 대화창에 보내지 않는다.
   anchors('app/main/opencode/engine.js', ["e.type === 'delta'"]);
-  const asset = 'app/assets/cemong/cemong.js';
+  const asset = 'app/assets/characters/motion.js';
   const scope = {};
   vm.runInNewContext(source(asset), scope, { filename: asset, timeout: 1000 });
   const { states } = scope.CEmong;

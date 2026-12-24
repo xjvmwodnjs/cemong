@@ -46,7 +46,11 @@ module.exports = [
     name: 'files_read', label: '파일 읽기', risk: 'sensitive', capability: 'files',
     description: '허용된 폴더의 파일을 읽어 자료로 넣는다. 결과의 id로 feed_read를 쓴다.',
     parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
-    preview: (a) => ({ title: '이 파일을 읽어도 될까?', body: a.path, confirmLabel: '읽어도 돼' }),
+    async preview(a, { getConfig }) {
+      const p = await resolveInside(a.path, getConfig().files.allowedDirs);
+      if (!p) throw new Error(outside.summary);
+      return { title: '이 파일을 읽어도 될까?', body: p, confirmLabel: '읽어도 돼' };
+    },
     async run(args, { getConfig, feeder, bus }) {
       const p = await resolveInside(args.path, getConfig().files.allowedDirs);
       if (!p) return outside;

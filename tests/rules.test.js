@@ -25,7 +25,7 @@ const electronFiles = new Set([
   'app/main/main.js', 'app/main/windows.js', 'app/main/tray.js',
   'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
   'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
-  'scripts/render-icon.js', 'scripts/render-sheet.js', 'scripts/soak.js'
+  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js'
 ]);
 
 // 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.
@@ -68,12 +68,14 @@ const secretFixtures = {
 
 const coverage = {
   ui_find: ['tests/screen-tools.test.js', 'ui_find는 승인한 창만 읽고'],
+  clipboard_read: ['tests/desktop-tools.test.js', '복사한 글 읽기는'],
+  draft_copy: ['tests/desktop-tools.test.js', '초안 복사는'],
+  window_read: ['tests/desktop-tools.test.js', '지금 창 읽기는'],
+  files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
   files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
   team_knowledge_share: ['tests/knowledge.test.js', '팀 지식 도구: 미연결 처리'],
   team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고']
 };
-// 이번 작업에서 기존 도구는 그대로 둔다. 인수인계에 빠진 시험을 적는다.
-const missingCoverage = new Set(['clipboard_read', 'draft_copy', 'window_read', 'files_read']);
 
 // 팀 저장소 시험은 실제 소스와 같은 폴더에 잠깐 가짜 공유 폴더를 만든다.
 const repoFiles = execFileSync('git', [
@@ -102,7 +104,7 @@ test('허용한 진입점에서만 Electron을 직접 불러온다', () => {
 });
 
 test('화면 코드에는 HTML 삽입과 코드 실행, 인라인 스타일과 스크립트를 두지 않는다', () => {
-  const screen = sourceFiles.filter((file) => /^app\/(?:renderer|preload|assets\/cemong)\//.test(file));
+  const screen = sourceFiles.filter((file) => /^app\/(?:renderer|preload|assets\/characters)\//.test(file));
   const errors = [];
   const banned = /\b(?:innerHTML|outerHTML|insertAdjacentHTML|eval)\b|\bnew\s+Function\b|\.setAttribute\s*\(\s*['"]style['"]/i;
   for (const file of screen.filter((f) => jsFiles.includes(f))) {
@@ -185,7 +187,6 @@ test('승인이 필요한 도구에는 미리보기와 실제 동작 시험을 �
   const tools = [...common.values(), ...packs.flatMap((pack) => pack.tools || [])];
   for (const tool of tools.filter((item) => ['write', 'external', 'sensitive'].includes(item.risk))) {
     if (typeof tool.preview !== 'function') errors.push(tool.name + ' · 승인 전 preview 함수가 필요해.');
-    if (missingCoverage.has(tool.name)) continue;
     const proof = coverage[tool.name];
     if (!proof || !source(proof[0]).includes(proof[1]) || !source(proof[0]).includes(tool.name)) {
       errors.push(tool.name + ' · 동작 시험을 만든 뒤 coverage 표에 시험 파일과 시험 제목을 적어 줘.');
