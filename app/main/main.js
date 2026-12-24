@@ -119,7 +119,7 @@ function start() {
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   // 개인정보 문이 알아야 할 것: 빼지 않을 내 호칭, [나]로 적을 내 이름, 팀 정책이 정한 추가 모양. 문을 끄는 값은 없다.
-  const privacy = () => { const { name, nickname } = getConfig().user; return { own: [nickname || name], me: name, patterns: extraRedact() }; };
+  const privacy = () => { const { name, nickname } = getConfig().user; return { own: nickname && nickname !== name ? [nickname] : [], me: name, patterns: extraRedact() }; };
   const vault = createVault({ getOptions: privacy });
   const opened = openSafeStore(path.join(data, 'cemong.db'), {
     privacy,

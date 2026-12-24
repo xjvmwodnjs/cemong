@@ -74,7 +74,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
 
   const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
   function saveState() {
-    const ids = [...stale, ...[...sessions.values()].map((s) => s.id)];
+    const ids = [...new Set([...stale, ...[...sessions.values()].map((s) => s.id), current?.sessionId].filter(Boolean))]; // 답을 받는 중인 것도 적는다. 갑자기 꺼져도 다음에 지운다
     try { fs.writeFileSync(stateFile, JSON.stringify({ server: transport?.handle?.() || null, sessions: ids.slice(-200) }), { mode: 0o600 }); } catch (e) { console.error('[opencode]', e.message); }
   }
 
@@ -219,7 +219,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
         agent, sessionId, signal, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
         onEvent(e) {
           slot.active = Date.now();
-          if (e.sessionId) slot.sessionId = e.sessionId;
+          if (e.sessionId && slot.sessionId !== e.sessionId) { slot.sessionId = e.sessionId; saveState(); }
           if (e.type === 'step') pacer.count();
           if (e.type === 'retry') {
             pacer.count();

@@ -46,7 +46,8 @@ function createTeamService({ getConfig, getClient, store, packs, policy = () => 
 
   // 순서가 중요하다: 가린 다음 정규화해야 저장되는 글자 수와 미리보기가 똑같다.
   async function prepare(input) {
-    const refused = privateError(input?.title, input?.summary);
+    const all = [input?.nextAction, input?.customer, input?.project, input?.category, ...(input?.tags || []), ...(input?.history || []).map((h) => h?.text)];
+    const refused = privateError(input?.title, input?.summary) || all.map((v) => privateError(v, '')).find(Boolean);
     if (refused) return { ok: false, issue: null, errors: [refused], hits: [] };
     const conf = team() ? await team().config() : null;
     const masked = redactIssue({ ...input }, { extraPatterns: policy().redactPatterns || [] });
@@ -72,6 +73,8 @@ function createTeamService({ getConfig, getClient, store, packs, policy = () => 
     const source = feedId ? store.feeds.get(feedId)?.text : text;
     if (!source?.trim()) return { ok: false, error: '정리할 내용이 없어. 글을 붙여넣어 줘.' };
     const clean = source.slice(0, 30000);
+    const refused = privateError('', clean); // AI에게 보내기 전에 본다
+    if (refused) return { ok: false, error: refused };
     let raw = null;
     let by = 'llm';
     const client = getClient();

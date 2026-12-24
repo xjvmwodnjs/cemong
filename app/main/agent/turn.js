@@ -22,11 +22,14 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
     const checked = validateArgs(tool.parameters, call.arguments);
     if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
-    // 사내 서버와 클립보드로 나가는 값만 원래대로 되돌린다. 승인 카드에도 실제로 나갈 값이 보인다. 저장하는 도구에는 가린 채로 준다.
-    if (tool.source || ['clipboard', 'computer'].includes(tool.capability)) {
+    // 사내 서버·클립보드로 나가는 값과, 이 PC에서 창이나 파일을 찾는 값(inPc)만 원래대로 되돌린다. 승인 카드에도 실제로 쓸 값이 보인다.
+    ctx.opened = false;
+    if (tool.source || tool.inPc || ['clipboard', 'computer', 'window'].includes(tool.capability)) {
+      const given = JSON.stringify(checked.args);
       checked.args = vault.restoreDeep(checked.args);
+      ctx.opened = Boolean(tool.source) && JSON.stringify(checked.args) !== given;
       if (tool.source && vault.masked(checked.args)) { report('failed', '가려진 값이라 못 보내'); return { ok: false, verified: false, summary: '값에 [이름], [이메일]처럼 가려진 표시가 있어 사내 서버로 보낼 수 없다. 저장된 자료에는 개인정보가 없다. 가려진 값 없이 하거나, 꼭 필요하면 사용자에게 그 값을 이번 대화에 직접 적어 달라고 할 것.' }; }
-    }
+    } else checked.args = vault.plainDeep(checked.args); // 저장하는 도구에는 저장될 모습 그대로 준다. 카드에 보인 글과 남는 글이 같다.
     // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);

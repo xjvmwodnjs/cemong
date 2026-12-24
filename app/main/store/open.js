@@ -176,13 +176,18 @@ function backupDatabase(filePath, {
 }
 
 // "내 데이터 전부 삭제" 시 백업 폴더, 손상 복사본(.broken-*)과 복구 임시 파일(*.restore-*.tmp)도 함께 지운다.
-function cleanStoreArtifacts(filePath, { backupDir } = {}) {
-  if (!filePath || filePath === ':memory:') return;
+// keep를 주면 그 백업 하나만 남긴다. 모두 지웠으면 true.
+function cleanStoreArtifacts(filePath, { backupDir, keep = null } = {}) {
+  if (!filePath || filePath === ':memory:') return true;
+  let done = true;
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath) || '.db';
   const base = path.basename(filePath, ext);
   const bDir = backupDir || path.join(dir, 'backups');
-  try { fs.rmSync(bDir, { recursive: true, force: true }); } catch { /* 무시 */ }
+  try {
+    if (!keep) fs.rmSync(bDir, { recursive: true, force: true });
+    else for (const name of fs.readdirSync(bDir)) if (path.join(bDir, name) !== keep) try { fs.rmSync(path.join(bDir, name), { recursive: true, force: true }); } catch { done = false; }
+  } catch { done = false; }
   try {
     const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const escapedExt = ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -190,10 +195,11 @@ function cleanStoreArtifacts(filePath, { backupDir } = {}) {
     const restoreRe = new RegExp(`^${escapedBase}${escapedExt}\\.restore-[^/\\\\]+\\.tmp$`);
     for (const name of fs.readdirSync(dir)) {
       if (brokenRe.test(name) || restoreRe.test(name)) {
-        try { fs.rmSync(path.join(dir, name), { force: true }); } catch { /* 무시 */ }
+        try { fs.rmSync(path.join(dir, name), { force: true }); } catch { done = false; }
       }
     }
-  } catch { /* 무시 */ }
+  } catch { done = false; }
+  return done;
 }
 
 // 복구를 계속할 수 없을 때 보관했던 원본을 제자리로 되돌려, 다음 실행이 다시 시도할 수 있게 한다.
@@ -349,13 +355,17 @@ function openSafeStore(filePath, opts = {}) {
   });
 
   // 규칙이 바뀌어 자료를 다시 훑었으면, 고치기 전 글이 든 옛 백업과 손상 보관본은 남기지 않는다.
+  // 새 백업을 만들고 확인한 다음에 지운다. 하나라도 못 하면 끝난 것으로 적지 않아, 다음에 켤 때 이어서 한다.
   if (store.scrubbed) {
-    cleanStoreArtifacts(filePath, { backupDir: bDir });
+    const fresh = backup({ force: true });
+    if (fresh.ok && cleanStoreArtifacts(filePath, { backupDir: bDir, keep: fresh.path }) && store.compact()) store.cleaned();
+    else log?.warn?.('[store]', '옛 백업 정리를 다 못 해서 다음에 켤 때 다시 합니다.');
+    if (recovered) backupPath = fresh.path || backupPath;
     brokenPath = null;
     if (notice) notice = notice.replace('손상된 파일은 따로 보관해 뒀어.', '손상된 파일에는 가리지 않은 글이 있어서 지웠어.');
   }
 
-  if (autoBackup && !recovered) {
+  if (autoBackup && !recovered && !store.scrubbed) {
     backup();
   }
 

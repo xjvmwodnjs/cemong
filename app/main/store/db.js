@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
-const { scrub } = require('./scrub');
+const { scrub, compact } = require('./scrub');
 
 const migrations = [
   `
@@ -144,10 +144,10 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
   const feeds = {
     // UTF-16 서로게이트 중간에서 본문을 자르지 않는다.
     add({ title = '', source = '', kind = 'text', text = '', meta = {} }) {
-      const entry = { ...identity(), title: guard.text(title, NOT_MINE), source: guard.text(source, NOT_MINE), kind, text: guard.text(text, NOT_MINE).slice(0, 200000), meta: guard.deep(meta) };
+      const entry = { ...identity(), title: guard.text(title, NOT_MINE), source: guard.text(source, NOT_MINE), kind: guard.key(String(kind).slice(0, 40)), text: guard.text(text, NOT_MINE).slice(0, 200000), meta: guard.deep(meta) };
       entry.text = entry.text.replace(/[\uD800-\uDBFF]$/, '');
       run('INSERT INTO feeds VALUES (?, ?, ?, ?, ?, ?, ?)',
-        entry.id, entry.title, entry.source, kind, entry.text, JSON.stringify(entry.meta), entry.createdAt);
+        entry.id, entry.title, entry.source, entry.kind, entry.text, JSON.stringify(entry.meta), entry.createdAt);
       tally();
       return entry;
     },
@@ -189,9 +189,9 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
     // 새 할 일은 열린 상태에서 시작한다.
     add({ title, due = null, note = '', customer = '', feedId = null }) {
       const todo = { ...identity(), title: guard.text(title), note: guard.text(note), due, customer: guard.text(customer), status: 'open',
-        feedId, remindedAt: null, doneAt: null };
+        feedId: guard.key(feedId), remindedAt: null, doneAt: null };
       run('INSERT INTO todos VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)',
-        todo.id, todo.title, todo.note, due, todo.customer, todo.status, feedId, todo.createdAt);
+        todo.id, todo.title, todo.note, due, todo.customer, todo.status, todo.feedId, todo.createdAt);
       tally();
       return todo;
     },
@@ -216,7 +216,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
         const before = todo.status;
         const due = todo.due;
         for (const field of todoFields) {
-          if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = ['title', 'note', 'customer'].includes(field) ? guard.text(patch[field]) : patch[field];
+          if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = ['title', 'note', 'customer'].includes(field) ? guard.text(patch[field]) : field === 'feedId' ? guard.key(patch[field]) : patch[field];
         }
         finished = todo.status === 'done' && before !== 'done';
         if (todo.status !== before) todo.doneAt = todo.status === 'done' ? now().toISOString() : null;
@@ -324,14 +324,15 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
   const chat = {
     // 추가 정보는 JSON으로 같이 보관한다.
     append({ session, role, content, extra = {} }) {
-      const message = { ...identity(), session, role, content: guard.text(content), extra: guard.deep(extra) };
+      const message = { ...identity(), session: guard.key(session), role, content: guard.text(content), extra: guard.deep(extra) };
       run('INSERT INTO chat VALUES (?, ?, ?, ?, ?, ?)',
-        message.id, session, role, message.content, JSON.stringify(message.extra), message.createdAt);
+        message.id, message.session, role, message.content, JSON.stringify(message.extra), message.createdAt);
       tally();
       return message;
     },
     // 최근 메시지부터 고른 뒤 대화 순서대로 넘긴다.
-    list({ session, limit = 50, after } = {}) {
+    list({ session: given, limit = 50, after } = {}) {
+      const session = guard.key(given);
       if (session !== undefined && after !== undefined) {
         return all(`SELECT * FROM chat WHERE session = ? AND rowid > (SELECT rowid FROM chat WHERE id = ?) ${newest} LIMIT ?`, session, after, limit)
           .reverse().map((row) => unpack(row, 'extra'));
@@ -348,7 +349,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
     },
     // 지정한 대화에만 삭제를 적용한다.
     clear(session) {
-      return run('DELETE FROM chat WHERE session = ?', session).changes;
+      return run('DELETE FROM chat WHERE session = ?', guard.key(session)).changes;
     },
   };
 
@@ -369,7 +370,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
   const shield = { state: guard.state, options: guard.options, key: guard.key, count: guard.count, refuse() { guard.refuse(); tally(); } };
 
   return {
-    feeds, todos, memories, chat, kv, privacy: shield, scrubbed,
+    feeds, todos, memories, chat, kv, privacy: shield, scrubbed, compact: () => compact(db), cleaned() { guard.pending(false); tally(); },
     // 전체 데이터를 같은 시점의 JSON 형태로 읽는다.
     exportAll() {
       return transaction(db, () => ({

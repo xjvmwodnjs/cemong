@@ -33,7 +33,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
   return {
     async ask(tool, args, ctx) {
       deepFreeze(args);
-      const suspicious = ctx.tainted === true && tool.confirmAfterReading === true;
+      const suspicious = (ctx.tainted === true && tool.confirmAfterReading === true) || (ctx.tainted === true && ctx.opened === true);
       if (NO_APPROVAL.has(tool.risk) && !suspicious) return true;
       const allowSession = tool.risk === 'sensitive' && !tool.askEveryTime;
       const sessionKey = `${ctx.session}|${tool.name}`;
@@ -43,7 +43,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
       ctx.approved = deepFreeze(view.bind ?? null);
       if (ctx.signal?.aborted) return false;
       // 조회만 하는 사내 연결은, 넘기는 값이 사용자의 말이나 그 서버가 준 글에서 온 것이면 묻지 않는다(목록 → 본문처럼 당연한 흐름).
-      if (tool.risk === 'read' && tool.source && known.covers(ctx.session, tool, args)) return true;
+      // 가려 둔 이름·연락처를 되돌려 보내는 조회는, 남이 쓴 글을 읽은 뒤라면 늘 묻는다.
+      if (tool.risk === 'read' && tool.source && !(ctx.tainted && ctx.opened) && known.covers(ctx.session, tool, args)) return true;
       if (ctx.unattended && !ctx.watched) return false; // 볼 사람이 없는 카드를 띄우고 기다리지 않는다
       const id = crypto.randomUUID();
       return new Promise((resolve) => {

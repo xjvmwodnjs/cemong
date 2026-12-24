@@ -6,10 +6,17 @@ const { RULES } = require('./rules');
 const { findNames } = require('./names');
 const { findCells } = require('./layout');
 
-const MASKS = '이름|이메일|전화번호|비밀번호|토큰|주민번호|카드번호|운전면허|여권번호|계좌번호|생년월일|주소|사번|차량번호|보험번호|메신저 아이디|내부 주소';
+const MASKS = '이름|이메일|전화번호|비밀번호|토큰|주민번호|카드번호|운전면허|여권번호|계좌번호|생년월일|주소|사번|차량번호|보험번호|금액|메신저 아이디|내부 주소';
 const TOKEN = /\[(이름|이메일|전화번호) (\d{1,6})\]/g; // vault.js가 붙인 번호표
 const HAS_MASK = new RegExp(`\\[(?:나|이름[A-Z]?|(?:${MASKS})(?: \\d{1,6})?)\\]`);
 const PERSON_KEY = /^(?:who|from|sender|owner|people|person|names?|author|authorName|assignee|attendees|participants|contact|contacts|manager)$/i;
+// 칸 이름만으로 값이 무엇인지 아는 것. 숫자나 날짜로 적혀 있어도 값을 남기지 않는다.
+const KEYED = [
+  ['비밀번호', /^(?:password|passwd|pwd|비밀번호|패스워드)$/i], ['토큰', /^(?:secret|api_?key|access_?token|refresh_?token|client_?secret|authorization)$/i],
+  ['전화번호', /^(?:phone|tel|mobile|cell|fax)(?:_?(?:no|number))?$|^(?:연락처|전화번호|휴대폰|휴대폰번호)$/i], ['생년월일', /^(?:birth_?(?:day|date)?|dob|date_?of_?birth|생년월일|생일)$/i],
+  ['주민번호', /^(?:ssn|rrn|주민(?:등록)?번호)$/i], ['사번', /^(?:employee_?(?:id|no|number)|emp_?(?:id|no)|사번|사원번호)$/i], ['계좌번호', /^(?:bank_?)?account_?(?:no|number)$|^계좌번호$/i],
+  ['여권번호', /^passport(?:_?(?:no|number))?$|^여권번호$/i], ['카드번호', /^card_?(?:no|number)$|^카드번호$/i], ['금액', /^(?:salary|annual_?salary|wage|급여|연봉|월급|성과급)$/i]
+];
 const SAFE = /^(?:[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[\da-f]{16,64}|\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?)$/i; // 앱이 만든 번호와 시각
 const tag = (value) => createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
 
@@ -115,9 +122,11 @@ const addHits = (all, hits) => { for (const { type, count } of hits) all.set(typ
 // 묶음 안의 글을 모두 지난다. 글이 아닌 덩어리(버퍼)는 받지 않는다. 칸 이름에 개인정보가 있으면 알아볼 수 없는 번호로 바꾼다.
 function cleanDeep(value, options = {}, hits = new Map(), key = '', depth = 0) {
   if (depth > 40) throw new Error('자료가 너무 깊이 겹쳐 있어서 저장하지 않았어.');
+  const keyed = key && ['string', 'number', 'bigint'].includes(typeof value) && String(value).trim() && !HAS_MASK.test(String(value)) && KEYED.find(([, name]) => name.test(key));
+  if (keyed) { addHits(hits, [{ type: keyed[0], count: 1 }]); return options.token?.(keyed[0], String(value)) || `[${keyed[0]}]`; }
   if (typeof value === 'string') {
     if (SAFE.test(value)) return value;
-    const r = clean(value, PERSON_KEY.test(key) ? { ...options, label: true } : options);
+    const r = clean(options.before ? options.before(value) : value, PERSON_KEY.test(key) ? { ...options, label: true } : options);
     addHits(hits, r.hits);
     return r.text;
   }

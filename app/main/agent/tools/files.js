@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { clean } = require('../../privacy/clean');
+const { isPrivateDoc } = require('../../privacy/intake');
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.json', '.html']);
 
 // 바로가기나 ..로 폴더 밖을 가리키는 길을 막으려고 실제 경로로 비교한다.
@@ -24,7 +25,7 @@ const outside = { ok: false, verified: false, summary: '내가 볼 수 있는 �
 
 module.exports = [
   {
-    name: 'files_find', label: '파일 찾기', risk: 'read', pose: 'search', capability: 'files',
+    name: 'files_find', label: '파일 찾기', risk: 'read', pose: 'search', capability: 'files', inPc: true,
     description: '아직 먹이지 않은 파일을 허용된 폴더에서 이름으로 찾는다. 이미 먹인 자료는 feed_search로 찾는다.',
     parameters: { type: 'object', properties: { name: { type: 'string', description: '파일 이름의 일부' } }, required: ['name'] },
     async run(args, { getConfig, signal }) {
@@ -44,7 +45,7 @@ module.exports = [
     }
   },
   {
-    name: 'files_read', label: '파일 읽기', risk: 'sensitive', capability: 'files',
+    name: 'files_read', label: '파일 읽기', risk: 'sensitive', capability: 'files', inPc: true,
     description: '허용된 폴더의 파일을 읽어 자료로 넣는다. 결과의 id로 feed_read를 쓴다.',
     parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
     async preview(a, { getConfig }) {
@@ -61,13 +62,15 @@ module.exports = [
     }
   },
   {
-    name: 'files_save', label: '파일 저장', risk: 'write', capability: 'files',
+    name: 'files_save', label: '파일 저장', risk: 'write', capability: 'files', inPc: true,
     description: '글을 새 파일로 저장한다(txt, md, csv, json, html). 이미 있는 파일은 덮어쓰지 않는다.',
     parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
     // 파일도 쌓이는 자료라 개인정보를 뺀 글로 저장한다. 승인 카드에도 저장될 그대로를 보여준다.
     async preview(a, { getConfig }) {
       const p = await resolveInside(a.path, getConfig().files.allowedDirs);
       if (!p) throw new Error(outside.summary);
+      if (isPrivateDoc(a.content)) throw new Error('업무가 아닌 사적인 내용(급여·인사·건강·가족 일)이라 파일로 만들지 않아.');
+      if (clean(path.basename(p)).hits.length) throw new Error('파일 이름에 사람 이름이나 연락처가 있어. 업무 내용으로 이름을 지어 줘.');
       return { title: '새 파일로 저장할게', body: `위치: ${p}\n\n${clean(a.content).text}`, confirmLabel: '저장해 줘', bind: { path: p } };
     },
     async run(args, { getConfig, approved }) {

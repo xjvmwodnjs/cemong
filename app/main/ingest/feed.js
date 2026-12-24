@@ -22,7 +22,7 @@ function createFeeder({ store, bus, getConfig }) {
     const body = both.text.slice(cut + 1).trim();
     const about = cleanMeta(meta, { name: options.me, options });
     // 자동으로 가져온 것은 원본 번호까지 본다. "확인했습니다"처럼 본문이 같은 다른 메일을 하나로 여기지 않기 위해서다.
-    const hash = fingerprint(about, body);
+    const hash = fingerprint(about, body, both.text.slice(0, cut));
     const existing = store.feeds.list({ hash, limit: 1 })[0];
     if (existing) return { ok: true, feed: existing, duplicate: true };
     store.privacy?.count?.(both.hits);

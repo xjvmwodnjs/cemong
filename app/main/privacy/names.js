@@ -104,6 +104,7 @@ const ENGLISH = [
   re(`(?:[Bb]est [Rr]egards|[Kk]ind [Rr]egards|[Ww]arm [Rr]egards|[Rr]egards|[Ss]incerely|[Bb]est wishes)[ \\t]*,[ \\t]+(${EN_FULL})(?=[ \\t]*(?:\\n|$|[|/,(.]))`),
   re(`\\b((?:${GIVEN_EN})(?:[ \\t]+[A-Z]\\.)?(?:[ \\t]+[A-Z][a-z]{2,})?)(?![A-Za-z])`)
 ];
+const LABEL_EN = re(`(?:담당자?|문의자?|작성자|요청자|승인자|보고자|검토자|신청자|이름|성명)(?:은|는|이)?[ \\t:：]+(${EN}[ \\t]+${EN})(?=입니다|이에요|이고|이|가|은|는|님|에게|[\\s,.)]|$)`);
 const MAIL_LIKE = /^(?:From|To|Subject|Dear|Hi|Hello|Good (?:morning|afternoon|evening))\b/m;
 const SIGN_OFF = re(`\\n[ \\t]*(${EN}(?:[ \\t]+[A-Z]\\.)?[ \\t]+${EN}(?:[ \\t]+${EN})?)[ \\t]*(?:[,|/][^\\n]{0,80})?\\s*$`); // 메일 끝의 "Luc Moreau, 회사"
 const CAPITAL = re('(?:성명|성함|영문\\s?이름|이름|[Nn]ame)[^:：\\n]{0,10}[:：][ \\t]*([A-Z]{2,}(?:[ \\t,]+[A-Z]{2,}(?:-[A-Z]{2,})?){1,2})(?![A-Za-z\\d])');
@@ -181,7 +182,7 @@ function findNames(text, { known = [], label = false, cells = [] } = {}) {
   }
   for (const m of text.matchAll(ASIAN)) add(m);
   if (/[A-Z][a-z]/.test(text)) {
-    for (const p of [...ENGLISH, ...(MAIL_LIKE.test(text) ? [SIGN_OFF] : [])]) for (const m of text.matchAll(p)) {
+    for (const p of [...ENGLISH, LABEL_EN, ...(MAIL_LIKE.test(text) ? [SIGN_OFF] : [])]) for (const m of text.matchAll(p)) {
       const v = ORG_EN.test(m[1]) ? m[1].split(',')[0].trim() : m[1]; // "Elena Ruiz, Sales"
       if (!NOT_EN.test(v) && !ORG_EN.test(v)) out.push([m.indices[1][0], v]);
     }
