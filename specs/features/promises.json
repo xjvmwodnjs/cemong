@@ -1,0 +1,11 @@
+{
+  "id": "promises",
+  "label": "내 약속 챙기기",
+  "about": "내가 쓴 메일에서 \"금요일까지 드리겠습니다\" 같은 약속을 찾아 할 일로 넣을지 물어봐 줘.",
+  "on": true,
+  "needs": ["feed", "todo"],
+  "tools": [],
+  "rules": [{"id": "found", "when": {"event": "feed_added"}, "ai": false}],
+  "cards": [],
+  "actions": ["add", "skip"]
+}

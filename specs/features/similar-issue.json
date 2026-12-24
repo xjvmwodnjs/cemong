@@ -1,0 +1,11 @@
+{
+  "id": "similar-issue",
+  "label": "비슷한 이슈 알림",
+  "about": "이슈를 공유하면 팀에 비슷한 이슈가 있었는지 찾아서 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "shared", "when": {"event": "issue_shared"}, "ai": false}],
+  "cards": [],
+  "actions": []
+}
