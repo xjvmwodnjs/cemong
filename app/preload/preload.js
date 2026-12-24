@@ -51,7 +51,7 @@ contextBridge.exposeInMainWorld('cemong', {
     setEnabled: (id, value) => call('connections:setEnabled', { id, value }),
     setSecret: (id, value, name) => call('connections:setSecret', { id, value, name }),
     test: (id) => call('connections:test', id), openFile: () => call('connections:openFile'),
-    reload: () => call('connections:reload'),
+    reload: () => call('connections:reload'), syncList: () => call('connections:syncList'), setSync: (id, value) => call('connections:setSync', { id, value }),
     login: (id, confirm) => call('connections:login', confirm === undefined ? id : { id, confirm }),
     logout: (id) => call('connections:logout', id)
   },

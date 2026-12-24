@@ -24,7 +24,8 @@ function loadConnectors() {
 }
 
 // 같은 설정 읽기를 공유하되 연결마다 실패를 따로 처리한다.
-function createConnectors({ store, feeder, getConfig }) {
+// sync는 사내 연결의 자동 수집(app/main/sync). 메일 폴더와 따로 자기 간격으로 돈다.
+function createConnectors({ store, feeder, getConfig, sync = null }) {
   const { connectors, errors } = loadConnectors();
 
   // 화면에서 쓸 연결 정보만 반환한다.
@@ -42,11 +43,11 @@ function createConnectors({ store, feeder, getConfig }) {
   }
 
   // 취소하거나 실패한 연결이 있어도 이미 수집한 결과는 남긴다.
-  async function pollAll({ signal } = {}) {
+  async function pollAll({ signal, folders = true } = {}) {
     const result = { added: [], skipped: 0, errors: [...errors] };
     if (signal?.aborted) return result;
     const config = getConfig();
-    for (const connector of connectors) {
+    for (const connector of folders ? connectors : []) {
       if (signal?.aborted) break;
       try {
         if (!connector.isConfigured(config)) continue;
@@ -58,10 +59,15 @@ function createConnectors({ store, feeder, getConfig }) {
         if (!signal?.aborted) result.errors.push(connector.label + ' 연결에 실패했어. 설정을 확인하고 다시 읽어 줘.');
       }
     }
+    if (sync && !signal?.aborted) {
+      const synced = await sync.poll({ signal });
+      result.added = result.added.concat(synced.added);
+      result.errors = result.errors.concat(synced.errors);
+    }
     return result;
   }
 
-  return { list, pollAll };
+  return { list, pollAll, syncDue: (d) => Boolean(sync?.due(d)) };
 }
 
 module.exports = { createConnectors };

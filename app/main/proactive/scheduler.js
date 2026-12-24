@@ -64,11 +64,12 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
   }
 
   async function pollMail(c, d) {
-    if (polling || !c.capabilities.feed || d - lastPoll < c.mail.everyMin * 60000) return;
-    lastPoll = +d;
+    const folders = d - lastPoll >= c.mail.everyMin * 60000;
+    if (polling || !c.capabilities.feed || !(folders || connectors.syncDue?.(d))) return;
+    if (folders) lastPoll = +d;
     polling = new AbortController();
     try {
-      const { added, errors } = await connectors.pollAll({ signal: polling.signal });
+      const { added, errors } = await connectors.pollAll({ signal: polling.signal, folders });
       const error = errors[0] || '';
       const quiet = polling.signal.aborted || !limiter.allow(now(), { counted: false });
       if (added.length && !quiet) say({ event: 'news', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [askFeeds(added, '새로 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', '할 일 뽑아줘')] });

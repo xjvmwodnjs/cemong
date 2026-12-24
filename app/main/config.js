@@ -16,7 +16,7 @@ const DEFAULTS = {
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true },
-  features: { off: [], on: [], aiPerDay: 30 }, sync: { off: [], chat: false },
+  features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },

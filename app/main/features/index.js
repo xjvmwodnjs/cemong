@@ -5,7 +5,7 @@ const { loadFeatures } = require('./load');
 const { createFeatureHost } = require('./host');
 const { createTurn } = require('../agent/turn');
 
-function createFeatures({ dir, taken, store, memory, knowledge, bus, getConfig, getClient, limiter, say, windows, agent, gate, registry, baseCtx, integrations, teamService, send, askChat, aiReady }) {
+function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, agent, gate, registry, baseCtx, integrations, teamService, send, askChat, aiReady }) {
   const loaded = loadFeatures({ dir, taken });
   for (const e of loaded.errors) console.error('[feature]', e.id, e.reason);
 
@@ -28,7 +28,7 @@ function createFeatures({ dir, taken, store, memory, knowledge, bus, getConfig, 
     return turn.call({ id: `feature-${randomUUID()}`, name, arguments: JSON.stringify(args) });
   }
   return createFeatureHost({
-    ...loaded, store, memory, getConfig, getClient, bus, limiter, say, look, useTool, askChat, aiReady,
+    ...loaded, store, memory, calendar, getConfig, getClient, bus, limiter, say, look, useTool, askChat, aiReady,
     readRaw: (name, args, o) => integrations.readRaw(name, args, o),
     team: {
       issues: async (filter) => { const t = teamService.team(); return t ? t.list(filter || {}) : []; },

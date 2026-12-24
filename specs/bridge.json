@@ -28,6 +28,8 @@
     {"name": "window.cemong.connections.reload", "channel": "connections:reload", "handler": true},
     {"name": "window.cemong.connections.setEnabled", "channel": "connections:setEnabled", "handler": true},
     {"name": "window.cemong.connections.setSecret", "channel": "connections:setSecret", "handler": true},
+    {"name": "window.cemong.connections.setSync", "channel": "connections:setSync", "handler": true},
+    {"name": "window.cemong.connections.syncList", "channel": "connections:syncList", "handler": true},
     {"name": "window.cemong.connections.test", "channel": "connections:test", "handler": true},
     {"name": "window.cemong.features.cards", "channel": "features:cards", "handler": true},
     {"name": "window.cemong.features.list", "channel": "features:list", "handler": true},

@@ -159,10 +159,10 @@
         },
         "sync": {
           "description": "사내 연결에서 자료를 자동으로 가져오는 설정.",
-          "default": {"off": [], "chat": false},
+          "default": {"on": [], "chat": false},
           "type": "object",
           "properties": {
-            "off": {"description": "자동으로 가져오지 않을 수집 ID 목록.", "default": [], "type": "array", "items": {"type": "string"}},
+            "on": {"description": "자동으로 가져올 수집 ID 목록. 사용자가 켜거나 팀 기본값으로 정합니다.", "default": [], "type": "array", "items": {"type": "string"}},
             "chat": {"description": "메신저 대화를 자동으로 가져올지 정합니다. 팀 정책의 고정값으로만 켤 수 있습니다.", "default": false, "type": "boolean"}
           }
         },
@@ -228,5 +228,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "2091d2e0b9527da623c90c812a7a02933c50b2b65ef5db7029dc0e8a131a2493", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "ee1e082d65f04aafbf190a18339af0a1817c30fe6030de9ee93cc1464c256e5f", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

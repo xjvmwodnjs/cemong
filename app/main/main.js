@@ -26,6 +26,7 @@ const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
+const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
@@ -174,7 +175,6 @@ function start() {
     void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); } }).catch(() => {});
     return result;
   }]));
-  const connectors = createConnectors({ store, feeder, getConfig });
   const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
   const overlay = createOverlay({ BrowserWindow, screen });
@@ -193,6 +193,8 @@ function start() {
     fetch: (url, options) => connectionSession.fetch(url, options),
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
+  const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
+  const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
@@ -202,7 +204,7 @@ function start() {
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
-  const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, knowledge, bus, getConfig, getClient, limiter, say, windows,
+  const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
   const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
@@ -317,7 +319,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);

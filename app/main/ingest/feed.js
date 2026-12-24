@@ -16,12 +16,12 @@ function createFeeder({ store, bus, getConfig }) {
   }
 
   // 붙여넣은 본문이 없으면 빈 자료를 저장하지 않는다.
-  function addText({ text, title, source = '', kind = 'text' } = {}) {
+  function addText({ text, title, source = '', kind = 'text', meta } = {}) {
     if (typeof text !== 'string' || !text.trim()) {
       return { ok: false, error: '저장할 내용이 없어. 글을 붙여넣고 다시 넣어 줘.' };
     }
     const clean = text.trim();
-    return save({ text: clean, title: title || clean.slice(0, 60), source, kind });
+    return save({ text: clean, title: title || clean.slice(0, 60), source, kind, meta });
   }
 
   // 메일 연결에서 파일을 읽을 때는 선택한 폴더와 확인한 파일 정보를 함께 넘긴다.

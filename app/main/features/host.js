@@ -6,6 +6,7 @@ const { createBox } = require('./box');
 const { createAi, quote } = require('./ai');
 const { createDays, key: dayKey } = require('./days');
 const { minutes } = require('../proactive/limiter');
+const { createCalendar } = require('../sync/calendar');
 const { isPolite } = require('../care/voices');
 
 const RULE_MS = 5 * 60000;
@@ -17,7 +18,7 @@ const ONLY_PERSON = '이 자리에서는 바꿀 수 없어. 버튼을 보여주�
 const choose = (config, pair, values = {}) => { const [casual, formal = casual] = pair.split('|'); return (isPolite(config) ? formal : casual).replace(/\{([\w가-힣]+)\}/g, (all, k) => (Object.hasOwn(values, k) ? String(values[k]) : all)); };
 const within = (ms, work) => { let timer; return Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${ms / 1000}초가 지나 멈췄어.`)), ms); })]).finally(() => clearTimeout(timer)); };
 
-function createFeatureHost({ features = [], errors = [], store, memory, getConfig, getClient, bus, limiter, say = () => {}, show = () => {}, askChat = () => {},
+function createFeatureHost({ features = [], errors = [], store, memory, calendar = createCalendar({ store }), getConfig, getClient, bus, limiter, say = () => {}, show = () => {}, askChat = () => {},
   look = async () => ({ ok: false, error: '아직 AI가 연결되지 않았어.' }), useTool = async () => ({ ok: false, summary: '지금은 할 수 없어.' }),
   readRaw = async () => ({ ok: false, error: '연결된 곳이 없어.' }), team = {}, isBusy = () => false, aiReady = () => true, now = () => new Date(), timers = { ruleMs: RULE_MS, cardMs: CARD_MS } }) {
   const byId = new Map(features.map((f) => [f.id, f]));
@@ -55,6 +56,8 @@ function createFeatureHost({ features = [], errors = [], store, memory, getConfi
         update: guard((id, patch) => { const t = store.todos.update(id, patch); todoChanged(); return t; })
       },
       feeds: { list: need('feed', (o) => store.feeds.list(o), []), get: need('feed', (id) => store.feeds.get(id), null) },
+      // 가져온 일정. events({ from, to })는 시작 순서, 안 적으면 지금부터 24시간.
+      events: need('feed', (o) => calendar.list({ from: now(), ...o }), []),
       memory: {
         list: need('memory', (o) => memory.list(o), []), search: need('memory', (o) => memory.search(o), []),
         save: guard((m) => memory.save(m))

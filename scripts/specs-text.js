@@ -64,7 +64,7 @@ module.exports = {
   'features.on': '처음에는 꺼져 있지만 켜 둘 기능 ID 목록.',
   'features.aiPerDay': '기능이 스스로 AI를 부를 수 있는 하루 횟수(한 사람 기준).',
   sync: '사내 연결에서 자료를 자동으로 가져오는 설정.',
-  'sync.off': '자동으로 가져오지 않을 수집 ID 목록.',
+  'sync.on': '자동으로 가져올 수집 ID 목록. 사용자가 켜거나 팀 기본값으로 정합니다.',
   'sync.chat': '메신저 대화를 자동으로 가져올지 정합니다. 팀 정책의 고정값으로만 켤 수 있습니다.',
   connections: '사내 연결의 사용 여부와 허용 주소.',
   'connections.disabled': '사용하지 않을 연결 ID 목록.',

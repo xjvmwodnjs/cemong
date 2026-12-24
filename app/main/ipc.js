@@ -15,7 +15,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -177,7 +177,15 @@ function registerIpc(d) {
   on('connections:setSecret', ({ id, value, name }) => integrations.setSecret(id, value, name));
   on('connections:test', (id) => integrations.test(id));
   on('connections:openFile', () => integrations.openFile());
-  on('connections:reload', () => integrations.reload());
+  on('connections:reload', () => { sync.reload(); return integrations.reload(); });
+  // 자동 수집: 무엇을 가져올지는 connections.json의 sync가, 켤지는 사용자가 정한다.
+  on('connections:syncList', () => ({ ok: true, ...sync.list() }));
+  on('connections:setSync', ({ id, value }) => {
+    const r = sync.choose(String(id), value);
+    if (!r.ok) return r;
+    actions.applySettings(r.patch);
+    return { ok: true, ...sync.list() };
+  });
   on('connections:login', (p) => {
     const id = typeof p === 'string' ? p : p?.id;
     const confirm = typeof p === 'object' && p ? p.confirm : undefined;
