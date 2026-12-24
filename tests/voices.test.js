@@ -75,10 +75,13 @@ describe('친구마다 다른 말투', () => {
     for (const id of IDS) {
       now = config(id);
       const hello = await instant.run({ text: '안녕', send() {} });
-      said[id] = [lines.greeting(), lines.due('보고서'), lines.due('보고서', 2), lines.later(), lines.approval('파일 저장'), lines.stage('꽃'), hello.content];
+      said[id] = [lines.greeting(), lines.due('보고서'), lines.due('보고서', 2), lines.later(), lines.approval('파일 저장'), lines.stage('꽃'), lines.arrived([{ kind: 'mail', title: '샘플 일정' }, { kind: 'mail', title: '회의' }]), hello.content];
       now = config(id, 'jondaemal');
       for (const text of [lines.greeting(), lines.due('보고서', 2), lines.later(), lines.approval('파일 저장'), lines.todo(), lines.feed(), lines.focus(25)]) assert.match(text, POLITE, `${id}: ${text}`);
     }
+    now = config('sprout');
+    assert.equal(lines.arrived([{ kind: 'mail', title: '샘플 일정' }, { kind: 'mail', title: '회의' }]), '새 메일 2통 왔어! "샘플 일정"');
+    assert.equal(lines.arrived([{ kind: 'mail', title: '가' }, { kind: 'text', title: '나' }]), '새 소식 2개 왔어! "가"');
     for (let i = 0; i < said.sprout.length; i += 1) assert.equal(new Set(IDS.map((id) => said[id][i])).size, IDS.length, `${i}번째 말이 겹침`);
   });
 });

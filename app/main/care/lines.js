@@ -32,6 +32,12 @@ function createLines({ getConfig, now = () => new Date(), random = Math.random }
     },
     todo: () => pickReaction('todo'),
     feed: () => pickReaction('feed'),
+    // 스스로 가져온 것. 사용자가 준 것이 아니므로 "읽었어"가 아니라 "왔어"라고 말한다.
+    arrived: (feeds) => {
+      const kinds = new Set(feeds.map((f) => f.kind));
+      const [kind, unit] = kinds.size > 1 ? ['소식', '개'] : ({ mail: ['메일', '통'], chat: ['메신저 글', '개'] })[[...kinds][0]] || ['자료', '개'];
+      return say('arrived', { 종류: kind, 수: `${feeds.length}${unit}`, 제목: String(feeds[0].title).slice(0, 40) });
+    },
     focus: (minutes) => `${minutes}분 끝! ${pick('focus', voiceOf(getConfig()).lines[period(now()) === 'night' ? 'focusNight' : 'focus'])}`,
     pat: () => pickReaction('pat'),
     duplicate: (title) => say('duplicate', { 제목: title }),
