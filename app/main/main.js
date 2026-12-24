@@ -161,7 +161,7 @@ function start() {
     if (e.type === 'approval_closed' && bubble.kind() === 'approval') hush();
     // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다. 승인 카드는 빠른 창에 없으므로 빠른 창만 떠 있으면 알린다.
     if (looking('chat') || (looking('quick') && e.type !== 'approval')) return;
-    if (e.type === 'approval') say({ kind: 'approval', text: `${e.title} 확인해 줄래?`, ttlMs: 600000, actions: [{ id: 'open_chat', label: '볼래' }] });
+    if (e.type === 'approval') say({ kind: 'approval', text: lines.approval(e.title), ttlMs: 600000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'final') say({ kind: 'reply', text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
   }
@@ -264,7 +264,7 @@ function start() {
       else if (kind === 'ask') ask(value);
       else if (kind === 'ask_feed') { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); }
       else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
-      else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: '알았어, 10분 뒤에 다시 말해줄게.', ttlMs: 4000 }); }
+      else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); }
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
     },
     openCode,
@@ -325,7 +325,7 @@ function start() {
     } else if (getConfig().pet.dnd) {
       bus.emit('dnd_on');
     } else if (!getConfig().app.firstRunDone) {
-      say({ event: 'greeting', text: '안녕! 같이 지낼 친구를 골라 줄래?', ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] });
+      say({ event: 'greeting', text: lines.firstRun(), ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] });
       windows.openPage('settings');
     } else if (!focus.active()) {
       say({ event: 'greeting', text: today.get().greeting, ttlMs: 5000 });

@@ -44,7 +44,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       if (due.length) {
         const one = due[0];
         for (const t of due) store.todos.update(t.id, { remindedAt: d.toISOString() });
-        say({ event: 'reminder', text: due.length === 1 ? `이거 할 시간이야! "${one.title}"` : `"${one.title}" 말고도 ${due.length - 1}개, 할 시간이야!`, ttlMs: 60000,
+        say({ event: 'reminder', text: lines.due(one.title, due.length - 1), ttlMs: 60000,
           actions: due.length === 1 ? [{ id: `todo_done:${one.id}`, label: '다 했어' }, { id: `todo_later:${one.id}`, label: '10분 뒤에' }] : [{ id: 'open_chat', label: '볼래' }] });
         return;
       }

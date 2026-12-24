@@ -2,15 +2,10 @@
 
 const { createTurn } = require('./turn');
 const { calculate } = require('./instant/arithmetic');
+const { voiceOf, phrase } = require('../care/voices');
 const { dayPattern, dateTimePattern, parseDay, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg } = require('./instant/dates');
 
-const lines = {
-  hello: [['안녕! 오늘도 반가워.', '왔구나, 반가워!', '안녕, 같이 시작해 볼까?'], ['안녕하세요, 반가워요!', '오셨군요, 반가워요!', '안녕하세요, 같이 시작해 볼까요?']],
-  thanks: [['천만에!', '도움이 돼서 좋아.', '언제든 불러줘.'], ['천만에요!', '도움이 돼서 좋아요.', '언제든 불러 주세요.']],
-  night: [['잘 자, 푹 쉬어.', '편안한 밤 보내!', '오늘도 수고했어. 잘 자!'], ['잘 자요, 푹 쉬어요.', '편안한 밤 보내세요!', '오늘도 수고했어요. 잘 자요!']],
-  added: [['할 일에 넣었어!', '할 일로 챙겨뒀어.', '할 일에 적어뒀어.'], ['할 일에 넣었어요!', '할 일로 챙겨뒀어요.', '할 일에 적어뒀어요.']],
-  reminder: [['에 알려줄게!', '에 알림을 줄게.', '에 잊지 않게 알려줄게.'], ['에 알려드릴게요!', '에 알림을 드릴게요.', '에 잊지 않게 알려드릴게요.']]
-};
+const SPOKEN = { hello: 'hello', thanks: 'thanks', night: 'sleep' }; // 부탁의 종류 → voices.js의 문구
 const put = '할\\s*일(?:로|에)?\\s*(?:(?:추가|등록)(?:해\\s*(?:줘|주세요))?|넣어\\s*(?:줘|주세요))';
 const deadline = new RegExp('^(' + dateTimePattern + ')까지\\s+(.+)\\s+' + put + '$');
 const reminder = new RegExp('^(' + dateTimePattern + ')(?:에)?\\s+(.+?)\\s+(?:알려\\s*(?:줘|주세요)|알림\\s*(?:설정|등록)(?:해\\s*(?:줘|주세요))?)$');
@@ -109,10 +104,10 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
     const polite = getConfig().persona?.speech === 'jondaemal';
     const say = (casual, formal) => polite ? formal : casual;
     const variant = (key) => {
-      const choices = lines[key][Number(polite)];
+      const choices = voiceOf(getConfig()).lines[key];
       const index = ((previous.get(key) ?? -1) + 1) % choices.length;
       previous.set(key, index);
-      return choices[index];
+      return phrase(getConfig(), choices[index]);
     };
     const fail = () => say('앗, 여기서 막혔어. 한 번 더 해볼까?', '여기서 잠깐 막혔어요. 한 번 더 해볼까요?');
     const current = now();
@@ -145,7 +140,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
         else if (kind === 'focusStop' && was) content = say('집중을 멈췄어.', '집중을 멈췄어요.');
         else if (result.item?.active) content = say('집중 중이야. ', '집중 중이에요. ') + dateLabel(new Date(result.item.endsAt)) + ' ' + timeLabel(new Date(result.item.endsAt)) + say('에 끝나.', '에 끝나요.');
         else content = say('지금은 집중 중이 아니야.', '지금은 집중 중이 아니에요.');
-      } else if (lines[kind]) content = variant(kind);
+      } else if (SPOKEN[kind]) content = variant(SPOKEN[kind]);
       else if (kind === 'date') content = current.getFullYear() + '년 ' + dateLabel(current) + say('이야.', '이에요.');
       else if (kind === 'time') content = dateLabel(current) + ' ' + timeLabel(current) + say('이야.', '이에요.');
       else if (kind === 'after') content = dateLabel(shiftDay(current, intent.days)) + say('이야.', '이에요.');

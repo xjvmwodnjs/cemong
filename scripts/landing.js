@@ -130,7 +130,10 @@ async function runLanding(options, { onItem = () => {}, onStage = () => {} } = {
     onStage(title);
     const add = (item) => { const row = { fix: '', ms: 0, ...item, gate: id, stage: title, detail: hide(item.detail || ''), ...(item.fix ? { fix: hide(item.fix) } : {}) }; all.push(row); onItem(row); };
     const { check } = createChecks(add);
-    await gate({ check: (key, label, fn, ms) => check(key, title, label, fn, ms), add, landing, options, root: ROOT, dataDir: options.dataDir, proxied });
+    // 관문 하나가 뜻밖에 멈춰도 나머지를 마저 보고 보고서를 남긴다.
+    try { await gate({ check: (key, label, fn, ms) => check(key, title, label, fn, ms), add, landing, options, root: ROOT, dataDir: options.dataDir, proxied }); } catch (e) {
+      add({ id: `${id}_crash`, label: '점검을 끝내지 못함', ...fail(e.message || String(e), '임시 폴더(%TEMP%)와 이 폴더에 쓸 수 있는지 확인하고 다시 돌려요. 계속되면 이 줄을 담당자에게 보내요.') });
+    }
   }
   return { items: all, facts: options.facts || {}, gates: options.gates };
 }

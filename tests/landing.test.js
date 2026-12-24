@@ -116,6 +116,14 @@ describe('착륙 점검', () => {
     assert.deepEqual(fs.readdirSync(path.join(team, 'issues')), []);
   });
 
+  it('관문 하나가 뜻밖에 멈춰도 나머지를 마저 보고 막힘으로 남긴다', async (t) => {
+    const dir = temp(t); const real = GATES.team;
+    GATES.team = [real[0], async () => { throw new Error('임시 폴더를 못 씀'); }];
+    t.after(() => { GATES.team = real; });
+    const { items } = await runLanding({ only: ['team', 'links'], dir, dataDir: path.join(dir, 'data') });
+    assert.deepEqual(items.map((i) => [i.id, i.status]), [['team_crash', 'fail'], ['links', 'skip']]);
+  });
+
   it('OpenCode가 없으면 한 항목으로 멈추고 할 일을 알려준다', async () => {
     const r = await runConformance({ opencode: { ...DEFAULTS.opencode, path: 'C:\\없는 곳\\opencode.exe' } });
     assert.equal(r.ok, false);
