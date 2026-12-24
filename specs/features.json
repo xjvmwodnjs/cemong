@@ -12,6 +12,26 @@
   "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 20000, "value": 2000},
   "features": [
     {
+      "id": "before-send",
+      "label": "보내기 전 점검",
+      "about": "메일을 보내기 전에 다른 고객 이름, 빠진 첨부, 빈칸, 지난 날짜가 있는지 봐 줘.",
+      "on": true,
+      "needs": [],
+      "tools": [
+        {
+          "name": "draft_check",
+          "label": "보내기 전 점검",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "고객이나 다른 팀에 보낼 글을 보내기 전에 살핀다(\"이거 보내도 돼?\", \"보내기 전에 봐 줘\"). 고객에게 보낼 초안을 써 준 뒤에도 스스로 한 번 부른다.",
+          "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "보낼 글 전체"}, "customer": {"type": "string", "description": "받는 고객 이름"}}}
+        }
+      ],
+      "rules": [],
+      "cards": [],
+      "actions": []
+    },
+    {
       "id": "comeback",
       "label": "돌아왔을 때",
       "about": "자리를 비웠다 돌아오면 하던 일과 그동안 온 것을 알려줘. 나가기 전에 \"여기까지 했어: …\"라고 말해 둬.",
@@ -60,6 +80,17 @@
       "actions": []
     },
     {
+      "id": "english-mail",
+      "label": "영문 메일 요약",
+      "about": "영어로 된 긴 메일이 오면 우리말로 세 줄 요약해 줘.",
+      "on": true,
+      "needs": ["feed"],
+      "tools": [],
+      "rules": [{"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
+      "cards": [],
+      "actions": ["summarize"]
+    },
+    {
       "id": "glossary",
       "label": "사내 용어 사전",
       "about": "사내 줄임말을 알려주면 기억해 뒀다가 뜻을 알려줘.",
@@ -81,6 +112,26 @@
           "confirmAfterReading": false,
           "description": "모르는 줄임말이나 사내 용어가 나오면 뜻을 찾는다. text에 문장을 통째로 넣으면 그 안의 아는 용어를 모두 찾아 준다.",
           "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "용어 하나 또는 문장"}}}
+        }
+      ],
+      "rules": [],
+      "cards": [],
+      "actions": []
+    },
+    {
+      "id": "handover",
+      "label": "인수인계 노트",
+      "about": "맡은 일을 다른 사람에게 넘길 때 필요한 것을 모아 정리해 줘. \"고객A 인수인계 노트 만들어 줘\"라고 해 봐.",
+      "on": true,
+      "needs": [],
+      "tools": [
+        {
+          "name": "handover_material",
+          "label": "인수인계 자료 모으기",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "한 주제나 고객의 일을 다른 사람에게 넘길 자료를 모은다(\"고객A 인수인계 노트 만들어 줘\", \"휴가 동안 봐 줄 사람에게 줄 정리\"). topic이 비면 열린 일 전체. 이 자료로 노트를 쓴다.",
+          "parameters": {"type": "object", "properties": {"topic": {"type": "string", "description": "고객 이름이나 주제. 전체면 비워 둔다"}}}
         }
       ],
       "rules": [],
@@ -119,6 +170,37 @@
       "rules": [{"id": "offer", "when": {"event": "feed_added"}, "ai": false}],
       "cards": [],
       "actions": ["tidy", "add"]
+    },
+    {
+      "id": "mytone",
+      "label": "내 문체 배우기",
+      "about": "내가 쓴 글을 보여주고 \"내 문체 배워 줘\"라고 하면 특징을 기억해 뒀다가 초안에 써.",
+      "on": true,
+      "needs": ["memory"],
+      "tools": [
+        {
+          "name": "tone_learn",
+          "label": "문체 살펴보기",
+          "risk": "personal",
+          "confirmAfterReading": false,
+          "description": "사용자가 자기가 쓴 메일이나 글을 주며 문체를 배워 달라고 할 때 쓴다(\"내 문체 배워 줘\", \"앞으로 이런 식으로 써 줘\"). 남이 쓴 글에는 쓰지 않는다.",
+          "parameters": {"type": "object", "required": ["sample"], "properties": {"sample": {"type": "string", "description": "사용자가 직접 쓴 글. 100자 이상"}}}
+        }
+      ],
+      "rules": [],
+      "cards": [{"id": "review", "order": 15}],
+      "actions": ["save", "drop"]
+    },
+    {
+      "id": "reply",
+      "label": "답장 도우미",
+      "about": "답장이 필요해 보이는 메일을 모아 주고, 누르면 초안을 써 줘. 보내는 건 네가 직접 해.",
+      "on": true,
+      "needs": ["feed"],
+      "tools": [],
+      "rules": [],
+      "cards": [{"id": "list", "order": 25}],
+      "actions": ["draft", "answered"]
     },
     {
       "id": "routines",
@@ -206,6 +288,26 @@
       "rules": [{"id": "late", "when": {"at": "10:00", "days": "weekday"}, "ai": false}, {"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
       "cards": [{"id": "list", "order": 30}],
       "actions": ["came", "more", "nudge"]
+    },
+    {
+      "id": "weekly",
+      "label": "주간 보고 초안",
+      "about": "금요일 오후에 이번 주 한 일을 모아 보고 초안을 써 줘. \"주간 보고 써 줘\"라고 해도 돼.",
+      "on": true,
+      "needs": ["todo"],
+      "tools": [
+        {
+          "name": "weekly_material",
+          "label": "한 주 기록 모으기",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "이번 주에 끝낸 일, 하고 있는 일, 다음 주 기한, 업무 이력, 내 팀 이슈를 모은다(\"주간 보고 써 줘\", \"이번 주 뭐 했지?\"). 이 자료로 보고를 쓴다.",
+          "parameters": {"type": "object", "properties": {}}
+        }
+      ],
+      "rules": [{"id": "friday", "when": {"at": "16:00", "days": [5]}, "ai": false}],
+      "cards": [],
+      "actions": ["write"]
     },
     {
       "id": "wrapup",
