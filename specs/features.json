@@ -1,6 +1,14 @@
 {
   "description": "app/features의 기능이 앱에 더하는 도구, 규칙, 카드, 버튼을 정리합니다.",
-  "events": {"feed_added": "{ feed }", "todo_done": "{ todo }", "todo_added": "{ todo }", "issue_shared": "{ issue }", "app_start": "{}", "came_back": "{}", "focus_done": "{ minutes }"},
+  "events": {
+    "feed_added": "{ feed }",
+    "todo_done": "{ todo }",
+    "todo_added": "{ todo }",
+    "issue_shared": "{ issue }",
+    "app_start": "{}",
+    "came_back": "{ minutes }",
+    "focus_done": "{ minutes }"
+  },
   "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 20000, "value": 2000},
   "features": [
     {

@@ -1,0 +1,40 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F15",
+ "title": "비슷한 이슈 알림",
+ "feature": "similar-issue",
+ "size": "S",
+ "order": 15,
+ "why": "다른 사람이 이미 풀어 본 문제를 모르고 처음부터 다시 푼다.",
+ "result": "팀에 이슈를 공유하면 비슷한 지난 이슈를 찾아 알려준다. 풀린 이슈면 어떻게 끝났는지도 볼 수 있다.",
+ "make": {
+  "about": "이슈를 공유하면 팀에 비슷한 이슈가 있었는지 찾아서 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "rules": [
+   {"id":"shared","when":{"event":"issue_shared"},"does":"방금 공유한 것(payload.issue)과 id가 다른 팀 이슈를 모두 견줘 비슷한 순으로 3건까지. 있으면 알림 { text: 몇 건 비슷한지, card: 항목마다 제목, sub에 고객·상태·누구, 버튼 물어보기(ask: 그 이슈를 요약하고 어떻게 풀었는지 알려 달라는 말) }. 없으면 null."}
+  ]
+ },
+ "rules": [
+  "비슷한 정도는 similar.js에 따로 둔다: 제목과 요약에서 두 글자 이상 낱말을 뽑고(뒤에 붙은 은/는/이/가/을/를/의/에/로 조사는 뗀다) 겹치는 낱말 수를 짧은 쪽 낱말 수로 나눈 값. 0.4 이상이고 두 낱말 이상 겹칠 때만 비슷한 것으로 본다.",
+  "흔한 말(문의, 요청, 관련, 확인, 이슈, 고객)은 견줄 때 뺀다.",
+  "AI를 부르지 않는다. 팀 이슈가 2000건이어도 1초 안에 끝나야 한다."
+ ],
+ "tests": [
+  { "name": "비슷한 것만 알려준다",
+   "given": {"issues":[{"id":"1","title":"게이트 누설 전류 증가","customer":"고객A","status":"closed","severity":"mid","summary":"저온 시험에서 게이트 누설 전류가 증가","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"2","title":"패키지 일정 문의","customer":"고객A","status":"open","severity":"mid","summary":"일정 확인 요청","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"9","title":"게이트 누설 전류 문의","customer":"고객A","status":"open","severity":"mid","summary":"게이트 누설 전류 문의","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"event":"issue_shared","payload":{"issue":{"id":"9","title":"게이트 누설 전류 문의","customer":"고객A","status":"open","severity":"mid","summary":"저온에서 게이트 누설 전류가 높음","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}},"expect":{"spoken":true,"items":1,"text":"게이트 누설 전류 증가","notText":"패키지","aiCalls":0}}
+   ] },
+  { "name": "흔한 말만 겹치면 조용하다",
+   "given": {"issues":[{"id":"1","title":"일정 문의 요청","customer":"고객A","status":"open","severity":"mid","summary":"일정 문의 요청","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"event":"issue_shared","payload":{"issue":{"id":"9","title":"평가 문의 요청","customer":"고객A","status":"open","severity":"mid","summary":"평가 문의 요청","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}},"expect":{"silent":true}}
+   ] },
+  { "name": "팀 이슈가 없으면 조용하다",
+   "do": [
+    {"event":"issue_shared","payload":{"issue":{"id":"9","title":"무엇이든 하나","customer":"고객A","status":"open","severity":"mid","summary":"무엇이든 하나","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}},"expect":{"silent":true}}
+   ] }
+ ]
+}

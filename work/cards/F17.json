@@ -1,0 +1,49 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F17",
+ "title": "오늘 계획",
+ "feature": "dayplan",
+ "size": "M",
+ "order": 17,
+ "why": "할 일이 열 개면 무엇부터 할지 정하는 데 힘을 다 쓴다.",
+ "result": "버튼 하나로 일정 사이 빈 시간에 할 일을 놓아 오늘 순서를 제안한다. 마음에 들면 그대로 알림 시각으로 넣는다.",
+ "make": {
+  "about": "일정 사이 빈 시간에 할 일을 놓아 오늘 순서를 제안해 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "box": {"plan":"{ id: 날짜, slots: [{ time: 'HH:MM', todo: 할일id, title }] }"},
+  "cards": [
+   {"id":"plan","order":12,"does":"오늘 계획이 있으면 시각 순서로 보여준다(끝낸 할 일은 tone good, 지워진 할 일은 뺀다). 버튼 이 시각에 알려줘(remind), 다시 짜기(make). 계획이 없고 오전 7시~오후 3시이고 오늘까지이거나 지난 열린 할 일이 3개 이상이면 계획을 짤지 묻는 카드(버튼 짜 줘(make)). 그 밖에는 null."}
+  ],
+  "actions": {"make":"AI 없이 slots.js로 짠다. 지난 것, 오늘까지인 것, 이슈나 기한 없는 것 순서로 6개까지, 지금(다음 30분 정각)부터 18시까지 일정과 점심(12~13시)을 피해 한 시간씩 놓는다. 다 못 놓으면 note에 몇 개가 남았는지. 상자에 적고 카드를.","remind":"아직 안 한 할 일의 기한을 계획한 시각으로 바꾼다(그 시각에 앱이 알려준다). 몇 개 바꿨는지 text로."}
+ },
+ "rules": [
+  "빈 시간 계산은 slots.js에 순수 함수로 둔다.",
+  "30분 단위로 놓는다. 겹치는 일정이 있으면 합쳐서 피한다.",
+  "끝 시각이 없는 일정은 한 시간으로 본다."
+ ],
+ "tests": [
+  { "name": "일정과 점심을 피해 급한 것부터 놓는다",
+   "given": {"now":"2026-12-24T09:10","events":[{"title":"주간 회의","start":"2026-12-24T10:00","end":"2026-12-24T11:00"}],"todos":[{"title":"기한 없음"},{"title":"오늘 회신","due":"2026-12-24T17:00"},{"title":"밀린 보고","due":"2026-12-22T09:00"},{"title":"오늘 자료","due":"2026-12-24T18:00"}]},
+   "do": [
+    {"card":"plan","expect":{"buttons":["make"],"items":0}},
+    {"press":"make","expect":{"ok":true,"items":4,"first":"11:00","aiCalls":0,"notText":["12:00","10:00"],"buttons":["remind"]}},
+    {"card":"plan","expect":{"items":4,"first":"밀린 보고"}},
+    {"press":"remind","expect":{"ok":true,"todos":{"open":4}}}
+   ] },
+  { "name": "할 일이 적거나 늦은 오후면 묻지 않는다",
+   "given": {"now":"2026-12-24T09:00","todos":[{"title":"하나","due":"2026-12-24T17:00"}]},
+   "do": [
+    {"card":"plan","expect":{"card":false}}
+   ] },
+  { "name": "어제 계획은 오늘 보이지 않는다",
+   "given": {"now":"2026-12-24T09:00","todos":[{"title":"가","due":"2026-12-24T17:00"},{"title":"나","due":"2026-12-24T17:00"},{"title":"다","due":"2026-12-24T17:00"}]},
+   "do": [
+    {"card":"plan"},
+    {"press":"make","expect":{"items":3}},
+    {"at":"2026-12-25T16:00"},
+    {"card":"plan","expect":{"card":false}}
+   ] }
+ ]
+}

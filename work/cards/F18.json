@@ -1,0 +1,41 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F18",
+ "title": "보내기 전 점검",
+ "feature": "before-send",
+ "size": "M",
+ "order": 18,
+ "why": "다른 고객 이름이 섞이거나 첨부를 빠뜨린 메일은 되돌릴 수 없다.",
+ "result": "\"보내기 전에 봐 줘\"라고 초안을 주면 다른 고객 이름, 빠진 첨부, 채우지 않은 자리, 지난 날짜, 사내 말을 짚어 준다.",
+ "make": {
+  "about": "메일을 보내기 전에 다른 고객 이름, 빠진 첨부, 빈칸, 지난 날짜가 있는지 봐 줘.",
+  "on": true,
+  "needs": [],
+  "tools": [
+   {"name":"draft_check","label":"보내기 전 점검","risk":"read","description":"고객이나 다른 팀에 보낼 글을 보내기 전에 살핀다(\"이거 보내도 돼?\", \"보내기 전에 봐 줘\"). 고객에게 보낼 초안을 써 준 뒤에도 스스로 한 번 부른다.","parameters":{"type":"object","required":["text"],"properties":{"text":{"type":"string","description":"보낼 글 전체"},"customer":{"type":"string","description":"받는 고객 이름"}}},"does":"checks.js의 검사를 차례로 돌려 찾은 것을 data에 [{ 무엇, 어디(앞뒤 20자), 어떻게 }]로. summary에 몇 가지인지, 없으면 \"걸리는 것이 없어. 그래도 받는 사람은 직접 확인할 것\"."}
+  ]
+ },
+ "rules": [
+  "검사 다섯 가지: ① 다른 고객 이름 — 할 일과 팀 이슈의 customer 값들 가운데 받는 고객이 아닌 것이 글에 있음(customer를 안 줬는데 두 곳 이상 나와도 짚는다) ② 첨부 — \"첨부\", \"붙임\", \"attached\"가 있음 → 정말 붙였는지 확인 ③ 채우지 않은 자리 — [확인 필요], TBD, OOO, ○○, XX일 같은 것 ④ 날짜 — \"12월 20일\", \"12/20\"처럼 적힌 날짜가 오늘보다 지났음(반년 넘게 지난 것으로 읽히면 내년으로 본다) ⑤ 사내 말 — 대외비, 사내, 내부 공유, confidential, internal only.",
+  "고객 이름이 두 글자보다 짧으면 견주지 않는다.",
+  "AI를 부르지 않는다. 고치지 않고 짚기만 한다."
+ ],
+ "tests": [
+  { "name": "다섯 가지를 모두 짚는다",
+   "given": {"now":"2026-12-24T10:00","todos":[{"title":"x","customer":"고객A"}],"issues":[{"id":"1","title":"y","customer":"고객B","status":"open","severity":"mid","summary":"y","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"tool":"draft_check","args":{"customer":"고객A","text":"고객A 담당자님, 고객B와 같은 일정으로 12월 20일까지 드리겠습니다. 자료를 첨부합니다. 수량은 [확인 필요]입니다. 사내 검토 중입니다."},"expect":{"ok":true,"text":["고객B","첨부","확인 필요","12월 20일","사내","5"],"aiCalls":0}}
+   ] },
+  { "name": "깨끗한 글은 걸리지 않는다",
+   "given": {"now":"2026-12-24T10:00","todos":[{"title":"x","customer":"고객A"}]},
+   "do": [
+    {"tool":"draft_check","args":{"customer":"고객A","text":"고객A 담당자님, 12월 28일까지 회신드리겠습니다. 감사합니다."},"expect":{"ok":true,"text":"걸리는 것이 없어"}}
+   ] },
+  { "name": "해를 넘기는 날짜는 지난 것으로 보지 않는다",
+   "given": {"now":"2026-12-24T10:00"},
+   "do": [
+    {"tool":"draft_check","args":{"text":"1월 8일에 뵙겠습니다. 1/9도 좋습니다."},"expect":{"ok":true,"text":"걸리는 것이 없어"}}
+   ] }
+ ]
+}
