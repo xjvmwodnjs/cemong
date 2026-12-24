@@ -113,13 +113,17 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   let pending = Promise.resolve();
   let copyTimer = null;
   let edits = 0; // 내가 바꾼 횟수. 바꾸기 전에 훑기 시작한 결과를 방금 본 것으로 치지 않는다
+  let turn = 0; // 훑기 시작한 차례. 먼저 시작해 늦게 끝난 결과가 더 새로운 것을 덮지 않게 한다
+  let born = null; // 선반 폴더가 만들어진 때. 같은 경로에 다른 팀 폴더가 연결되면 읽어 둔 것을 버린다
+  let writing = Promise.resolve();
 
   // 공유 루트는 연결된 폴더여야 하므로 저장 시에도 새로 만들지 않는다.
   async function checkRoot() {
     if (!root || !(await retry(() => fs.stat(root))).isDirectory()) throw new Error(DISCONNECTED);
   }
 
-  const record = (stat, item) => ({ mtime: stat.mtimeMs, ctime: stat.ctimeMs, size: stat.size, item, updatedAtMs: item ? Date.parse(item.updatedAt) || 0 : 0, searchText: item ? index(item) : '' });
+  // young: 시각을 초 단위로만 적는 저장소에서 방금 고쳐진 파일. 바로 뒤에 또 고쳐도 시각이 같을 수 있어 다음에 한 번 더 읽는다.
+  const record = (stat, item) => ({ young: stat.mtimeMs % 1000 === 0 && Date.now() - stat.mtimeMs < SETTLE_MS, mtime: stat.mtimeMs, ctime: stat.ctimeMs, size: stat.size, item, updatedAtMs: item ? Date.parse(item.updatedAt) || 0 : 0, searchText: item ? index(item) : '' });
 
   // 파일의 수정 시각·변경 시각·크기가 같으면 전에 읽은 결과를 다시 쓴다.
   async function readOne({ folder, id, authorId, known, plain }) {
@@ -132,7 +136,7 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
       if (!stat.isFile()) { folder.broken += 1; return; }
       if (stat.size > MAX_BYTES) return;
     }
-    if (!entry || entry.mtime !== stat.mtimeMs || entry.ctime !== stat.ctimeMs || entry.size !== stat.size) {
+    if (!entry || entry.young || entry.mtime !== stat.mtimeMs || entry.ctime !== stat.ctimeMs || entry.size !== stat.size) {
       const data = await optional(() => readSmall(file));
       if (!data) return;
       const item = parse(data.text, id, authorId);
@@ -145,14 +149,18 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
 
   async function scan(full) {
     const before = edits;
+    const mine = turn += 1;
     await checkRoot();
-    const names = await directory(base)
+    const shelf = await optional(() => retry(() => fs.lstat(base)));
+    if (shelf && !shelf.isDirectory()) throw new Error('팀 폴더의 구조가 올바르지 않아.');
+    if (shelf && shelf.birthtimeMs !== born) { if (born !== null) { folders.clear(); last = null; } born = shelf.birthtimeMs; }
+    const names = shelf
       ? (await retry(() => fs.readdir(base, { withFileTypes: true }))).filter((d) => d.isDirectory() && isValidId(d.name)).map((d) => d.name) : [];
     const checked = new Map();
     const files = [];
     let skipped = 0;
     await pool(names, async (authorId) => {
-      const folder = { path: path.join(base, authorId), mtime: 0, seenAt: clock(), settled: false, broken: 0, files: new Map(), changed: false };
+      const folder = { turn: mine, path: path.join(base, authorId), mtime: 0, seenAt: clock(), settled: false, broken: 0, files: new Map(), changed: false };
       const stat = await optional(() => retry(() => fs.lstat(folder.path)));
       if (!stat?.isDirectory()) return;
       const known = folders.get(authorId);
@@ -172,9 +180,10 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
     await checkRoot();
     let changed = !last;
     const here = new Set(names);
-    for (const authorId of folders.keys()) if (!here.has(authorId)) { folders.delete(authorId); changed = true; }
+    for (const [authorId, known] of folders) if (!here.has(authorId) && known.turn < mine) { folders.delete(authorId); changed = true; }
     for (const [authorId, folder] of checked) {
       const known = folders.get(authorId);
+      if (known?.turn > mine) continue;
       const moved = folder.changed || !known || known.files.size !== folder.files.size || known.broken !== folder.broken;
       if (moved && known?.settled && known.mtime === folder.mtime) doubt = true; // 시각은 그대로인데 안이 바뀌었다
       folder.settled = folder.quiet && !folder.broken; // 쓰다 만 파일이 있으면 다 써질 때까지 계속 본다
@@ -214,9 +223,10 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
       try {
         const saved = JSON.parse(await fs.readFile(copyFile, 'utf8'));
         if (saved.version !== version || saved.root !== root) return;
+        born = saved.born;
         for (const [authorId, f] of saved.folders) {
           const files = new Map(f.files.map(([id, mtime, ctime, size, item]) => [id, record({ mtimeMs: mtime, ctimeMs: ctime, size }, item)]));
-          folders.set(authorId, { path: path.join(base, authorId), mtime: f.mtime, seenAt: clock(), settled: f.settled, broken: f.broken, files });
+          folders.set(authorId, { turn: 0, path: path.join(base, authorId), mtime: f.mtime, seenAt: clock(), settled: f.settled, broken: f.broken, files });
         }
       } catch { folders.clear(); /* 사본이 없거나 깨졌으면 팀 폴더에서 새로 읽는다 */ }
     })();
@@ -224,13 +234,13 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   }
   function keepCopy() {
     if (!copyFile || copyTimer) return;
-    copyTimer = setTimeout(() => { copyTimer = null; void writeCopy(); }, 3000);
+    copyTimer = setTimeout(() => { copyTimer = null; writing = writing.then(writeCopy); }, 3000);
     copyTimer.unref?.();
   }
   async function writeCopy() {
     const temp = `${copyFile}.tmp`;
     try {
-      const saved = { version, root, folders: [...folders].map(([id, f]) => [id, { mtime: f.mtime, settled: f.settled, broken: f.broken, files: [...f.files].filter(([, e]) => e.item).map(([n, e]) => [n, e.mtime, e.ctime, e.size, e.item]) }]) };
+      const saved = { version, root, born, folders: [...folders].map(([id, f]) => [id, { mtime: f.mtime, settled: f.settled, broken: f.broken, files: [...f.files].filter(([, e]) => e.item).map(([n, e]) => [n, e.young ? null : e.mtime, e.ctime, e.size, e.item]) }]) };
       await fs.mkdir(path.dirname(copyFile), { recursive: true });
       await fs.writeFile(temp, JSON.stringify(saved));
       await fs.rename(temp, copyFile);
@@ -242,7 +252,7 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
     edits += 1;
     if (scanning) await scanning;
     const folder = folders.get(author.id);
-    if (folder) { folder.files.delete(id); folder.settled = false; folder.mtime = NaN; folder.broken = -1; }
+    if (folder) { folder.files.delete(id); folder.settled = false; folder.mtime = NaN; folder.broken = -1; folder.turn = turn += 1; }
     lastAt = -Infinity;
   }
 
@@ -336,7 +346,7 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
       return slice;
     },
     // 내 PC에 둔 사본을 지운다.
-    async drop() { clearTimeout(copyTimer); copyTimer = null; if (copyFile) await fs.rm(copyFile, { force: true }).catch(() => {}); },
+    async drop() { clearTimeout(copyTimer); copyTimer = null; await writing; if (copyFile) await fs.rm(copyFile, { force: true }).catch(() => {}); },
     // 시험에서 뒤에서 하던 확인이 끝나기를 기다린다.
     idle: async () => { await scanning; await sweeping; }
   };

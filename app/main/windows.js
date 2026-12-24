@@ -143,7 +143,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
     harden(win);
     if (name === 'chat') win.on('focus', prepare);
-    win.loadFile(page(file)).catch((e) => { if (!quitting && !win.isDestroyed()) console.error(`[${name}]`, e.message); });
+    win.loadFile(page(file)).catch((e) => { if (quitting || win.isDestroyed()) return; console.error(`[${name}]`, e.message); win.destroy(); }); // 못 뜬 창을 남겨 두면 다음에 열 때도 안 보인다
     win.once('ready-to-show', () => { painted.add(win); if (!spare.has(name)) win.show(); });
     win.on('closed', () => { if (open.get(name) !== win) return; open.delete(name); clearTimeout(spare.get(name)); spare.delete(name); });
     open.set(name, win);

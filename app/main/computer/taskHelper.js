@@ -46,7 +46,7 @@ function createTaskHelper({ spawn = spawnProcess, script = path.join(__dirname, 
     });
   }
   const ask = (message, timeout = 8000, signal) => { asked += 1; const mine = turn.then(() => once(message, timeout, signal)).finally(() => { asked -= 1; }); turn = mine.catch(() => {}); return mine; };
-  const ready = ask({ type }, 20000).then(() => { started = true; });
+  const ready = ask({ type }, 20000).then((r) => { if (r?.ok === false) { close(); throw new Error(GONE); } started = true; }); // 준비하다 실패하면 켜지지 않은 것이다
   ready.catch(() => {});
   return { ready, ask: async (message, timeout, signal) => { await ready; return ask(message, timeout, signal); }, close, alive: () => !dead, started: () => started, busy: () => started && asked > 0 };
 }

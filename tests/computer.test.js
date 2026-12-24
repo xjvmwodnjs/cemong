@@ -271,6 +271,13 @@ test('켜 두기가 안 되는 PC에서는 예전처럼 한 번씩 켜고, 보�
   assert.deepEqual(old.map((m) => m.lines), [['stay'], ['list']]);
   await plain.stop(); await assert.rejects(listing); // 흉내 낸 프로세스는 스스로 끝나지 않는다
 
+  const half = [];
+  const sick = createWindowsAdapter({ stay: true, spawn: stayingSpawn((c) => (c.type === 'stay' ? { ok: false, summary: '준비 실패' } : { ok: true, windows: [] }), half) });
+  const other = sick.listWindows();
+  await new Promise((r) => { setTimeout(r, 20); });
+  assert.deepEqual(half.map((m) => m.lines), [['stay'], ['list']], '켜졌지만 준비하지 못한 도우미도 쓰지 않는다');
+  await sick.stop(); await assert.rejects(other);
+
   const log = [];
   const adapter = createWindowsAdapter({ stay: true, spawn: stayingSpawn((c) => (c.type === 'click' ? 'die' : { ok: true }), log) });
   const result = await adapter.perform(click);

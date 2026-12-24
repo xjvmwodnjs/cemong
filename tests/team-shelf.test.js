@@ -110,3 +110,45 @@ test('내 PC의 사본이 있으면 다시 켰을 때 바뀐 폴더만 읽고, �
   await s.drop();
   assert.equal(await fs.stat(copyFile).catch(() => null), null);
 });
+
+test('같은 경로에 다른 팀 폴더가 연결되면 읽어 둔 것도, 내 PC의 사본도 쓰지 않는다', async (t) => {
+  const h = await home(t);
+  const copyFile = path.join(h.root, 'copy', 'issues.json');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = h.shelf({ copyFile });
+  await h.titles(s);
+  t.mock.timers.tick(3000); t.mock.timers.reset();
+  for (let i = 0; i < 100 && !(await fs.stat(copyFile).catch(() => null)); i += 1) await new Promise((r) => { setTimeout(r, 20); });
+  // 작성자 폴더의 이름과 시각까지 똑같은 다른 팀
+  const other = path.join(h.root, 'other');
+  for (let p = 0; p < 4; p += 1) {
+    const dir = path.join(other, 'issues', `person-${p}`);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'i-0.json'), body(`다른 팀 ${p}`));
+    await fs.utimes(dir, OLD, OLD);
+  }
+  await fs.rename(h.team, path.join(h.root, 'old')); await fs.rename(other, h.team);
+  const now = ['다른 팀 0', '다른 팀 1', '다른 팀 2', '다른 팀 3'];
+  assert.deepEqual(await h.titles(s), now);
+  assert.deepEqual(await h.titles(h.shelf({ copyFile })), now);
+});
+
+test('사본을 적는 도중에 지우라고 하면, 다 적힌 뒤에 지워서 다시 생기지 않는다', async (t) => {
+  const h = await home(t);
+  const copyFile = path.join(h.root, 'copy', 'issues.json');
+  let go;
+  const gate = new Promise((r) => { go = r; });
+  const rename = fs.rename;
+  let started = false;
+  t.mock.method(fs, 'rename', async (a, b) => { if (b === copyFile) { started = true; await gate; } return rename(a, b); });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = h.shelf({ copyFile });
+  await h.titles(s);
+  t.mock.timers.tick(3000); t.mock.timers.reset();
+  for (let i = 0; i < 100 && !started; i += 1) await new Promise((r) => { setTimeout(r, 10); });
+  assert.equal(started, true);
+  const dropped = s.drop();
+  go();
+  await dropped;
+  assert.deepEqual(await fs.readdir(path.dirname(copyFile)), []);
+});

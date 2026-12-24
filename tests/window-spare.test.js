@@ -12,13 +12,14 @@ function setup(t, { lowPower = false, firstRunDone = true } = {}) {
   Object.assign(config.pet, { x: 400, y: 400, size: 150, lowPower });
   config.app.firstRunDone = firstRunDone;
   const made = [];
+  const failing = { next: false };
   let cursor = { x: 5, y: 5 };
   class Window extends EventEmitter {
     constructor(o) {
       super(); made.push(this); this.o = o; this.sent = []; this.loading = true; this.bounds = { x: 0, y: 0, width: o.width, height: o.height };
       this.webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler() {}, send: (...a) => this.sent.push(a), isLoading: () => this.loading });
     }
-    loadFile(file) { this.file = file; return Promise.resolve(); }
+    loadFile(file) { this.file = file; return failing.next ? Promise.reject(new Error('못 읽음')) : Promise.resolve(); }
     ready() { this.loading = false; this.webContents.emit('did-finish-load'); this.emit('ready-to-show'); }
     show() { this.shown = true; this.shows = (this.shows || 0) + 1; } showInactive() { this.shown = true; } hide() { this.shown = false; } focus() { this.focused = true; }
     destroy() { this.dead = true; this.emit('closed'); }
@@ -30,7 +31,7 @@ function setup(t, { lowPower = false, firstRunDone = true } = {}) {
   const windows = createWindows({ BrowserWindow: Window, screen, getConfig: () => config, savePet() {} });
   windows.createPet(); made[0].ready();
   t.after(() => windows.destroy());
-  return { windows, made, config, tick: (ms) => t.mock.timers.tick(ms), point(x, y) { cursor = { x, y }; t.mock.timers.tick(700); } };
+  return { windows, made, failing, config, tick: (ms) => t.mock.timers.tick(ms), point(x, y) { cursor = { x, y }; t.mock.timers.tick(700); } };
 }
 
 test('캐릭터에 마우스를 올리면 대화창을 안 보이게 만들어 두고, 열면 그 창이 바로 뜬다', (t) => {
@@ -91,4 +92,17 @@ test('절전이거나 첫 실행 안내가 남아 있으면 미리 만들지 않
   t.mock.timers.reset();
   const s = setup(t);
   for (const name of ['quick', 'constructor', '../x']) assert.equal(s.windows.warm(name), false);
+});
+
+test('미리 만들다 실패한 창은 남겨 두지 않아서, 열 때 새로 만든 창이 제대로 뜬다', async (t) => {
+  const s = setup(t);
+  t.mock.method(console, 'error', () => {});
+  s.failing.next = true;
+  s.windows.warm('chat');
+  await new Promise((r) => { setImmediate(r); });
+  assert.equal(s.made[1].isDestroyed(), true);
+  s.failing.next = false;
+  s.windows.openWith('chat', 'chat:prefill', { text: '안녕' });
+  s.made[2].ready();
+  assert.deepEqual([s.made.length, s.made[2].shows, s.made[2].sent], [3, 1, [['chat:prefill', { text: '안녕' }]]]);
 });
