@@ -8,7 +8,7 @@
 
 | 단계 | 할 일 | 넘어가는 조건 |
 |---|---|---|
-| 1. 사내 적응 | 카드 1, 2 | `test.cmd`가 `ALL OK`, 연결 확인 성공 |
+| 1. 사내 적응 | `docs/LANDING.md`의 첫날 순서, 카드 1, 2 | `landing.cmd --ai`에 막힘이 없고 사람 확인 칸이 채워짐 |
 | 2. 조회 연결 하나 | 가장 자주 찾는 시스템의 조회 API/MCP 1개 (`docs/INTEGRATIONS.md`) | 일주일 동안 오류 없이 사용 |
 | 3. 답변 품질 기준 | 실제 업무 질문 30개를 `eval/cases/local/`에 작성 (`docs/EVAL.md`) | 기준 결과 저장, 사람이 10개 표본 확인 |
 | 4. 시범 3~5명 | `docs/DEPLOY.md`의 시범 절차 | 2주 사용, 자료 손실 0건, 쓰는 기능과 안 쓰는 기능 정리 |
@@ -16,12 +16,12 @@
 | 6. 팀 전체 | 서명, 보안 확인, 업데이트·되돌리기 연습 | 담당자와 신고 방법이 정해짐 |
 | 7. 확장 | 쓰기 기능, 메신저, PC 도와주기 | 카드마다 따로 승인 |
 
-모델·지시문·묶음을 바꿀 때마다 `eval.cmd`를 돌려 새로 틀린 문항이 없는지 봅니다.
+착륙 점검은 `landing.cmd`, 답 품질은 `eval.cmd`가 봅니다. 모델·지시문·묶음을 바꿀 때마다 `eval.cmd`를 돌려 새로 틀린 문항이 없는지 봅니다.
 
 ## 1. 사내 OpenCode 연결 맞추기
 - 사람이 줄 것: `opencode --version` 결과, 쓸 모델 이름(`제공자/모델`), 다른 프로그램이 OpenCode를 불러도 되는지 확인한 결과, 분당 호출 제한 숫자
-- 할 일: 설정에서 찾기 → 모델 불러오기 → 연결 확인. 그다음 "할 일 추가해줘"(도구), 팀 공유 승인·거절, 멈추기, 이어서 말하기를 확인. 제한 숫자에 맞춰 `maxCallsPerMinute` 정하고 `policy.json`에 제공자를 고정
-- 안 되면: 연결 방식을 "명령줄"로 바꿔 본다. 그래도 안 되면 `opencode run --format json`의 출력 몇 줄(내용은 지우고)을 받아 `tests/opencode.test.js`에 재현한 뒤 고친다
+- 할 일: 설정에서 찾기 → 모델 불러오기 → 연결 확인. 그다음 `landing.cmd --ai`로 대화, 도구, 이어 묻기, 멈추기를 확인하고, 팀 공유 승인·거절은 직접 눌러 본다. 제한 숫자에 맞춰 `maxCallsPerMinute`를 정하고 `landing.cmd --export-policy`로 `policy.json`을 만든다
+- 안 되면: `landing-report.md`에서 첫 막힘을 본다. 연결 방식을 "명령줄"로 바꿔 본다. 그래도 안 되면 `opencode run --format json`의 출력 몇 줄(내용은 지우고)을 받아 `tests/opencode.test.js`에 재현한 뒤 고친다
 - 파일: `policy.json`. 필요할 때만 `opencode/cli.js`, `opencode/server.js`, `tests/opencode.test.js`
 - 끝: 대화, 도구, 승인, 멈추기, 로그인 풀림 안내가 모두 동작하고, OpenCode에 CE몽 대화가 쌓이지 않음
 
@@ -81,10 +81,11 @@
 - 파일: `computer/`, 새 도구 `agent/tools/routine.js`
 - 끝: 발송·결재·삭제 버튼은 여전히 사람이 누름
 
-## 13. 더 귀엽게
-- 할 일: 쓰다듬기(몸 위에서 좌우로 문지르기) 반응, 계절 소품, 금요일 퇴근 인사, 새싹이 할 일을 끝낼 때마다 조금씩 자라기
-- 파일: `assets/cemong/cemong.js`, `petState.js`, `renderer/pet/`
-- 끝: 절전 모드에서 움직이지 않음, 업무 클릭을 막지 않음
+## 13. 우리 팀 캐릭터 다듬기 (선택)
+- 이미 있음: 친구 4명 고르기와 이름 짓기, 동작 34가지, 쓰다듬기·꾹 누르기·당기기·던지기 반응, 자라는 꽃, 계절 모자
+- 사람이 줄 것: 시범에서 "이건 귀찮다 / 이건 좋다"고 한 동작
+- 할 일: 안 쓰는 동작은 빈도를 줄이고, 팀이 원하는 동작이나 친구를 `docs/CHARACTER.md` 순서로 하나씩 더한다
+- 끝: `test.cmd` 통과, `film.js` 그림을 사람이 보고 확인, 절전에서 움직이지 않음
 
 ## 14. SSO/OAuth 로그인 MCP (완료 — 실사내 IdP 연동 확인만 남음)
 - 구현됨: MCP 표준 Authorization(2025-06-18 / 2025-11-25) — 401 `WWW-Authenticate` → RFC 9728 보호 자원 메타데이터 → OAuth(RFC 8414)/OIDC 인증 서버 메타데이터 → PKCE(`S256` 필수)·`state`·`resource` → 기본 브라우저(`shell.openExternal`, `https`만, 내 PC 예외) → `127.0.0.1` 1회 콜백(5분 제한) → 동적 등록/고정 `clientId` → 토큰 교환·자동 갱신(동시 1회)·재로그인 안내

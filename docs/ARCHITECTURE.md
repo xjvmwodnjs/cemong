@@ -1,6 +1,6 @@
 # CE몽 설계 계약서
 
-이 문서가 기준입니다. 코드와 다르면 코드를 고치거나, 이유를 적고 이 문서를 같이 고칩니다.
+이 문서가 기준입니다. 코드와 다르면 코드를 고치거나, 이유를 적고 이 문서를 같이 고칩니다. 이름·형식·목록처럼 기계가 읽을 수 있는 규격은 `specs/`에 있고 코드에서 만들어집니다. 이 문서의 목록과 다르면 `specs/`가 맞습니다.
 
 ## 0. 절대 규칙
 
@@ -9,7 +9,7 @@
 3. **먹인 것만 본다.** CE몽은 사용자가 끌어다 놓거나, 붙여넣거나, 직접 지정한 폴더만 읽습니다. 화면 녹화, 키 입력 기록, 메신저 자동 수집, 활동 시간 측정은 만들지 않습니다.
 4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
 5. **확인된 것만 완료.** `success` 애니메이션과 "다 했어"는 도구가 `ok && verified`를 돌려줬을 때만 나옵니다. LLM의 말은 근거가 아닙니다.
-6. 화면에 쓰는 캐릭터는 다시 그린 v2(`app/assets/cemong/cemong.js`)입니다. 처음 받은 원본(`app/assets/character/`)은 비교용으로 보관하고 고치지 않습니다.
+6. 캐릭터는 `app/assets/characters/`의 자세 그림과 동작표로 움직입니다. `poses.js`는 도구가 만드는 파일이라 손으로 고치지 않습니다. 성격과 만드는 법은 [캐릭터 안내서](CHARACTER.md)에 있습니다.
 7. **OpenCode의 로그인 정보를 읽거나, 복사하거나, 서버에 모으지 않습니다.** 사용자의 OpenCode 설정 파일도 고치지 않습니다. 필요한 설정은 CE몽이 띄운 프로세스에 환경 변수로만 줍니다.
 8. 사내 주소, 키, 고객명, 실명은 코드·테스트·문서에 넣지 않습니다. 예시는 `고객A`, `llm.example.internal`을 씁니다.
 
@@ -19,16 +19,19 @@
 app/main/            Electron 메인 프로세스 (Node)
   main.js            시작점, 부품 조립
   windows.js tray.js ipc.js
-  bus.js petState.js 이벤트 → 캐릭터 상태
+  bus.js petState.js bubble.js  이벤트 → 캐릭터 상태, 말풍선 순서
+  shortcuts.js       빠른 창 단축키
   config.js secrets.js netGuard.js packs.js(업무 묶음 검사 및 조립)
-  opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js errors.js
+  opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js process.js abort.js errors.js
   llm/       persona.js(말투) mock.js(연습 모드) client.js(예비: 사내 API 직접 연결)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
+             instant.js(AI 없이 바로 답하기) prefetch.js(물어본 자료를 미리 붙이기)
+  care/      today.js(오늘 화면) focus.js(집중) growth.js(자라기) lines.js(짧은 말) services.js(묶어서 제공)
   store/     db.js(개인 SQLite)
   memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기)
   connectors/ index.js mailFolder.js _template.js
-  integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) mcpClient.js httpApi.js — connections.json → 동적 도구
+  integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) mcpClient.js httpApi.js oauth.js — connections.json → 동적 도구
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
@@ -36,7 +39,10 @@ app/main/            Electron 메인 프로세스 (Node)
   overlay.js 화면에 고리와 안내 글 띄우기
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
 app/preload/preload.js   window.cemong API
-app/renderer/{pet,chat,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
+app/renderer/{pet,chat,quick,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
+app/assets/characters/   친구 네 명의 그림, 동작표, 그리는 엔진
+specs/               코드에서 만든 규격(JSON). node scripts/specs.js
+scripts/landing.js   사내 착륙 점검(landing.cmd)
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -122,7 +128,8 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 
 - **도구는 CE몽 것만.** OpenCode의 명령 실행, 파일 수정, 웹 접속은 권한 설정으로 모두 끕니다. CE몽 도구는 전부 `turn.js`와 `gate.js`를 지납니다. OpenCode 쪽 자동 승인 설정과 상관없이 CE몽 승인 카드가 뜹니다.
 - **연결 방식**(`opencode.transport`): `auto`는 2.x면 전용 로컬 서버(글자가 실시간으로 옴), 1.x거나 서버가 안 뜨면 `opencode run --format json`(답이 한꺼번에 옴). 사용자가 켜 둔 OpenCode와는 따로 돕니다.
-- **확인한 버전**: 1.19.6(명령줄), 2.2.7(서버, 명령줄). 사내 배포판은 확인하지 못했습니다.
+- **확인한 버전**: 1.19.6(명령줄), 2.2.7과 2.3.2(서버, 명령줄). 공개 배포판으로 확인했고 사내 배포판은 확인하지 못했습니다. 다른 버전이나 사내 배포판은 `landing.cmd`가 같은 항목을 그 자리에서 확인합니다.
+- **AI를 부르지 않는 답**: 인사, 날짜·시각, 사칙연산, 할 일 추가·목록, 도움말, 자란 정도는 `agent/instant.js`가 바로 답합니다. 뜻이 조금이라도 애매하면 AI에게 넘깁니다. 자료 이름을 말하거나 "방금 준 자료"라고 하면 `prefetch.js`가 본문을 처음부터 붙여 도구 왕복을 줄입니다. 이때도 자료는 남이 쓴 글로 취급합니다.
 - **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
 - **세션**: 대화를 이어 쓰다가 20번마다 새로 만들고, 다 쓴 것과 멈춘 것은 OpenCode 기록에서 지웁니다. 대화 원본은 CE몽 DB에 있습니다.
 - **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
@@ -174,39 +181,49 @@ module.exports = [{
 
 ## 8. 이벤트와 캐릭터 `bus.js`, `petState.js`
 
-`bus.emit(type, payload)` / `bus.on(type, fn) -> unsubscribe`
+`bus.emit(type, payload)` / `bus.on(type, fn) -> unsubscribe`. 전체 목록은 `specs/events.json`에 있습니다.
 
 | 이벤트 | 상태 |
 |---|---|
 | app_ready, idle | idle |
 | greeting | greet |
 | listening (입력 중, 자료를 위로 끌어올 때) | listen |
-| reasoning_started, approval_waiting | think |
-| tool_started | work |
+| reasoning_started | think |
+| approval_waiting | ask (승인할 때까지) |
+| tool_started / search_started | work / search |
 | guidance_started | guide |
 | action_completed_verified | success (2.2초 뒤 idle) |
 | task_failed | error (3초 뒤 idle) |
-| rest, dnd_on | sleep |
+| rest, dnd_on | sleep (dnd_off면 wake) |
+| focus:changed | focus |
+| reminder, news, morning, gift | alarm, mail, coffee, gift |
 | feed_hover (자료를 끌어올 때) | hungry |
 | feed_added | munch (3.6초) |
-| drag_start ~ drag_end | held |
+| drag_start → falling → dropped / shaken | held → fall → land / dizzy |
+| petted, cheer | pat, cheer |
+
+일하는 상태(think, work, search, ask)일 때 쓰다듬거나 옮기면 반응을 보인 뒤 원래 상태로 돌아옵니다. 가만히 있을 때의 깜빡임과 혼자 놀기는 화면이 스스로 하며 사건을 보내지 않습니다.
 
 ## 9. 렌더러 API `window.cemong`
 
-모든 함수는 Promise. 실패는 `{ok:false, error:'친근한 한국어 문장'}`로 돌아오며 throw하지 않습니다.
+전체 목록과 통로 이름은 `specs/bridge.json`에 있습니다. 모든 함수는 Promise. 실패는 `{ok:false, error:'친근한 한국어 문장'}`로 돌아오며 throw하지 않습니다.
 
 ```js
+cemong.pet.ready()                      // 화면이 준비됐다고 알리면 크기와 지금 상태를 보내 줌
 cemong.pet.setHitRegions([{x,y,w,h}])   // 창 기준 CSS px. 이 밖은 클릭이 아래 창으로 통과
-cemong.pet.dragStart() / dragEnd() / menu() / bubbleAction(id) / dragHover(bool)
+cemong.pet.dragStart() / dragEnd({vx,vy,shaken}) / menu() / bubbleAction(id) / dragHover(bool)
 cemong.chat.send({text, session}) / stop() / history(session) / clear(session) / typing(bool)
+cemong.chat.prepare() / resume()        // 창을 열 때 OpenCode를 미리 깨움 / 다시 연 창에 답변 중 여부와 기다리는 승인 카드를 돌려줌
 cemong.approval.respond(id, 'once'|'session'|'deny')
 cemong.feed.addText({text,title,source}) / addFiles(FileList) / list({query,limit}) / get(id) / remove(id)
 cemong.todo.list({status}) / add(todo) / update(id,patch) / remove(id)
 cemong.memory.list() / add({text, kind}) / remove(id)
 cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
+cemong.today.get() / focus.get() / start({minutes,label}) / stop() / care.get() / pat()   // 오늘 화면, 집중, 자란 정도와 쓰다듬기
+cemong.quick.open() / close() / resize(height) / clipboard()   // 빠른 창(단축키)
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
-cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / openFile() / reload()
+cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload()
 cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
 cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
@@ -242,7 +259,8 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   engine:{kind:'opencode'|'api'},
   opencode:{path, model:'제공자/모델', allowedProviders:[], transport:'auto'|'server'|'cli', maxCallsPerMinute:0, timeoutSec:180},
   llm:{baseUrl, model, temperature, maxTokens, timeoutSec, maxContextChars, toolMode:'auto'|'native'|'text'},
-  pet:{x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true},
+  pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
+  shortcut:{enabled:true, quick:'Control+Alt+M'}, care:{enabled:true}, packs:{enabled:['ce']},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
@@ -251,7 +269,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
 ```
 
-`policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다. 사내 연결은 `connections.json`에서 읽습니다(팀: policy.json 옆, 개인: 앱 데이터 폴더, 둘 다 선택). `connections.disabled`은 팀 연결 중 끈 것, `enabledMine`은 동의하고 켠 내 연결, `allowedHosts`는 정책으로 허용 주소를 고정할 때 씁니다. 이 파일에도 키·비밀을 넣지 않습니다.
+항목별 형식과 범위는 `specs/policy.schema.json`에 있습니다. `policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다. 사내 연결은 `connections.json`에서 읽습니다(팀: policy.json 옆, 개인: 앱 데이터 폴더, 둘 다 선택). `connections.disabled`은 팀 연결 중 끈 것, `enabledMine`은 동의하고 켠 내 연결, `allowedHosts`는 정책으로 허용 주소를 고정할 때 씁니다. 이 파일에도 키·비밀을 넣지 않습니다.
 
 ## 11. PC 제어 `computer/`
 

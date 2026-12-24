@@ -8,8 +8,11 @@
 2. 고칠 파일을 연다. 비슷한 기존 파일을 먼저 찾아 그 모양을 따라 한다.
 3. **한 번에 카드 하나**만 한다. 카드에 적힌 파일 밖을 고쳐야 하면 먼저 이유를 말한다.
 4. 테스트를 먼저 추가하거나 고치고, 코드를 고친다.
-5. `test.cmd`를 실행한다(에이전트가 돌릴 때는 CMD는 `set CEMONG_NO_PAUSE=1`, PowerShell은 `$env:CEMONG_NO_PAUSE='1'`을 먼저 해서 끝에 멈추지 않게 한다. 마지막 줄이 `ALL OK`면 통과). 실패하면 원인을 고친다. **테스트를 지우거나 느슨하게 만들어 통과시키지 않는다.**
-6. 결과를 보고한다: 바꾼 파일, 테스트 결과 원문, 확인하지 못한 것.
+5. 설정, 사건, 도구, 화면 창구, 저장 형식, 여는 포트를 바꿨으면 규격을 다시 만든다: `node scripts/specs.js`. Node가 없으면 `ELECTRON_RUN_AS_NODE=1`을 넣고 `runtime\electron.exe scripts/specs.js`. 안 하면 시험이 "규격이 코드와 다르다"며 실패한다.
+6. `test.cmd`를 실행한다(에이전트가 돌릴 때는 CMD는 `set CEMONG_NO_PAUSE=1`, PowerShell은 `$env:CEMONG_NO_PAUSE='1'`을 먼저 해서 끝에 멈추지 않게 한다. 마지막 줄이 `ALL OK`면 통과). 실패하면 원인을 고친다. **테스트를 지우거나 느슨하게 만들어 통과시키지 않는다.**
+7. 결과를 보고한다: 바꾼 파일, 테스트 결과 원문, 확인하지 못한 것.
+
+연결이 안 되거나 환경이 의심되면 코드부터 고치지 말고 `landing.cmd --only=(관문)`을 돌린다. 관문의 뜻은 `docs/LANDING.md` 3절에 있다.
 
 ## 하지 말 것
 
@@ -22,6 +25,7 @@
 - 승인 카드에 보여준 대상과 다른 대상에 실행하기 (`preview`의 `bind`와 `ctx.approved`를 쓴다)
 - 결과를 다시 조회하지 않고 `verified: true` 돌려주기
 - 키, 주소, 고객명, 실명을 코드나 로그에 쓰기
+- `specs/*.json`과 `app/assets/characters/poses.js`를 손으로 고치기. 둘 다 도구가 만든다
 
 ## 무엇을 어디에 추가하나
 
@@ -31,18 +35,19 @@
 | 업무 묶음 | `docs/PACKS.md`의 계약과 `app/packs/_template/`을 참고. 설정의 업무 묶음에서 선택하고 앱을 다시 켜면 적용됨 |
 | 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. `connections.json`(연결 파일)에 적으면 동적 도구가 생긴다. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |
 | 자료가 들어오는 곳(메일 API, 봇) | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
-| 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 |
+| 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 → `scripts/specs-text.js`에 한국어 설명 추가 → 규격 다시 만들기 |
 | 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |
-| OpenCode 버전 차이 | `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
+| OpenCode 버전 차이 | 먼저 `landing.cmd --only=opencode`로 어느 항목이 다른지 본다. 고칠 곳은 `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
+| AI 없이 바로 답하기 | `agent/instant.js`. 뜻이 하나로 정해지는 말만 받고, 애매하면 `null`을 돌려 AI에게 넘긴다. `tests/instant.test.js`에 받는 말과 받지 않는 말을 둘 다 넣는다 |
 | 먼저 말 걸기 | `proactive/scheduler.js`. 반드시 방해 금지·조용한 시간·시간당 횟수를 지킨다 |
 | 화면에서 부를 기능 | `ipc.js` → `preload.js` → `ARCHITECTURE.md` 9절. 셋을 같이 고친다 |
-| 캐릭터 자세 | `app/assets/cemong/cemong.js`의 `pose()`에 추가 → `petState.js`에 사건 연결 |
+| 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇는다 |
 | 이슈 항목 | `team/schema.js`. 옛 파일도 읽혀야 하므로 없으면 기본값을 준다 |
 
 ## 코드 모양
 
 - 메인은 CommonJS, 화면은 일반 스크립트. 2칸 들여쓰기, 세미콜론. 파일 하나 400줄 이하.
-- `main.js windows.js tray.js ipc.js secrets.js install.js` 외에는 `electron`을 require하지 않는다. 필요한 것은 인자로 받는다. 그래야 테스트가 된다.
+- `main.js windows.js tray.js ipc.js secrets.js install.js` 외에는 앱 코드에서 `electron`을 require하지 않는다. 필요한 것은 인자로 받는다. 그래야 테스트가 된다.
 - 함수 앞에는 "무엇"이 아니라 "왜"를 짧은 한국어로 적는다.
 - 화면에 글을 넣을 때는 `textContent`. `innerHTML` 금지. 인라인 style/script 속성 금지(CSP가 막는다).
 

@@ -207,3 +207,10 @@ test('승인이 필요한 도구에는 미리보기와 실제 동작 시험을 �
   }
   show(errors, '도구 승인 화면에서 실제 대상과 내용을 보여 주고 동작 시험을 넣어 줘.');
 });
+
+test('문서가 가리키는 코드·규격·문서 파일이 실제로 있다', () => {
+  const docs = ['README.md', 'specs/README.md', ...fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f)];
+  const errors = docs.flatMap((file) => [...source(file).matchAll(/`((?:app|scripts|specs|tests|docs|eval)\/[\w./-]+\.(?:js|json|md|html|css|ps1))\b/g)]
+    .filter(([, target]) => !fs.existsSync(path.join(root, target))).map(([, target]) => file + ' · ' + target));
+  show(errors, '옮기거나 지운 파일의 이름을 문서에서도 고쳐 줘.');
+});

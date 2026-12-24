@@ -7,7 +7,8 @@
 ## 1. 배포본 만들기와 준비물
 
 1. 팀 정책 파일(`policy.json`)과 사내 연결 파일(`connections.json`, 선택)을 준비합니다.
-   - `policy.example.json`을 `policy.json`으로 복사해 `opencode.allowedProviders`, `team.dir`, `opencode.maxCallsPerMinute` 등을 채웁니다.
+   - 잘 쓰고 있는 PC에서 `landing.cmd --export-policy`를 돌리면 `policy.json`이 만들어집니다. 직접 쓰려면 `policy.example.json`을 복사해 `opencode.allowedProviders`, `team.dir`, `opencode.maxCallsPerMinute` 등을 채웁니다.
+   - 나눠주기 전에 `landing.cmd --only=files,links`로 오타와 안 바꾼 예시 값을 확인합니다.
    - 비밀값(API 키, 토큰, 비밀번호)은 `policy.json`이나 `connections.json`에 절대 넣지 않습니다.
 2. `build.cmd`를 실행하면 `dist\CEmong\` 배포 폴더와 `dist\latest.json`이 만들어집니다.
    - 배포 폴더에는 `CEmong.exe`, `install.cmd`, `rollback.cmd`, `doctor.cmd`, `manifest.json`(파일별 SHA-256·버전), 안내 문서(`OPENCODE_SETUP.md`, `PRIVACY.md`, `DEPLOY.md`)가 함께 들어갑니다.
@@ -45,13 +46,13 @@ build.cmd
      issues\                    # 팀원별 이슈 폴더(자동 생성)
      knowledge\                 # 팀 지식 폴더(자동 생성)
      releases\
-       CEmong-0.3.0\            # dist\CEmong\ 전체 복사
-       latest.json              # {"version":"0.3.0","notes":"시범 배포","path":"CEmong-0.3.0"}
+       CEmong-0.5.0\            # dist\CEmong\ 전체 복사
+       latest.json              # {"version":"0.5.0","notes":"시범 배포","path":"CEmong-0.5.0"}
    ```
 2. 시범 참여자 3~5명에게 안내할 순서:
    - `PRIVACY.md`(무엇을 보고 안 보는지) 먼저 공유
    - `OPENCODE_SETUP.md`에 따라 OpenCode 설치 및 사내 계정 로그인
-   - `releases\CEmong-0.3.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
+   - `releases\CEmong-0.5.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
    - `doctor.cmd` 실행해 빨간 실패 항목이 없는지 확인
 3. 시범 기간에 확인할 것:
    - 사내 OpenCode 호출 한도(`maxCallsPerMinute`)가 적절한지
@@ -77,13 +78,13 @@ build.cmd
 ### 업데이트 배포 (담당자)
 
 1. 새 버전 배포본을 `releases\CEmong-<새버전>\`에 통째로 복사합니다.
-   - 복사 도중 팀원이 받지 않도록 먼저 임시 이름(예: `_CEmong-0.3.1`)으로 다 올린 뒤 이름을 바꾸는 것이 안전합니다.
+   - 복사 도중 팀원이 받지 않도록 먼저 임시 이름(예: `_CEmong-0.5.1`)으로 다 올린 뒤 이름을 바꾸는 것이 안전합니다.
 2. 복사가 완전히 끝난 뒤 마지막으로 `releases\latest.json`의 `version`, `notes`, `path`를 갱신합니다.
    ```json
    {
-     "version": "0.3.1",
+     "version": "0.5.1",
      "notes": "팀 현황판 속도 개선 및 안정화",
-     "path": "CEmong-0.3.1"
+     "path": "CEmong-0.5.1"
    }
    ```
 3. 팀원 PC에서는 CE몽이 실행 중 `latest.json`을 확인해 말풍선으로 새 버전 소식을 알려 줍니다(자동 강제 설치는 하지 않습니다).
