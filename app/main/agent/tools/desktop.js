@@ -93,7 +93,7 @@ module.exports = [
     async preview({ title }, { computer, signal }) {
       const target = await uniqueWindow(computer, title, signal);
       // CE몽 자기 창(제목이 CE몽)과 비밀번호 관리 창은 거절한다. 도우미가 자기 프로세스 창도 목록에서 뺀다.
-      if (target.title === 'CE몽' || vault.test(target.title)) {
+      if (target.title === 'CE몽' || vault.test(`${target.title} ${target.app || ''}`)) {
         throw new Error('이 창은 화면 글자 인식으로 읽지 않아. 비밀번호가 보이는 창은 사용자가 직접 복사해 줘.');
       }
       return {
@@ -111,7 +111,7 @@ module.exports = [
       const r = await computer.readWindowImage({ handle: approved.handle, title: approved.title, signal });
       if (!r?.text) return { ok: false, verified: false, summary: '인식된 글자가 없어. 창에 글자가 보이는지 확인해 줘.' };
       // 결과는 window_read처럼 자료 경계로 감싸고 12,000자에서 자른다.
-      return { ok: true, verified: true, summary: `${r.title} 창 글자를 인식했어.`, data: quote(r.title, r.text.slice(0, 12000)) };
+      return { ok: true, verified: true, summary: `${r.title} 창의 글자를 인식했어. 틀리게 읽은 글자가 있을 수 있으니 숫자와 이름은 확인해 달라고 할 것.`, data: quote(r.title, r.text.slice(0, 12000)) };
     }
   },
   {

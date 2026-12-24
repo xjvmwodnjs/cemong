@@ -112,7 +112,6 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     return request({ type: 'elements', selfPid, handle: String(handle), title, expect }, timeout, signal);
   }
 
-  // 창 요소는 도우미가 검사한 창에서만 읽는다.
   async function findElements({ handle, title, signal }) {
     const result = await readElements({ handle, title, signal });
     if (!result.ok || !Array.isArray(result.elements)) throw new Error('창의 요소를 읽을 수 없어. 승인한 창이 열려 있는지 확인해 줘.');
@@ -131,14 +130,13 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
         minimized: '창이 최소화되어 있어. 화면에 띄운 뒤 다시 시도해 줘.',
         window_changed: '승인한 창이 바뀌어서 읽기를 멈췄어. 창을 다시 확인해 줘.',
         no_ocr: '이 PC에 한국어 글자 인식이 없어. Windows 언어 설정에서 한국어 OCR을 넣어 줘.',
-        no_window: '창이 더이상 없어. 창을 다시 열어 줘.',
+        no_window: '창이 더 이상 없어. 창을 다시 열어 줘.',
+        blank: '이 창은 보안 설정 때문에 찍히지 않아. 필요한 글을 직접 복사해서 알려 줘.',
       }[result.code];
       throw new Error(cause ?? '화면 글자를 인식하지 못했어. 다시 시도해 줘.');
     }
     if (!Array.isArray(result.lines)) throw new Error('인식 결과를 읽지 못했어. 다시 시도해 줘.');
-    const lines = result.lines.filter((line) => line && typeof line.text === 'string');
-    const text = lines.map((line) => line.text).filter(Boolean).join('\n');
-    return { ok: true, title: typeof result.title === 'string' ? result.title : title, text, lines };
+    return { ok: true, title, text: result.lines.filter((line) => typeof line === 'string' && line).join('\n') };
   }
 
   // 조회가 막히거나 불완전하면 글자가 없었다는 근거로 쓰지 않는다.

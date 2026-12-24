@@ -42,15 +42,15 @@ function mockSpawn(reply, requests) {
 
 test('Windows 어댑터는 승인한 창을 ocr.ps1로 한 번만 찍어 글자만 돌려준다', async () => {
   const requests = [];
-  const lines = [{ text: '고객A 시험 결과 3건', x: 33, y: 56, w: 195, h: 20 }];
+  const lines = ['고객A 시험 결과 3건', 'NO.42'];
   const adapter = createWindowsAdapter({
-    spawn: mockSpawn((command) => (command.type === 'ocr' ? { ok: true, title: '보고서', lang: 'ko', lines } : { ok: true }), requests),
+    spawn: mockSpawn((command) => (command.type === 'ocr' ? { ok: true, title: '보고서', lines } : { ok: true }), requests),
   });
   const result = await adapter.readWindowImage({ handle: '42', title: '보고서' });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].script, 'ocr.ps1');
   assert.deepEqual(requests[0].command, { type: 'ocr', selfPid: process.pid, handle: '42', title: '보고서' });
-  assert.deepEqual(result, { ok: true, title: '보고서', text: '고객A 시험 결과 3건', lines });
+  assert.deepEqual(result, { ok: true, title: '보고서', text: '고객A 시험 결과 3건\nNO.42' });
   // 다른 조회는 여전히 helper.ps1을 쓴다.
   await adapter.available();
   assert.equal(requests[1].script, 'helper.ps1');
@@ -61,6 +61,7 @@ test('최소화·제목 바뀜·인식 없음을 친근한 말로만 알리고 �
     ['minimized', /최소화/u],
     ['window_changed', /바뀌어서/u],
     ['no_ocr', /한국어 글자 인식이 없/u],
+    ['blank', /보안 설정 때문에/u],
     ['helper_error', /인식하지 못했/u],
   ]) {
     const requests = [];
@@ -212,6 +213,8 @@ test('screen_read는 같은 제목의 창, CE몽 창, 비밀번호 창을 승인
     assert.equal(result.result.ok, false, title);
     assert.match(result.result.summary, /읽지 않아/u, title);
   }
+  const byApp = await useScreenRead('내 보관함', { computer: shots.computer([{ handle: '9', title: '내 보관함', app: 'KeePass' }]) });
+  assert.equal(byApp.result.ok, false, '제목에 없어도 앱 이름으로 가린다');
   assert.equal(shots.count(), 0);
 
   // 승인 없이 run을 직접 부르면 찍지 않고 실패로 돌려준다.
