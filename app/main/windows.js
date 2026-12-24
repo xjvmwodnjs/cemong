@@ -11,6 +11,8 @@ const PAGES = {
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }
 };
+// 곧 열 것 같으면 안 보이게 미리 만들어 둔다. 이만큼 안 열면 버린다(메모리를 오래 잡지 않게).
+const SPARE_MS = { chat: 180000, settings: 60000, team: 60000 };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
@@ -18,6 +20,8 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
   const open = new Map();
+  const spare = new Map(); // 미리 만들어 두고 아직 보여 주지 않은 창 → 버릴 시각을 재는 타이머
+  const painted = new WeakSet();
   let pet = null;
   let regions = [];
   let vertical = 'up';
@@ -39,6 +43,8 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   }
 
   function send(channel, payload) {
+    // 설정이나 자료가 통째로 바뀌면 미리 만들어 둔 창은 버린다. 처음부터 새로 여는 것과 늘 같아야 한다.
+    if (channel === 'settings:changed' || (channel === 'data:changed' && payload?.kind === 'all')) for (const name of [...spare.keys()]) cool(name);
     for (const win of [pet, ...open.values()]) if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   }
 
@@ -84,7 +90,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       } else {
         const p = { x: c.x - b.x, y: c.y - b.y };
         const hit = regions.some((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
-        if (hit === ignoring || ignoring === null) { ignoring = !hit; pet.setIgnoreMouseEvents(ignoring); }
+        if (hit === ignoring || ignoring === null) { ignoring = !hit; pet.setIgnoreMouseEvents(ignoring); if (hit) warm('chat'); }
         const box = petBox();
         const dx = p.x - (box.x + box.size / 2);
         const dy = p.y - (box.y + box.size / 2);
@@ -120,32 +126,53 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   function openPage(name) {
     if (name === 'quick') return openQuick('menu');
     if (!Object.hasOwn(PAGES, name)) return null;
-    const spec = PAGES[name];
     const old = open.get(name);
-    if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
-    const { file, ...size } = spec;
-    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
-    if (name === 'chat' && pet && pet.isVisible()) { // 대화창은 캐릭터 옆에 연다
-      const at = current();
-      const area = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
-      const left = at.x - size.width - 12;
-      const x = left >= area.x ? left : at.x + getConfig().pet.size + 12;
-      win.setPosition(Math.round(clamp(x, area.x, area.x + area.width - size.width)), Math.round(clamp(at.y + getConfig().pet.size - size.height, area.y, area.y + area.height - size.height)));
+    if (old && !old.isDestroyed()) {
+      if (!spare.has(name)) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
+      clearTimeout(spare.get(name)); spare.delete(name);
+      if (name === 'chat') besidePet(old);
+      if (painted.has(old)) { old.show(); old.focus(); } // 아직 그리는 중이면 다 그린 뒤 스스로 뜬다
+      return old;
     }
+    const win = build(name);
+    if (name === 'chat') besidePet(win);
+    return win;
+  }
+  function build(name) {
+    const { file, ...size } = PAGES[name];
+    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
     harden(win);
     if (name === 'chat') win.on('focus', prepare);
-    win.loadFile(page(file));
-    win.once('ready-to-show', () => win.show());
-    win.on('closed', () => open.delete(name));
+    win.loadFile(page(file)).catch((e) => { if (!quitting && !win.isDestroyed()) console.error(`[${name}]`, e.message); });
+    win.once('ready-to-show', () => { painted.add(win); if (!spare.has(name)) win.show(); });
+    win.on('closed', () => { if (open.get(name) !== win) return; open.delete(name); clearTimeout(spare.get(name)); spare.delete(name); });
     open.set(name, win);
     return win;
   }
+  function besidePet(win) { // 대화창은 캐릭터 옆에 연다
+    if (!pet || !pet.isVisible()) return;
+    const { width, height } = PAGES.chat;
+    const at = current();
+    const area = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
+    const left = at.x - width - 12;
+    const x = left >= area.x ? left : at.x + getConfig().pet.size + 12;
+    win.setPosition(Math.round(clamp(x, area.x, area.x + area.width - width)), Math.round(clamp(at.y + getConfig().pet.size - height, area.y, area.y + area.height - height)));
+  }
+  // 곧 열 것 같은 창을 안 보이게 미리 만든다. 절전이거나 첫 실행 안내가 남아 있으면 하지 않는다.
+  function warm(name) {
+    if (quitting || !Object.hasOwn(SPARE_MS, name) || open.has(name) || getConfig().pet.lowPower || !getConfig().app.firstRunDone) return false;
+    const timer = setTimeout(() => cool(name), SPARE_MS[name]); timer.unref?.();
+    spare.set(name, timer);
+    build(name);
+    return true;
+  }
+  function cool(name) { if (spare.has(name)) open.get(name)?.destroy(); }
 
   // 창을 열고, 화면이 다 뜬 뒤에 무엇을 보여 줄지 알려 준다.
   function openWith(name, channel, payload) {
     const win = openPage(name);
     const go = () => { if (!win.isDestroyed()) win.webContents.send(channel, payload); };
-    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 200)); else go();
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', go); else go();
   }
 
   function positionQuick(win) {
@@ -191,11 +218,12 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     quickSource = source;
     prepare();
     revealQuick(win);
+    warm('chat'); // 짧게 묻다가 대화창으로 넘어가는 일이 많다
     return win;
   }
 
   return {
-    createPet, openPage, openWith, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
+    createPet, openPage, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
     resizeQuick(height) {
       const win = open.get('quick');
@@ -247,7 +275,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       if (mine.length) await new Promise((r) => setTimeout(r, 350));
       return () => { for (const w of mine) if (!w.isDestroyed()) w.showInactive(); };
     },
-    destroy() { quitting = true; clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
+    destroy() { quitting = true; for (const name of [...spare.keys()]) cool(name); clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
   };
 }
 module.exports = { createWindows, PET, PAGES };

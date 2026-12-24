@@ -171,6 +171,21 @@
     return frag;
   }
 
+  // 글을 쓰는 도중에, 뒤에 무엇이 와도 모양이 바뀌지 않는 데까지의 위치. from은 앞서 받은 위치다.
+  // 빈 줄은 문단·목록·표를 끝낸다. 코드 칸 안의 빈 줄만 예외다.
+  function settledEnd(text, from) {
+    let end = from;
+    let fence = false;
+    for (let at = from; ;) {
+      const next = text.indexOf('\n', at);
+      if (next < 0) return end;
+      const line = text.slice(at, next).trim();
+      at = next + 1;
+      if (line.startsWith('```')) fence = !fence;
+      else if (!line && !fence) end = at;
+    }
+  }
+
   // 인라인 마크다운 기호를 제거해 메일에 바로 붙여 넣기 좋은 줄로 바꾼다.
   function stripInlineMarkdown(line) {
     return String(line || '')
@@ -244,6 +259,7 @@
 
   const exported = {
     render: render,
+    settledEnd: settledEnd,
     stripMarkdownForMail: stripMarkdownForMail,
     isMostlyEnglish: isMostlyEnglish,
     extractTodoTitle: extractTodoTitle

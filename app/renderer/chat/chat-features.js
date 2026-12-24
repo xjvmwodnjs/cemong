@@ -227,7 +227,13 @@
       if (drawerSlot && isDrawerVis()) renderInto(drawerSlot);
     }
 
-    async function refresh() {
+    // 같은 순간에 여러 곳에서 불러도 한 번만 읽는다.
+    let soon = null;
+    function refresh() {
+      soon = soon || Promise.resolve().then(() => { soon = null; return load(); });
+      return soon;
+    }
+    async function load() {
       if (destroyed || !api || !api.features) return;
       const visible = isVisible();
       try {

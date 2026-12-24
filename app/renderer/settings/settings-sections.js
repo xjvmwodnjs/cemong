@@ -342,27 +342,37 @@
       ...issues.map(({ id, reason }) => ui.el('p', { className: 'field-help', text: [id, reason].filter(Boolean).join(' · ') })));
   }
 
-  // 설정 섹션 카드를 모두 순서대로 조립해 넣는다.
+  // 설정 섹션 카드를 모두 순서대로 조립해 넣는다. 창을 처음 열 때는 화면에 보이는 앞쪽부터 그려 먼저 띄우고 나머지를 바로 뒤에 붙인다.
+  const FIRST = 3;
+  let later = null;
   function renderAllSections(container, ctx) {
+    const opening = !container.childElementCount && typeof root.requestAnimationFrame === 'function';
+    if (later) later.cancelled = true;
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
-    const cards = [
-      buildProfile(ctx),
-      buildLlm(ctx),
-      conn.buildConnectionsCard(ctx, makeCard),
-      sync.buildSyncCard(ctx, makeCard),
-      buildPacks(ctx),
-      feat.buildFeaturesCard(ctx, makeCard),
-      buildPet(ctx),
-      buildProactive(ctx),
-      buildCapabilities(ctx),
-      extra.buildMail(ctx, makeCard),
-      root.CEmongSettingsTeam.buildTeam(ctx, makeCard),
-      extra.buildComputer(ctx, makeCard),
-      diag.buildDiagnoseCard(ctx, makeCard),
-      extra.buildData(ctx, makeCard)
+    const builders = [
+      () => buildProfile(ctx),
+      () => buildLlm(ctx),
+      () => conn.buildConnectionsCard(ctx, makeCard),
+      () => sync.buildSyncCard(ctx, makeCard),
+      () => buildPacks(ctx),
+      () => feat.buildFeaturesCard(ctx, makeCard),
+      () => buildPet(ctx),
+      () => buildProactive(ctx),
+      () => buildCapabilities(ctx),
+      () => extra.buildMail(ctx, makeCard),
+      () => root.CEmongSettingsTeam.buildTeam(ctx, makeCard),
+      () => extra.buildComputer(ctx, makeCard),
+      () => diag.buildDiagnoseCard(ctx, makeCard),
+      () => extra.buildData(ctx, makeCard)
     ];
-    for (const card of cards) container.appendChild(card);
+    const add = (list) => { for (const build of list) container.appendChild(build()); };
+    if (!opening) { add(builders); return; }
+    add(builders.slice(0, FIRST));
+    const job = later = { cancelled: false };
+    const rest = () => { if (job.cancelled) return; job.cancelled = true; add(builders.slice(FIRST)); };
+    root.requestAnimationFrame(() => setTimeout(rest, 0));
+    setTimeout(rest, 200); // 가려진 창에서는 그리기 신호가 오지 않는다
   }
 
   const exported = {

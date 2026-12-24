@@ -103,7 +103,7 @@
       panel.classList.toggle('is-active', active);
       panel.hidden = !active;
     }
-    if (tabName === 'chat') chatInput.focus();
+    if (tabName === 'chat') chatInput.focus(); else tabsCtrl.shown();
   }
 
   // 사용자 말풍선(붙인 자료 이름 포함)을 대화 목록에 붙인다.
@@ -300,12 +300,10 @@
 
   // 업무 묶음 문구, 추천 말, 새싹 표시 설정을 불러온다.
   async function loadSettingsAndPack() {
-    if (!api || !api.settings || !api.settings.get) return;
-    const res = await api.settings.get();
+    const res = api && api.settings && api.settings.get ? await api.settings.get() : null;
     if (!res) return;
     if (res.item && res.item.care) todayCtrl.setCareEnabled(res.item.care.enabled !== false);
-    const packs = res.packs;
-    if (!packs) return;
+    const packs = res.packs; if (!packs) return;
     issueTerm = (packs.terms && packs.terms.issue) || '이슈';
     const customer = (packs.terms && packs.terms.customer) || '고객';
     document.querySelector('label[for="todoCustomerInput"]').textContent = customer;
@@ -323,17 +321,18 @@
     btn.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        const nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length;
-        tabBtns[nextIdx].focus();
-        switchTab(tabBtns[nextIdx].dataset.tab);
+        const next = tabBtns[(idx + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length];
+        next.focus(); switchTab(next.dataset.tab);
       }
     });
   });
 
   btnToggleToday.addEventListener('click', () => openTodayDrawer(true));
   btnHelp.addEventListener('click', () => helpCtrl.toggle());
-  $('btnOpenTeam').addEventListener('click', () => api && api.app && api.app.open('team'));
-  $('btnOpenSettings').addEventListener('click', () => api && api.app && api.app.open('settings'));
+  for (const [id, name] of [['btnOpenTeam', 'team'], ['btnOpenSettings', 'settings']]) {
+    $(id).addEventListener('click', () => api && api.app && api.app.open(name));
+    $(id).addEventListener('mouseenter', () => api && api.app && api.app.warm && api.app.warm(name)); // 누르기 전에 미리 만들어 둔다
+  }
   $('btnCloseWin').addEventListener('click', () => api && api.app && api.app.close());
   btnNewReply.addEventListener('click', forceScrollToBottom);
   $('btnCancelQueue').addEventListener('click', () => {
@@ -370,12 +369,17 @@
       }
       streamCtrl.handleEvent(ev);
     });
-    api.on('data:changed', () => { tabsCtrl.refreshAll(); todayCtrl.refresh(); });
+    // 한꺼번에 여러 번 바뀌어도 한 번만, 바뀐 것만 다시 읽는다.
+    const changed = new Set();
+    api.on('data:changed', (p) => {
+      if (changed.add((p && p.kind) || 'all').size === 1) setTimeout(() => { tabsCtrl.refresh(changed); todayCtrl.refresh(); changed.clear(); }, 40);
+    });
     api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });
     api.on('focus:changed', (focus) => todayCtrl.setFocus(focus));
     api.on('settings:changed', (next) => { if (next && next.care) todayCtrl.setCareEnabled(next.care.enabled !== false); });
-    api.on('chat:prefill', (p) => {
+    api.on('chat:prefill', async (p) => {
       if (!p || !p.text) return;
+      await historyReady; // 지난 대화를 다 그린 뒤에 이어 붙인다
       switchTab('chat');
       chatInput.value = p.text;
       inputCtrl.autoResize();
@@ -387,9 +391,8 @@
 
   prepareBrain();
   loadSettingsAndPack().catch(() => {});
-  loadHistory();
+  const historyReady = loadHistory().catch(() => {});
   todayCtrl.refresh();
-  featuresCtrl.refresh();
   syncEmptyState();
   syncComposerButtons();
 })();

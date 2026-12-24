@@ -8,7 +8,7 @@ const { prefetch } = require('../agent/prefetch');
 const { pickHistory, carriesTaint, clip, recallFor } = require('../agent/loop');
 const { createVault } = require('../privacy/vault');
 const { buildPersona, buildContext } = require('../llm/persona');
-const { find, exec, parseVersion } = require('./locate');
+const { find, exec, versionOf } = require('./locate');
 const { AGENT, TEXT_AGENT, checkModel, buildInlineConfig, buildEnv } = require('./settings');
 const { createMcpServer } = require('./mcpServer');
 const { createCliTransport } = require('./cli');
@@ -83,7 +83,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const cfg = getConfig().opencode;
     const exe = locate(cfg.path);
     if (!exe) return { ok: false, error: cfg.path ? '설정한 위치에 OpenCode가 없어. 다시 골라줘.' : '이 PC에서 OpenCode를 못 찾았어. 설치했다면 설정에서 위치를 알려줘.' };
-    const version = parseVersion((await runCommand(exe, ['--version'], { timeoutMs: 20000 })).out);
+    const version = await versionOf(exe, runCommand);
     if (!version) return { ok: false, exe, error: 'OpenCode가 버전을 알려주지 않아. 한 번 직접 열어봐 줄래?' };
     return { ok: true, exe, version: version.text, major: version.major };
   }

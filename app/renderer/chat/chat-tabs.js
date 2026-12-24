@@ -34,26 +34,34 @@
     let selectedFeedId = null;
     let confirmDeleteFeedId = null;
     let searchTimer = null;
+    const waiting = new Map(); // 안 보이는 탭의 목록은 그 탭을 열 때 그린다
+
+    function draw(listEl, paint) {
+      if (listEl.closest('[hidden]')) waiting.set(listEl, paint); else { waiting.delete(listEl); paint(); }
+    }
+    function shown() {
+      for (const [listEl, paint] of [...waiting]) draw(listEl, paint);
+    }
 
     // 할 일 목록을 불러와 화면과 탭 배지를 갱신한다.
     async function loadTodos() {
       if (!api || !api.todo) return;
+      const openTask = api.todo.list({ status: 'open' });
       const [listRes, openRes] = await Promise.all([
-        api.todo.list({ status: todoFilter === 'all' ? undefined : todoFilter }),
-        api.todo.list({ status: 'open' })
+        todoFilter === 'open' ? openTask : api.todo.list({ status: todoFilter === 'all' ? undefined : todoFilter }),
+        openTask
       ]);
       if (cb.onTodoCount && openRes && openRes.ok) {
         cb.onTodoCount((openRes.items || []).length);
       }
       if (!listRes || listRes.ok === false) {
-        ui.clear(todoListEl);
-        todoListEl.appendChild(ui.el('p', {
-          className: 'sub-empty',
-          text: (listRes && listRes.error) || '할 일을 못 불러왔어. 잠시 뒤 다시 열어봐.'
-        }));
+        draw(todoListEl, () => {
+          ui.clear(todoListEl);
+          todoListEl.appendChild(ui.el('p', { className: 'sub-empty', text: (listRes && listRes.error) || '할 일을 못 불러왔어. 잠시 뒤 다시 열어봐.' }));
+        });
         return;
       }
-      renderTodos(listRes.items || []);
+      draw(todoListEl, () => renderTodos(listRes.items || []));
     }
 
     // 할 일 항목 배열을 카드 목록으로 그린다.
@@ -141,16 +149,15 @@
       const query = (feedSearchInput.value || '').trim();
       const res = await api.feed.list({ query: query, limit: 50 });
       if (!res || res.ok === false) {
-        ui.clear(feedListEl);
-        feedListEl.appendChild(ui.el('p', {
-          className: 'sub-empty',
-          text: (res && res.error) || '먹인 자료를 못 불러왔어. 잠시 뒤 다시 확인해 봐.'
-        }));
+        draw(feedListEl, () => {
+          ui.clear(feedListEl);
+          feedListEl.appendChild(ui.el('p', { className: 'sub-empty', text: (res && res.error) || '먹인 자료를 못 불러왔어. 잠시 뒤 다시 확인해 봐.' }));
+        });
         return;
       }
       const items = res.items || [];
       if (!query && cb.onFeedCount) cb.onFeedCount(items.length);
-      renderFeeds(items, query);
+      draw(feedListEl, () => renderFeeds(items, query));
     }
 
     // 먹인 자료 카드를 그린다.
@@ -312,7 +319,7 @@
 
     feedSearchInput.addEventListener('input', () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(loadFeeds, 220);
+      searchTimer = setTimeout(loadFeeds, 120);
     });
 
     if (btnFeedAddFile && cb.onPickFile) {
@@ -325,9 +332,11 @@
     return {
       setIssueTerm: (value) => { issueTerm = value; },
       openFeed: (id) => openFeedPreview(id),
-      refreshAll: () => {
-        loadTodos();
-        loadFeeds();
+      shown: shown,
+      // 바뀐 종류(data:changed의 kind)에 맞는 것만 다시 읽는다.
+      refresh: (kinds) => {
+        if (kinds.has('todo') || kinds.has('all')) loadTodos();
+        if (kinds.has('feed') || kinds.has('all')) loadFeeds();
       },
       refreshTodos: loadTodos,
       refreshFeeds: loadFeeds

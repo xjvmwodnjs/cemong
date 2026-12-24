@@ -76,7 +76,7 @@
       const turn = {
         row: row, toolStack: toolStack, approvalSlot: approvalSlot, bubble: bubble, contentEl: contentEl,
         statusBar: status.bar, statusLabel: status.label, slowHint: status.slowHint,
-        text: '', phase: 'think', writingStarted: false, dirty: false,
+        text: '', settled: 0, tail: [], phase: 'think', writingStarted: false, dirty: false,
         rafId: null, rafPending: false, slowTimer: null, slowShown: false,
         pending: Boolean(pending), sentPayload: sentPayload || null, tools: new Map()
       };
@@ -107,14 +107,19 @@
       return currentTurn || createTurn(opts.getLastSent ? opts.getLastSent() : null, false);
     }
 
-    // 한 프레임에 한 번만 누적된 스트리밍 마크다운을 DOM에 반영한다.
+    // 한 프레임에 한 번만 반영한다. 다 쓴 문단은 그대로 두고 아직 쓰는 끝부분만 다시 그려서, 답이 길어져도 느려지지 않고 드래그해 둔 글도 풀리지 않는다.
     function flushDelta(turn) {
       turn.rafPending = false;
       turn.rafId = null;
       if (turn !== currentTurn || !turn.dirty) return;
       turn.dirty = false;
-      ui.clear(turn.contentEl);
-      turn.contentEl.appendChild(md.render(turn.text));
+      for (const node of turn.tail) turn.contentEl.removeChild(node);
+      const end = md.settledEnd(turn.text, turn.settled);
+      if (end > turn.settled) turn.contentEl.appendChild(md.render(turn.text.slice(turn.settled, end)));
+      const rest = md.render(turn.text.slice(end));
+      turn.settled = end;
+      turn.tail = Array.from(rest.children);
+      turn.contentEl.appendChild(rest);
       if (opts.onScroll) opts.onScroll();
     }
 

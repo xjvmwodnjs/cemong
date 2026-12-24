@@ -54,4 +54,15 @@ function parseVersion(text) {
   const m = String(text).match(/(\d+)\.(\d+)\.(\d+)/);
   return m ? { major: Number(m[1]), text: m[0] } : null;
 }
-module.exports = { find, expand, candidates, exec, parseVersion };
+
+// 같은 실행 파일이면(위치, 크기, 고친 시각) 버전을 다시 묻지 않는다. 프로그램을 띄우는 일이라 켤 때마다 하면 느리다.
+const versions = new Map();
+async function versionOf(exe, run = exec) {
+  let key = '';
+  try { const s = fs.statSync(exe); key = `${exe}|${s.size}|${s.mtimeMs}`; } catch { /* 못 보면 매번 묻는다 */ }
+  if (key && versions.has(key)) return versions.get(key);
+  const version = parseVersion((await run(exe, ['--version'], { timeoutMs: 20000 })).out);
+  if (key && version) versions.set(key, version);
+  return version;
+}
+module.exports = { find, expand, candidates, exec, parseVersion, versionOf };

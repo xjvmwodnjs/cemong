@@ -121,6 +121,15 @@ function start() {
   const packs = loadPacks({ enabled: getConfig().packs.enabled });
   const packStatus = () => packs.status(getConfig().packs.enabled, config.packReferences());
   nativeTheme.themeSource = getConfig().app.theme;
+  // 화면이 쓰는 세션은 인터넷이 완전히 막혀 있고, LLM 전용 세션은 설정된 주소만 나간다.
+  const localOnly = /^(file|data|blob|devtools|chrome-extension):/;
+  session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !localOnly.test(d.url) }));
+  session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
+  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
+  const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
+    prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
+    onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
+  windows.createPet(); // 캐릭터부터 띄운다. 그림을 그리는 동안 아래에서 나머지를 잇고, 화면의 요청은 이 함수가 끝난 뒤에 받는다
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   // 개인정보 문이 알아야 할 것: 빼지 않을 내 호칭, [나]로 적을 내 이름, 팀 정책이 정한 추가 모양. 문을 끄는 값은 없다.
   const privacy = () => { const { name, nickname } = getConfig().user; return { own: nickname && nickname !== name ? [nickname] : [], me: name, patterns: extraRedact() }; };
@@ -141,12 +150,7 @@ function start() {
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
   const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };
   const bus = createBus();
-  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
 
-  // 화면이 쓰는 세션은 인터넷이 완전히 막혀 있고, LLM 전용 세션은 설정된 주소만 나간다.
-  const localOnly = /^(file|data|blob|devtools|chrome-extension):/;
-  session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !localOnly.test(d.url) }));
-  session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
   const llmSession = session.fromPartition('cemong-llm');
   llmSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !isAllowed(d.url, getConfig().llm.baseUrl) }));
   const fetch = createGuardedFetch({ fetch: (url, o) => llmSession.fetch(url, o), getBaseUrl: () => getConfig().llm.baseUrl });
@@ -158,9 +162,6 @@ function start() {
   // 연결 전에는 연습 모드로 답한다. 정책 파일이 깨지면 안전하게 실패(fail-closed)해 AI를 끈다.
   const isMock = () => !policyBroken() && (DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !getConfig().llm.baseUrl || !getConfig().llm.model));
   const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
-  const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
-    prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
-    onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
     state: petState.get(), bubble: bubble.get(), stage: getConfig().care.enabled ? care.get().stage : 0
@@ -252,7 +253,7 @@ function start() {
     team: () => windows.openPage('team'),
     showLedger: (at) => windows.openWith('team', 'ledger:show', at),
     settings: () => windows.openPage('settings'),
-    menu: () => tray.popup(windows.pet()),
+    menu: () => { tray.popup(windows.pet()); windows.warm('settings'); windows.warm('team'); }, // 고르는 동안 미리 만든다
     resetPet: () => { actions.setPet({ visible: true }); windows.resetPet(); },
     setPet: (patch) => actions.applySettings({ pet: patch }),
     quit: () => app.quit(),
@@ -337,7 +338,6 @@ function start() {
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
     feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger });
-  windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
@@ -372,7 +372,7 @@ function start() {
     scheduler.start();
     daily.start(); ledger.start();
     setTimeout(() => features.emit('app_start'), 15000);
-    warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); }, 3000);
+    warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); for (const shelf of [teamService.team(), knowledge()]) shelf?.status().catch(() => {}); }, 3000); // 팀 자료도 미리 훑어 둔다
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
     if (!DEMO) opened.keeper.start(); // 자료 전체 확인과 백업은 창이 뜬 뒤 뒤에서
   }

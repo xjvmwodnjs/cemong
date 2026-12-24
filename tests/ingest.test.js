@@ -79,3 +79,36 @@ test('설정한 메일과 EUC-KR 텍스트를 읽고 기존 자료를 다시 반
   assert.equal(feeder.addText({ text: ' ' }).ok, false);
   assert.equal(changes, 1);
 });
+
+test('큰 파일은 따로 풀고 거르며, 그 자리에서 한 것과 저장되는 내용이 같다', async (t) => {
+  const write = files(t);
+  const { work } = require('../app/main/ingest/digest');
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const feeder = createFeeder({ store });
+  // 이름은 저장되지 않는 뒤쪽에서야 알아볼 수 있다. 그래도 앞에 적힌 것까지 가려져야 한다.
+  const text = `구선율 확인 요청, 연락처 010-1234-5678\n${'시료를 두 묶음으로 나눠 보내고 결과를 비교한 뒤 원인을 정리하기로 했습니다.\n'.repeat(30000)}담당자: 구선율\n`;
+  const big = write('큰 기록.txt', text);
+  let ticks = 0;
+  const beat = setInterval(() => { ticks += 1; }, 5);
+  const job = feeder.addFile(big);
+  assert.equal(typeof job.then, 'function', '큰 파일은 화면을 붙잡지 않는다');
+  const added = await job;
+  clearInterval(beat);
+  assert.ok(ticks > 0);
+  assert.equal(added.ok, true);
+  assert.equal(added.feed.text.length, 200000);
+  assert.ok(added.feed.text.startsWith('[이름] 확인 요청, 연락처 [전화번호]'), added.feed.text.slice(0, 60));
+  const here = work({ file: big, read: {}, privacy: store.privacy.options() });
+  assert.deepEqual([added.feed.title, added.feed.text, added.feed.source, added.feed.meta], [here.feed.title, here.feed.text, here.feed.source, here.feed.meta]);
+  assert.equal((await feeder.addFile(big)).duplicate, true);
+
+  const secret = await feeder.addFile(write('12월 급여 명세서.txt', text));
+  assert.deepEqual([secret.ok, secret.private, store.feeds.list().length], [false, true, 1]);
+
+  const stop = new AbortController();
+  const halted = feeder.addFile(write('멈출 기록.txt', `${text}다른 내용`), { signal: stop.signal });
+  stop.abort();
+  assert.match((await halted).error, /멈췄어/);
+  assert.equal(store.feeds.list().length, 1, '멈춘 파일은 남지 않는다');
+});

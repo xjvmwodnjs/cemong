@@ -10,6 +10,7 @@
     {"name": "window.cemong.app.info", "channel": "app:info", "handler": true},
     {"name": "window.cemong.app.open", "channel": "app:open", "handler": true},
     {"name": "window.cemong.app.openLogs", "channel": "app:openLogs", "handler": true},
+    {"name": "window.cemong.app.warm", "channel": "app:warm", "handler": true},
     {"name": "window.cemong.app.wipeData", "channel": "app:wipeData", "handler": true},
     {"name": "window.cemong.approval.respond", "channel": "approval:respond", "handler": true},
     {"name": "window.cemong.care.get", "channel": "care:get", "handler": true},

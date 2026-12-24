@@ -231,6 +231,7 @@ function registerIpc(d) {
     return r.canceled ? { ok: false, canceled: true, error: '폴더를 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
   });
   on('app:open', (name) => (typeof name === 'string' && windows.openPage(name) ? { ok: true } : { ok: false, error: '그런 화면은 없어.' }));
+  on('app:warm', (name) => { windows.warm(String(name)); });
   on('app:info', () => ({ ok: true, name: 'CE몽', version: app.getVersion(), mock: actions.isMock(), dataDir: app.getPath('userData'), privacy: store.privacy.state() }));
   on('app:close', (_p, event) => BrowserWindow.fromWebContents(event.sender)?.close());
   on('app:copy', (text) => { clipboard.writeText(String(text)); return { ok: clipboard.readText().length > 0 }; });

@@ -45,7 +45,7 @@ function opencodeSpec() {
       return { version, transports, evidence: file, verification: '버전 분기 모의 시험' };
     }),
     commands: {
-      inspect: command('--version'),
+      inspect: quoted(find(locate, /run\(exe, \[('--version')\]/)),
       models: { v1: ['models'], v2: command('models') },
       run: {
         v1: ['run', ...options1, ...commonArgs], v2: ['run', ...options2, ...commonArgs],

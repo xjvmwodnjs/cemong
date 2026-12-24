@@ -71,6 +71,15 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
       const timer = setTimeout(() => reject(new Error('no events')), startMs);
       listen(() => { clearTimeout(timer); ready = true; resolve(); }).then(lost, (e) => { clearTimeout(timer); lost(); reject(e); });
     }).catch((e) => { kill(child); throw e; });
+    warm();
+  }
+
+  // 작업 폴더를 한 번 물어보면 OpenCode가 설정을 읽고 CE몽 도구에 미리 붙어 둔다. 안 하면 첫 질문이 1.5초쯤 그 일을 기다린다.
+  // 읽기만 하는 주소라 AI를 부르지 않는다. 이 주소가 없는 버전이면 그냥 넘어간다.
+  function warm() {
+    const here = `?${new URLSearchParams({ 'location[directory]': cwd })}`;
+    fetch(`${url}/api/location` + here, { headers, redirect: 'error', signal: AbortSignal.any([stream.signal, AbortSignal.timeout(20000)]) })
+      .then((res) => res.body?.cancel()).catch(() => {});
   }
 
   async function prompt({ sessionId, agent, text, signal, onEvent }) {

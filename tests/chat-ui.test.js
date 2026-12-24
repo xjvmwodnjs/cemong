@@ -121,6 +121,30 @@ function createMiniDom() {
   return { doc, ui, MiniNode };
 }
 
+test('쓰는 도중에 나눠 그려도 한꺼번에 그린 것과 늘 같다', () => {
+  const { doc, ui } = createMiniDom();
+  const root = { CEmongUI: ui };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../app/renderer/chat/markdown'), 'utf8'), { window: root, document: doc });
+  const real = root.CEmongMarkdown;
+  const text = '# 제목\n첫 문단이야\n이어지는 줄\n\n- 하나\n- **둘**\n\n1. 첫째\n2. 둘째\n\n```js\nconst a = 1;\n\nconst b = 2;\n```\n\n| 고객 | 상태 |\n|---|---|\n| 고객A | 확인 중 |\n\n   \n마지막 `코드` 문단\n\n끝';
+  const shape = (n) => (n.children.length ? [n.tagName, n.children.map(shape)] : [n.tagName, n.textContent]);
+  const list = ui.el('div');
+  let frame = null;
+  const ctrl = chatStream.createStreamController({ messageList: list, ui, md: real, actions: chatActions, api: {}, raf: (fn) => { frame = fn; return 1; }, caf() {} });
+  ctrl.handleEvent({ type: 'start', session: 'main' });
+  let kept = null;
+  for (let i = 0; i < text.length; i += 1) {
+    ctrl.handleEvent({ type: 'delta', text: text[i] });
+    frame();
+    const content = list.querySelectorAll('.msg-content')[0];
+    const whole = ui.el('div'); whole.appendChild(real.render(text.slice(0, i + 1)));
+    assert.deepEqual(content.children.map(shape), whole.children.map(shape), `${i}번째 글자`);
+    if (i === 40) [kept] = content.children;
+    if (i > 40) assert.equal(content.children[0], kept, '다 쓴 문단은 다시 만들지 않는다');
+  }
+  ctrl.reset();
+});
+
 test('markdown: 메일용 평문 변환, 영어 판별, 할 일 제목 추출이 정확하다', () => {
   const sample = [
     '## 고객A 정리',
@@ -286,7 +310,8 @@ test('스트리밍: 즉시 점 말풍선, 상태 전환, 10초 안내 1회, rAF 
   let rafQueue = [];
   let renderCount = 0;
   const fakeMd = {
-    render: (text) => { renderCount += 1; return ui.el('p', { text }); },
+    render: (text) => { renderCount += 1; const f = doc.createDocumentFragment(); f.appendChild(ui.el('p', { text })); return f; },
+    settledEnd: md.settledEnd,
     stripMarkdownForMail: md.stripMarkdownForMail,
     isMostlyEnglish: md.isMostlyEnglish
   };
