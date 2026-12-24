@@ -14,6 +14,13 @@ const fault = (status, message, more) => Object.assign(new Error(message), { sta
 const folderOf = (id) => { const s = id.replace(/[A-Z]/g, (c) => `~${c.toLowerCase()}`); return /^(con|prn|aux|nul|com\d|lpt\d)$/.test(s) ? `${s}~` : s; };
 const idOf = (folder) => folder.replace(/~$/, '').replace(/~([a-z])/g, (_, c) => c.toUpperCase());
 const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE']);
+// 파일이 많을 때 여럿을 함께 살핀다. 하나씩 하면 백신이 살피는 시간이 파일 수만큼 쌓인다.
+async function each(list, run, wide = 16) {
+  const out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(wide, list.length) }, async () => { while (next < list.length) { const i = next; next += 1; out[i] = await run(list[i]); } }));
+  return out;
+}
 async function retry(run) { // 백신이나 백업 프로그램이 잠깐 잡고 있을 때
   for (let n = 0; ; n += 1) { try { return await run(); } catch (e) { if (n === 4 || !BUSY.has(e.code)) throw e; await new Promise((r) => { setTimeout(r, 40 * (n + 1)); }); } }
 }
@@ -71,18 +78,13 @@ function createStore({ dir, perPage = 1000 }) {
       await fs.rm(probe);
     },
     async list({ from = '', page = '' }) {
-      const names = [];
-      for (const d of (await fs.readdir(log, { withFileTypes: true })).filter((x) => x.isDirectory())) {
-        const id = idOf(d.name);
-        if (folderOf(id) !== d.name) continue; // 서버가 만들지 않은 폴더
-        for (const f of await fs.readdir(path.join(log, d.name)).catch(missing) || []) { const m = NAME.exec(`${id}/${f}`); if (m && m[2] >= from) names.push(m[0]); }
-      }
+      const folders = (await fs.readdir(log, { withFileTypes: true })).filter((d) => d.isDirectory() && folderOf(idOf(d.name)) === d.name); // 서버가 만들지 않은 폴더는 뺀다
+      const names = (await each(folders, async (d) => (await fs.readdir(path.join(log, d.name)).catch(missing) || []).map((f) => NAME.exec(`${idOf(d.name)}/${f}`)).filter((m) => m && m[2] >= from).map((m) => m[0]))).flat();
       names.sort((a, b) => (a < b ? -1 : 1));
       // 쪽 표시는 번호가 아니라 마지막으로 준 이름이다. 읽는 사이에 파일이 늘어도 빠지지 않는다.
       const start = page ? names.findIndex((n) => n > page) : 0;
       const mine = start < 0 ? [] : names.slice(start, start + perPage);
-      const items = [];
-      for (const name of mine) { const d = await inLine(name, () => describe(name)); if (d) items.push({ name, size: d.size, tag: d.tag }); }
+      const items = (await each(mine, async (name) => { const d = await inLine(name, () => describe(name)); return d && { name, size: d.size, tag: d.tag }; })).filter(Boolean);
       return { items, ...(start >= 0 && start + perPage < names.length ? { next: mine.at(-1) } : {}) };
     },
     read: (name, from, limit) => inLine(name, async () => {

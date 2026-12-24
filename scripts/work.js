@@ -16,7 +16,7 @@ const HELP = ['작업 카드 도구', '  work.cmd list            카드 목록�
   '  work.cmd show F05        카드 내용 다시 보기', '  work.cmd check           다 됐는지 확인', '  work.cmd done            확인을 지난 카드를 끝냄', '  work.cmd undo [파일]     시작할 때로 되돌리기',
   '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기(답을 적을 파일도 만든다)',
   '  work.cmd try 도구 [이름=값 …]  사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기',
-  '  work.cmd specs           규격(specs)을 코드에서 다시 만들기(여러 사람의 카드를 합친 뒤)'];
+  '  work.cmd specs           규격(specs)을 코드에서 다시 만들기(여러 사람의 카드를 합친 뒤)', '  work.cmd speed [구역]    기능마다 걸리는 시간 재기(--save를 붙이면 다음에 견줄 기준으로 남긴다)'];
 const kept = (r) => (r.kept ? `\n되돌리기 전 모습은 ${r.kept}에 남겨 뒀어. 사람이 만든 파일이 섞였으면 거기서 꺼내면 돼.` : '');
 const need = (text) => { say(text); process.exitCode = 1; };
 
@@ -123,6 +123,11 @@ const commands = {
     const r = spawnSync(process.execPath, ['scripts/specs.js'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
     if (r.status !== 0) return need(`규격을 만들지 못했어.\n${r.stderr || r.stdout || r.error?.message || ''}`);
     say('규격을 다시 만들었어. 이제 test.cmd를 한 번 돌려 줘.');
+  },
+  // 카드를 끝낸 뒤 느려진 것이 없는지 볼 때 쓴다. 연습 자료로만 재고 AI는 부르지 않는다.
+  speed(_cards, _state, _c, arg, values) {
+    const r = spawnSync(process.execPath, ['scripts/speed.js', ...(arg ? [arg] : []), ...values], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    if (r.status !== 0) need('재다가 멈췄어. 위의 글을 봐 줘.');
   },
   try: (_cards, _state, _c, name, values) => tryConnection(ROOT, name, values, say, need),
   new(cards, _state, _c, title) {

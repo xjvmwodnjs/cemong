@@ -7,9 +7,10 @@ const { choose } = require('../features/speak');
 
 const PRIVATE = '업무가 아닌 사적인 자료 같아서 담지 않았어. 급여·인사·건강·가족 일은 저장하지 않아.|업무가 아닌 사적인 자료 같아서 담지 않았어요. 급여·인사·건강·가족 일은 저장하지 않아요.';
 const STOPPED = '파일 읽기를 멈췄어. 필요하면 다시 읽어 줘.';
-// 이보다 크면 따로 돌린다. 문서(zip)는 풀면 열 배쯤 커진다.
-const BIG = 1024 * 1024;
-const BIG_ZIP = 256 * 1024;
+// 이보다 크면 따로 돌린다. 그 자리에서 하면 화면이 50ms 넘게 멈추는 크기다. 문서(zip)는 풀면 열 배쯤 커진다.
+const BIG = 160 * 1024;
+const BIG_ZIP = 32 * 1024;
+const BIG_TEXT = 150000;
 const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx|xlsx|pptx)$/i.test(file) ? BIG_ZIP : BIG); } catch { return false; } };
 
 // 따로 돌리는 동안에도 캐릭터와 창은 움직인다. 시작조차 못 하면 여기서 바로 한다.
@@ -51,7 +52,7 @@ function createFeeder({ store, bus, getConfig }) {
       return { ok: false, error: '저장할 내용이 없어. 글을 붙여넣고 다시 넣어 줘.' };
     }
     const own = text.trim();
-    return run({ input: { text: own, title: title || own.slice(0, 60), source, kind, meta } }, own.length > BIG);
+    return run({ input: { text: own, title: title || own.slice(0, 60), source, kind, meta } }, own.length > BIG_TEXT);
   }
 
   // 메일 연결에서 파일을 읽을 때는 선택한 폴더와 확인한 파일 정보를 함께 넘긴다.

@@ -1,6 +1,5 @@
 'use strict';
 // 화면 ↔ 메인 연결. 모든 응답은 {ok, ...} 모양이고, 실패해도 예외 대신 친근한 문장을 돌려준다.
-const fs = require('node:fs/promises');
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
@@ -238,7 +237,7 @@ function registerIpc(d) {
   on('app:exportData', async (_p, event) => {
     const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'CE몽_내데이터.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled) return { ok: false, canceled: true, error: '내보내기를 그만뒀어.' };
-    await fs.writeFile(r.filePath, JSON.stringify(store.exportAll(), null, 2), 'utf8');
+    await store.exportTo(r.filePath);
     return { ok: true, path: r.filePath };
   });
   on('app:wipeData', () => actions.wipeData());

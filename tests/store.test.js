@@ -77,3 +77,24 @@ test('할 일, 메모, 대화, JSON 값을 내보내고 비울 수 있다', () =
     store.close();
   }
 });
+
+test('자료 전체를 파일로 내보내면 화면에서 읽은 것과 같고, 못 적으면 반쪽 파일을 남기지 않는다', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-export-'));
+  const store = openStore(path.join(dir, 'cemong.db'));
+  try {
+    for (let i = 0; i < 30; i += 1) store.feeds.add({ title: `자료 ${i}`, text: `세정 조건 ${i}\n둘째 줄`, meta: { hash: `h${i}` } });
+    store.todos.add({ title: '검토' });
+    store.memories.add({ text: '예전 분류', category: 'user' });
+    store.chat.append({ session: 'one', role: 'user', content: '첫 말', extra: { a: 1 } });
+    store.chat.append({ session: 'one', role: 'assistant', content: '둘째 말' });
+    store.kv.set('value', { a: [1] });
+    const file = path.join(dir, '내 자료.json');
+    fs.writeFileSync(file, '예전 파일');
+    await store.exportTo(file);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(saved, JSON.parse(JSON.stringify(store.exportAll())));
+    assert.deepEqual([saved.feeds.length, saved.feeds[0].title, saved.memories[0].kind, saved.chat.map((c) => c.content)], [30, '자료 29', 'fact', ['첫 말', '둘째 말']]);
+    await assert.rejects(store.exportTo(path.join(dir, '없는 폴더', 'a.json')));
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes('.tmp')), []);
+  } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -6,16 +6,11 @@ const { expire } = require('./retention');
 const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
 const { scrub, compact } = require('./scrub');
 const { migrations, addIndexes } = require('./schema');
+const { dump, dumpTo, unpackMemory } = require('./dump');
 
 const newest = 'ORDER BY createdAt DESC, rowid DESC';
 const newestMemory = 'ORDER BY updatedAt DESC, createdAt DESC, rowid DESC';
 const todoFields = ['title', 'note', 'due', 'customer', 'status', 'feedId', 'remindedAt', 'doneAt'];
-
-// 기존 category 'user' 자료를 사실(fact) 기억으로 일관되게 읽는다.
-function unpackMemory(row) {
-  if (!row) return undefined;
-  return { ...row, kind: row.category === 'user' ? 'fact' : row.category };
-}
 
 // 기억 종류 필터에 기존 category 'user'를 fact에 포함시킨다.
 function kindClause(kinds, args) {
@@ -328,15 +323,8 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
   return {
     feeds, todos, memories, chat, kv, privacy: shield, scrubbed, moved, compact: () => compact(db), cleaned() { guard.pending(false); tally(); },
     // 전체 데이터를 같은 시점의 JSON 형태로 읽는다.
-    exportAll() {
-      return transaction(db, () => ({
-        feeds: feeds.list({ limit: -1 }),
-        todos: todos.list(),
-        memories: memories.list(),
-        chat: chat.list({ limit: -1 }),
-        kv: Object.fromEntries(all('SELECT * FROM kv WHERE key != ?', PRIVACY_KEY).map(({ key, value }) => [key, JSON.parse(value)])),
-      }));
-    },
+    exportAll: () => transaction(db, () => dump(db)),
+    exportTo: (file) => dumpTo(filePath, file),
     // 중간 실패가 나도 일부만 지워진 상태가 남지 않게 한다.
     wipe() {
       transaction(db, () => db.exec('DELETE FROM feeds; DELETE FROM todos; DELETE FROM memories; DELETE FROM chat; DELETE FROM kv;'));

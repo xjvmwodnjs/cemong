@@ -10,6 +10,7 @@ const { checkModel } = require('./opencode/settings');
 const { createMcpServer } = require('./opencode/mcpServer');
 const { maskText } = require('./log');
 const { checkPrivacy } = require('./privacy/check');
+const { loadPacks } = require('./packs');
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -131,8 +132,6 @@ function doctorExitCode({ items, saved }) {
   return hasFail || !saved?.ok ? 1 : 0;
 }
 
-const { loadPacks } = require('./packs');
-
 function createDiagnose({
   appVersion = '',
   electronVersion = process.versions.electron || '',
@@ -181,10 +180,11 @@ function createDiagnose({
     const cfgStatus = getCfgStatus();
     const useOpenCode = (cfg.engine?.kind || 'opencode') === 'opencode';
 
-    const items = [];
+    // 점검끼리 기다릴 일이 없으므로 함께 돌린다. 느린 하나(공유 폴더, 로그인)가 나머지를 붙잡지 않는다.
+    const jobs = [];
 
     // 1. 앱과 Electron 버전
-    items.push(await runWithTimeout('app', '앱 버전', ms.fast, () => {
+    jobs.push(runWithTimeout('app', '앱 버전', ms.fast, () => {
       const parts = [
         `CE몽 ${appVersion || '알 수 없음'}`,
         electronVersion ? `Electron ${electronVersion}` : null,
@@ -195,7 +195,7 @@ function createDiagnose({
     }, '앱을 다시 설치해 줘.'));
 
     // 2. 데이터 폴더 쓰기 가능 여부와 디스크 여유 공간 (실제 DB는 건드리지 않는다)
-    items.push(await runWithTimeout('data_dir', '데이터 폴더', ms.disk, async () => {
+    jobs.push(runWithTimeout('data_dir', '데이터 폴더', ms.disk, async () => {
       if (!dataDir) return { status: 'fail', detail: '데이터 폴더 경로가 비어 있어.', fix: 'CE몽을 다시 켜서 데이터 폴더를 확인해 줘.' };
       await fsp.mkdir(dataDir, { recursive: true });
       const probe = path.join(dataDir, `.cemong-diag-${randomUUID().slice(0, 8)}.tmp`);
@@ -223,7 +223,7 @@ function createDiagnose({
     }, '사용자 데이터 폴더의 쓰기 권한을 확인해 줘.'));
 
     // 3. 설정과 정책 파일 유효성
-    items.push(await runWithTimeout('config', '설정 · 정책', ms.fast, () => {
+    jobs.push(runWithTimeout('config', '설정 · 정책', ms.fast, () => {
       if (pol.broken || cfgStatus.policyBroken) {
         const reason = (pol.errors?.[0]?.reason || cfgStatus.policyErrors?.[0]?.reason || '형식이 잘못됐어.');
         return {
@@ -260,7 +260,7 @@ function createDiagnose({
       return { status: 'ok', detail: hasPolicy ? '설정과 팀 정책 파일 정상' : '설정 파일 정상 (적용된 정책 파일 없음)' };
     }, '설정 파일과 policy.json을 확인해 줘.'));
 
-    items.push(await runWithTimeout('packs', '업무 묶음', ms.fast, () => {
+    jobs.push(runWithTimeout('packs', '업무 묶음', ms.fast, () => {
       const enabled = cfg.packs?.enabled;
       const { active, issues } = packStatus ? packStatus() : loadPacks({ enabled }).status(enabled, config?.packReferences?.());
       const summary = active.length ? `사용 중 ${active.join(', ')}` : '사용 중인 묶음이 없어. 공통 기능만 켰어.';
@@ -271,7 +271,7 @@ function createDiagnose({
 
     // 4. OpenCode 설치와 버전 (주입된 engine.inspect 사용)
     let openCodeFound = false;
-    items.push(await runWithTimeout('opencode_bin', 'OpenCode 설치', ms.opencode, async () => {
+    const installed = runWithTimeout('opencode_bin', 'OpenCode 설치', ms.opencode, async () => {
       if (!useOpenCode) return { status: 'skip', detail: '직접 API 모드를 쓰고 있어서 건너뛰었어.' };
       if (!engine || typeof engine.inspect !== 'function') {
         return { status: 'fail', detail: 'OpenCode 점검 도구가 연결되지 않았어.', fix: 'CE몽을 다시 켜고 설정에서 OpenCode를 확인해 줘.' };
@@ -286,10 +286,10 @@ function createDiagnose({
       }
       openCodeFound = true;
       return { status: 'ok', detail: `OpenCode v${r.version}${r.exe ? ` (${r.exe})` : ''}` };
-    }, 'OpenCode가 설치되어 있는지 확인하고 설정에서 위치를 지정해 줘.'));
+    }, 'OpenCode가 설치되어 있는지 확인하고 설정에서 위치를 지정해 줘.');
 
     // 5. 모델 선택과 허용 제공자
-    items.push(await runWithTimeout('model', 'AI 모델 · 정책', ms.fast, () => {
+    jobs.push(installed, runWithTimeout('model', 'AI 모델 · 정책', ms.fast, () => {
       if (pol.broken || cfgStatus.policyBroken) {
         return {
           status: 'fail',
@@ -315,7 +315,7 @@ function createDiagnose({
     }, '설정 화면에서 AI 모델과 허용 제공자를 확인해 줘.'));
 
     // 6. OpenCode 로그인과 모델 목록 (AI 호출 없음)
-    items.push(await runWithTimeout('opencode_models', 'OpenCode 로그인', ms.models, async () => {
+    jobs.push(installed.then(() => runWithTimeout('opencode_models', 'OpenCode 로그인', ms.models, async () => {
       if (!useOpenCode) return { status: 'skip', detail: '직접 API 모드를 쓰고 있어서 건너뛰었어.' };
       if (!openCodeFound) return { status: 'skip', detail: 'OpenCode를 찾은 뒤에 로그인 상태를 확인할 수 있어.' };
       if (typeof engine?.models !== 'function') return { status: 'skip', detail: '모델 목록 조회 기능이 연결되지 않았어.' };
@@ -336,10 +336,10 @@ function createDiagnose({
         };
       }
       return { status: 'ok', detail: `로그인 확인됨 · 사용 가능한 모델 ${r.items.length}개` };
-    }, 'OpenCode에서 다시 로그인한 뒤 모델 목록을 확인해 줘.'));
+    }, 'OpenCode에서 다시 로그인한 뒤 모델 목록을 확인해 줘.')));
 
     // 7. 127.0.0.1 로컬 도구 서버 연결 확인
-    items.push(await runWithTimeout('tool_server', '도구 서버 (127.0.0.1)', ms.toolServer, async () => {
+    jobs.push(runWithTimeout('tool_server', '도구 서버 (127.0.0.1)', ms.toolServer, async () => {
       const r = await probeToolServer(Math.max(1000, ms.toolServer - 500));
       if (!r?.ok) {
         return {
@@ -352,7 +352,7 @@ function createDiagnose({
     }, '방화벽이나 보안 프로그램에서 127.0.0.1 로컬 연결을 허용해 줘.'));
 
     // 8. 팀 폴더 읽기/쓰기/삭제 테스트 (내 개인 폴더 안)
-    items.push(await runWithTimeout('team_folder', '팀 폴더', ms.team, async () => {
+    jobs.push(runWithTimeout('team_folder', '팀 폴더', ms.team, async () => {
       const dir = cfg.team?.dir;
       if (!dir) return { status: 'skip', detail: '팀 폴더가 아직 연결되지 않았어.' };
       let stat;
@@ -386,10 +386,10 @@ function createDiagnose({
         }
       }
     }, '팀 공유 폴더 연결과 쓰기 권한을 확인해 줘.'));
-    items.push(await runWithTimeout('ledger', '팀 보관함', ms.team, () => require('./ledger/health').checkLedger({ cfg, state: ledgerState }), '팀 폴더나 사내 저장소에 연결되는지 확인해 줘.'));
+    jobs.push(runWithTimeout('ledger', '팀 보관함', ms.team, () => require('./ledger/health').checkLedger({ cfg, state: ledgerState }), '팀 폴더나 사내 저장소에 연결되는지 확인해 줘.'));
 
     // 9. PowerShell 도우미 (PC 기능이 켜져 있을 때만)
-    items.push(await runWithTimeout('powershell', 'PowerShell 도우미', ms.powershell, async () => {
+    jobs.push(runWithTimeout('powershell', 'PowerShell 도우미', ms.powershell, async () => {
       const pcOn = Boolean(
         cfg.capabilities?.window
         || cfg.capabilities?.computer
@@ -411,7 +411,7 @@ function createDiagnose({
     }, 'Windows PowerShell 실행 정책과 보안 프로그램 차단 여부를 확인해 줘.'));
 
     // 10. 암호화 저장소 (safeStorage)
-    items.push(await runWithTimeout('safe_storage', '암호화 저장소', ms.fast, async () => {
+    jobs.push(runWithTimeout('safe_storage', '암호화 저장소', ms.fast, async () => {
       const ok = Boolean(typeof isEncryptionAvailable === 'function' ? await isEncryptionAvailable() : isEncryptionAvailable);
       if (ok) return { status: 'ok', detail: 'Windows 암호화 저장소(DPAPI) 사용 가능' };
       return {
@@ -421,9 +421,9 @@ function createDiagnose({
       };
     }, 'Windows 사용자 계정의 암호화 저장소 상태를 확인해 줘.'));
 
-    items.push(await runWithTimeout('privacy', '개인정보 방어선', ms.disk, () => checkPrivacy(privacyState?.()), '임시 폴더(%TEMP%)에 쓸 수 있는지 확인해 줘.'));
+    jobs.push(runWithTimeout('privacy', '개인정보 방어선', ms.disk, () => checkPrivacy(privacyState?.()), '임시 폴더(%TEMP%)에 쓸 수 있는지 확인해 줘.'));
     // 11. 외부 연결 (주입된 connections.list(), 아직 없을 수 있음)
-    items.push(await runWithTimeout('connections', '외부 연결', ms.connections, async () => {
+    jobs.push(runWithTimeout('connections', '외부 연결', ms.connections, async () => {
       if (!connections || typeof connections.list !== 'function') {
         return { status: 'skip', detail: '외부 연결 기능이 아직 연결되지 않았어.' };
       }
@@ -477,7 +477,7 @@ function createDiagnose({
     }, '설정 화면에서 외부 연결 상태를 확인해 줘.'));
 
     // 12. 최근 오류 기록: 시각·영역·오류 종류만 보여 줘 자유 형식 메시지가 새지 않게 한다.
-    items.push(await runWithTimeout('last_error', '최근 오류 기록', ms.fast, () => {
+    jobs.push(runWithTimeout('last_error', '최근 오류 기록', ms.fast, () => {
       const errSummary = log?.lastErrorSummary ? log.lastErrorSummary() : null;
       if (!errSummary) return { status: 'ok', detail: '최근 기록된 오류가 없어.' };
       return {
@@ -487,7 +487,7 @@ function createDiagnose({
       };
     }, '로그 폴더에서 최근 오류 파일을 확인해 줘.'));
 
-    const maskedItems = items.map((item) => ({
+    const maskedItems = (await Promise.all(jobs)).map((item) => ({
       ...item,
       detail: mask(item.detail),
       fix: item.fix ? mask(item.fix) : ''

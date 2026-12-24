@@ -1,5 +1,6 @@
 'use strict';
 // 과제 저장 서버. 설치할 것이 없다. Node 22 이상이나 키트에 든 실행기로 켠다.
+process.env.UV_THREADPOOL_SIZE ||= '16'; // 여러 사람의 파일을 함께 읽는다. 파일을 처음 만지기 전에 정해야 한다
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
@@ -102,7 +103,10 @@ async function start(config, { say = console.log } = {}) {
       `로그인: ${{ token: `키 ${n}개${n ? '' : ' (server.cmd token add 이름표 로 만들어요. 서버는 켜 둔 채로 해도 돼요)'}`, proxy: `프록시가 넣는 ${config.auth.header || 'x-remote-user'} 헤더`, none: '없음(이 PC에서 시험할 때만)' }[config.auth.type]}`,
       ...(sick ? [`팀 설정 파일이 깨져 있어요. 새로 쓰기 시작하는 사람과 팀 설정 저장이 막혀요. 서버를 끄고 백업의 info.json으로 되돌려요.`] : []),
       ...(config.managers.length ? [] : ['managers가 비어 있어요. 팀 설정을 처음 저장하는 사람이 관리자가 돼요.'])].join('\n'));
-    return { port, store, people, tokens, close: async () => { await app.close(); await unlock(); } };
+    // 켜자마자 뒤에서 파일을 한 번씩 읽어 둔다. 서버를 다시 켠 뒤 처음 들어온 사람이 기다리지 않는다.
+    let closing = false;
+    const warm = (async () => { for await (const _f of store.all()) if (closing) return; })().catch(() => {});
+    return { port, store, people, tokens, warm, close: async () => { closing = true; await app.close(); await warm; await unlock(); } };
   } catch (e) { await unlock(); throw e; }
 }
 

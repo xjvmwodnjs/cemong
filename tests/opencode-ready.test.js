@@ -67,3 +67,14 @@ test('버전은 실행 파일이 바뀌었을 때만 다시 묻는다', async (t
   assert.equal((await versionOf(exe, run)).text, '2.4.0');
   assert.equal(calls, 3);
 });
+
+test('답을 다 하고도 정리하느라 켜져 있는 명령은 기다리지 않는다. 줄 가운데서 쉬는 것은 끝까지 기다린다', async () => {
+  const { exec } = require('../app/main/opencode/locate');
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  const slow = "process.stdout.write('corp/a\\ncorp/b\\n'); setTimeout(() => {}, 4000);";
+  const from = performance.now();
+  assert.deepEqual(await exec(process.execPath, ['-e', slow], { env, quietMs: 150 }), { code: 0, out: 'corp/a\ncorp/b\n' });
+  assert.ok(performance.now() - from < 3500);
+  const broken = "process.stdout.write('corp/a\\ncor'); setTimeout(() => process.stdout.write('p/b\\n'), 700);";
+  assert.equal((await exec(process.execPath, ['-e', broken], { env, quietMs: 150 })).out, 'corp/a\ncorp/b\n');
+});

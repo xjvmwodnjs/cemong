@@ -98,7 +98,7 @@ async function measure({ at, dir, size }) {
     ['기억 떠올리기', 20, () => w.memory.recall({ text: '식각 조건 변경한 결과랑 수율 이야기 정리해 줘' })],
     ['기억 찾기', 20, () => w.memory.search({ query: '측정 결과' })],
     ['기억 저장', 30, () => w.memory.save({ kind: 'fact', text: `평가는 두 번 한다 ${uniq()}` })],
-    ['자료 전체 내보내기', 500, () => store.exportAll()]
+    ['자료 전체 내보내기', 1500, () => store.exportTo(path.join(dir, 'all.json'))]
   ];
   for (const [name, limit, fn] of main) await at('자료', name, limit, fn);
 

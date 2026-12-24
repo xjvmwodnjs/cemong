@@ -31,8 +31,12 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
       const group = [];
       while (i < todo.length && group.length < 8 && (!group.length || size + todo[i].size < 200000)) { size += todo[i].size; group.push(todo[i]); i += 1; }
       const parts = await Promise.all(group.map((seg) => readSegment(storage, seg, parseName(seg.name).author === me)));
-      cache.tx(() => parts.forEach((write) => merge(changed, write())));
-      await breathe();
+      // 크기가 아니라 걸린 시간으로 끊는다. 느린 PC에서도 한 번에 멈추는 틈이 짧다.
+      for (let k = 0; k < parts.length;) {
+        const until = performance.now() + 12;
+        cache.tx(() => { do { merge(changed, parts[k]()); k += 1; } while (k < parts.length && performance.now() < until); });
+        await breathe();
+      }
     }
   }
 

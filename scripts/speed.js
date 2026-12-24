@@ -10,6 +10,7 @@ const { measure } = require('./speed/sections');
 const SIZE = { feeds: 3000, people: 120, issues: 5000, notes: 600, projects: 200, months: 6, each: 25 };
 const SMALL = { feeds: 60, people: 4, issues: 20, notes: 8, projects: 6, months: 2, each: 4 };
 const SAVED = path.join(__dirname, '..', 'work', 'speed.json');
+const STUCK = 100; // 이보다 길게 멈추면 움직임이 끊겨 보인다
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const show = (ms) => (ms < 10 ? ms.toFixed(1) : String(Math.round(ms)));
 
@@ -55,6 +56,9 @@ async function main(args) {
   if (args.includes('--save')) { fs.writeFileSync(SAVED, `${JSON.stringify(Object.fromEntries(rows.map((r) => [`${r.area}/${r.name}`, Math.round(r.ms * 10) / 10])), null, 1)}\n`); console.log('\n이번 결과를 work/speed.json에 기준으로 남겼어.'); }
   const slow = rows.filter((r) => r.ms > r.limit && (!only || r.area === only));
   console.log(slow.length ? `\n기준보다 느린 것 ${slow.length}개: ${slow.map((r) => r.name).join(', ')}` : '\n모두 기준 안이야.');
+  // 켜는 동안은 아직 움직이는 것이 없으므로 뺀다.
+  const stuck = rows.filter((r) => r.stuck > STUCK && r.area !== '켜기' && (!only || r.area === only));
+  if (stuck.length) console.log(`캐릭터와 창이 ${STUCK}ms 넘게 멈춘 것 ${stuck.length}개: ${stuck.map((r) => r.name).join(', ')}\n  나눠서 하기(app/main/breath.js)나 따로 돌리기(app/main/ingest/worker.js)를 봐 줘.`);
 }
 
 module.exports = { speed, SMALL };

@@ -36,16 +36,22 @@ function find(configured, { env = process.env, exists = fs.existsSync } = {}) {
 }
 
 // 짧게 끝나는 명령 하나를 실행한다. 시간이 넘으면 끈다.
-function exec(exe, args, { env, cwd, timeoutMs = 20000, spawn = nodeSpawn } = {}) {
+// quietMs를 주면 글이 줄 끝까지 나온 뒤 그만큼 조용할 때 먼저 답한다. 답을 다 하고도 정리하느라 몇 초 더 켜져 있는 명령에 쓴다. 정리는 뒤에서 스스로 끝낸다.
+function exec(exe, args, { env, cwd, timeoutMs = 20000, quietMs = 0, spawn = nodeSpawn } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let child;
     try { child = spawn(exe, args, { env, cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return resolve({ code: -1, out: '' }); }
     const timer = setTimeout(() => child.kill(), timeoutMs);
     child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (d) => { if (out.length < 500000) out += d; });
+    let quiet;
+    child.stdout.on('data', (d) => {
+      if (out.length < 500000) out += d;
+      clearTimeout(quiet);
+      if (quietMs && out.endsWith('\n')) quiet = setTimeout(() => resolve({ code: 0, out }), quietMs);
+    });
     child.on('error', () => { clearTimeout(timer); resolve({ code: -1, out: '' }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
+    child.on('close', (code) => { clearTimeout(timer); clearTimeout(quiet); resolve({ code, out }); });
   });
 }
 

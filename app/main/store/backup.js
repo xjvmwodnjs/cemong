@@ -50,6 +50,12 @@ function verifyDatabase(filePath, { busyTimeoutMs = 5000, maxSchemaVersion = CUR
   }
 }
 
+// 읽기 전용으로 열어 한 시점의 모습을 읽는다. 뒤에서 도는 내보내기(exportWorker.js)가 쓴다.
+function readOnce(filePath, read) {
+  const db = new DatabaseSync(filePath, { readOnly: true });
+  try { db.exec('PRAGMA busy_timeout=5000; BEGIN;'); return read(db); } finally { db.close(); }
+}
+
 // 백업 목록을 최신 순으로 돌려준다. 폴더가 없을 때(ENOENT)만 빈 목록이고,
 // 다른 읽기 오류는 복구 경로에서 그대로 드러나게 던진다(정리용 호출에서는 무시해도 된다).
 function listBackups(backupDir, base = 'cemong', ext = '.db') {
@@ -134,4 +140,4 @@ function backupDatabase(filePath, {
   return { ok: true, skipped: false, path: finalPath };
 }
 
-module.exports = { verifyDatabase, isCorruptionError, listBackups, backupDatabase, backupPathFor, cleanTemps };
+module.exports = { readOnce, verifyDatabase, isCorruptionError, listBackups, backupDatabase, backupPathFor, cleanTemps };

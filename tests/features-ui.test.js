@@ -148,7 +148,9 @@ test('대화창 기능: 접기 기억(위 두 장만 펼침), 빈 상태 미렌�
   const newsToggles = emptySlot.querySelectorAll('.fnews-toggle');
   assert.deepEqual(newsToggles.map((b) => b.getAttribute('aria-expanded')), ['true', 'false']);
   emptySlot.querySelectorAll('.fcard-btn')[0].click();
-  await new Promise((r) => setTimeout(r, 80));
+  // 누른 뒤의 새로고침까지 끝나야 아래에서 부른 수를 셀 수 있다. 바쁜 PC에서는 얼마나 걸릴지 모르므로 올 때까지 기다린다.
+  for (let i = 0; i < 200 && cardsCalls < 2; i += 1) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cardsCalls, 2);
   assert.equal(pressCalls[0].news, 'n1');
 
   // 기능 카드: 처음에는 위 두 장만 펼치고 셋째는 접힌다 + 접기 기억

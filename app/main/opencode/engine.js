@@ -364,7 +364,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     async models() {
       const found = await inspect();
       if (!found.ok) return found;
-      const { out } = await runCommand(found.exe, ['models', ...(found.major >= 2 ? ['--standalone'] : [])], { timeoutMs: 30000 });
+      const { out } = await runCommand(found.exe, ['models', ...(found.major >= 2 ? ['--standalone'] : [])], { timeoutMs: 30000, quietMs: 400 });
       const items = [...new Set(out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/\S+$/.test(l)))].slice(0, 500);
       return items.length ? { ok: true, items } : { ok: false, error: '쓸 수 있는 모델이 안 보여. OpenCode에 로그인했는지 확인해 줘.' };
     },
