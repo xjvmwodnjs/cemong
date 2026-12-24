@@ -1,8 +1,77 @@
 {
   "description": "app/features의 기능이 앱에 더하는 도구, 규칙, 카드, 버튼을 정리합니다.",
-  "events": {"feed_added": "{ feed }", "todo_done": "{ todo }", "todo_added": "{ todo }", "issue_shared": "{ issue }", "app_start": "{}", "came_back": "{}", "focus_done": "{ minutes }"},
+  "events": {
+    "feed_added": "{ feed }",
+    "todo_done": "{ todo }",
+    "todo_added": "{ todo }",
+    "issue_shared": "{ issue }",
+    "app_start": "{}",
+    "came_back": "{ minutes }",
+    "focus_done": "{ minutes }"
+  },
   "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 20000, "value": 2000},
   "features": [
+    {
+      "id": "customer",
+      "label": "고객 기억장",
+      "about": "고객별로 최근 메일, 할 일, 이슈, 적어 둔 것을 한 번에 모아 줘. \"고객A 요즘 어때?\"라고 물어봐.",
+      "on": true,
+      "needs": [],
+      "tools": [
+        {
+          "name": "customer_brief",
+          "label": "고객 모아 보기",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "고객 하나에 대한 최근 자료, 열린 할 일, 팀 이슈, 적어 둔 메모를 한 번에 모은다(\"고객A 요즘 어때?\", \"고객A 미팅 전에 알아둘 것\"). 여러 도구를 따로 부르지 말고 이것을 먼저 쓴다.",
+          "parameters": {"type": "object", "required": ["customer"], "properties": {"customer": {"type": "string", "description": "고객 이름"}}}
+        },
+        {
+          "name": "customer_note",
+          "label": "고객 메모",
+          "risk": "personal",
+          "confirmAfterReading": true,
+          "description": "고객에 대해 기억해 둘 한 줄을 적는다(\"고객A는 금요일 오후 회의를 싫어해\").",
+          "parameters": {"type": "object", "required": ["customer", "text"], "properties": {"customer": {"type": "string"}, "text": {"type": "string", "description": "200자 안쪽 한 줄"}}}
+        }
+      ],
+      "rules": [],
+      "cards": [],
+      "actions": []
+    },
+    {
+      "id": "mail-todos",
+      "label": "메일에서 할 일 후보",
+      "about": "새로 들어온 메일에서 내가 할 일을 골라 후보로 보여줘. 넣을지는 네가 정해.",
+      "on": true,
+      "needs": ["feed", "todo"],
+      "tools": [],
+      "rules": [{"id": "scan", "when": {"every": 20}, "ai": true}],
+      "cards": [{"id": "list", "order": 20}],
+      "actions": ["add", "skip", "addAll"]
+    },
+    {
+      "id": "meeting",
+      "label": "미팅 준비",
+      "about": "일정이 연결되어 있으면 회의 10분 전에 관련 자료를 모아서 알려줘.",
+      "on": true,
+      "needs": ["feed"],
+      "tools": [],
+      "rules": [{"id": "soon", "when": {"every": 1}, "ai": false}],
+      "cards": [{"id": "today", "order": 10}],
+      "actions": ["prep"]
+    },
+    {
+      "id": "minutes",
+      "label": "회의록 정리",
+      "about": "회의 메모를 먹이면 결정된 것, 할 일, 남은 질문으로 정리해 줘.",
+      "on": true,
+      "needs": ["feed", "todo"],
+      "tools": [],
+      "rules": [{"id": "offer", "when": {"event": "feed_added"}, "ai": false}],
+      "cards": [],
+      "actions": ["tidy", "add"]
+    },
     {
       "id": "routines",
       "label": "예약 비서",
