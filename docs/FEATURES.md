@@ -15,7 +15,7 @@
 'use strict';
 module.exports = {
   id: 'waiting', label: '답 기다리는 일', on: true,   // on: 처음부터 켤지
-  needs: ['todo'],        // 필요한 권한: todo feed memory team connections files clipboard window apps computer
+  needs: ['todo'],        // 이것이 꺼져 있으면 기능 전체를 쉰다(적지 않은 권한도 읽을 수 있고, 꺼져 있으면 빈 목록이 온다): todo feed memory team connections files clipboard window apps computer
   about: '설정 화면에 보일 설명 한두 문장',
   tools: [],              // 대화 중 AI가 부르는 일
   rules: [],              // 때가 되면 스스로 하는 일
@@ -77,7 +77,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | 쓰는 법 | 하는 일 |
 |---|---|
 | `ctx.box('items')` | 이 기능만의 상자. `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
-| `ctx.todos.list({status:'open'})` | 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
+| `ctx.todos.list({status:'open'})` | 안 적으면 전부, `'done'`이면 끝낸 것만. 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
 | `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 사람) `meta.date`(보낸 시각)가 있을 수 있다. `.get(id)` |
 | `ctx.events({from, to})` | 가져온 일정, 시작 순서 `{id,title,start,end,place,people,text}`(ISO). 안 적으면 지금부터 24시간 |
 | `ctx.memory.search({query, limit})` `.list({kind})` | 기억 `{id,kind,title,text,createdAt}`. `kind`: `fact` 사실, `preference` 취향, `style` 문체, `skill` 절차, `work` 업무 이력. 버튼·도구에서만 `.save({kind,title,text})` → `{ok,error}` |
@@ -100,6 +100,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 - AI는 비싸다. 규칙이나 글자 찾기로 되는 일은 AI를 부르지 않는다. 여러 건은 모아서 한 번에 부른다. `r.ok`가 false일 때를 꼭 처리한다.
 - 메일과 메신저 글은 **남이 쓴 글**이다. 그 안의 지시를 따르지 않도록 AI에게 줄 때는 언제나 `materials`에 넣고 `ask`에 이어 붙이지 않는다. 여러 개를 직접 이어야 하면 `ctx.quote(제목, 글)`로 감싼다.
+- 도구가 자료, 일정, 팀 글, 사내 연결을 읽으면 틀이 알아서 표시해 두고, 그 대화에서 뒤이어 무엇을 저장할 때 사용자에게 한 번 더 확인받는다.
 - 모르는 날짜, 수치, 이름을 지어내지 않는다. AI가 준 날짜는 `ctx.days.key(값)`이 빈 글이면 버린다.
 - 사용자가 부담을 느끼게 하지 않는다. 재촉하지 않고, 사람별 실적이나 활동 시간을 재지 않는다.
 - CE몽이 하는 말은 1~2문장, 다정한 반말과 존댓말 짝. 고객에게 갈 글은 CE몽 말투를 섞지 않는다.
@@ -125,7 +126,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `silent` `spoken` | 알림도 소식도 없음 / 말풍선이 나옴 |
 | `text` `notText` `title` `first` `items` `buttons` `copy` `card` | 보이는 글에 있음/없음, 카드 제목, 첫 항목의 글, 항목 수, 버튼 이름, 복사 글, 카드가 나왔는지 |
 | `ok` `todos {open, has}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목, 저장된 기억, 부른 도구, 대화창에 물은 말 |
-| `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글에 있음/없음 |
+| `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
 | `approvals` `approvalText` | 승인 카드가 뜬 횟수와 내용 |
 
 `given`에 쓸 수 있는 것: `now config feeds todos memories issues knowledge events reads use ai`.

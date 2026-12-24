@@ -34,7 +34,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const r = await tool.run(checked.args, ctx);
       const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (result.data && (['team', 'window'].includes(tool.capability) || String(result.data).includes('<자료'))) ctx.tainted = true;
+      if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
       return result;
     } catch (e) {

@@ -37,36 +37,39 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
   const enabled = (f) => !closed && getConfig().capabilities.features === true && chosen(f) && !missing(f).length;
 
   // mode: rule(스스로) card(화면 그리기) press(사람이 누름) tool(대화 중 AI가 부름)
-  function context(f, mode, { ai = false, write = false, extra = {} } = {}) {
+  // saw는 남이 쓴 글(자료, 일정, 팀, 사내 연결)을 읽은 순간 불린다. 기능을 만드는 사람이 잊어도 그 뒤의 승인 확인이 걸리게 하려는 것이다.
+  function context(f, mode, { ai = false, write = false, saw = () => {}, extra = {} } = {}) {
     const signal = extra.signal ? AbortSignal.any([life.signal, extra.signal]) : life.signal;
     const guard = (fn) => (...args) => { if (!write) throw new Error(ONLY_PERSON); return fn(...args); };
     const caps = getConfig().capabilities;
     const need = (cap, fn, empty) => (...args) => (caps[cap] === true ? fn(...args) : empty);
+    const noted = (v) => { if (Array.isArray(v) ? v.length : v) saw(); return v; };
+    const other = (cap, fn, empty) => need(cap, (...args) => { const v = fn(...args); return v instanceof Promise ? v.then(noted) : noted(v); }, empty);
     const todoChanged = () => bus.emit('data', { kind: 'todo' });
     return {
       ...extra, signal, mode, now, days, quote,
       box: createBox({ store, feature: f.id, now }),
       me: getConfig().user.id, polite: isPolite(getConfig()), nickname: getConfig().user.nickname || getConfig().user.name || '',
       speak: (pair, values) => choose(getConfig(), pair, values),
-      ai: createAi({ feature: f.id, getClient, look, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && !closed }),
+      ai: createAi({ feature: f.id, getClient, look: (...args) => { saw(); return look(...args); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && !closed }),
       todos: {
         list: need('todo', (o) => store.todos.list(o), []), get: need('todo', (id) => store.todos.get(id), null),
         add: guard((t) => { const made = store.todos.add(t); todoChanged(); bus.emit('todo_added'); return made; }),
         done: guard((id) => { const t = store.todos.update(id, { status: 'done' }); todoChanged(); return t; }),
         update: guard((id, patch) => { const t = store.todos.update(id, patch); todoChanged(); return t; })
       },
-      feeds: { list: need('feed', (o) => store.feeds.list(o), []), get: need('feed', (id) => store.feeds.get(id), null) },
+      feeds: { list: other('feed', (o) => store.feeds.list(o), []), get: other('feed', (id) => store.feeds.get(id), null) },
       // 가져온 일정. events({ from, to })는 시작 순서, 안 적으면 지금부터 24시간.
-      events: need('feed', (o) => calendar.list({ from: now(), ...o }), []),
+      events: other('feed', (o) => calendar.list({ from: now(), ...o }), []),
       memory: {
         list: need('memory', (o) => memory.list(o), []), search: need('memory', (o) => memory.search(o), []),
         save: guard((m) => memory.save(m))
       },
-      team: { issues: need('team', async (o) => (await team.issues?.(o)) || [], []), knowledge: need('team', async (q) => (await team.knowledge?.(q)) || [], []) },
+      team: { issues: other('team', async (o) => (await team.issues?.(o)) || [], []), knowledge: other('team', async (q) => (await team.knowledge?.(q)) || [], []) },
       // 사내 연결의 읽기 도구를 부른다. 이름은 설정 화면의 "사내 연결"에 보이는 도구 이름(api_issue_list 등). {ok, value}
-      read: need('connections', (name, args = {}) => readRaw(name, args, { signal }), { ok: false, error: '사내 연결이 꺼져 있어.' }),
+      read: other('connections', (name, args = {}) => readRaw(name, args, { signal }), { ok: false, error: '사내 연결이 꺼져 있어.' }),
       // 다른 도구를 승인 절차까지 거쳐 부른다(파일 저장, 팀 공유 등). {ok, verified, summary}
-      use: guard((name, args = {}) => useTool(name, args, { signal })),
+      use: guard((name, args = {}) => { saw(); return useTool(name, args, { signal }); }),
       say: (notice) => speak(f, notice)
     };
   }
@@ -128,7 +131,11 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     tools: () => features.filter(enabled).flatMap((f) => (f.tools || []).map((t) => ({
       ...t, capability: 'features',
       ...(t.preview ? { preview: (args, c) => t.preview(args, context(f, 'tool', { extra: { signal: c.signal, session: c.session } })) } : {}),
-      run: (args, c) => t.run(args, context(f, 'tool', { ai: true, write: t.risk !== 'read', extra: { signal: c.signal, session: c.session, approved: c.approved } }))
+      run: async (args, c) => {
+        let outside = false;
+        const r = await t.run(args, context(f, 'tool', { ai: true, write: t.risk !== 'read', saw: () => { outside = true; }, extra: { signal: c.signal, session: c.session, approved: c.approved } }));
+        return { ...r, outside };
+      }
     }))),
     get: (name) => host.tools().find((t) => t.name === name) || null,
     emit(event, payload = {}) { each('event', (f, rule) => { if (rule.when.event === event) push(f, rule, payload); }); return drain(); },
