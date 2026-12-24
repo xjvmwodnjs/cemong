@@ -8,24 +8,15 @@
       "timeoutSec": 5,
       "auth": { "type": "bearer" },
       "headers": { "X-Client": "cemong-practice" },
-      "tools": {
-        "wiki_search": "read",
-        "wiki_get": "read"
-      }
+      "tools": { "wiki_search": "read", "wiki_get": "read" }
     },
     {
       "id": "fake_oauth_mcp",
       "label": "연습 SSO 위키 MCP",
       "url": "http://127.0.0.1:43100/mcp-oauth",
       "timeoutSec": 5,
-      "auth": {
-        "type": "oauth",
-        "scopes": ["mcp:read", "mcp:write"]
-      },
-      "tools": {
-        "wiki_search": "read",
-        "wiki_get": "read"
-      }
+      "auth": { "type": "oauth", "scopes": ["mcp:read", "mcp:write"] },
+      "tools": { "wiki_search": "read", "wiki_get": "read" }
     }
   ],
   "api": [
@@ -47,10 +38,7 @@
           "query": { "status": "{status}", "limit": "{limit}" },
           "parameters": {
             "type": "object",
-            "properties": {
-              "status": { "type": "string", "enum": ["open", "closed"] },
-              "limit": { "type": "integer" }
-            }
+            "properties": { "status": { "type": "string", "enum": ["open", "closed"] }, "limit": { "type": "integer" } }
           },
           "pick": "items"
         },
@@ -60,11 +48,7 @@
           "risk": "read",
           "method": "GET",
           "path": "/issues/{id}",
-          "parameters": {
-            "type": "object",
-            "properties": { "id": { "type": "string" } },
-            "required": ["id"]
-          },
+          "parameters": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] },
           "pick": "item"
         },
         {
@@ -76,11 +60,7 @@
           "body": { "keyword": "{keyword}", "status": "{status}", "limit": "{limit}" },
           "parameters": {
             "type": "object",
-            "properties": {
-              "keyword": { "type": "string" },
-              "status": { "type": "string" },
-              "limit": { "type": "integer" }
-            },
+            "properties": { "keyword": { "type": "string" }, "status": { "type": "string" }, "limit": { "type": "integer" } },
             "required": ["keyword"]
           },
           "pick": "items"
@@ -94,10 +74,7 @@
           "body": { "text": "{text}" },
           "parameters": {
             "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "text": { "type": "string" }
-            },
+            "properties": { "id": { "type": "string" }, "text": { "type": "string" } },
             "required": ["id", "text"]
           },
           "confirm": "id"
@@ -133,8 +110,74 @@
           "method": "GET",
           "path": "/debug/slow",
           "parameters": { "type": "object", "properties": {} }
+        },
+        {
+          "name": "list_mails",
+          "description": "연습 메일함의 목록을 최신순으로 본다. since 뒤에 온 것만 온다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/mails",
+          "query": { "since": "{since}", "cursor": "{cursor}" },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "since": { "type": "string", "description": "이 시각 뒤에 온 메일. ISO 8601(예: 2026-01-05T09:00:00Z)" },
+              "cursor": { "type": "string", "description": "다음 쪽. 앞 응답의 data.nextCursor" }
+            },
+            "required": ["since"]
+          },
+          "pick": "data.messages"
+        },
+        {
+          "name": "get_mail",
+          "description": "연습 메일 한 통의 본문을 읽는다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/mails/{mailId}",
+          "parameters": { "type": "object", "properties": { "mailId": { "type": "string", "description": "메일 번호" } }, "required": ["mailId"] },
+          "pick": "mail"
+        },
+        {
+          "name": "list_events",
+          "description": "연습 일정을 날짜 범위로 본다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/events",
+          "query": { "from": "{from}", "to": "{to}" },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "from": { "type": "string", "description": "YYYY-MM-DD" },
+              "to": { "type": "string", "description": "YYYY-MM-DD" }
+            }
+          },
+          "pick": "events"
         }
       ]
+    }
+  ],
+  "sync": [
+    {
+      "id": "fake-mail",
+      "label": "연습 메일",
+      "kind": "mail",
+      "from": "api_fake_api_list_mails",
+      "everyMin": 3,
+      "args": { "since": "{since}" },
+      "items": "data.messages",
+      "map": { "id": "mailId", "title": "subject", "from": "sender.name", "at": "receivedAt" },
+      "detail": { "from": "api_fake_api_get_mail", "args": { "mailId": "{id}" }, "map": { "text": "mail.body" } },
+      "page": { "arg": "cursor", "next": "data.nextCursor" }
+    },
+    {
+      "id": "fake-calendar",
+      "label": "연습 일정",
+      "kind": "event",
+      "from": "api_fake_api_list_events",
+      "everyMin": 10,
+      "args": { "from": "{today}", "to": "{nextweek}" },
+      "items": "events",
+      "map": { "id": "id", "title": "subject", "start": "startAt", "end": "endAt", "place": "room", "people": "attendees" }
     }
   ]
 }

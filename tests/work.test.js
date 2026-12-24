@@ -5,8 +5,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { readCards } = require('../work/lib/cards');
-const { filesOf, allows } = require('../work/lib/check');
+const { readCards, checkCardFile } = require('../work/lib/cards');
+const { runScenario } = require('../work/lib/scenario');
+const { filesOf, allows, lintFeature } = require('../work/lib/check');
 const answers = require('../work/lib/answers');
 const snapshot = require('../work/lib/snapshot');
 const { expect } = require('../work/lib/expect');
@@ -121,6 +122,26 @@ test('결과의 모양에는 칸 이름과 종류만 나오고 내용은 나오�
   assert.doesNotMatch(table, /고객A|김하늘|비밀|20261224001|완료/);
 });
 
+test('할 일의 기한과 메모까지 견주고, 카드의 잘못된 상자 이름을 알려 준다', async () => {
+  const feature = { id: 'x', label: 'x', on: true, needs: ['todo'], about: 'x', tools: [], rules: [], cards: [], actions: {} };
+  const s = (todos) => ({ name: 's', given: { now: '2026-12-24T09:00', todos: [{ title: '고객A 회의 준비', due: '2026-12-24T14:00', note: '회의실 3' }] }, do: [{ wait: '1m', expect: { todos } }] });
+  const run = async (todos) => (await runScenario([feature], s(todos))).problems.join('\n');
+  assert.equal(await run({ open: 1, due: { 고객A: '2026-12-24T14:00' }, note: { 고객A: '회의실' } }), '');
+  assert.match(await run({ due: { 고객A: '2026-12-24T15:00' } }), /기한이 2026-12-24T15:00/);
+  assert.match(await run({ note: { 고객A: '회의실 7' } }), /메모에 '회의실 7'/);
+  const card = { id: 'N01', title: 't', kind: 'feature', feature: 'xy', why: 'w', result: 'r', make: { about: 'a', box: { noonTold: '날짜' } } };
+  assert.match(checkCardFile(card, 'N01.json').join(' '), /'noonTold'은 영문 소문자/);
+});
+
+test('기능 규칙: 반말 자리에 글말로 끝나는 문장이 있거나 존댓말 짝이 없으면 고치라고 한다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-lint-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const check = (code) => { write(dir, 'app/features/x/feature.js', code); return lintFeature(dir, 'x').join('\n'); };
+  assert.equal(check("ctx.speak('다 됐다! 붙여 넣으면 칸이 나뉘어.|다 됐어요! 붙여 넣으면 칸이 나뉘어요.');"), '');
+  assert.match(check("ctx.speak('붙여 넣으면 칸이 나뉜다.|붙여 넣으면 칸이 나뉩니다.');"), /말하듯이/);
+  assert.match(check("ctx.speak('다 됐어.');"), /존댓말 짝/);
+});
+
 test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난다', async () => {
   const spec = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const calls = [];
@@ -129,6 +150,11 @@ test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난
   assert.equal(good.ok, true);
   assert.deepEqual(calls, [['api_a_list', { limit: 1 }]]);
   assert.match((await look({ integrations, spec: spec({ name: 'api_b_list' }) })).lines[0], /꺼져 있어/);
+  // 서버가 값을 거절하면 어떤 값을 보냈고 무엇을 받는 도구인지 알려 준다. 값 자체는 적지 않는다.
+  const reject = { readRaw: async () => ({ ok: false, error: '서버가 요청을 받지 않았어.', status: 400, values: 'receivedFrom(꼭 필요)' }) };
+  const no = (await look({ integrations: reject, spec: spec({ name: 'api_a_list', args: { receivedFrom: '비밀 값' } }) })).lines.join('\n');
+  assert.match(no, /번호 400[\s\S]*보낸 값의 이름: receivedFrom[\s\S]*receivedFrom\(꼭 필요\)/);
+  assert.doesNotMatch(no, /비밀 값/);
   const sync = { preview: async (id) => ({ ok: true, label: id, total: 2, looked: 2, fields: [{ name: 'id', filled: 2 }] }) };
   assert.match((await look({ integrations, sync, spec: spec({ name: 'sync:mail' }) })).lines.join('\n'), /mail: 목록 2개[\s\S]*켜면 돼/);
 });

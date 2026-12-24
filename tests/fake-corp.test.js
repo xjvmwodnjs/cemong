@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { openStore } = require('../app/main/store/db');
+const { createFeeder } = require('../app/main/ingest/feed');
+const { createSync } = require('../app/main/sync');
 const { startFakeCorp } = require('../scripts/fake-corp');
 const { loadConnections } = require('../app/main/integrations/schema');
 const { createIntegrations } = require('../app/main/integrations');
@@ -228,4 +231,35 @@ test('가짜 사내 서버(MCP Streamable HTTP): 연결→건너뛴 도구 note�
   assert.equal(created.ok, true);
   assert.match(created.data, /연습 메모/);
   assert.equal(srv.state.wiki.length, 3);
+});
+
+test('연습 메일과 일정이 자동 수집으로 들어오고, 다음 쪽까지 빠짐없이, 두 번은 들어오지 않는다', { timeout: 20000 }, async (t) => {
+  const srv = await startFakeCorp({ port: 0 });
+  t.after(() => srv.close());
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-fake-sync-'));
+  const file = writeFakeConnectionsForPort(dir, srv.origin, { timeoutSec: 5 });
+  const config = createConfig({ file: path.join(dir, 'config.json') });
+  const manager = createIntegrations({ file, teamFiles: [], config, secrets: memSecrets(), fetch });
+  const store = openStore(':memory:');
+  t.after(() => { manager.close(); store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  manager.list();
+  assert.equal((await manager.setEnabled('fake_api', true)).ok, true);
+  await manager.setSecret('fake_api', srv.token, 'Authorization');
+  config.set({ sync: { on: ['fake-mail', 'fake-calendar'] } });
+  let clock = new Date();
+  const sync = createSync({ files: () => [file], store, feeder: createFeeder({ store, getConfig: config.get }), getConfig: config.get, readRaw: manager.readRaw, now: () => clock });
+  const look = await sync.preview('fake-mail', AbortSignal.timeout(5000));
+  assert.deepEqual([look.ok, look.total, look.note], [true, 20, '']);
+  // 25통은 한 번에 20통씩 두 번에 나눠 들어온다.
+  let got = await sync.poll({});
+  assert.deepEqual([got.errors, got.added.length], [[], 20]);
+  clock = new Date(+clock + 4 * 60000);
+  got = await sync.poll({});
+  assert.deepEqual([got.errors, got.added.length], [[], 5]);
+  clock = new Date(+clock + 4 * 60000);
+  assert.equal((await sync.poll({})).added.length, 0);
+  const mail = store.feeds.list({ query: '샘플 일정' }).find((x) => x.meta.from === '고객A');
+  assert.match(mail.text, /내일까지 알려주시면/);
+  assert.doesNotMatch(mail.text, /<br>|<b>/);
+  assert.ok(sync.calendar.list().some((e) => e.title === '고객A 샘플 일정 회의'));
 });

@@ -202,7 +202,7 @@ function start() {
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features });
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });

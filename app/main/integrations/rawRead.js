@@ -1,7 +1,18 @@
 'use strict';
 // 자동 수집, 기능, 연결 시험이 쓰는 읽기. 켜져 있고 준비된 읽기 도구만 부르고, 감싸지 않은 원본 값을 돌려준다.
+const { friendly } = require('./httpApi');
 const failure = (error) => ({ ok: false, error });
+// 값이나 주소가 틀렸다는 답. 이때만 무엇을 받는 도구인지 함께 알려 준다.
+const WRONG_VALUE = [400, 404, 409, 422];
 const plain = (v) => v.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+// 도구를 처음 맞추는 사람이 읽는 값 목록. 예: receivedFrom(꼭 필요, 이 시각 뒤에 받은 메일), size
+function valuesOf(tool) {
+  const { properties = {}, required = [] } = tool.parameters || {};
+  return Object.entries(properties).slice(0, 12).map(([name, p]) => {
+    const notes = [required.includes(name) && '꼭 필요', String(p?.description || '').slice(0, 80)].filter(Boolean);
+    return notes.length ? `${name}(${notes.join(', ')})` : name;
+  }).join(' / ');
+}
 // MCP 서버는 대개 JSON을 글로 돌려준다.
 const jsonOr = (v) => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
 
@@ -22,8 +33,13 @@ function createRawReader({ states, tools, enabled, ready, refresh }) {
     const tool = find();
     if (!tool) return failure(why(name, state));
     if (tool.risk !== 'read') return failure('읽기 전용 도구만 쓸 수 있어.');
+    const missing = (tool.parameters?.required || []).filter((k) => args?.[k] === undefined || args[k] === null);
+    if (missing.length) return failure(`꼭 필요한 값이 빠졌어: ${missing.join(', ')}. 이 도구의 값: ${valuesOf(tool)}`);
     let more = false;
-    const value = jsonOr(await tool.run(args, { raw: true, signal, onMore: () => { more = true; } }));
+    let value;
+    try { value = jsonOr(await tool.run(args || {}, { raw: true, signal, onMore: () => { more = true; } })); } catch (e) {
+      return { ...failure(friendly(e)), ...(WRONG_VALUE.includes(e?.status) ? { status: e.status, values: valuesOf(tool) } : {}) };
+    }
     return { ok: true, value, ...(more ? { more } : {}) };
   };
 }

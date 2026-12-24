@@ -96,6 +96,9 @@ test('짧은 비밀값은 받지 않되 사용자 이름은 괜찮고, 시험 �
   fs.writeFileSync(path.join(dir, 'v.json'), '\uFEFF{"customer":"고객A"}');
   assert.deepEqual(readArgs('@v.json', dir), { customer: '고객A' });
   assert.deepEqual(readArgs('limit=1&open=true&no=007x', dir), { limit: 1, open: true, no: '007x' });
+  // 명령창은 &를 다른 명령으로 읽으므로 빈칸으로 나눈 여러 값을 받는다. 앞이 0이거나 아주 긴 번호는 글자 그대로 둔다.
+  assert.deepEqual(readArgs(['at=2026-01-05T09:00:00Z', 'word=a&b=c d', 'no=007', 'big=133801234567890123'], dir), { at: '2026-01-05T09:00:00Z', word: 'a&b=c d', no: '007', big: '133801234567890123' });
+  assert.throws(() => readArgs(['limit'], dir));
 });
 
 test('끝내라고 한 프로그램이 사라질 때까지 기다릴 수 있다', { timeout: 20000 }, async () => {

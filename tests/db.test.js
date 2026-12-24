@@ -347,7 +347,7 @@ test('연결 관리자: db 도구가 노출되고 readRaw는 원본 값을 돌�
   assert.equal(manager.get('db_history_recent').risk, 'read');
   assert.deepEqual(await manager.readRaw('db_history_recent', { word: '한글' }),
     { ok: true, value: [{ id: 1, title: '한글 이력', updated: '2026-03-01' }] });
-  assert.deepEqual(await manager.readRaw('api_calc_lookup', {}), { ok: true, value: { answer: 42 } });
+  assert.deepEqual(await manager.readRaw('api_calc_lookup', {}), { ok: true, value: { value: { answer: 42 } } }, 'pick으로 줄이기 전의 전체를 준다');
   assert.deepEqual(await manager.readRaw('mcp_wiki_echo', { text: '안녕' }), { ok: true, value: '안녕' });
   assert.deepEqual((await manager.readRaw('mcp_wiki_echo', { text: '{"items":[1]}' })).value, { items: [1] }, 'JSON 글은 풀어서 돌려준다');
   assert.equal((await manager.readRaw('api_calc_comment', { text: 'x' })).ok, false, '읽기가 아니면 쓸 수 없다');

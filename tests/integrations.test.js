@@ -24,7 +24,7 @@ test('REST keeps the base path and JSON type, drops missing keys and checks conf
   const entry = { baseUrl: origin + '/api/v1', auth: { type: 'none' } };
   const tool = { method: 'POST', path: '/issues/{id}', body: { enabled: '{flag}', unused: '{missing}' }, confirm: 'item.id', pick: 'item' };
   const result = await callApi({ fetch, entry, tool, args: { id: 'A/B', flag: false } });
-  assert.deepEqual(result, { value: { id: 0 }, confirmed: true });
+  assert.deepEqual(result, { value: { id: 0 }, whole: { item: { id: 0 } }, confirmed: true });
   await assert.rejects(callApi({ fetch, entry, tool, args: { id: '..' } }));
 });
 

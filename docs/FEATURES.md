@@ -39,7 +39,7 @@ module.exports = {
 ```js
 { id: 'list', order: 50, build(ctx) { return null; } }   // order가 작을수록 위. 보여줄 것이 없으면 null
 ```
-2초 안에 끝나야 하고, AI를 부르거나 무엇을 바꾸지 못한다.
+`build`는 `async`여도 된다(팀 이슈처럼 `await`가 필요한 것). 2초 안에 끝나야 하고, AI를 부르거나 무엇을 바꾸지 못한다.
 
 ### 카드의 모양 (알림, 버튼 결과, 오늘 화면이 모두 같다)
 ```js
@@ -51,7 +51,7 @@ module.exports = {
   note: '작은 안내 글', copy: '복사 버튼이 복사할 긴 글'
 }
 ```
-- 버튼 `id`는 `actions`의 이름이거나 `'dismiss'`(그 소식 지우기). `ask`를 적으면 대화창에서 그 말을 묻는다.
+- 버튼 `id`는 `actions`의 이름이거나 `'dismiss'`(그 소식 지우기). `ask`를 적으면 대화창에서 그 말을 묻는다. 메일 제목처럼 남이 쓴 글이 섞일 수 있어, 그 대화에서 무엇을 저장할 때는 사용자에게 한 번 더 확인받는다.
 - `value`는 글이나 숫자. 긴 내용은 상자에 넣고 id만 싣는다.
 
 ### actions: 버튼을 눌렀을 때
@@ -76,21 +76,21 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 | 쓰는 법 | 하는 일 |
 |---|---|
-| `ctx.box('items')` | 이 기능만의 상자. `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
+| `ctx.box('items')` | 이 기능만의 상자(이름은 영문 소문자와 -). `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
 | `ctx.todos.list({status:'open'})` | 안 적으면 전부, `'done'`이면 끝낸 것만. 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
 | `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 사람) `meta.date`(보낸 시각)가 있을 수 있다. `.get(id)` |
 | `ctx.events({from, to})` | 가져온 일정, 시작 순서 `{id,title,start,end,place,people,text}`(ISO). 안 적으면 지금부터 24시간 |
 | `ctx.memory.search({query, limit})` `.list({kind})` | 기억 `{id,kind,title,text,createdAt}`. `kind`: `fact` 사실, `preference` 취향, `style` 문체, `skill` 절차, `work` 업무 이력. 버튼·도구에서만 `.save({kind,title,text})` → `{ok,error}` |
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |
 | `await ctx.team.knowledge('낱말')` | 팀 지식 `{id,title,body}` |
-| `await ctx.read('api_mail_list', 인자)` | 사내 연결의 읽기 도구 `{ok, value, error}` |
+| `await ctx.read('api_mail_list', 인자)` | 사내 연결의 읽기 도구 `{ok, value, error}`. `value`는 응답 전체(`work.cmd try`가 보여주는 모양) |
 | `await ctx.use('files_save', 인자)` | 다른 도구를 승인 카드까지 거쳐 부른다(버튼·바꾸는 도구에서만) `{ok, verified, summary}` |
 | `await ctx.ai.json({ask, materials:[{title,text}], schema, tone})` | AI에게 정해진 모양의 답을 받는다 `{ok, value}` 또는 `{ok:false, error}`. schema는 도구의 parameters와 같은 모양. **빈 글이 올 수 있는 칸은 `required`에 넣지 않는다**(빈 글은 빠진 것으로 보고 한 번 더 묻는다) |
 | `await ctx.ai.text({ask, materials, tone, maxChars})` | 글 한 덩어리 `{ok, text}`. tone: `plain` 쉬운 말, `work` 업무 문서, `polite` 고객에게 보낼 존댓말 |
 | `await ctx.ai.look({ask})` | AI가 읽기 도구로 스스로 찾아보고 답한다 `{ok, text}`. 느리고 비싸서 꼭 필요할 때만 |
 | `ctx.now()` | 지금(Date). `new Date()`와 `Date.now()` 대신 쓴다 |
 | `ctx.days` | `.today()` → `'2026-12-24'`, `.key(날짜)`, `.add(3)` 오늘부터 3일 뒤, `.add(-7)`, `.until(날짜)` 며칠 남았나(지났으면 음수), `.label(날짜)` → `'12월 24일(목)'`, `.time(ISO)` → `'14:30'`, `.weekday()` 0=일 |
-| `ctx.speak('반말\|존댓말', {name:'값'})` | 지금 말투에 맞는 문장. `{name}` 자리를 채운다. **CE몽이 하는 말은 모두 이걸로** |
+| `ctx.speak('반말\|존댓말', {name:'값'})` | 지금 말투에 맞는 문장. `{name}` 자리를 채운다. 반말은 글말이 아니라 말하듯이("나뉜다." 말고 "나뉘어.") 쓴다. **CE몽이 하는 말은 모두 이걸로** |
 | `ctx.polite` `ctx.nickname` `ctx.name` `ctx.me` | 존댓말인지, 부를 이름, 설정에 적은 내 이름(둘 다 없으면 빈 글), 내 번호. 메일의 보낸 사람이 나인지 볼 때는 `ctx.name` |
 
 - 권한이 꺼져 있으면 읽는 함수는 오류 없이 빈 목록(한 건은 `null`)을, `ctx.read`와 `ctx.ai`는 `{ok:false, error}`를 돌려준다. 따로 `try`로 감싸지 않아도 된다.
@@ -104,6 +104,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 - 모르는 날짜, 수치, 이름을 지어내지 않는다. AI가 준 날짜는 `ctx.days.key(값)`이 빈 글이면 버린다.
 - 사용자가 부담을 느끼게 하지 않는다. 재촉하지 않고, 사람별 실적이나 활동 시간을 재지 않는다.
 - CE몽이 하는 말은 1~2문장, 다정한 반말과 존댓말 짝. 고객에게 갈 글은 CE몽 말투를 섞지 않는다.
+- 사용자가 기능을 끄거나 시간(규칙과 버튼 5분, 카드 2초)이 지나면 틀이 그 일을 멈춘다. 그 뒤의 저장은 오류가 나므로, 여러 건을 다룰 때는 한 건씩 저장하며 나아간다.
 - `require`는 자기 폴더의 파일만. `fetch`, `fs`, 타이머, `process`를 쓰지 않는다. 파일 하나 400줄 이하.
 - 글이 길어질 수 있는 곳은 틀이 자르지만, 앞부분만 읽어도 뜻이 통하게 쓴다.
 
@@ -125,7 +126,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 |---|---|
 | `silent` `spoken` | 알림도 소식도 없음 / 말풍선이 나옴 |
 | `text` `notText` `title` `first` `items` `buttons` `copy` `card` | 보이는 글에 있음/없음, 카드 제목, 첫 항목의 글, 항목 수, 버튼 이름, 복사 글, 카드가 나왔는지 |
-| `ok` `todos {open, has}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목, 저장된 기억, 부른 도구, 대화창에 물은 말 |
+| `ok` `todos {open, has, due, note}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목(`due: {"제목": "2026-12-24T14:00"}`로 기한을, `note: {"제목": "들어 있을 글"}`로 메모까지), 저장된 기억, 부른 도구, 대화창에 물은 말 |
 | `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
 | `approvals` `approvalText` | 승인 카드가 뜬 횟수와 내용 |
 
@@ -137,6 +138,8 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 1. `feature`(폴더 이름), `why`(왜), `result`(사용자가 보게 될 것)를 한 줄씩 쓴다. 비슷한 기능이 이미 있는지 `work.cmd list`로 먼저 본다.
 2. `make`에 필요한 권한과 도구·규칙·카드·버튼의 이름과 `does`(함수가 할 일)를 적는다. 되도록 AI 없이 되는 방법으로 정한다.
-3. `tests`에 시험을 네 개 이상: 잘 되는 경우, 보여줄 것이 없을 때 조용한 경우, 같은 일이 두 번 일어나는 경우, AI가 실패하거나 값이 틀린 경우.
+3. `tests`에 시험을 네 개 이상: 잘 되는 경우, 보여줄 것이 없을 때 조용한 경우, 같은 일이 두 번 일어나는 경우, AI가 실패하거나 값이 틀린 경우. **`does`에 적은 약속은 하나씩 시험에도 적는다**(할 일의 기한과 메모, 버튼 이름, 몇 개까지 보이는지). 시험에 없는 약속은 워커가 빠뜨려도 확인을 지나간다.
 4. 사람이 알려줘야 하는 것(주소, 규정, 양식)은 `human`에 적는다. 짐작해서 채우지 않는다.
 5. `work.cmd start N01`로 시작한다. 잘 된 예는 `app/features/routines`와 `work/cards/F01.json`이다.
+
+**이미 있는 기능에 더할 때**: `feature`에 그 폴더 이름을 그대로 적는다. `make`에는 새로 더할 것만이 아니라 **지금 있는 도구·규칙·카드·버튼까지 모두** 적는다(확인 도구가 빠진 것과 더한 것을 둘 다 본다. 예전 카드의 `make`에서 옮겨 오면 된다). 뼈대 파일은 새로 생기지 않는다. 예전 카드의 합격 시험도 계속 통과해야 하므로, 예전 동작을 바꿔야 하는 부탁이면 카드를 쓰기 전에 사람에게 묻는다.

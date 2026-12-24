@@ -22,6 +22,7 @@ function comparePromise(card, f) {
   if (!m || !f) return [];
   const bad = [];
   const same = (what, want, have) => { if (JSON.stringify(want) !== JSON.stringify(have)) bad.push(`${what}: 카드에는 ${JSON.stringify(want)}, 코드에는 ${JSON.stringify(have)}`); };
+  same('about(설정 화면의 설명)', m.about, f.about);
   same('on', m.on !== false, f.on);
   same('needs', m.needs || [], f.needs);
   for (const t of m.tools || []) {

@@ -114,6 +114,17 @@ async function act(world, step, shown) {
     bubble: said.at(-1)?.actions || [], text: [out.text, ...said.map((s) => s.text), ...news.map((n) => n.text), flat(out.card || news[0]?.card)].filter(Boolean).join('\n') };
 }
 
+// 기한과 메모는 "제목 → 값"으로 견준다. 기한은 시각까지(시간대와 상관없이 같은 순간이면 맞다).
+function wrongTodo(want, open) {
+  const find = (title) => open.find((t) => t.title.includes(title));
+  for (const [title, due] of Object.entries(want.due || {})) {
+    const have = find(title)?.due || null;
+    if ((have ? +new Date(have) : null) !== (due ? +new Date(due) : null)) return `'${title}' 할 일의 기한이 ${due || '없음'}이어야 하는데 ${have || '없음'}이야.`;
+  }
+  for (const [title, note] of Object.entries(want.note || {})) if (!String(find(title)?.note || '').includes(note)) return `'${title}' 할 일의 메모에 '${note}'가 있어야 해. 지금: ${find(title)?.note || '없음'}`;
+  return null;
+}
+
 const TESTS = {
   silent: (v, r) => (v === (r.said.length === 0 && r.news.length === 0) ? null : v ? `조용해야 하는데 말했어: ${r.news.map((n) => n.text).join(' / ')}` : '알림이 나와야 하는데 조용했어.'),
   spoken: (v, r) => (v === r.said.length > 0 ? null : v ? '말풍선이 나와야 하는데 없었어.' : `말풍선은 없어야 하는데 말했어: ${r.said.map((s) => s.text).join(' / ')}`),
@@ -126,7 +137,7 @@ const TESTS = {
   buttons: (v, r) => { const have = buttonsOf(r.card).concat(r.bubble).flatMap((b) => [b.label, b.id]); const miss = listOf(v).filter((b) => !have.includes(b)); return miss.length ? `버튼이 있어야 해: ${miss.join(', ')}. 지금: ${[...new Set(have)].join(', ') || '없음'}` : null; },
   copy: (v, r) => listOf(v).filter((t) => !(r.card?.copy || '').includes(t)).map((t) => `카드의 copy에 '${t}'가 있어야 해.`)[0],
   ok: (v, r) => (v === r.ok ? null : `결과가 ok: ${v}여야 하는데 ${r.ok}야. ${r.text}`),
-  todos: (v, r, w) => { const open = w.store.todos.list({ status: 'open' }).map((t) => t.title); if (v.open !== undefined && open.length !== v.open) return `열린 할 일이 ${v.open}개여야 하는데 ${open.length}개야: ${open.join(', ')}`; const miss = listOf(v.has).filter((t) => !open.some((o) => o.includes(t))); return miss.length ? `할 일에 '${miss[0]}'가 있어야 해. 지금: ${open.join(', ') || '없음'}` : null; },
+  todos: (v, r, w) => { const open = w.store.todos.list({ status: 'open' }).map((t) => t.title); if (v.open !== undefined && open.length !== v.open) return `열린 할 일이 ${v.open}개여야 하는데 ${open.length}개야: ${open.join(', ')}`; const miss = listOf(v.has).filter((t) => !open.some((o) => o.includes(t))); if (miss.length) return `할 일에 '${miss[0]}'가 있어야 해. 지금: ${open.join(', ') || '없음'}`; return wrongTodo(v, w.store.todos.list({ status: 'open' })); },
   memories: (v, r, w) => { const all = w.memory.list({}).map((m) => m.text); const miss = listOf(v).filter((t) => !all.some((m) => m.includes(t))); return miss.length ? `기억에 '${miss[0]}'가 있어야 해.` : null; },
   aiCalls: (v, r, w) => (w.log.asks.length === v ? null : `지금까지 AI를 ${v}번 불러야 하는데 ${w.log.asks.length}번 불렀어.`),
   aiAsk: (v, r, w) => { const last = w.log.asks.at(-1) || ''; const miss = listOf(v).filter((t) => !last.includes(t)); return miss.length ? `AI에게 보낸 글에 '${miss[0]}'가 있어야 해.` : null; },

@@ -14,7 +14,7 @@
   "needs": ["feed"],
   "box": {"done":"{ id: 자료id } 답했거나 넘긴 메일"},
   "cards": [
-   {"id":"list","order":25,"does":"최근 3일(72시간) kind 'mail' 가운데 제목이나 본문 앞 2000자에 답을 바라는 말(?, 부탁드립니다, 회신, 요청드립니다, 알려 주세요, 확인 바랍니다, 가능할까요, could you, please, let me know)이 있고 상자 done에 없는 것을 최신부터 5건. sub에 보낸 사람과 받은 날. 버튼 초안(draft), 답했어(answered). 없으면 null."}
+   {"id":"list","order":25,"does":"최근 3일(72시간) kind 'mail' 가운데 제목이나 본문 앞 2000자에 답을 바라는 말(?, 부탁드립니다, 회신, 요청드립니다, 알려 주세요, 확인 바랍니다, 가능할까요, could you, please, let me know)이 있고, 답이 필요 없다는 말(회신은 필요 없습니다, 답장 불필요, 회신하지 마세요, 발신 전용, no reply needed, do not reply)이 없고, 상자 done에 없는 것을 최신부터 5건. sub에 보낸 사람과 받은 날. 버튼 초안(draft), 답했어(answered). 없으면 null."}
   ],
   "actions": {"draft":"ctx.ai.text(tone polite)로 답장 초안을 쓴다. materials에 메일 글(앞 6000자)과, 있으면 문체 기억(ctx.memory.list({kind:\"style\"}) 5개까지)을 \"내 문체\"라는 제목으로 넣는다. 카드에 초안과 copy, 버튼 답했어(answered). 실패하면 error를 text로.","answered":"상자 done에 적고 남은 목록을 card로(없으면 text)."}
  },
@@ -25,7 +25,7 @@
  ],
  "tests": [
   { "name": "답이 필요한 메일만 모으고 초안을 쓴다",
-   "given": {"now":"2026-12-24T10:00","ai":["안녕하세요. 샘플 일정은 [확인 필요]입니다."],"memories":[{"kind":"style","text":"인사는 짧게, 맺음말은 감사합니다"}],"feeds":[{"title":"일정 문의","text":"샘플 일정을 알려 주세요.","kind":"mail","meta":{"from":"고객A 담당","date":"2026-12-23T15:00"},"at":"2026-12-23T15:00"},{"title":"공지","text":"휴무 안내입니다.","kind":"mail","meta":{"from":"총무","date":"2026-12-23T16:00"},"at":"2026-12-23T16:00"},{"title":"지난 요청","text":"회신 부탁드립니다.","kind":"mail","meta":{"from":"고객C","date":"2026-12-18T10:00"},"at":"2026-12-18T10:00"}]},
+   "given": {"now":"2026-12-24T10:00","ai":["안녕하세요. 샘플 일정은 [확인 필요]입니다."],"memories":[{"kind":"style","text":"인사는 짧게, 맺음말은 감사합니다"}],"feeds":[{"title":"일정 문의","text":"샘플 일정을 알려 주세요.","kind":"mail","meta":{"from":"고객A 담당","date":"2026-12-23T15:00"},"at":"2026-12-23T15:00"},{"title":"공지","text":"휴무 안내입니다.","kind":"mail","meta":{"from":"총무","date":"2026-12-23T16:00"},"at":"2026-12-23T16:00"},{"title":"식단 안내","text":"이번 주 식단입니다. 회신은 필요 없습니다.","kind":"mail","meta":{"from":"총무","date":"2026-12-23T17:00"},"at":"2026-12-23T17:00"},{"title":"지난 요청","text":"회신 부탁드립니다.","kind":"mail","meta":{"from":"고객C","date":"2026-12-18T10:00"},"at":"2026-12-18T10:00"}]},
    "do": [
     {"card":"list","expect":{"items":1,"text":["일정 문의","고객A 담당"],"aiCalls":0}},
     {"press":"draft","item":0,"expect":{"ok":true,"copy":"[확인 필요]","aiAsk":["샘플 일정을 알려 주세요","인사는 짧게","정중한"],"buttons":["answered"]}},

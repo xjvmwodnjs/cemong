@@ -31,18 +31,28 @@ app/main/            Electron 메인 프로세스 (Node)
   memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기)
   connectors/ index.js mailFolder.js _template.js
-  integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) mcpClient.js httpApi.js oauth.js — connections.json → 동적 도구
+  features/  host.js(때 맞춰 부르기, 막기) load.js(찾아 읽기, 모양 검사) box.js(기능별 저장소) ai.js(정해진 모양의 AI 답)
+             card.js(카드 모양 검사) days.js speak.js index.js(앱에 잇기) — app/features/<이름>/feature.js를 돌리는 틀
+  sync/      index.js(자동 수집) rules.js(sync 목록 검사) calendar.js(가져온 일정 사본)
+  integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) — connections.json → 동적 도구
+             mcpClient.js transport.js httpApi.js(REST) db.js dbSql.js dbWorker.js dbShape.js odbc.ps1(조회 전용 DB)
+             oauth.js oauthConfig.js login.js(회사 로그인) windowsAuth.js windowsSessions.js(Windows 자동 로그인)
+             rawRead.js(수집·기능이 쓰는 읽기) tryOut.js shape.js(work.cmd try: 내용 없이 모양만) format.js
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
-  proactive/ scheduler.js(먼저 말 걸기)
+  proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
   computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 ocr.ps1 openDiveAdapter.js
   overlay.js 화면에 고리와 안내 글 띄우기
+app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
 app/preload/preload.js   window.cemong API
 app/renderer/{pet,chat,quick,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음)
 app/assets/characters/   친구 네 명의 그림, 동작표, 그리는 엔진
-specs/               코드에서 만든 규격(JSON). node scripts/specs.js
+specs/               코드에서 만든 규격(JSON). work.cmd specs
+work/                작업 카드: cards/(할 일) answers/(사람의 답) accept/(시험) state.json(끝난 것) lib/(도구). 12절
+.opencode/           사내 OpenCode의 일꾼(worker, planner, reviewer)과 명령(/next /cards /answers /connect /idea /inspect)
 scripts/landing.js   사내 착륙 점검(landing.cmd)
+scripts/work.js      작업 카드 도구(work.cmd)
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -81,7 +91,7 @@ memory.list / search / get / remove
 
 - `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error}`. 지원: txt md csv tsv log json xml html, 메일(eml 및 설정한 확장자), docx/xlsx/pptx(내장 zlib로 ZIP을 풀어 본문만). 그 외는 `ok:false`와 친근한 안내 문구. 20MB 초과 거절. UTF-8이 깨지면 EUC-KR로 재시도.
 - `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 첨부는 이름만 남기고 내용은 저장하지 않음.
-- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 원본 파일은 복사하지 않고 정제 텍스트만 저장.
+- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
 
 ## 4. 연결 `connectors/`
 
@@ -89,7 +99,16 @@ memory.list / search / get / remove
 { id, label, description, isConfigured(config)->bool, async poll({config, store, feeder, signal}) -> {added:[feed], skipped, errors:[string]} }
 ```
 
-`mailFolder`: 사용자가 고른 폴더에 저장된 메일 파일만 읽습니다(읽기 전용, 이동·삭제 없음, 하위 폴더 1단계, 한 번에 최대 50개, 최근 14일). 메신저는 자동 수집하지 않고 끌어놓기·붙여넣기만 받습니다.
+`mailFolder`: 사용자가 고른 폴더에 저장된 메일 파일만 읽습니다(읽기 전용, 이동·삭제 없음, 하위 폴더 1단계, 한 번에 최대 50개, 최근 14일). 메신저 파일은 끌어놓기·붙여넣기로만 받습니다.
+
+### 자동 수집 `sync/`
+
+`connections.json`의 `sync` 목록이 "어느 읽기 도구를, 몇 분마다, 어느 칸을 어디로"를 정하고, `sync/index.js`가 그대로 부릅니다. 코드 없이 메일·일정·메신저·글을 붙입니다. 적는 법은 [연결 안내서](INTEGRATIONS.md)의 "자동으로 가져오기"에 있습니다.
+
+- **켜는 것은 사용자**입니다(`config.sync.on`). 메신저(`kind: 'chat'`)는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있고, 메신저 도구를 다른 `kind`로 적으면 거절합니다.
+- 읽기(`read`) 도구만 부릅니다. 도구의 `pick`과 상관없이 응답 전체를 받아 `items`·`map`·`page`로 찾습니다.
+- 지난번보다 10분 겹쳐 읽고, 이미 넣은 원본 번호(최근 2,000개)는 거릅니다. 쪽은 최대 30쪽까지 읽고, 다 못 넣은 것은 다음 차례에 이어서 넣습니다. 도중에 실패하면 넣은 것까지만 기억합니다.
+- 메일·메신저·글은 `feeds`로, 일정은 `calendar`(사본, 매번 통째로 바꿈)로 갑니다. 기능은 `ctx.feeds`와 `ctx.events`로 읽습니다.
 
 ## 5. 팀 공유 `team/`
 
@@ -224,7 +243,8 @@ cemong.today.get() / focus.get() / start({minutes,label}) / stop() / care.get() 
 cemong.quick.open() / close() / resize(height) / clipboard()   // 빠른 창(단축키)
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
-cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload()
+cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload() / syncList() / setSync(id, on)
+cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,button,value,news}) / seen(id)   // 비서 기능: 목록, 오늘 화면 카드, 소식, 버튼
 cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
 cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
@@ -267,6 +287,8 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},
+  features:{off:[], on:[], aiPerDay:30},   // 끈 기능, 처음엔 꺼져 있지만 켠 기능, 하루 AI 호출 상한
+  sync:{on:[], chat:false},                // 켠 자동 수집, 메신저 허용(정책으로만)
   app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
 ```
 
@@ -287,3 +309,36 @@ adapter = { id, async available()->{ok, reason}, async listWindows()->[{handle,t
 접근성으로 글자가 안 나오는 창(원격 화면, 그림, 스캔 문서)은 `screen_read` 도구가 승인받은 창 **하나**를 그 순간 **한 번만** 메모리에서 찍어 이 PC의 Windows 내장 OCR(`Windows.Media.Ocr`, `computer/ocr.ps1`)로 글자만 뽑습니다. 그림은 파일·클립보드·로그에 남기지 않고 프로세스가 끝나면 사라지며, 자동·연속 촬영은 없습니다. 한국어 우선, 없으면 사용자 언어입니다. 최소화된 창은 거절하고, 승인할 때 본 창 제목과 번호가 같은지 찍기 직전에 확인합니다. CE몽 자기 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다.
 
 기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다. 입력 직전에 승인한 창이 맨 앞인지, 누를 자리가 그 창인지 다시 확인합니다. 웹 주소는 `computer.urlHosts`에 적힌 사이트만 엽니다. 알려진 제한: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가릴 수 없어 거절합니다.
+
+## 12. 비서 기능 틀 `features/`
+
+기능은 `app/features/<이름>/feature.js` 하나이고, 앱의 나머지는 고치지 않습니다. 기능이 할 수 있는 일은 `ctx`가 전부입니다. 모양과 `ctx`의 목록은 [기능 만드는 법](FEATURES.md)에, 지금 있는 기능의 규격은 `specs/features/*.json`에 있습니다.
+
+```
+때(시각·간격·사건) → rules.run ─┐
+오늘 화면을 열 때 → cards.build ─┤→ 카드·알림 → 말풍선 / 오늘 화면 / 소식
+대화 중 AI가 부를 때 → tools.run ─┤
+사람이 버튼을 누를 때 → actions ─┘
+```
+
+| 자리 | 바꿀 수 있나 | AI | 시간 |
+|---|---|---|---|
+| rules (스스로) | 자기 상자만 | `ai: true`일 때, 하루 상한(`features.aiPerDay`) 안에서 | 5분 |
+| cards (화면) | 못 바꿈 | 못 부름 | 2초 |
+| tools (대화) | 위험 분류대로 승인 | 부를 수 있음 | 대화와 같음 |
+| actions (버튼) | 할 일·기억 가능, 그 밖은 `ctx.use`로 승인 카드를 거침 | 부를 수 있음 | 5분 |
+
+틀이 지키는 것:
+- **한 기능의 고장이 번지지 않습니다.** 오류, 시간 초과, 모양이 틀린 카드는 그 기능의 문제로만 기록하고 앱과 다른 기능은 계속 돕니다. 끄거나 시간이 지난 일이 늦게 돌아와도 저장하거나 말하지 못합니다.
+- **말할 때.** 방해 금지, 조용한 시간, 집중, 대화 중, 시간당 횟수를 `proactive/limiter.js` 하나가 정하고, 그때 못 한 말은 오늘 화면의 소식(최근 20개)으로 남깁니다.
+- **남이 쓴 글.** 기능이 자료·일정·팀 글·사내 연결을 읽으면 그 대화는 오염된 것으로 표시되어 뒤이은 저장에 승인이 붙습니다. 버튼의 `ask`로 대화창에 넘어간 말도 처음부터 그렇게 다룹니다.
+- **찾아보기(`ctx.ai.look`)**는 대화창과 다른 세션에서 읽기 도구만으로 돌고, 사용자가 말을 걸면 물러났다가 나중에 다시 합니다.
+
+## 13. 작업 카드 `work/`
+
+사내 AI가 이어서 개발하는 방법입니다. 사람이 보는 안내는 [일을 맡기는 법](WORKER.md), 사내 AI가 읽는 안내는 [개발 지침](GLM_GUIDE.md)입니다.
+
+- 카드 한 장(`work/cards/F12.json`)에 왜·결과·고칠 수 있는 파일·지킬 것·합격 시험·사람에게 물을 것이 모두 들어 있습니다. 종류는 기능(F), 사내 연결(C), 다듬기(I), 새 카드(N)입니다.
+- `work.cmd start`가 지금 모습을 `work/.snapshot/`에 떠 두고, `check`가 그것과 견주어 **카드에 적힌 파일만 바뀌었는지**부터 봅니다. 그다음 문법, 기능 규칙(`ctx` 밖의 통로·지금 시각·말투), 카드의 약속, 합격 시험, 규격, 전체 시험을 차례로 봅니다. 하나라도 막히면 `done`이 되지 않습니다.
+- 합격 시험은 카드에 자료로 적혀 있고 `work/lib/scenario.js`가 가짜 시계·가짜 AI로 실제 틀을 돌려 확인합니다. `tests/features.test.js`가 끝난 카드의 시험을 앱 시험에도 넣습니다.
+- `work.cmd try`는 앱을 잠깐 켜서 사내 연결의 읽기 도구를 한 번 부르고 **칸 이름과 종류만** 보여 줍니다. 내용은 나오지 않습니다.

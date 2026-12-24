@@ -33,7 +33,7 @@ function loadTools(dir) {
   return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
 }
 
-function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null }) {
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '' }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
@@ -44,8 +44,8 @@ function createRegistry({ getConfig, tools = require('../packs').loadPacks({ ena
   return {
     get: (name) => { const t = tools.get(name) || integrations?.get(name) || features()?.get(name); return t && enabled(t) ? t : null; },
     all: list,
-    // LLM에게는 켜진 도구만 보여준다.
-    specs: () => list().filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+    // LLM에게는 켜진 도구만 보여준다. hint는 지금 상황에서 덧붙일 한마디(이미 자료로 들어온 것을 또 부르지 않게 등).
+    specs: () => list().filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: `${t.description}${hint(t.name)}`, parameters: t.parameters } }))
   };
 }
 

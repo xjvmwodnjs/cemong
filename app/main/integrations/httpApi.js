@@ -196,7 +196,8 @@ async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal,
   const text = await readText(response);
   let value = text;
   try { value = JSON.parse(text); } catch { /* 글 응답도 자료로 보여준다. */ }
-  return { value: at(value, tool.pick), confirmed: Boolean(tool.confirm && at(value, tool.confirm) !== undefined) };
+  // whole은 자동 수집과 기능이 쓴다. pick으로 줄이면 그 밖에 있는 "다음 쪽" 표시가 사라지기 때문이다.
+  return { value: at(value, tool.pick), whole: value, confirmed: Boolean(tool.confirm && at(value, tool.confirm) !== undefined) };
 }
 
 module.exports = {

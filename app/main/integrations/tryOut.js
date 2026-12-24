@@ -14,7 +14,11 @@ async function look({ integrations, sync, spec }) {
     return { ok: r.ok, lines: [`${r.label}: 목록 ${r.total}개, 살펴본 것 ${r.looked}개`, ...r.fields.map((f) => `  ${f.name.padEnd(8)} ${f.filled}개에 값이 있음`), r.total ? (r.ok ? '좋아! 설정 → 사내 연결에서 자동으로 가져오기를 켜면 돼.' : `막힘: ${r.error}`) : '목록이 비어 있어. 자료가 있는 때에 다시 해 봐.', ...(r.note ? [`알아 둘 것: ${r.note}`] : [])] };
   }
   const r = await integrations.readRaw(name, args || {}, { signal });
-  return r.ok ? { ok: true, lines: ['결과의 모양 (내용은 보여주지 않아)', ...shape(r.value).map((l) => `  ${l}`)] } : { ok: false, lines: [`막힘: ${r.error}`] };
+  if (!r.ok && r.status) return { ok: false, lines: [`막힘: ${r.error} (서버가 준 번호 ${r.status})`, `보낸 값의 이름: ${Object.keys(args || {}).join(', ') || '없음'}`, `이 도구의 값: ${r.values || '없음'}`,
+    r.status === 404 ? '주소가 틀렸거나 그 번호의 자료가 없는 것일 수 있어. 목록에서 본 진짜 번호로 불러 봐.' : '값의 이름과 모양(날짜 적는 법, 최대 개수)을 API 문서와 견줘 봐.'] };
+  if (!r.ok) return { ok: false, lines: [`막힘: ${r.error}`, ...(/꼭 필요한 값/.test(r.error) ? [`이렇게 불러: work.cmd try ${name} 이름=값 이름=값`] : [])] };
+  // pick은 대화에서 AI가 볼 부분만 줄인다. 자동 수집과 기능은 여기 보이는 전체를 받는다.
+  return { ok: true, lines: ['결과의 모양 (내용은 보여주지 않아)', ...shape(r.value).map((l) => `  ${l}`), ...(name.startsWith('api_') ? ['자동 수집(sync)의 items, map, page는 이 모양의 맨 위부터 적으면 돼.'] : [])] };
 }
 
 async function tryOut({ app, ...rest }) {

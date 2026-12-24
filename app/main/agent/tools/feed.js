@@ -14,7 +14,7 @@ function snippet(text, query, size = 700) {
 module.exports = [
   {
     name: 'feed_search', label: '먹은 자료 찾기', risk: 'read', pose: 'search', capability: 'feed',
-    description: '사용자가 CE몽에게 먹인 자료(메일, 문서, 대화 글)에서 찾는다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료 목록을 준다.',
+    description: '사용자가 먹인 자료와 자동으로 들어온 메일·문서·대화 글에서 찾는다. 받은 메일을 물으면 이것을 먼저 쓴다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료 목록을 준다.',
     parameters: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } } },
     async run(args, { store }) {
       const limit = Math.min(10, Math.max(1, args.limit || 5));

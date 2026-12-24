@@ -26,6 +26,17 @@ const RULES = [
   [/\bfetch\s*\(|\bprocess\.|\bglobalThis\b|\bset(?:Timeout|Interval)\s*\(/, '통신, 프로세스, 타이머는 쓰지 않아. 사내 연결은 ctx.read, 시각은 rules의 when을 써.'],
   [/아직 만드는 중이야|\/\/ (?:TODO|할 일\s*\d)/, '뼈대의 안내 글이 남아 있어. 다 만들었으면 지워 줘.']
 ];
+// CE몽이 바로 하는 말(ctx.speak)은 '반말|존댓말' 짝이고, 반말은 글말("~한다.")이 아니라 말하듯이 쓴다.
+function lintSpeech(text) {
+  const bad = [];
+  for (const m of text.matchAll(/\bspeak\(\s*(['"`])((?:\\.|(?!\1)[\s\S])*)\1/g)) {
+    const [casual, formal] = m[2].split('|');
+    const line = text.slice(0, m.index).split('\n').length;
+    if (formal === undefined) bad.push([line, "존댓말 짝이 없어. '반말|존댓말'로 적어 줘."]);
+    else if (/[가-힣]다\./.test(casual)) bad.push([line, `반말은 말하듯이 써 줘("나뉜다." 대신 "나뉘어."): ${casual.slice(0, 60)}`]);
+  }
+  return bad;
+}
 function lintFeature(root, feature) {
   const dir = path.join(root, 'app', 'features', feature);
   const bad = [];
@@ -33,6 +44,7 @@ function lintFeature(root, feature) {
     if (!name.endsWith('.js')) { bad.push(`${name}: 기능 폴더에는 .js 파일만 둬.`); continue; }
     const text = fs.readFileSync(path.join(dir, name), 'utf8');
     text.split('\n').forEach((line, i) => { for (const [rx, why] of RULES) if (rx.test(line)) bad.push(`app/features/${feature}/${name}:${i + 1} ${why}`); });
+    for (const [line, why] of lintSpeech(text)) bad.push(`app/features/${feature}/${name}:${line} ${why}`);
     if (text.split('\n').length > 400) bad.push(`${name}: 400줄을 넘었어. 파일을 나눠 줘.`);
   }
   return bad;

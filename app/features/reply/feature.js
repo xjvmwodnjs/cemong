@@ -17,6 +17,8 @@ const REPLY_CUES = [
   'please',
   'let me know'
 ];
+// 이런 말이 있으면 답을 바라는 메일이 아니다.
+const NO_REPLY = /(?:회신|답장|답변|답신)\s*(?:은|는|이|을|를)?\s*(?:필요\s*없|불필요|필요하지\s*않|안\s*하셔도|하지\s*(?:마|않으셔도)|주지\s*않으셔도)|발신\s*전용|no reply (?:is )?(?:needed|required|necessary)|do not reply/;
 
 const DRAFT_ASK = [
   '받은 메일에 보낼 정중한 답장 초안을 작성해 줘.',
@@ -33,7 +35,7 @@ function mailTime(feed) {
 
 function needsReply(feed) {
   const sample = `${feed.title || ''}\n${String(feed.text || '').slice(0, 2000)}`.toLowerCase();
-  return REPLY_CUES.some((cue) => sample.includes(cue));
+  return !NO_REPLY.test(sample) && REPLY_CUES.some((cue) => sample.includes(cue));
 }
 
 function buildListCard(ctx) {

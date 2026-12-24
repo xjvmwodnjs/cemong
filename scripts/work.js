@@ -2,6 +2,7 @@
 // 작업 카드 진행 도구. 사람이든 코딩 에이전트든 같은 순서를 밟는다: 고르기 → 만들기 → 확인 → 끝내기.
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { ROOT, DIR, KINDS, readCards, readState, writeState, waitingFor } = require('../work/lib/cards');
 const { checkCard, filesOf } = require('../work/lib/check');
 const { buildSkeleton } = require('../work/lib/skeleton');
@@ -14,7 +15,8 @@ const SIZE = { S: '작음', M: '보통', L: '큼' };
 const HELP = ['작업 카드 도구', '  work.cmd list            카드 목록과 상태', '  work.cmd next            다음 카드를 골라 시작', '  work.cmd start F05       카드 하나를 시작(뼈대 파일이 생긴다)',
   '  work.cmd show F05        카드 내용 다시 보기', '  work.cmd check           다 됐는지 확인', '  work.cmd done            확인을 지난 카드를 끝냄', '  work.cmd undo [파일]     시작할 때로 되돌리기',
   '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기(답을 적을 파일도 만든다)',
-  '  work.cmd try 도구 [값]   사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기'];
+  '  work.cmd try 도구 [이름=값 …]  사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기',
+  '  work.cmd specs           규격(specs)을 코드에서 다시 만들기(여러 사람의 카드를 합친 뒤)'];
 const kept = (r) => (r.kept ? `\n되돌리기 전 모습은 ${r.kept}에 남겨 뒀어. 사람이 만든 파일이 섞였으면 거기서 꺼내면 돼.` : '');
 const need = (text) => { say(text); process.exitCode = 1; };
 
@@ -58,6 +60,7 @@ function start(c, state) {
     writeState({ ...state, current: c.id, checked: null });
     const file = path.join(ROOT, 'app', 'features', c.feature || '', 'feature.js');
     if (c.make && !fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, buildSkeleton(c)); say(`뼈대를 만들었어: app/features/${c.feature}/feature.js\n`); }
+    else if (c.make) say(`이미 있는 기능에 더하는 카드야: app/features/${c.feature}/feature.js를 이어서 고쳐 줘. 지금 되는 것은 그대로 되어야 해.\n`);
   }
   return show(c);
 }
@@ -116,7 +119,12 @@ const commands = {
     for (const c of mine) { answers.form(c, ROOT); say(`${c.id} ${c.title}`); answers.read(c, ROOT).forEach((x) => say(`  ${x.a ? '✔' : '-'} ${x.q}`)); say(); }
     say('답은 work/answers/(카드 번호).md에 적어 줘. 다 적힌 카드는 work.cmd next가 알아서 시작해.');
   },
-  try: (_cards, _state, _c, name, value) => tryConnection(ROOT, name, value, say, need),
+  specs() {
+    const r = spawnSync(process.execPath, ['scripts/specs.js'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    if (r.status !== 0) return need(`규격을 만들지 못했어.\n${r.stderr || r.stdout || r.error?.message || ''}`);
+    say('규격을 다시 만들었어. 이제 test.cmd를 한 번 돌려 줘.');
+  },
+  try: (_cards, _state, _c, name, values) => tryConnection(ROOT, name, values, say, need),
   new(cards, _state, _c, title) {
     if (!title) return need('이름을 함께 적어 줘. 예: work.cmd new "회의실 비면 알려주기"');
     const n = Math.max(0, ...cards.map((c) => (/^N(\d+)$/.exec(c.id) || [])[1] || 0)) + 1;
@@ -130,13 +138,13 @@ const commands = {
   }
 };
 
-async function main([name = 'help', arg, value]) {
+async function main([name = 'help', arg, ...values]) {
   if (!Object.hasOwn(commands, name)) { say(HELP.join('\n')); if (name !== 'help') process.exitCode = 1; return; }
   const { cards, errors } = readCards();
   for (const e of errors) say(`읽지 못한 카드 ${e.name}: ${e.reason}`);
   const state = readState();
   const c = ['show', 'start'].includes(name) ? cards.find((x) => x.id.toLowerCase() === String(arg || state.current || '').toLowerCase()) : null;
   if (['show', 'start'].includes(name) && !c) { need('그런 카드가 없어. work.cmd list 로 번호를 봐 줘.'); return; }
-  await commands[name](cards, state, c, arg, value);
+  await commands[name](cards, state, c, arg, values);
 }
 main(process.argv.slice(2)).catch((e) => { console.error(e); process.exitCode = 1; });

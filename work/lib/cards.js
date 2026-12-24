@@ -21,6 +21,7 @@ function checkCardFile(c, name) {
   if (!c.files?.length && !c.feature) bad.push('files에 고칠 수 있는 파일을 적어 줘.');
   if (c.feature && !/^[a-z][a-z0-9-]{1,30}$/.test(c.feature)) bad.push('feature는 영문 소문자 폴더 이름이야.');
   if (c.make && !c.make.about) bad.push('make.about에 설정 화면에 보일 설명을 적어 줘.');
+  for (const k of Object.keys(c.make?.box || {})) if (!/^[a-z][a-z0-9-]{0,30}$/.test(k)) bad.push(`make.box의 상자 이름 '${k}'은 영문 소문자로 적어 줘(예: noon-told).`);
   for (const s of c.tests || []) bad.push(...checkScenario(s).map((b) => `tests '${s.name}': ${b}`));
   return bad;
 }

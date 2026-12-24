@@ -10,6 +10,7 @@ const { openStore } = require('../app/main/store/db');
 const { createFeeder } = require('../app/main/ingest/feed');
 const { createSync } = require('../app/main/sync');
 const { readRule } = require('../app/main/sync/rules');
+const { createRegistry } = require('../app/main/agent/registry');
 
 const MAIL = { id: 'inbox', label: '받은 메일', kind: 'mail', from: 'api_mail_list', args: { since: '{since}' }, everyMin: 10, items: 'data.messages', limit: 2,
   map: { id: 'mailId', title: 'subject', from: 'sender.name', at: 'receivedAt' }, detail: { from: 'api_mail_get', args: { mailId: '{id}' }, map: { text: 'body' } } };
@@ -151,4 +152,20 @@ test('시각을 숫자로 두는 곳에는 숫자로 넘긴다', async (t) => {
   assert.equal(ms, +new Date(iso));
   assert.equal(sec, Math.floor(ms / 1000));
   assert.equal(text, `at>${ms}`);
+});
+
+test('자동으로 가져오는 도구에는 자료를 먼저 보라는 말이 붙고, 끄면 사라진다', async (t) => {
+  const cal = { id: 'cal', kind: 'event', from: 'api_cal_list', map: { id: 'no', title: 'name', start: 's' } };
+  const s = setup(t, [MAIL, cal], { on: ['inbox', 'cal'], read: () => mails(0) });
+  const tool = (name) => ({ name, description: '설명', risk: 'external', capability: 'connections', parameters: { type: 'object', properties: {} } });
+  const list = ['api_mail_list', 'api_mail_get', 'api_cal_list', 'api_other'].map(tool);
+  s.config.capabilities.connections = true;
+  const registry = createRegistry({ getConfig: () => s.config, tools: new Map(), integrations: { tools: () => list, get: () => null }, hint: s.sync.hint });
+  const told = () => Object.fromEntries(registry.specs().map(({ function: f }) => [f.name, f.description]));
+  assert.match(told().api_mail_list, /^설명 .*feed_search/);
+  assert.match(told().api_mail_get, /feed_search/);
+  assert.match(told().api_cal_list, /schedule_list/);
+  assert.equal(told().api_other, '설명');
+  s.config.sync.on = [];
+  assert.equal(told().api_mail_list, '설명');
 });

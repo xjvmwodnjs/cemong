@@ -111,6 +111,28 @@ async function buildPrepCard(ctx, ev) {
 module.exports = {
   id: 'meeting', label: '미팅 준비', on: true, needs: ['feed'],
   about: '일정이 연결되어 있으면 회의 10분 전에 관련 자료를 모아서 알려줘.',
+  tools: [
+    {
+      name: 'schedule_list', label: '일정 보기', risk: 'read',
+      description: '자동으로 가져온 회의·일정을 본다("오늘 일정 뭐 있어?", "내일 오후 비어 있어?"). 일정을 물으면 이것을 먼저 쓴다.',
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: '첫날 YYYY-MM-DD. 비우면 오늘' },
+          to: { type: 'string', description: '마지막 날 YYYY-MM-DD. 비우면 from과 같은 날' }
+        }
+      },
+      async run(args, ctx) {
+        const first = ctx.days.key(args.from || ctx.days.today());
+        const last = ctx.days.key(args.to || first);
+        if (!first || !last || last < first) return { ok: false, verified: false, summary: '날짜는 2026-01-05처럼 적어 다시 불러줘.' };
+        const list = (ctx.events({ from: new Date(`${first}T00:00`).toISOString(), to: new Date(`${last}T23:59:59.999`).toISOString() }) || []).slice(0, 50);
+        if (!list.length) return { ok: true, verified: true, summary: '그 사이에 가져온 일정이 없어.', data: '일정 연결이 꺼져 있거나 아직 안 가져온 날일 수 있다. 일정이 없다고 단정하지 말고 그렇게 말할 것.' };
+        const rows = list.map((e) => ({ 날짜: ctx.days.label(e.start), 시작: ctx.days.time(e.start), 끝: e.end ? ctx.days.time(e.end) : '', 제목: e.title, 장소: e.place || '', 참석자: peopleText(e.people) }));
+        return { ok: true, verified: true, summary: `일정 ${rows.length}개를 봤어.`, data: ctx.quote('가져온 일정', JSON.stringify(rows)) };
+      }
+    }
+  ],
   rules: [
     {
       id: 'soon', when: { every: 1 },

@@ -5,20 +5,30 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const LIMIT_MS = 90000;
-const HOW = '도구 이름을 적어 줘. 예: work.cmd try api_mail_list, 값이 있으면 work.cmd try api_mail_list "limit=1", 자동 수집은 work.cmd try sync:mail';
+const HOW = '도구 이름을 적어 줘. 예: work.cmd try api_mail_list, 값이 있으면 work.cmd try api_mail_list limit=1 status=open, 자동 수집은 work.cmd try sync:mail';
 
-function readArgs(value, root) {
+// 값은 "이름=값"을 빈칸으로 나눠 여러 개 적는다. &로 이으면 명령창이 다른 명령으로 읽어 뒤가 사라진다.
+function readArgs(input, root) {
+  const list = (Array.isArray(input) ? input : [input]).filter(Boolean);
+  if (list.length > 1) return Object.assign({}, ...list.map((x) => pair(x)));
+  const value = list[0];
   if (!value) return {};
   // 고객 번호처럼 남기면 안 되는 값은 파일로 받는다. 명령줄에 적으면 기록에 남는다.
   const text = value.startsWith('@') ? fs.readFileSync(path.resolve(root, value.slice(1)), 'utf8').replace(/^\uFEFF/, '').trim() : value.trim();
   if (text.startsWith('{')) return JSON.parse(text);
-  return Object.fromEntries(text.split('&').map((p) => { const [k, ...v] = p.split('='); const t = v.join('='); return [k, /^-?\d+$/.test(t) ? Number(t) : t === 'true' ? true : t === 'false' ? false : t]; }));
+  return Object.assign({}, ...text.split('&').map((p) => pair(p)));
+}
+function pair(text) {
+  const [k, ...v] = text.split('=');
+  if (!k || !v.length) throw new Error('이름=값 모양이 아니야');
+  const t = v.join('=');
+  return { [k]: /^-?\d{1,15}$/.test(t) && String(Number(t)) === t ? Number(t) : t === 'true' ? true : t === 'false' ? false : t };
 }
 
-async function tryConnection(root, name, value, say, need) {
+async function tryConnection(root, name, values, say, need) {
   if (!name || !/^(?:sync:[a-z0-9-]+|(?:api|db|mcp)_[\w-]+)$/.test(name)) return need(HOW);
   let args;
-  try { args = readArgs(value, root); } catch { return need('값은 "limit=1&status=open"처럼 적거나, 파일에 적고 "@tmp\\값.json"처럼 알려 줘.'); }
+  try { args = readArgs(values, root); } catch { return need('값은 limit=1 status=open처럼 빈칸으로 나눠 적거나(빈칸이 든 값은 "word=샘플 일정"), 파일에 적고 "@tmp\\값.json"처럼 알려 줘.'); }
   // 값은 앱의 명령줄이 아니라 환경 값으로 넘긴다. 앱은 읽자마자 지운다.
   const env = { ...process.env, CEMONG_TRY: Buffer.from(JSON.stringify({ name, args })).toString('base64url') };
   delete env.ELECTRON_RUN_AS_NODE;

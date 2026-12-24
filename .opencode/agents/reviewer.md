@@ -2,7 +2,11 @@
 description: 바뀐 내용을 처음 보는 눈으로 검토한다. 고치지 않는다
 mode: primary
 permission:
-  read: allow
+  read:
+    "*": allow
+    "*.env": deny
+    "*.env.*": deny
+    "*auth.json": deny
   glob: allow
   grep: allow
   edit: deny

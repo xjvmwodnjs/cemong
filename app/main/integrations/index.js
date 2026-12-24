@@ -274,7 +274,7 @@ function createIntegrations({
           }
           if (e.kind === 'api') {
             const r = await authed(state, signal, () => (check(), callApi({ fetch: fetchFor(e), entry: oauthEntry(e), tool, args, secrets: secretsFor(e), signal, timeoutMs: entryCallMs(e) })));
-            if (ctx.raw) return r.value;
+            if (ctx.raw) return r.whole;
             state.probed = true;
             setStatus(state, 'ok');
             return toolResult(e, tool, r.value, tool.risk === 'read' || r.confirmed, [...prevKeys, ...keysFor(e)]);

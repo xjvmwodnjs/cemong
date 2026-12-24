@@ -107,7 +107,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
     if (!allowed(r)) return { ok: false, error: NEED_POLICY };
     const d = now();
     const got = await readRaw(r.from, { ...fill(r.args, r, d), ...(r.page?.start === undefined ? {} : { [r.page.arg]: r.page.start }) }, { signal });
-    if (!got.ok) return { ok: false, error: got.error };
+    if (!got.ok) return { ok: false, error: got.values ? `${got.error} sync의 args를 봐 줘. 이 도구의 값: ${got.values}` : got.error };
     const list = at(got.value, r.items);
     if (!Array.isArray(list)) return { ok: false, error: `items '${r.items || '(맨 위)'}' 자리에 목록이 없어. work.cmd try ${r.from} 으로 모양을 봐 줘.` };
     const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
@@ -154,6 +154,13 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
   return {
     poll, preview, due: (d) => due(d).length > 0, calendar,
     reload() { loaded = null; },
+    // 이미 자동으로 가져오는 것을 AI가 사내 서버에 또 묻지 않게, 그 도구의 설명에 붙이는 말.
+    hint(name) {
+      const r = read().rules.find((x) => enabled(x) && (x.from === name || x.detail?.from === name));
+      if (!r) return '';
+      return r.kind === 'event' ? ' [자동으로 가져오는 중] 오늘부터 며칠 안의 일정은 schedule_list로 먼저 본다. 거기 없을 때만 이 도구를 쓴다.'
+        : ` [자동으로 가져오는 중] 새 ${KINDS[r.kind]}은(는) 이미 먹인 자료에 들어와 있다. feed_search로 먼저 찾고, 거기 없는 오래된 것만 이 도구로 읽는다.`;
+    },
     list: () => ({
       items: read().rules.map((r) => { const s = state(r.id); return { id: r.id, label: r.label, kind: r.kind, kindLabel: KINDS[r.kind], everyMin: r.everyMin, from: r.from, enabled: enabled(r), allowed: allowed(r), note: allowed(r) ? s.error : NEED_POLICY, lastAt: s.last ? new Date(s.last).toISOString() : '' }; }),
       errors: read().errors

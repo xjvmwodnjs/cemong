@@ -2,6 +2,7 @@
 // 외부 의존성 없는 연습용 가짜 사내 서버 (REST API + MCP Streamable HTTP).
 // 127.0.0.1에만 열고 모든 데이터는 메모리에만 둔다.
 const http = require('node:http');
+const { answerMail } = require('./fake-corp-mail');
 const crypto = require('node:crypto');
 
 const DEFAULT_PORT = 43100;
@@ -45,7 +46,7 @@ function encodeEucKr(text) {
 }
 
 function createInitialState() {
-  return {
+  return { startedAt: new Date(),
     issues: [
       {
         id: 'ISS-101',
@@ -316,9 +317,10 @@ function createFakeCorpHandler({ token, state, slowMs, timers, getOrigin, autoAp
       return sendJson(res, 200, { ok: true, service: 'fake-corp' });
     }
     if (req.method === 'HEAD' && (pathname === '/api/v1' || pathname === '/api/v1/')) {
-      res.writeHead(200).end();
-      return;
+      return res.writeHead(200).end();
     }
+    const mail = req.method === 'GET' && answerMail(url, state.startedAt);
+    if (mail) return sendJson(res, ...mail);
 
     // 일부러 오류·지연을 내는 연습용 경로
     if (req.method === 'GET' && pathname === '/api/v1/debug/401') {
@@ -357,10 +359,8 @@ function createFakeCorpHandler({ token, state, slowMs, timers, getOrigin, autoAp
         'Content-Type': 'application/json; charset=euc-kr',
         'Content-Length': buf.byteLength
       });
-      res.end(buf);
-      return;
+      return res.end(buf);
     }
-
     // 이슈 목록 조회 (GET)
     if (req.method === 'GET' && pathname === '/api/v1/issues') {
       const items = filterIssues({

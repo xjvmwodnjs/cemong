@@ -5,7 +5,7 @@
 ## 카드로 일하는 순서 (기본)
 
 1. `work.cmd next` (번호가 있으면 `work.cmd start F12`). PowerShell에서는 `.\work.cmd`.
-2. 카드의 "먼저 읽을 것"만 읽는다. 기능 카드는 `docs/FEATURES.md` 하나면 된다.
+2. 카드의 "먼저 읽을 것"만 읽는다. 기능 카드는 `docs/FEATURES.md`, 연결 카드는 `docs/INTEGRATIONS.md` 하나면 된다. 틀의 코드는 읽지 않아도 된다.
 3. 사람의 답이 비어 있으면 한 번에 묻고 `work/answers/(카드 번호).md`에 옮겨 적는다.
 4. "고칠 수 있는 파일"만 고친다.
 5. `work.cmd check`가 모두 통과할 때까지 맨 위의 [고칠 것]부터 고친다. 시험, 카드, 확인 도구는 고치지 않는다.
@@ -19,7 +19,7 @@
 2. 고칠 파일을 연다. 비슷한 기존 파일을 먼저 찾아 그 모양을 따라 한다.
 3. **한 번에 카드 하나**만 한다. 카드에 적힌 파일 밖을 고쳐야 하면 먼저 이유를 말한다.
 4. 테스트를 먼저 추가하거나 고치고, 코드를 고친다.
-5. 설정, 사건, 도구, 화면 창구, 저장 형식, 여는 포트를 바꿨으면 규격을 다시 만든다: `node scripts/specs.js`. Node가 없으면 `ELECTRON_RUN_AS_NODE=1`을 넣고 `runtime\electron.exe scripts/specs.js`. 안 하면 시험이 "규격이 코드와 다르다"며 실패한다.
+5. 설정, 사건, 도구, 화면 창구, 저장 형식, 여는 포트를 바꿨으면 규격을 다시 만든다: `work.cmd specs`. 안 하면 시험이 "규격이 코드와 다르다"며 실패한다.
 6. `test.cmd`를 실행한다(에이전트가 돌릴 때는 CMD는 `set CEMONG_NO_PAUSE=1`, PowerShell은 `$env:CEMONG_NO_PAUSE='1'`을 먼저 해서 끝에 멈추지 않게 한다. 마지막 줄이 `ALL OK`면 통과). 끝부분에서 앱 창이 잠깐 떴다가 스스로 닫힌다. 창을 띄우면 안 되는 상황이면 앞부분만 돌린다: `ELECTRON_RUN_AS_NODE=1`을 넣고 `runtime\electron.exe --test tests/*.test.js`. 실패하면 원인을 고친다. **테스트를 지우거나 느슨하게 만들어 통과시키지 않는다.**
 7. 결과를 보고한다: 바꾼 파일, 테스트 결과 원문, 확인하지 못한 것.
 

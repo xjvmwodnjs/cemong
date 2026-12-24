@@ -16,6 +16,8 @@
  "read": ["docs/SECURITY.md의 PC 도와주기 절","docs/ARCHITECTURE.md의 화면 제어 절"],
  "steps": [
   "policy.json의 locked.computer.mode와 locked.computer.urlHosts를 답대로 적는다. 처음에는 guide를 권한다.",
+  "버튼 찾기, 위치 안내, 화면 글자 읽기는 \"지금 창 글자 읽기\" 권한이 켜져 있어야 된다(기본 꺼짐). 사람에게 설정 → 볼 수 있는 것에서 켜 달라고 부탁한다. 팀 모두 처음부터 켜려면 policy.json의 defaults.capabilities.window를 true로 적는다. drive면 defaults.capabilities.computer도 필요하다.",
+  "그림이나 원격 화면이라 글자가 안 잡히는 창은 \"화면 글자 읽어 줘\"라고 부탁하면 승인받은 그 창만 한 번 읽는다(Windows 내장 글자 인식). 자동으로 계속 찍는 기능은 만들지 않는다.",
   "사람에게 부탁한다: 그 화면을 띄우고 \"지금 창에서 (버튼 이름) 어디 있어?\"라고 물어 본다."
  ],
  "commands": [{"name":"정책 칸이 채워졌나","args":["work/lib/expect.js","policy","locked.computer.mode"]},{"name":"정책 파일 점검","args":["scripts/landing.js","--only=files"]}],
