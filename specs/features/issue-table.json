@@ -1,0 +1,11 @@
+{
+  "id": "issue-table",
+  "label": "이슈를 표로 복사",
+  "about": "팀 이슈를 엑셀에 바로 붙여 넣을 수 있는 표로 복사해 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [],
+  "cards": [{"id": "make", "order": 95}],
+  "actions": ["open", "week"]
+}

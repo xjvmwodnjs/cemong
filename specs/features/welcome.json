@@ -1,0 +1,11 @@
+{
+  "id": "welcome",
+  "label": "처음 온 사람 길잡이",
+  "about": "처음 일주일 동안 CE몽과 친해지는 다섯 가지를 알려줘.",
+  "on": true,
+  "needs": [],
+  "tools": [],
+  "rules": [{"id": "begin", "when": {"event": "app_start"}, "ai": false}],
+  "cards": [{"id": "steps", "order": 5}],
+  "actions": ["check", "close"]
+}

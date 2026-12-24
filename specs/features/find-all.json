@@ -1,0 +1,20 @@
+{
+  "id": "find-all",
+  "label": "한 번에 찾기",
+  "about": "어디에 있는지 몰라도 자료, 할 일, 이슈, 기억에서 한 번에 찾아 줘.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "find_everywhere",
+      "label": "한 번에 찾기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "무엇이 어디 있는지 모를 때 자료, 할 일, 팀 이슈, 팀 지식, 기억을 한 번에 찾는다(\"수율 얘기 어디 있었지?\", \"그때 그 일정 메일\"). 어느 곳인지 분명하면 그곳의 도구를 쓴다.",
+      "parameters": {"type": "object", "required": ["query"], "properties": {"query": {"type": "string", "description": "찾을 낱말. 두세 개까지 띄어 쓴다"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

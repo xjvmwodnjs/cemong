@@ -1,0 +1,24 @@
+{
+  "id": "compare",
+  "label": "자료 비교",
+  "about": "자료 두 개에서 바뀐 곳만 골라 줘. \"지난번 일정표랑 뭐가 달라?\"라고 해 봐.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+    {
+      "name": "feed_compare",
+      "label": "자료 비교",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "먹인 자료 두 개에서 달라진 줄을 찾는다(\"지난번 일정표랑 뭐가 달라?\"). 이름을 모르면 feed_search로 먼저 찾는다. newer만 주면 제목이 가장 비슷한 이전 자료와 견준다.",
+      "parameters": {
+        "type": "object",
+        "required": ["newer"],
+        "properties": {"newer": {"type": "string", "description": "새 자료의 id 또는 제목"}, "older": {"type": "string", "description": "옛 자료의 id 또는 제목"}}
+      }
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}
