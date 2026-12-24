@@ -7,7 +7,7 @@ const { squash } = require('../../ledger/guess');
 const TEXT = { type: 'string' };
 const DAY = { type: 'string', description: 'YYYY-MM-DD' };
 const KIND = { type: 'string', enum: Object.keys(KINDS), description: 'decision 결정, risk 위험, ask 요청, milestone 날짜 있는 일정, result 결과, progress 진행, meeting 회의, note 메모' };
-const PROJECT = { type: 'string', description: '과제 이름이나 id' };
+const PROJECT = { type: 'string', description: '사용자가 말한 과제 이름 그대로, 또는 id. 맞는 과제가 여럿이면 도구가 알려 주니 짐작해서 이름을 채우지 않는다' };
 const DATE_FIX = '날짜는 YYYY-MM-DD로 적을 것.';
 const bad = (summary) => ({ ok: false, verified: false, summary });
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
@@ -63,7 +63,7 @@ module.exports = [
   },
   {
     name: 'project_read', label: '과제 읽기', risk: 'read', capability: 'team',
-    description: '과제 하나의 목표, 일정, 열린 위험과 요청, 최근 기록을 읽는다. 과제가 어떻게 되고 있는지 답할 때 쓴다.',
+    description: '과제 하나의 목표, 일정, 열린 위험과 요청, 최근 기록을 읽는다. 과제가 어떻게 되고 있는지 답할 때 쓴다. [ ] 안의 번호는 project_update에만 쓰고 답에는 적지 않는다.',
     parameters: { type: 'object', required: ['project'], properties: { project: PROJECT, limit: { type: 'integer', description: '기록 수 (기본 20, 최대 60)' } } },
     async run(args, ctx) {
       const { ledger, error } = open(ctx);
@@ -81,7 +81,7 @@ module.exports = [
   },
   {
     name: 'project_search', label: '과제 기록 찾기', risk: 'read', pose: 'search', capability: 'team',
-    description: '팀 보관함의 기록을 찾는다. "그때 왜 그렇게 정했지", "열린 요청 보여줘"에 쓴다. query는 짧은 낱말 하나나 둘.',
+    description: '팀 보관함의 기록을 찾는다. "그때 왜 그렇게 정했지", "열린 요청 보여줘"에 쓴다. query는 짧은 낱말 하나나 둘. [ ] 안의 번호는 project_update에만 쓰고 답에는 적지 않는다.',
     parameters: { type: 'object', properties: { query: TEXT, project: PROJECT, kind: KIND, status: { type: 'string', enum: ['open', 'done'] }, from: DAY, to: DAY, limit: { type: 'integer', description: '기본 20, 최대 50' } } },
     async run(args, ctx) {
       const { ledger, error } = open(ctx);
@@ -135,7 +135,7 @@ module.exports = [
   },
   {
     name: 'project_log', label: '과제에 기록 남기기', risk: 'external', capability: 'team',
-    description: '과제에 업무 기록을 남긴다. 사용자가 남기자고 했을 때만 쓴다. 사실만 담백한 업무체로 쓰고, 서로 다른 일은 나눠 여러 개로 넣는다. 사람 이름과 연락처는 쓰지 않는다. 원문을 통째로 붙이지 않는다.',
+    description: '과제에 업무 기록을 남긴다. 사용자가 남기자고 했을 때만 쓴다. 사용자의 말에 맞는 과제가 둘 이상이면 하나를 고르지 말고 어느 과제인지 먼저 묻는다. 사실만 담백한 업무체로 쓰고, 서로 다른 일은 나눠 여러 개로 넣는다. 사람 이름과 연락처는 쓰지 않는다. 원문을 통째로 붙이지 않는다.',
     parameters: { type: 'object', required: ['project', 'records'], properties: { project: PROJECT, records: { type: 'array', description: '1~10개', items: { type: 'object', required: ['kind', 'title'], properties: { kind: KIND, title: { type: 'string', description: '60자 이내 한 줄' }, text: { type: 'string', description: '배경, 근거, 영향' }, due: DAY, day: { type: 'string', description: '있었던 날. 비우면 오늘' } } } } } },
     async preview(args, ctx) {
       const ledger = need(ctx);

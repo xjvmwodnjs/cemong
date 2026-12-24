@@ -263,7 +263,9 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const managers = Array.isArray(patch.managers) ? [...new Set(patch.managers.map((v) => String(v).trim()).filter((v) => /^[A-Za-z0-9_-]{4,64}$/.test(v)))].slice(0, 50) : old.managers;
     const months = patch.keepMonths === undefined ? old.keepMonths : Math.trunc(Number(patch.keepMonths));
     if (!Number.isInteger(months) || months < 0 || months > 240) return fail('보존 기간은 0~240개월 사이로 적어 줘. 0이면 지우지 않아.');
-    const next = { schema: 1, name: patch.name === undefined ? old.name : wash(String(patch.name), new Map()).slice(0, 60).trim(), managers: managers.length ? managers : [me()], keepMonths: months };
+    const now2 = managers.length ? managers : [me()];
+    const former = [...new Set([...old.managers, ...(old.former || [])])].filter((v) => !now2.includes(v)).slice(0, 50);
+    const next = { schema: 1, name: patch.name === undefined ? old.name : wash(String(patch.name), new Map()).slice(0, 60).trim(), managers: now2, keepMonths: months, ...(former.length ? { former } : {}) };
     try {
       await storage.writeInfo(`${JSON.stringify(next, null, 2)}\n`);
       await run();

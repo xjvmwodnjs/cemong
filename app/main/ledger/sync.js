@@ -114,13 +114,18 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
   }
 
   async function info(storage) {
+    const text = await storage.readInfo();
     let value = null;
-    try { value = JSON.parse(await storage.readInfo() || 'null'); } catch { /* 깨진 설정은 없는 것으로 본다 */ }
-    const ids = Array.isArray(value?.managers) ? value.managers.filter((v) => typeof v === 'string').slice(0, 50) : [];
+    try { value = JSON.parse(text || 'null'); } catch { /* 깨진 설정 */ }
+    // 파일이 사라지거나 깨졌으면 마지막으로 본 설정을 그대로 쓴다. 비었다고 보면 관리자가 지운 기록이 잠깐 되살아난다.
+    if (!value && cache.meta('info')?.managers.length) return null;
+    const idList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []);
+    const ids = idList(value?.managers);
+    const former = idList(value?.former).filter((v) => !ids.includes(v)); // 물러난 관리자. 예전에 지우고 가린 것이 되살아나지 않게 기억한다
     const keep = Number.isInteger(value?.keepMonths) && value.keepMonths >= 0 && value.keepMonths <= 240 ? value.keepMonths : 0;
-    const next = { schema: 1, name: typeof value?.name === 'string' ? value.name.slice(0, 60) : '', managers: ids, keepMonths: keep };
+    const next = { schema: 1, name: typeof value?.name === 'string' ? value.name.slice(0, 60) : '', managers: ids, keepMonths: keep, ...(former.length ? { former } : {}) };
     cache.setMeta('info', next);
-    return cache.setManagers(ids);
+    return cache.setManagers([...ids, ...former]);
   }
 
   // 한 번에 하나만 돈다. 도는 중에 또 부르면 끝난 뒤 한 번 더 돈다(방금 적은 것이 빠지지 않게).

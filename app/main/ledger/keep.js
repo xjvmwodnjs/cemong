@@ -10,7 +10,9 @@ function expired({ cache, root, now, keepMonths = 0, author }) {
   const events = (id) => cache.eventsOf(id).filter((e) => e.set && (!author || e.author === author)).map((e) => e.id);
   const list = (projects) => cache.records({ ...(projects ? { projects } : {}), ...(author ? { author } : {}), hidden: true, limit: 1000000 }).items;
   const reported = list().filter((r) => r.hidden === 'privacy' && ago(r.hiddenAt) >= REPORT_DAYS);
-  const out = { ids: reported.flatMap((r) => events(r.id)), reports: reported.length, projects: 0, records: 0 };
+  // 관리자가 지웠는데 쓴 사람의 CE몽이 아직 내용을 지우지 않은 것
+  const erased = cache.erased().filter((id) => !cache.record(id)).map((id) => cache.eventsOf(id).filter((e) => e.set && e.op !== 'record.erase' && (!author || e.author === author)).map((e) => e.id)).filter((ids) => ids.length);
+  const out = { ids: [...reported.flatMap((r) => events(r.id)), ...erased.flat()], reports: reported.length, erased: erased.length, projects: 0, records: 0 };
   if (!(keepMonths > 0)) return out;
   // 끝난 과제에서 마지막 움직임이 그만큼 지난 것. 진행 중인 과제는 오래돼도 남긴다.
   const last = new Map(cache.totals().map((t) => [t.project, t.lastAt]));

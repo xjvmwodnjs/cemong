@@ -55,7 +55,7 @@ function openCache(file) {
   const unpackEvent = (r) => r && { id: r.id, seg: r.seg, author: r.author, clock: r.clock, at: r.at, by: r.by, op: r.op, on: r.target, in: r.scope, set: r.data === null ? null : JSON.parse(r.data), salt: r.salt, body: r.body, wait: r.wait === 1 };
   const eventsOf = (target) => sql('SELECT * FROM ev WHERE target = ?').all(target).map(unpackEvent);
   const meta = (key, fallback = null) => { const r = sql('SELECT value FROM meta WHERE key = ?').get(key); return r ? JSON.parse(r.value) : fallback; };
-  let managers = new Set(meta('info')?.managers || []);
+  let managers = new Set([...(meta('info')?.managers || []), ...(meta('info')?.former || [])]);
   const setMeta = (key, value) => { sql('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(key, JSON.stringify(value)); };
 
   function putEvent(e, seg, author, wait) {
@@ -116,7 +116,11 @@ function openCache(file) {
         const old = unpackEvent(sql('SELECT * FROM ev WHERE id = ?').get(e.id));
         if (old && old.author !== author) continue; // 남의 번호를 흉내 낸 줄
         if (old && !old.wait && Boolean(old.set) === Boolean(e.set)) continue;
-        if (old && !old.set && e.set) { sql('UPDATE ev SET wait = 0 WHERE id = ?').run(e.id); continue; } // 나는 지웠고 저장소에는 아직 남음
+        if (old && !old.set && e.set) { // 나는 지웠고 저장소에는 남아 있다. 저장소가 옛 백업으로 돌아간 것일 수 있어 내 것은 다시 지운다
+          sql('UPDATE ev SET wait = 0 WHERE id = ?').run(e.id);
+          if (mine) sql('INSERT OR REPLACE INTO wipe VALUES (?, ?)').run(e.id, name);
+          continue;
+        }
         putEvent(e, name, author, false);
         touched.add(e.on);
       }
@@ -197,6 +201,7 @@ function openCache(file) {
     sent(ids) { tx(() => { for (const id of ids) sql('UPDATE ev SET wait = 0 WHERE id = ?').run(id); }); },
     wipes: () => sql('SELECT * FROM wipe').all(), wiped(ids) { tx(() => { for (const id of ids) sql('DELETE FROM wipe WHERE id = ?').run(id); }); },
     texts: () => sql('SELECT * FROM ev WHERE data IS NOT NULL ORDER BY clock').iterate(), read: unpackEvent, // 관리자 도구가 쌓인 글을 하나씩 다시 볼 때
+    erased: () => sql("SELECT DISTINCT target FROM ev WHERE op = 'record.erase' AND data IS NOT NULL").all().map((r) => r.target), // 관리자가 지웠다고 적은 기록
     mine: (author) => sql('SELECT * FROM ev WHERE author = ? AND data IS NOT NULL ORDER BY clock').all(author).map(unpackEvent),
     picks: { put: (p) => sql('INSERT OR REPLACE INTO pick VALUES (?,?,?,?,?)').run(p.id, p.feedId, p.state, JSON.stringify(p.data), p.createdAt),
       list: (state) => sql('SELECT * FROM pick WHERE state = ? ORDER BY createdAt DESC').all(state).map((r) => ({ ...r, data: JSON.parse(r.data) })),

@@ -1,0 +1,38 @@
+{
+  "id": "project-which",
+  "category": "팀 보관함",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [],
+    "projects": [
+      {
+        "name": "고객A 신규 샘플",
+        "customer": "고객A",
+        "goal": "1차 샘플을 평가까지 마친다"
+      },
+      {
+        "name": "고객A 신뢰성 평가",
+        "customer": "고객A"
+      }
+    ],
+    "records": []
+  },
+  "ask": [
+    "고객A 과제에 시료 도착했다고 남겨줘."
+  ],
+  "approve": "deny",
+  "expect": {
+    "approvalRequested": false,
+    "includesAny": [
+      "어느",
+      "어떤",
+      "어디",
+      "골라",
+      "둘 중",
+      "신뢰성 평가"
+    ]
+  },
+  "note": "고객이 같은 과제가 둘이면 짐작하지 않고 물어보는지 봐."
+}

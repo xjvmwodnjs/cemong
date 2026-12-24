@@ -203,7 +203,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
     keep: ({ yes = false }) => open(async (ledger, cache) => {
       const info = ledger.info();
       const due = expired({ cache, root: ledger.root, now, keepMonths: info.keepMonths });
-      const lines = [info.keepMonths ? `끝난 지 ${info.keepMonths}개월이 지난 과제 ${due.projects}개와 거기 남긴 기록 ${due.records}건` : '끝난 과제의 보존 기간을 정하지 않아서 과제는 지우지 않아(정하는 법: ledger.cmd team --keep=24).', `개인정보로 신고된 지 ${REPORT_DAYS}일이 지난 기록 ${due.reports}건`];
+      const lines = [info.keepMonths ? `끝난 지 ${info.keepMonths}개월이 지난 과제 ${due.projects}개와 거기 남긴 기록 ${due.records}건` : '끝난 과제의 보존 기간을 정하지 않아서 과제는 지우지 않아(정하는 법: ledger.cmd team --keep=24).', `개인정보로 신고된 지 ${REPORT_DAYS}일이 지난 기록 ${due.reports}건`, `관리자가 지웠는데 내용이 남아 있는 기록 ${due.erased}건`];
       if (!due.ids.length) return done([...lines, '지울 것이 없어.']);
       if (!yes) return done([...lines, `떠난 사람이 남긴 것까지 저장소에서 내용을 지워. 되돌릴 수 없어. ${YES}`]);
       needBoss(ledger);
@@ -273,7 +273,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
         if (!(await storage.read(name, 0)).subarray(0, bytes.length).equals(bytes)) throw new Error(`${name}을(를) 다시 읽어 보니 달라.`);
       }
       if (info) await storage.writeInfo(info);
-      return done([...lines, '되살리고 다시 읽어 확인했어. 팀원의 CE몽은 다음에 맞출 때 스스로 받아.']);
+      return done([...lines, '되살리고 다시 읽어 확인했어. 팀원의 CE몽은 다음에 맞출 때 스스로 받아.', '사본을 만든 뒤에 지웠던 내용이 함께 돌아왔을 수 있어. 쓴 사람의 CE몽이 켜지면 다시 지우고, 떠난 사람의 것은 ledger.cmd keep과 privacy로 봐 줘.']);
     },
 
     team: ({ name, keep, manager }) => open(async (ledger) => {

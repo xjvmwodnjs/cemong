@@ -6,7 +6,7 @@
  "size": "M",
  "order": 207,
  "why": "사내 모델에 맞게 지시문을 조금씩 고치면 틀린 답이 줄어든다.",
- "result": "우리 팀 질문의 점수가 오르고, 원래 30문항의 점수는 떨어지지 않는다.",
+ "result": "우리 팀 질문의 점수가 오르고, 원래 35문항의 점수는 떨어지지 않는다.",
  "files": ["app/main/llm/persona.js","tests/**","docs/EVAL.md"],
  "read": ["docs/EVAL.md","app/main/llm/persona.js"],
  "steps": [

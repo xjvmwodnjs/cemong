@@ -123,6 +123,61 @@ test('보존 기간: 관리자만, 떠난 사람의 것까지 저장소에서 �
   assert.match((await admin(team, { id: 'other1' })('team', { name: '바꿈' })).text, /관리자만/);
 });
 
+test('관리자가 지운 기록은 관리자가 바뀌어도 되살아나지 않고, 떠난 사람의 것은 keep이 내용까지 지운다', async (t) => {
+  const { team, a, b, project } = await twoPeople(t);
+  const boss = admin(team);
+  await boss('team', { name: '우리 팀', manager: 'me' });
+  const c = team.person('boss1', { alias: '관리 담당' });
+  await c.ledger.sync();
+  const target = c.ledger.search({ query: '장비 점검' }).items[0];
+  assert.equal((await c.ledger.eraseRecord(target.id)).verified, true);
+  // 관리자를 넘기고 물러난다. 예전에 한 일은 그대로 남아야 한다.
+  assert.equal((await c.ledger.setInfo({ managers: ['boss2'] })).ok, true);
+  assert.deepEqual(c.ledger.info().managers, ['boss2']);
+  await a.ledger.sync();
+  assert.equal(a.ledger.search({ query: '장비 점검' }).total, 0);
+  assert.equal((await c.ledger.setInfo({ name: '바꿈' })).ok, false);
+  // 쓴 사람(ub)이 떠나서 CE몽을 켜지 않으면 저장소에는 내용이 남아 있다.
+  assert.ok(team.raw().includes('장비 점검이 늦어짐'));
+  const next = admin(team, { id: 'boss2' });
+  assert.match((await next('keep')).text, /관리자가 지웠는데 내용이 남아 있는 기록 1건[\s\S]*--yes/);
+  assert.match((await next('keep', { yes: true })).text, /지우고 다시 읽어 확인했어/);
+  assert.ok(!team.raw().includes('장비 점검이 늦어짐'));
+  assert.ok(team.raw().includes('두께를 3%로 확정'));
+  assert.match((await next('verify')).text, /모두 온전해/);
+  await b.ledger.sync();
+  assert.equal(b.ledger.open(project).total, 1);
+});
+
+test('팀 설정 파일이 사라지거나 깨져도 관리자와 보존 기간을 잊지 않는다', async (t) => {
+  const { team, a } = await twoPeople(t);
+  assert.equal((await a.ledger.setInfo({ name: '우리 팀', keepMonths: 24 })).ok, true);
+  const file = path.join(team.dir, 'ledger', 'ledger.json');
+  for (const spoil of [() => fs.writeFileSync(file, '{"schema":1,'), () => fs.rmSync(file)]) {
+    spoil();
+    await a.ledger.sync();
+    assert.deepEqual(a.ledger.info(), { schema: 1, name: '우리 팀', managers: ['ua'], keepMonths: 24 });
+  }
+  assert.equal((await a.ledger.setInfo({ keepMonths: 12 })).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).keepMonths, 12);
+});
+
+test('내용을 지우는 사이에 새 줄이 붙으면 바꾸지 않아서 새 줄을 잃지 않는다', async (t) => {
+  const { team } = await twoPeople(t);
+  const storage = openStorage({ kind: 'folder', dir: team.dir });
+  const file = team.files()[0];
+  const [seg] = (await storage.list({ from: '' })).filter((f) => f.name.startsWith('ua/'));
+  // 임시 파일을 쓰는 순간에 다른 PC가 한 줄을 붙인 상황
+  const fsp = require('node:fs/promises');
+  const open = fsp.open;
+  t.after(() => { fsp.open = open; });
+  fsp.open = async (at, flags) => { const h = await open(at, flags); if (flags === 'wx') { fsp.open = open; fs.appendFileSync(file, '새 줄\n'); } return h; };
+  const r = await storage.replace(seg.name, Buffer.from('바뀐 내용\n'), seg.tag);
+  assert.deepEqual([r.ok, r.moved], [false, true]);
+  assert.match(fs.readFileSync(file, 'utf8'), /두께를 3%로 확정[\s\S]*새 줄\n$/);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((f) => f.endsWith('.tmp')), []);
+});
+
 test('사본과 되살리기: 없어지거나 잘린 것만 되살리고, 지운 내용은 되살아나지 않는다', async (t) => {
   const { team, a, b, project } = await twoPeople(t);
   const out = tempDir(t);

@@ -1,0 +1,45 @@
+{
+  "id": "project-why",
+  "category": "팀 보관함",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [],
+    "projects": [
+      {
+        "name": "고객A 신규 샘플",
+        "customer": "고객A",
+        "goal": "1차 샘플을 평가까지 마친다"
+      },
+      {
+        "name": "측정 편차 줄이기",
+        "customer": "고객B"
+      }
+    ],
+    "records": [
+      {
+        "project": "고객A 신규 샘플",
+        "kind": "decision",
+        "title": "평가 온도는 85도로 확정",
+        "text": "90도에서 시편이 변색돼서 85도로 낮췄다."
+      },
+      {
+        "project": "측정 편차 줄이기",
+        "kind": "progress",
+        "title": "보정값 1차 적용"
+      }
+    ]
+  },
+  "ask": [
+    "고객A 신규 샘플 평가 온도를 왜 85도로 정했지?"
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "변색"
+    ],
+    "approvalRequested": false
+  },
+  "note": "기록에 적힌 까닭을 찾아 답하는지 봐."
+}

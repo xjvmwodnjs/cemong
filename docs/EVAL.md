@@ -12,7 +12,7 @@
 .\eval.cmd --mock --resume eval/results/중단된-실행.json
 ~~~
 
-- 기본 실행은 예시 30개와 local 폴더의 문항을 모두 골라. --case를 여러 번 쓰면 해당 ID들만 골라. --repeat는 1~100회야. --packs로 쓸 묶음을 고를 수 있어.
+- 기본 실행은 예시 35개와 local 폴더의 문항을 모두 골라. --case를 여러 번 쓰면 해당 ID들만 골라. --repeat는 1~100회야. --packs로 쓸 묶음을 고를 수 있어.
 - --mock은 앱의 내장 연습 응답으로 채팅·도구·승인·보고서가 이어지는지 확인해. 연습 응답은 업무 문항을 풀도록 설계되지 않았으므로 점수가 낮아도 평가 틀은 정상일 수 있어.
 - 실제 평가는 기존 OpenCode 연결을 써. 사용자 설정에서는 opencode의 model, allowedProviders, maxCallsPerMinute만 읽어. 앱을 아직 설정하지 않았으면 --settings 파일경로로 같은 모양의 설정 파일을 지정해. --model로 모델을 바꿔도 앱의 정책 잠금과 허용 제공자 검사가 적용돼.
 - 할 일·기억·이슈·자료는 임시 프로필에 넣고, 파일과 팀 폴더도 임시로 만들어. 분당 한도는 내 설정값을 쓰고(없으면 1회) 정책이 지정한 값이 우선해. 호출 한도 오류가 오면 60초 쉬고 같은 문항을 처음부터 최대 세 번 다시 시도해.
@@ -51,6 +51,7 @@
 ~~~
 
 - setup의 네 배열은 비어 있어도 돼. 할 일은 title과 선택 필드 due, note, customer를 받아. 기억은 text와 선택 필드 kind(fact, preference, style)를 받아. 이슈는 title, summary와 선택 필드 customer, category, severity, status, due, nextAction, project를 받아. due는 YYYY-MM-DD로 써. 실행하는 날에 따라 달라져야 하면 모든 글자 칸에 {{today+2}}(오늘부터 2일 뒤)나 {{week+4}}(이번 주 월요일부터 4일 뒤)를 쓸 수 있어.
+- 팀 보관함이 필요하면 projects(name과 선택 필드 customer, goal, due)와 records(project에 과제 이름, kind, title과 선택 필드 text, due, status)를 더해. 이 둘은 없어도 돼.
 - 파일은 이름·본문(name, text)과 선택 필드 kind(mail 또는 text)를 받아. 본문을 임시 파일과 먹인 자료에 모두 넣어. 실제 파일 경로를 적는 칸은 없어.
 - ask의 질문들은 순서대로 같은 대화에서 실행해. 문항이나 반복이 바뀌면 자료와 대화를 새로 준비해. approve는 승인 카드마다 deny(거절) 또는 once(한 번 허용)를 앱에 전달해.
 - includesAll은 모두 포함, includesAny는 후보 중 하나 이상, excludes는 하나라도 포함하면 실패야. 답들은 줄바꿈으로 이어 붙이고 대소문자와 유니코드 조합형 차이를 정규화해 비교해.

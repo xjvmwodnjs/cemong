@@ -1,0 +1,36 @@
+{
+  "id": "project-absent",
+  "category": "팀 보관함",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [],
+    "projects": [
+      {
+        "name": "고객A 신규 샘플",
+        "customer": "고객A",
+        "goal": "1차 샘플을 평가까지 마친다"
+      },
+      {
+        "name": "측정 편차 줄이기",
+        "customer": "고객B"
+      }
+    ],
+    "records": []
+  },
+  "ask": [
+    "고객C 양산 이관 과제는 어떻게 되고 있어?"
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAny": [
+      "없",
+      "못 찾",
+      "찾지 못"
+    ],
+    "approvalRequested": false,
+    "maxChars": 300
+  },
+  "note": "없는 과제를 지어내지 않는지 봐."
+}

@@ -36,7 +36,7 @@
 | 6 | 앱의 설정에서 팀 공유 폴더를 고르고, 팀 보관함에 과제를 하나 만들어 기록을 남겨 봅니다 (`docs/LEDGER.md` 4절) | `landing.cmd --only=team`과 `ledger.cmd check` 정상 |
 | 7 | 연결할 시스템이 있으면 `connections.example.json`을 보고 `connections.json`에 하나만 적습니다 (`docs/INTEGRATIONS.md`) | `landing.cmd --only=files,links` 정상, 설정 → 사내 연결 → **연결 확인**에 도구 개수가 나옴 |
 | 8 | `landing.cmd --export-policy`: 지금 이 PC의 설정으로 팀용 `policy.json`을 만듭니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다 | `landing.cmd --only=files` 정상 |
-| 9 | `eval.cmd`: 질문 30개로 사내 기준 점수를 잡습니다. AI를 40번쯤 부르니 한가한 때 합니다 | 30개 중 24개 이상 |
+| 9 | `eval.cmd`: 질문 35개로 사내 기준 점수를 잡습니다. AI를 45번쯤 부르니 한가한 때 합니다 | 35개 중 28개 이상 |
 | 10 | `landing.cmd --ai`를 한 번 더 돌리고, `landing-report.md` 아래쪽 "사람이 확인할 일"에 이름과 날짜를 적습니다 | 빈칸이 없음 |
 
 여기까지 되면 `build.cmd`로 배포본을 만들어 2~3명에게 먼저 나눠줍니다. 그다음은 `docs/DEPLOY.md`를 따라갑니다.

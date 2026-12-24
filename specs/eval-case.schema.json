@@ -69,6 +69,36 @@
             "required": ["name", "text"],
             "additionalProperties": false
           }
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"type": "string", "pattern": "\\S"},
+              "customer": {"type": "string"},
+              "goal": {"type": "string"},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "string", "pattern": "^\\{\\{(?:today|week)(?:[+-]\\d{1,3})?\\}\\}$"}]}
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {"type": "string", "pattern": "\\S"},
+              "kind": {"enum": ["progress", "decision", "result", "meeting", "note", "risk", "ask", "milestone"]},
+              "title": {"type": "string", "pattern": "\\S"},
+              "text": {"type": "string"},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "string", "pattern": "^\\{\\{(?:today|week)(?:[+-]\\d{1,3})?\\}\\}$"}]},
+              "status": {"enum": ["open", "done"]}
+            },
+            "required": ["project", "kind", "title"],
+            "additionalProperties": false
+          }
         }
       },
       "required": ["todos", "memories", "issues", "files"],
@@ -103,5 +133,5 @@
   "required": ["id", "category", "ask", "approve", "note", "setup", "expect"],
   "additionalProperties": false,
   "x-cemong-check": "eval-case",
-  "x-cemong-sources": {"scripts/eval-rules.js": "09e9954b761268c3e42731867d73e70de6923068d7fbba5f1615c0f4927305cc"}
+  "x-cemong-sources": {"scripts/eval-rules.js": "a4a6adb3928342c7607622d4c3ab4bf056a080928dc320d5be6f256e860857ab"}
 }

@@ -4,14 +4,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { isValidDate } = require('../app/main/team/schema');
+const { KINDS } = require('../app/main/ledger/schema');
 
 const arrays = ['includesAny', 'includesAll', 'excludes', 'toolsCalled', 'toolsNotCalled'];
 const setupFields = {
   todos: ['title', 'due', 'note', 'customer'],
   memories: ['text', 'kind'],
   issues: ['title', 'summary', 'customer', 'category', 'severity', 'status', 'due', 'nextAction', 'project'],
-  files: ['name', 'text', 'kind']
+  files: ['name', 'text', 'kind'],
+  projects: ['name', 'customer', 'goal', 'due'],
+  records: ['project', 'kind', 'title', 'text', 'due', 'status']
 };
+const later = new Set(['projects', 'records']); // 팀 보관함이 생긴 뒤의 칸. 예전 문항에는 없어도 된다
 const string = (v) => typeof v === 'string' && Boolean(v.trim());
 const strings = (v) => Array.isArray(v) && v.every(string);
 const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -27,7 +31,7 @@ function validateCase(c) {
   check(typeof c.note === 'string', 'note');
   check(keys(c.setup, Object.keys(setupFields)), 'setup');
   for (const [group, fields] of Object.entries(setupFields)) {
-    const rows = c.setup[group];
+    const rows = c.setup[group] ?? (later.has(group) ? [] : undefined);
     check(Array.isArray(rows), `setup.${group}`);
     for (const row of rows) {
       check(keys(row, fields) && Object.values(row).every((v) => typeof v === 'string'), `setup.${group}`);
@@ -43,6 +47,13 @@ function validateCase(c) {
         check(['high', 'mid', 'low'].includes(row.severity ?? 'mid'), 'setup.issues.severity');
         check(['open', 'waiting', 'closed'].includes(row.status ?? 'open'), 'setup.issues.status');
         check(row.due === undefined || isValidDate(row.due), 'setup.issues.due');
+      }
+      if (group === 'projects') check(row.due === undefined || isValidDate(row.due), 'setup.projects.due');
+      if (group === 'records') {
+        check((c.setup.projects || []).some((p) => p.name === row.project), 'setup.records.project');
+        check(Object.hasOwn(KINDS, row.kind) && string(row.title), 'setup.records');
+        check(row.due === undefined ? row.kind !== 'milestone' : isValidDate(row.due), 'setup.records.due');
+        check(['open', 'done'].includes(row.status ?? 'open'), 'setup.records.status');
       }
       if (group === 'todos') check(row.due === undefined || isValidDate(row.due), 'setup.todos.due');
     }

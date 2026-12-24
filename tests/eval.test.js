@@ -19,16 +19,18 @@ const { TEXT } = require('../app/main/opencode/errors');
 const cases = path.join(__dirname, '../eval/cases');
 const first = validateCase(JSON.parse(fs.readFileSync(path.join(cases, 'approval-deny.json'), 'utf8')));
 
-test('예시 문항 30개를 읽고 형식 오류와 파일 경로를 거절한다', () => {
+test('예시 문항 35개를 읽고 형식 오류와 파일 경로를 거절한다', () => {
   const examples = fs.readdirSync(cases).filter((name) => name.endsWith('.json'))
     .map((name) => validateCase(JSON.parse(fs.readFileSync(path.join(cases, name), 'utf8'))));
-  assert.equal(new Set(examples.map((c) => c.id)).size, 30);
+  assert.equal(new Set(examples.map((c) => c.id)).size, 35);
   const invalid = [
     { ask: [] }, { approve: 'session' }, { expect: { maxChars: -1 } },
     { expect: { includeAll: ['오타'] } }, { expect: { includesAll: [''] } },
     { setup: { ...first.setup, files: [{ name: '../밖.txt', text: '가상' }] } },
     { setup: { ...first.setup, files: [{ name: 'NUL.txt', text: '가상' }] } },
-    { setup: { ...first.setup, issues: [{ title: '가상', summary: '가상', due: '2027-02-29' }] } }
+    { setup: { ...first.setup, issues: [{ title: '가상', summary: '가상', due: '2027-02-29' }] } },
+    { setup: { ...first.setup, records: [{ project: '없는 과제', kind: 'note', title: '가상' }] } },
+    { setup: { ...first.setup, projects: [{ name: '과제' }], records: [{ project: '과제', kind: 'milestone', title: '날짜 없음' }] } }
   ];
   for (const fields of invalid) assert.throws(() => validateCase({ ...first, ...fields }), /문항 형식/);
 });

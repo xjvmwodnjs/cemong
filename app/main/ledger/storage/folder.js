@@ -51,9 +51,14 @@ function createFolderStorage({ dir }) {
     const handle = await retry(() => fs.open(file, flags));
     try { await handle.writeFile(bytes); await retry(() => handle.sync()); } finally { await handle.close(); }
   }
-  async function swap(file, bytes) { // 임시 파일에 다 쓴 뒤 바꿔치기해서, 읽는 쪽이 반쪽 파일을 보지 않게 한다
+  async function swap(file, bytes, still = async () => true) { // 임시 파일에 다 쓴 뒤 바꿔치기해서, 읽는 쪽이 반쪽 파일을 보지 않게 한다. still은 바꾸기 직전에 한 번 더 묻는 것
     const temp = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
-    try { await write(temp, bytes, 'wx'); await retry(() => fs.rename(temp, file)); } catch (error) { await fs.rm(temp, { force: true }).catch(() => {}); throw error; }
+    try {
+      await write(temp, bytes, 'wx');
+      if (!(await still())) { await fs.rm(temp, { force: true }); return false; }
+      await retry(() => fs.rename(temp, file));
+      return true;
+    } catch (error) { await fs.rm(temp, { force: true }).catch(() => {}); throw error; }
   }
 
   return {
@@ -91,9 +96,8 @@ function createFolderStorage({ dir }) {
     async replace(name, bytes, tag) {
       await prepare(name);
       const file = fileOf(name);
-      const stat = await statOf(file);
-      if (!stat || tagOf(stat) !== tag) return { ok: false, moved: true };
-      await swap(file, bytes);
+      const same = async () => { const stat = await statOf(file); return Boolean(stat) && tagOf(stat) === tag; };
+      if (!(await same()) || !(await swap(file, bytes, same))) return { ok: false, moved: true };
       const after = await fs.stat(file);
       return { ok: true, size: after.size, tag: tagOf(after) };
     },

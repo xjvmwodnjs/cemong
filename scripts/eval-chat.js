@@ -49,6 +49,10 @@ async function seed(js, dirs, setup) {
     const shared = await call('team.share', r.issue, '가상 이슈 준비');
     if (!shared.verified) throw new Error('가상 이슈를 저장했는지 확인하지 못했어.');
   }
+  const projects = new Map();
+  for (const p of setup.projects || []) projects.set(p.name, (await call('ledger.addProject', p, '과제 준비')).id);
+  const records = (setup.records || []).map((r) => ({ ...r, project: projects.get(r.project) }));
+  if (records.length && !(await call('ledger.add', records, '과제 기록 준비')).verified) throw new Error('가상 과제 기록을 저장했는지 확인하지 못했어.');
   for (const file of setup.files) {
     fs.writeFileSync(path.join(dirs.files, file.name), file.text, { flag: 'wx' });
     await call('feed.addText', { title: file.name, text: file.text, source: '가상 평가 자료', kind: file.kind }, '자료 준비');

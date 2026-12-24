@@ -2,6 +2,7 @@
 
 const { RISKS } = require('../app/main/agent/registry');
 const { DEFAULT_CATEGORIES } = require('../app/main/team/schema');
+const { KINDS } = require('../app/main/ledger/schema');
 const { find, revisions } = require('./specs-source');
 const { packId } = require('./specs-policy');
 
@@ -101,8 +102,12 @@ function evalSchema() {
         }, ['title', 'summary'])),
         files: array(record({
           name: { ...fileName, format: 'cemong-eval-file-name' }, text: nonblank, kind: { enum: ['mail', 'text'] }
-        }, ['name', 'text']))
-      }),
+        }, ['name', 'text'])),
+        projects: array(record({ name: nonblank, customer: text, goal: text, due: date }, ['name'])),
+        records: array(record({
+          project: nonblank, kind: { enum: Object.keys(KINDS) }, title: nonblank, text, due: date, status: { enum: ['open', 'done'] }
+        }, ['project', 'kind', 'title']))
+      }, ['todos', 'memories', 'issues', 'files']),
       expect: {
         ...record(expect, []), anyOf: Object.entries(expect).map(([key, s]) => ({
           required: [key], ...(s.type === 'array' ? { properties: { [key]: { minItems: 1 } } } : {})

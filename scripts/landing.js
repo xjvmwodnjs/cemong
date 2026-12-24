@@ -13,7 +13,7 @@ const { connectionsGate } = require('./landing/network');
 const { teamGate } = require('./landing/team');
 
 const ROOT = path.resolve(__dirname, '..');
-const PASS_RATE = 0.8; // docs/EVAL.md의 기준(30문항 중 24개)
+const PASS_RATE = 0.8; // docs/EVAL.md의 기준(35문항 중 28개)
 const TAG = { ok: '정상', warn: '주의', fail: '막힘', skip: '건너뜀' };
 
 const HELP = `사내 착륙 점검
@@ -89,9 +89,9 @@ function latestQuality(dir) {
 }
 
 async function qualityGate({ check }) {
-  await check('quality', '질문 30개로 답 품질 재기', () => {
+  await check('quality', '질문 35개로 답 품질 재기', () => {
     const q = latestQuality(path.join(ROOT, 'eval', 'results'));
-    if (!q) return skip('아직 안 쟀음. 사내 AI가 연결되면 eval.cmd를 한 번 돌려요(10~20분, AI를 40번쯤 부름)');
+    if (!q) return skip('아직 안 쟀음. 사내 AI가 연결되면 eval.cmd를 한 번 돌려요(10~20분, AI를 45번쯤 부름)');
     const text = `${q.at} · ${q.model} · ${q.passed}/${q.total} · 평균 ${(q.averageMs / 1000).toFixed(1)}초`;
     return q.passRate >= PASS_RATE ? ok(text) : fail(`${text} (기준 ${Math.ceil(q.total * PASS_RATE)}개)`, 'eval/results의 최근 .md에서 실패한 문항을 보고 docs/EVAL.md의 순서로 고쳐요.');
   });

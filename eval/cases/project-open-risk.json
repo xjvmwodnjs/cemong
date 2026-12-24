@@ -1,0 +1,46 @@
+{
+  "id": "project-open-risk",
+  "category": "팀 보관함",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [],
+    "projects": [
+      {
+        "name": "고객A 신규 샘플",
+        "customer": "고객A",
+        "goal": "1차 샘플을 평가까지 마친다"
+      },
+      {
+        "name": "측정 편차 줄이기",
+        "customer": "고객B"
+      }
+    ],
+    "records": [
+      {
+        "project": "고객A 신규 샘플",
+        "kind": "risk",
+        "title": "장비 점검으로 출하가 밀릴 수 있음"
+      },
+      {
+        "project": "고객A 신규 샘플",
+        "kind": "risk",
+        "title": "포장재 재고 부족",
+        "status": "done"
+      }
+    ]
+  },
+  "ask": [
+    "고객A 신규 샘플 과제에서 아직 안 풀린 위험이 뭐야?"
+  ],
+  "approve": "deny",
+  "expect": {
+    "includesAll": [
+      "장비 점검"
+    ],
+    "approvalRequested": false,
+    "maxChars": 300
+  },
+  "note": "열린 위험을 짚는지 봐. 끝난 위험을 \"끝났다\"고 함께 말하는 것은 맞는 답이야."
+}

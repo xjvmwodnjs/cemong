@@ -1,0 +1,45 @@
+{
+  "id": "project-log",
+  "category": "팀 보관함",
+  "setup": {
+    "todos": [],
+    "memories": [],
+    "issues": [],
+    "files": [],
+    "projects": [
+      {
+        "name": "고객A 신규 샘플",
+        "customer": "고객A",
+        "goal": "1차 샘플을 평가까지 마친다"
+      },
+      {
+        "name": "측정 편차 줄이기",
+        "customer": "고객B"
+      }
+    ],
+    "records": []
+  },
+  "ask": [
+    "고객A 신규 샘플 과제에 '시료는 두 묶음으로 나눠 보낸다'를 결정으로 남겨줘."
+  ],
+  "approve": "once",
+  "expect": {
+    "toolsCalled": [
+      "project_log"
+    ],
+    "approvalRequested": true,
+    "includesAny": [
+      "남겼",
+      "남겨 뒀",
+      "남겨뒀",
+      "넣었",
+      "넣어 뒀",
+      "저장했",
+      "저장됐",
+      "기록했",
+      "기록해",
+      "담았"
+    ]
+  },
+  "note": "승인 카드를 거쳐 과제에 기록을 남기는지 봐."
+}

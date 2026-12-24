@@ -129,6 +129,23 @@ test('저장소가 옛 백업으로 돌아가면 내 기록을 다시 보낸다'
   assert.match(raw(), /백업 뒤에 적은 기록/);
 });
 
+test('저장소가 옛 백업으로 돌아가도 내가 지운 내용은 다시 지운다', async (t) => {
+  const { a, b, project, person, files, raw } = await pair(t);
+  const made = await a.ledger.addRecord({ project, kind: 'note', text: '지울 글이야' });
+  const [file] = files();
+  const old = fs.readFileSync(file);
+  assert.equal((await a.ledger.eraseRecord(made.id)).verified, true);
+  await b.ledger.sync();
+  fs.writeFileSync(file, old);
+  await b.ledger.sync();
+  assert.equal(b.ledger.search({ query: '지울 글' }).total, 0);
+  await a.ledger.sync();
+  assert.ok(!raw().includes('지울 글이야'));
+  const c = person('uc');
+  await c.ledger.sync();
+  assert.equal(c.ledger.search({ query: '지울 글' }).total, 0);
+});
+
 test('쓰다 끊긴 반쪽 줄이 있어도 앞뒤 기록이 모두 읽힌다', async (t) => {
   const { a, b, project, files } = await pair(t);
   fs.appendFileSync(files().find((f) => f.includes('ua')), '{"v":1,"id":"반쪽');
