@@ -5,6 +5,8 @@ const { DEFAULTS } = require('../app/main/config');
 const { isPackId } = require('../app/main/pack-id');
 const { loadPacks } = require('../app/main/packs');
 const { loadCommonTools } = require('../app/main/agent/registry');
+const { loadFeatures, EVENTS } = require('../app/main/features/load');
+const { LIMIT } = require('../app/main/features/card');
 const { registerIpc } = require('../app/main/ipc');
 const { createPetState, EVENT_STATE, TEMPORARY } = require('../app/main/petState');
 const { source, json, sorted, captures, files, find, anchors } = require('./specs-source');
@@ -53,6 +55,24 @@ function toolsSpec() {
       approval: { read: 'afterReading', write: 'everyTime', external: 'everyTime' },
       preview: true, parameters: 'REST의 parameters 또는 MCP 서버가 알려준 inputSchema'
     }
+  };
+}
+
+// 기능(app/features)의 약속. 카드 하나를 끝낼 때마다 work.cmd check가 다시 만든다.
+function featuresSpec() {
+  const { common, packs } = catalogs();
+  const taken = (name) => common.has(name) || packs.some((p) => (p.tools || []).some((t) => t.name === name));
+  const { features, errors } = loadFeatures({ taken });
+  if (errors.length) throw new Error(errors.map(({ id, reason }) => id + ' · ' + reason).join('\n'));
+  return {
+    description: 'app/features의 기능이 앱에 더하는 도구, 규칙, 카드, 버튼을 정리합니다.',
+    events: EVENTS, cardLimit: LIMIT,
+    features: features.map((f) => ({
+      id: f.id, label: f.label, about: f.about, on: f.on, needs: f.needs,
+      tools: (f.tools || []).map((t) => ({ name: t.name, label: t.label, risk: t.risk, confirmAfterReading: t.confirmAfterReading === true, description: t.description, parameters: t.parameters })),
+      rules: (f.rules || []).map((r) => ({ id: r.id, when: r.when, ai: r.ai === true })),
+      cards: (f.cards || []).map((c) => ({ id: c.id, order: c.order })), actions: Object.keys(f.actions || {})
+    }))
   };
 }
 
@@ -191,4 +211,4 @@ function sbom() {
   };
 }
 
-module.exports = { catalogs, toolsSpec, bridgeSpec, eventsSpec, sbom };
+module.exports = { catalogs, toolsSpec, featuresSpec, bridgeSpec, eventsSpec, sbom };

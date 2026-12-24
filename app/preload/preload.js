@@ -5,7 +5,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
-  'focus:changed', 'care:changed', 'quick:open']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -35,6 +35,11 @@ contextBridge.exposeInMainWorld('cemong', {
     status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
+  },
+  features: {
+    list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),
+    cards: () => call('features:cards'), news: () => call('features:news'), seen: (id) => call('features:seen', id),
+    press: (p) => call('features:press', p)
   },
   opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick') },
   settings: {

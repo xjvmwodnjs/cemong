@@ -13,13 +13,12 @@ const DEFAULTS = {
   opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { character: 'sprout', name: '', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
-  shortcut: { enabled: true, quick: 'Control+Alt+M' },
-  care: { enabled: true },
+  shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
-  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true },
+  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true },
+  features: { off: [], on: [], aiPerDay: 30 }, sync: { off: [], chat: false },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
-  packs: { enabled: ['ce'] },
-  files: { allowedDirs: [] },
+  packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '' },
   computer: { mode: 'off', adapter: 'windows', urlHosts: [] },
@@ -37,7 +36,7 @@ const ENUMS = {
 const RANGES = {
   'opencode.maxCallsPerMinute': [0, 600], 'opencode.timeoutSec': [30, 1800],
   'llm.temperature': [0, 2], 'llm.maxTokens': [256, 131072], 'llm.timeoutSec': [10, 1800],
-  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440]
+  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440], 'features.aiPerDay': [0, 500]
 };
 const TIMES = new Set(['proactive.morning', 'proactive.evening', 'proactive.quietStart', 'proactive.quietEnd']);
 
