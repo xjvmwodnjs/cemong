@@ -88,10 +88,15 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
   const isMe = (v) => self.length >= 2 && (v === self || (self.length === 3 && v === self.slice(1)));
   for (const [at, v] of findNames(view, { known: self ? [...known, self] : known, label, cells })) if (!mine.has(v)) mark('이름', at, v);
 
+  // "사번 남겨 주세요" 다음 줄처럼 이름표와 떨어져 있는 사번
+  if (/사번/.test(view)) for (const m of view.matchAll(/(?<![\w-])[A-Z]{1,2}\d{4}-\d{4}(?![\w-])/g)) mark('사번', m.index, m[0]);
   // 이름 바로 옆에 적힌 옛 날짜는 생년월일이다("김철수, 1990-07-28").
   for (const s of spans.filter((v) => v.type === '이름')) {
     const m = /^(?:\s*(?:님|씨|[가-힣]{2,4}))?[\s,/|(·:]{1,4}((?:19[3-9]\d|200\d)\s?[-./년]\s?\d{1,2}\s?[-./월]\s?\d{1,2}일?|(?:[4-9]\d|0\d)(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?!\d)/.exec(view.slice(s.end, s.end + 40));
     if (m) mark('생년월일', s.end + m[0].lastIndexOf(m[1]), m[1]);
+    // 이름 바로 뒤의 이름표 없는 번호. 세 토막 번호는 계좌, 글자나 여덟 자리로 된 번호는 사번이다.
+    const n = /^[\s,/|(·:]{1,4}(?:(\d{3,6}-\d{2,6}-\d{4,8}(?:-\d{1,3})?)|((?:[A-Z]{1,3}-?\d{4}-?|\d{4})\d{3,5}))(?![\d-]|[가-힣A-Za-z])/.exec(view.slice(s.end, s.end + 40));
+    if (n) mark(n[1] ? '계좌번호' : '사번', s.end + n[0].lastIndexOf(n[1] || n[2]), n[1] || n[2]);
   }
 
   // 한 글에 여러 사람이 나오면 [이름A], [이름B]로 적어 누가 무엇을 맡았는지는 읽을 수 있게 한다.
