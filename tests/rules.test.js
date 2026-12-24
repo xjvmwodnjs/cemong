@@ -72,6 +72,7 @@ const coverage = {
   clipboard_read: ['tests/desktop-tools.test.js', '복사한 글 읽기는'],
   draft_copy: ['tests/desktop-tools.test.js', '초안 복사는'],
   window_read: ['tests/desktop-tools.test.js', '지금 창 읽기는'],
+  screen_read: ['tests/ocr.test.js', 'screen_read는 승인한 창만 찍고'],
   files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
   files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
   team_knowledge_share: ['tests/knowledge.test.js', '팀 지식 도구: 미연결 처리'],

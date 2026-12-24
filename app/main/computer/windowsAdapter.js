@@ -9,6 +9,7 @@ const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require
 const unavailable = 'Windows 도우미를 실행할 수 없어. PowerShell 설치와 실행 정책을 확인해 줘.';
 const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.';
 const helper = path.join(__dirname, 'helper.ps1');
+const ocrScript = path.join(__dirname, 'ocr.ps1');
 
 // 운영체제 호출을 주입받아 입력을 실제로 보내지 않고 검증할 수 있게 한다.
 // yieldFocus: 조작 직전에 CE몽 창을 비켜 주고, 끝나면 되돌리는 함수를 돌려준다.
@@ -18,12 +19,12 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
   // 한 프로세스에 한 줄만 전달하고 stderr와 원본 응답을 노출하지 않는다.
-  function request(command, timeout = 5000, signal) {
+  function request(command, timeout = 5000, signal, script = helper) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(new Error(stopped));
       let child;
       try {
-        child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', helper], {
+        child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', script], {
           shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
         });
       } catch {
@@ -115,6 +116,27 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     const result = await readElements({ handle, title, signal });
     if (!result.ok || !Array.isArray(result.elements)) throw new Error('창의 요소를 읽을 수 없어. 승인한 창이 열려 있는지 확인해 줘.');
     return result.elements.slice(0, 150);
+  }
+
+  // 승인한 창 하나를 그 순간 한 번만 메모리에서 찍어 글자만 뽑는다. 그림은 어디에도 남기지 않는다.
+  async function readWindowImage({ handle, title, signal } = {}) {
+    if (!/^[1-9]\d{0,18}$/u.test(String(handle))) throw new Error('올바른 창 번호가 필요해.');
+    if (typeof title !== 'string' || !title.trim()) throw new Error('창 제목이 필요해.');
+    // 멈추기 신호는 request가 같은 방식(친근한 안내)으로 처리한다.
+    const result = await request({ type: 'ocr', selfPid, handle: String(handle), title }, 15000, signal, ocrScript);
+    if (!result.ok) {
+      // 도우미가 알려준 까닭만 친근하게 고른다. 그림이 찍히지 않은 경우라 안심된다.
+      const cause = {
+        minimized: '창이 최소화되어 있어. 화면에 띄운 뒤 다시 시도해 줘.',
+        window_changed: '승인한 창이 바뀌어서 읽기를 멈췄어. 창을 다시 확인해 줘.',
+        no_ocr: '이 PC에 한국어 글자 인식이 없어. Windows 언어 설정에서 한국어 OCR을 넣어 줘.',
+        no_window: '창이 더 이상 없어. 창을 다시 열어 줘.',
+        blank: '이 창은 보안 설정 때문에 찍히지 않아. 필요한 글을 직접 복사해서 알려 줘.',
+      }[result.code];
+      throw new Error(cause ?? '화면 글자를 인식하지 못했어. 다시 시도해 줘.');
+    }
+    if (!Array.isArray(result.lines)) throw new Error('인식 결과를 읽지 못했어. 다시 시도해 줘.');
+    return { ok: true, title, text: result.lines.filter((line) => typeof line === 'string' && line).join('\n') };
   }
 
   // 조회가 막히거나 불완전하면 글자가 없었다는 근거로 쓰지 않는다.
@@ -246,7 +268,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, listWindows, readActiveWindow, findElements, perform, stop };
+  return { id: 'windows', available, listWindows, readActiveWindow, readWindowImage, findElements, perform, stop };
 }
 
 const localErrors = new Set([

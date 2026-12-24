@@ -1,1 +1,2 @@
 specs/*.json text eol=lf
+specs/**/*.json text eol=lf
