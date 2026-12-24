@@ -424,7 +424,8 @@ AI → tools/screen.js → computer/task.js(허락의 범위, 찾기, 확인) �
 | 자료 목록·찾기 | 목록만 필요하면 `brief: true`(본문 앞 300자). 세 글자부터는 색인으로 찾습니다 | `store/db.js` |
 | 팀 폴더 | 폴더의 고친 시각이 그대로면 그 안을 읽지 않고, 읽은 것은 내 PC에 사본을 둡니다. 놓친 것이 없는지 10분마다 뒤에서 전부 확인합니다 | `team/shelf.js` |
 | 큰 파일 먹이기, 전체 내보내기, 백업 | 다른 줄(worker)에서 합니다 | `ingest/worker.js`, `store/exportWorker.js`, `store/backupWorker.js` |
-| 보관함 받기, 엑셀 내보내기 | 10ms쯤 일하고 쉬기를 되풀이합니다 | `ledger/sync.js`, `breath.js` |
+| 보관함 받기, 주간 보고, 엑셀 내보내기 | 10ms쯤 일하고 쉬기를 되풀이합니다 | `ledger/sync.js`, `ledger/service.js`의 `weeklyCalm`, `breath.js` |
+| 규칙이 새로워진 날 내 기록 다시 보기 | 먼저 나눠서 봐 두고, 고치는 일만 한 묶음으로 합니다. 같은 글은 한 번만 봅니다 | `ledger/keep.js`의 `ready` |
 | 창 읽기, 글자 인식 | 도우미 프로그램을 켜 두고 다시 씁니다. 창 도움을 켠 사람만이고 5분 쉬면 끕니다 | `computer/windowsAdapter.js`, `stay.ps1` |
 | 진단 | 서로 기다릴 일이 없는 점검은 함께 돌립니다 | `diagnose.js` |
 

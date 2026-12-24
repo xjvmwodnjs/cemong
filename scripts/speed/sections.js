@@ -142,7 +142,7 @@ async function measure({ at, dir, size }) {
   await at('보관함', '과제 하나 열기', 50, () => l.open(first.id));
   await at('보관함', '기록 찾기(세 글자 이상)', 100, () => l.search({ query: '세정 조건' }));
   await at('보관함', '기록 찾기(두 글자)', 100, () => l.search({ query: '수율' }));
-  await at('보관함', '주간 보고', 100, () => l.weekly({}));
+  await at('보관함', '주간 보고', 100, () => l.weeklyCalm({}));
   await at('보관함', '기록 남기기', 150, () => l.addRecord({ project: first.id, title: `평가 결과 ${uniq()}` }), { times: 3 });
   await at('보관함', '엑셀로 내보내기', 3000, () => load('ledger/export').buildExport(l, { format: 'xlsx' }), { times: 1 });
 

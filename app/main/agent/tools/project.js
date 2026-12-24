@@ -104,7 +104,7 @@ module.exports = [
       if ([args.from, args.to].some((v) => v && !isDay(v))) return bad(DATE_FIX);
       const p = args.project ? pick(ledger, args.project) : {};
       if (p.error) return bad(p.error);
-      const text = ledger.weekly({ ...(args.from ? { from: args.from } : {}), ...(args.to ? { to: args.to } : {}), ...(p.project ? { ids: [p.project.id] } : {}) });
+      const text = await ledger.weeklyCalm({ ...(args.from ? { from: args.from } : {}), ...(args.to ? { to: args.to } : {}), ...(p.project ? { ids: [p.project.id] } : {}) });
       return { ok: true, verified: true, summary: '보고서를 만들었어.', data: wrap('과제 보고', text.slice(0, 12000)) };
     }
   },

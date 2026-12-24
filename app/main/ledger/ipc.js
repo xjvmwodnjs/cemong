@@ -69,7 +69,7 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   on('ledger:distill', need((_l, p) => ledger.basket().distill({ text: text(p.text, 30000), feedId: p.feedId ? String(p.feedId) : undefined })));
 
   on('ledger:brief', need((l, id) => ({ ok: true, markdown: l.brief(String(id)) })));
-  on('ledger:weekly', need((l, p) => ({ ok: true, markdown: l.weekly({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true }) })));
+  on('ledger:weekly', need(async (l, p) => ({ ok: true, markdown: await l.weeklyCalm({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true }) })));
   on('ledger:export', need(async (l, p, event) => {
     const format = Object.hasOwn(FORMATS, p.format) ? p.format : 'xlsx';
     const made = await buildExport(l, { format, ids: Array.isArray(p.ids) ? p.ids.map(String) : null });

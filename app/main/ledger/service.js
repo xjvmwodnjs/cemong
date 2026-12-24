@@ -7,6 +7,7 @@ const { normalizeProject, normalizeRecord, newId, KINDS, STAGES } = require('./s
 const { newSalt, bodyOf, segmentName } = require('./log');
 const { createLedgerSync } = require('./sync');
 const { createHousekeeping } = require('./keep');
+const { createBreath } = require('../breath');
 const track = require('./track');
 const guess = require('./guess');
 
@@ -93,6 +94,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     changedNow(r.changed);
     if (owed() !== before) onChange({ projects: new Set(), records: new Set() }); // "보낼 것 1개" 같은 표시를 화면이 고치게 한다
     if (r.ok) {
+      await keeper.ready();
       const { letters, moved, again } = keeper.after(r.changed, { first });
       moved.forEach(changedNow);
       cache.setMeta('filled', true);
@@ -278,10 +280,18 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   function follow(id, on) { const s = follows(); if (on) s.add(id); else s.delete(id); kv.set('ledger.follow', [...s].slice(-300)); return { ok: true, follow: on === true }; }
   function seen(id) { const all = kv.get('ledger.seen', {}); all[id] = cache.meta('news', 0); kv.set('ledger.seen', Object.fromEntries(Object.entries(all).slice(-300))); return { ok: true }; }
   const brief = (id) => (project(id) ? track.briefMarkdown(deep(id), today()) : '');
-  function weekly({ from, to = today(), follow: only = false, ids } = {}) {
+  function period({ from, to = today(), follow: only = false, ids } = {}) {
     const start = from || dayKey(new Date(now().getTime() - 6 * 86400000));
-    const list = projects({ all: true, follow: only }).filter((p) => !ids || ids.includes(p.id));
-    return track.periodMarkdown(list.map((p) => deep(p.id, { card: p, period: [start, to] })), { from: start, to });
+    return { from: start, to, list: projects({ all: true, follow: only }).filter((p) => !ids || ids.includes(p.id)), look: (p) => deep(p.id, { card: p, period: [start, to] }) };
+  }
+  function weekly(options) { const { list, look, ...range } = period(options); return track.periodMarkdown(list.map(look), range); }
+  // 과제가 수백 개면 기록을 읽는 데 0.1초쯤 걸린다. 화면과 대화에서는 나눠 읽어 캐릭터가 멈추지 않게 한다.
+  async function weeklyCalm(options) {
+    const { list, look, ...range } = period(options);
+    const rest = createBreath();
+    const seenAll = [];
+    for (const p of list) { seenAll.push(look(p)); if (rest.due()) await rest(); }
+    return track.periodMarkdown(seenAll, range);
   }
   function status() {
     const storage = getStorage();
@@ -316,13 +326,13 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     } catch (error) { return fail(error.message); }
     return kept && JSON.stringify(cache.meta('info')) === JSON.stringify(next) ? { ok: true, verified: true, info: next } : fail('저장한 뒤 다시 읽어 보니 달라. 다른 사람이 함께 고치고 있을 수 있어. 다시 해 볼래?');
   }
-  const keeper = createHousekeeping({ cache, me, now, today, wash: (r, partial = false) => prepareRecord({ ...r, created: r.createdAt }, { partial }), washProject: (p) => prepareProject(p, { partial: true }), event, root, guard: GUARD });
+  const keeper = createHousekeeping({ cache, me, now, today, wash: (r, partial = false) => prepareRecord({ ...r, created: r.createdAt }, { partial }), washProject: (p) => prepareProject(p, { partial: true }), event, root, guard: GUARD, rule: () => JSON.stringify([policy().redactPatterns, getConfig().user.name]) });
 
   return {
     status, sync: run, busy: sync.busy, idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
     projects, project, open, addProject, addProjects, root, setProject, mergeProject, hideProject, prepareProject,
     record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
-    search, follow, seen, brief, weekly, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),
+    search, follow, seen, brief, weekly, weeklyCalm, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),
     match: (text) => guess.matchProjects(text, projects({ all: true }).filter((p) => p.stage !== 'done')),
     complete: (part) => guess.completeProjects(part, projects({ all: true })).map(({ id, name, customer, stage }) => ({ id, name, customer, stage })),
     parse: (line) => guess.parseLine(line, projects({ all: true }), today()),

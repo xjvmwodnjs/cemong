@@ -118,6 +118,8 @@ test('과제 읽기, 찾기, 목록, 보고는 묻지 않고, 팀원의 글을 �
   assert.match(found.data, /평가 온도는 85도.*과제: 고객A 신규 샘플/);
   assert.equal((await s.call('project_search', { from: '12월 1일' })).ok, false);
   assert.match((await s.call('project_weekly', { from: '2026-01-01' })).data, /기간: 2026-01-01/);
+  await s.ledger.addProject({ name: '고객B 장비 이관' });
+  for (const o of [undefined, { from: '2026-01-01' }, { ids: [id] }, { follow: true }]) assert.equal(await s.ledger.weeklyCalm(o), s.ledger.weekly(o), '나눠 읽어도 보고서는 같다');
   assert.equal(s.cards.length, 0);
   s.a.config.team.dir = '';
   for (const [name, args] of [['project_list', {}], ['project_read', { project: 'x' }], ['project_log', { project: 'x', records: [{ kind: 'note', title: 'x' }] }]]) assert.match((await s.call(name, args)).summary, /팀 폴더를 골라/);

@@ -57,6 +57,25 @@ test('글을 새 규칙으로 다시 쓰다가 꺼져도 기록을 잃지 않고
   assert.ok(!team.raw().includes('PJT-AB12') && team.raw().includes('두께 확정'));
 });
 
+test('많은 기록을 새 규칙으로 나눠서 다시 보는 사이에 규칙이나 글이 또 바뀌어도, 마지막 규칙으로 모두 가린다', async (t) => {
+  const team = makeTeam(t);
+  const policy = {};
+  const a = team.person('ua', { policy });
+  const { id } = await a.ledger.addProject({ name: '고객A 샘플' });
+  await a.ledger.addRecords(Array.from({ length: 40 }, (_, i) => ({ project: id, title: `측정 ${i}`, text: i % 20 ? `두께 ${i}` : `PJT-AB${10 + i} 두께 ${i}` })));
+  a.cache.setMeta('guard', 0);
+  team.clock.days(1);
+  // 앞쪽을 이미 깨끗하다고 본 뒤에 규칙이 늘어난다
+  let asked = 0;
+  Object.defineProperty(policy, 'redactPatterns', { get: () => ((asked += 1) > 60 ? [{ type: '과제코드', pattern: 'PJT-[A-Z0-9]{4,}' }] : []) });
+  await a.ledger.sync();
+  assert.ok(asked > 60);
+  assert.doesNotMatch(team.raw(), /PJT-AB/);
+  const texts = a.ledger.open(id, { limit: 100 }).records.map((r) => r.text);
+  assert.equal(texts.length, 40);
+  assert.equal(texts.filter((x) => x.startsWith('[과제코드] 두께')).length, 2);
+});
+
 test('두 사람이 같은 때에 서로 반대로 합쳐도 과제가 사라지지 않고 모두 같은 하나를 본다', async (t) => {
   const { a, b, project } = await pair(t);
   const other = await a.ledger.addProject({ name: 'A사 시제품' });

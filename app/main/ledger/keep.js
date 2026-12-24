@@ -1,6 +1,7 @@
 'use strict';
 // 맞춘 뒤의 뒷정리. 내 기록에 온 소식을 모으고, 신고된 것·보존 기간이 지난 것·예전 규칙으로 적은 것을 내 파일에서 치운다.
 const { KINDS, PROJECT_FIELDS } = require('./schema');
+const { createBreath } = require('../breath');
 
 const REPORT_DAYS = 14; // 개인정보가 보인다는 신고를 받고 이만큼 고치지 않으면 내용을 지운다
 
@@ -39,8 +40,32 @@ function expired({ cache, root, now, keepMonths = 0, author }) {
   return out;
 }
 
-function createHousekeeping({ cache, me, now, today, wash, washProject, event, root, guard }) {
+function createHousekeeping({ cache, me, now, today, wash, washProject, event, root, guard, rule = () => '' }) {
   const own = (id) => cache.eventsOf(id).filter((e) => e.author === me() && e.set);
+  const everyMine = () => cache.records({ author: me(), hidden: true, limit: 1000000 }).items;
+  const ruleIsNew = () => cache.meta('keptDay') !== today() && cache.meta('guard') !== guard;
+
+  // 개인정보에 걸리는 글인지. 깨끗하다고 본 글은 그 뒷정리가 끝날 때까지 기억해 두 번 보지 않는다. 글이나 규칙이 조금이라도 다르면 다시 본다.
+  const clean = new Set();
+  function caught(x) {
+    const key = JSON.stringify([rule(), x.title, x.text, x.tags]);
+    if (clean.has(key)) return false;
+    const w = wash(x, true);
+    if (w.removed || w.refused) return true;
+    clean.add(key);
+    return false;
+  }
+  // 규칙이 새로워진 날에는 내가 적은 것을 모두 다시 본다. 많이 쓴 사람은 1초 가까이 걸리므로 먼저 나눠서 봐 둔다.
+  // 고치고 지우는 일은 아래 tidyUp이 한 묶음으로 한다. 그사이 바뀐 글은 거기서 새로 본다.
+  async function ready() {
+    if (!ruleIsNew()) return;
+    const rest = createBreath();
+    for (const r of everyMine()) {
+      caught(r);
+      for (const e of own(r.id)) caught(e.set);
+      if (rest.due()) await rest();
+    }
+  }
 
   // 바뀐 기록 가운데 나에게 알릴 것. 처음 받아 온 때는 옛일이라 알리지 않는다.
   function lettersOf(changed, first) {
@@ -72,7 +97,8 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
   // 한 묶음으로 적는다. 옛 글을 지우고 새 글을 적기 전에 꺼지면 아무것도 안 한 것이 되어 다음에 처음부터 다시 한다.
   function after(changed, { first = false } = {}) {
     const letters = lettersOf(changed, first);
-    const moved = cache.tx(tidyUp);
+    let moved;
+    try { moved = cache.tx(tidyUp); } finally { clean.clear(); }
     return { letters, moved, again: moved.length > 0 };
   }
   function tidyUp() {
@@ -85,12 +111,12 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
       // 개인정보 규칙이 강해졌으면 내가 적은 것을 새 규칙으로 다시 보고, 걸리는 것은 새로 쓴다. 고치기 전의 옛 글까지 본다.
       if (cache.meta('guard') !== guard) {
         const gone = new Set([...drop, ...over]);
-        for (const r of cache.records({ author: me(), hidden: true, limit: 1000000 }).items) {
+        for (const r of everyMine()) {
           const mine = own(r.id);
           if (mine.some((e) => gone.has(e.id))) continue; // 어차피 지울 것
           // 개인정보에 걸린 것만 손댄다. 과제를 못 찾는 것(치웠거나 아직 못 받음)은 지울 까닭이 아니다.
+          if (![r, ...mine.map((e) => e.set)].some(caught)) continue;
           const p = wash(r);
-          if (![p, ...mine.map((e) => wash(e.set, true))].some((w) => w.removed || w.refused)) continue;
           drop.push(...mine.map((e) => e.id));
           if (p.refused) continue;
           const made = event('record.add', r.id, { ...p.value, status: r.status || p.value.status }, p.value.project);
@@ -114,6 +140,6 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
   }
   // 기간이 다 된 내 것. 하루 한 번 치우지만, 사라진 파일을 다시 올릴 때는 그 전에 먼저 본다.
   const overdue = () => expired({ cache, root, now, keepMonths: cache.meta('info')?.keepMonths, author: me() }).ids;
-  return { after, overdue };
+  return { ready, after, overdue };
 }
 module.exports = { createHousekeeping, expired, addMonths, REPORT_DAYS };
