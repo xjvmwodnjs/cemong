@@ -7,6 +7,17 @@ const generic = new Set(['자료', '문서', '첨부', '파일', '보고서', '�
 const words = (text) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
 const particle = /^(?:은|는|이|가|을|를|의|도|만|에|에서|으로|로|하고|와|과|부터|까지)$/;
 
+// "일정.eml"처럼 파일 이름을 그대로 말했으면 짧거나 흔한 낱말이어도 그 자료다. "월간일정.eml"의 뒷부분은 아니다.
+const fileNames = /[\p{L}\p{N}_()[\]-]+\.[a-z0-9]{1,5}(?![a-z0-9])/giu;
+function named(title, text) {
+  if (!/\.[a-z0-9]{1,5}$/i.test(title)) return false;
+  const [name, said] = [title.toLowerCase(), text.toLowerCase()];
+  for (let at = said.indexOf(name); at >= 0; at = said.indexOf(name, at + 1)) {
+    if (!/[\p{L}\p{N}_-]$/u.test(said.slice(0, at)) && !/^[a-z0-9]/.test(said.slice(at + name.length))) return true;
+  }
+  return false;
+}
+
 function titleScore(title, question) {
   const titleWords = words(title.replace(/\.[a-z0-9]{1,5}$/i, ''));
   const equal = (word, term) => word === term || (word.startsWith(term) && particle.test(word.slice(term.length)));
@@ -24,14 +35,15 @@ function titleScore(title, question) {
 function selectIds(feeds, text, feedIds) {
   if (Array.isArray(feedIds) && feedIds.length) return [...new Set(feedIds.slice(0, MAX_FEEDS).filter((id) => typeof id === 'string' && id))];
   if (recentReference.test(text)) return feeds.list({ limit: /들을|들에|들의|들은|각각|모두|전부/.test(text) ? 3 : 1 }).map((f) => f.id);
-  const question = words(text.slice(0, 4000));
+  const said = text.slice(0, 4000);
+  const question = words(said);
   if (!question.length) return [];
   const candidates = new Map(feeds.list({ limit: 50 }).map((f) => [f.id, f]));
   const searches = [...new Set(question.filter((term) => term.length >= 3 && !generic.has(term)))].slice(0, 6);
-  for (const term of searches) {
+  for (const term of [...new Set(said.match(fileNames) || [])].slice(0, 6).concat(searches)) {
     for (const f of feeds.list({ query: term, limit: 10 })) candidates.set(f.id, f);
   }
-  return [...candidates.values()].map((f) => ({ id: f.id, score: titleScore(f.title, question) }))
+  return [...candidates.values()].map((f) => ({ id: f.id, score: named(f.title, said) ? 200 : titleScore(f.title, question) }))
     .filter((f) => f.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map((f) => f.id);
 }
 

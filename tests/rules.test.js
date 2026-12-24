@@ -214,3 +214,14 @@ test('문서가 가리키는 코드·규격·문서 파일이 실제로 있다',
     .filter(([, target]) => !fs.existsSync(path.join(root, target))).map(([, target]) => file + ' · ' + target));
   show(errors, '옮기거나 지운 파일의 이름을 문서에서도 고쳐 줘.');
 });
+
+test('실행 파일은 창을 띄우고 끝나거나, 멈춤 없이 돌릴 수 있고 결과 번호를 돌려준다', () => {
+  // 에이전트가 돌리는 명령이 pause에서 끝없이 기다리면 개발이 멈춘다.
+  const errors = [];
+  for (const file of fs.readdirSync(root).filter((f) => f.endsWith('.cmd'))) {
+    const lines = source(file).split(/\r?\n/).map((line) => line.trim());
+    if (lines.some((line) => /^pause\b/i.test(line))) errors.push(file + ' · if "%CEMONG_NO_PAUSE%"=="" pause로 써 줘.');
+    if (lines.some((line) => /\bpause$/i.test(line)) && file !== 'fake-corp.cmd' && !lines.includes('exit /b %RC%')) errors.push(file + ' · 끝에 exit /b %RC%가 필요해.');
+  }
+  show(errors, '다른 실행 파일(landing.cmd)의 끝부분을 그대로 따라 줘.');
+});

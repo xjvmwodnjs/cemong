@@ -23,6 +23,20 @@ test('자료 선택은 명시한 ID, 최근 지시, 제목 순서로 하고 관�
   assert.deepEqual(await attach('이 자료', [report.id]), { context: '', pasted: '', sources: [] });
 });
 
+test('파일 이름을 그대로 말하면 짧고 흔한 제목이어도 그 자료를 붙인다', async (t) => {
+  const { store, config } = setup(t);
+  const plan = store.feeds.add({ title: '일정.eml', text: '목요일까지 회신' });
+  const report = store.feeds.add({ title: '주간 보고(최종).DOCX', text: '보고 본문' });
+  for (let i = 0; i < 60; i += 1) store.feeds.add({ title: `메모 ${i}`, text: '다른 글' }); // 오래된 자료여도 이름으로 찾는다
+  const ids = async (text) => (await prefetch({ store, config, text })).sources.map((s) => s.id);
+  assert.deepEqual(await ids('일정.eml 자료에서 할 일만 뽑아줘'), [plan.id]);
+  assert.deepEqual(await ids('"일정.eml"에서 기한은?'), [plan.id]);
+  assert.deepEqual(await ids('주간 보고(최종).docx를 요약해줘'), [report.id]);
+  assert.deepEqual(await ids('월간일정.eml 봐줘'), []); // 이름이 다른 파일
+  assert.deepEqual(await ids('일정.emlx 봐줘'), []);
+  assert.deepEqual(await ids('이번 주 일정 알려줘'), []); // 흔한 낱말만으로는 붙이지 않는다
+});
+
 test('자료 세 개에 예산을 나누고 태그와 이어 읽을 위치를 보존한다', async (t) => {
   const { store, config } = setup(t);
   config.llm.maxContextChars = 8000;
