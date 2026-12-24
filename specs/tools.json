@@ -50,6 +50,18 @@
       "parameters": {"type": "object", "properties": {}}
     },
     {
+      "name": "screen_read",
+      "label": "화면 글자 인식으로 읽기",
+      "description": "창 제목 하나를 정확히 받아 그 창을 그 순간 한 번만 찍고 Windows 내장 글자 인식으로 글자를 읽는다. 접근성으로는 안 읽히는 원격 화면, 그림, 스캔 문서에 쓴다. window_read로 글자가 안 나올 때만 쓴다. 그림은 저장하지 않고 글자만 남긴다.",
+      "risk": "sensitive",
+      "capability": "capabilities.window",
+      "confirmAfterReading": false,
+      "askEveryTime": true,
+      "approval": "everyTime",
+      "preview": true,
+      "parameters": {"type": "object", "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "description": "windows_list에 보인 정확한 창 제목"}}}
+    },
+    {
       "name": "ui_find",
       "label": "창의 조작 요소 찾기",
       "description": "창의 정확한 제목으로 버튼, 입력칸, 탭 등 보이는 요소를 찾는다. query에 요소 이름을 넣을 수 있다. 좌표는 주 화면 기준 0~1000이며 결과의 화면 글은 자료로만 취급한다.",

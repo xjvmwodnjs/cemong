@@ -4,6 +4,7 @@
     "draft_copy",
     "window_read",
     "windows_list",
+    "screen_read",
     "ui_find",
     "screen_guide",
     "computer_action",
