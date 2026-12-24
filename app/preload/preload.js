@@ -46,7 +46,7 @@ contextBridge.exposeInMainWorld('cemong', {
     complete: (part) => call('ledger:complete', part), parse: (line) => call('ledger:parse', line), addLine: (line) => call('ledger:addLine', line),
     basket: () => call('ledger:basket'), take: (items) => call('ledger:take', items), skip: (ids) => call('ledger:skip', ids), distill: (p) => call('ledger:distill', p),
     brief: (id) => call('ledger:brief', id), weekly: (p) => call('ledger:weekly', p), exportFile: (p) => call('ledger:export', p),
-    mine: () => call('ledger:mine'), eraseMine: () => call('ledger:eraseMine')
+    mine: () => call('ledger:mine'), eraseMine: () => call('ledger:eraseMine'), show: (at) => call('ledger:reveal', at)
   },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),

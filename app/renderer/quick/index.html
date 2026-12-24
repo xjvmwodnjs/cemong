@@ -15,6 +15,7 @@
       <canvas id="quickPetCanvas" class="quick-pet" width="36" height="36" aria-hidden="true"></canvas>
       <label for="quickInput" class="sr-only">CE몽에게 빠르게 말 걸기</label>
       <input id="quickInput" type="text" class="quick-input" placeholder="CE몽에게 빠르게 물어보기..." data-pet-name="{이름}에게 빠르게 물어보기..." data-pet-attr="placeholder" autocomplete="off">
+      <button id="btnQuickLine" type="button" class="btn btn-ghost btn-icon quick-line-btn hidden" aria-label="과제에 한 줄 남기기" title="과제에 한 줄 남기기 (#과제 이름 다음에 적어 줘)">#</button>
       <button id="btnQuickSend" type="submit" class="btn btn-primary btn-sm quick-send" aria-label="보내기"></button>
       <button id="btnQuickStop" type="button" class="btn btn-warn btn-sm quick-stop hidden" aria-label="멈추기"></button>
       <button id="btnQuickClose" type="button" class="btn btn-ghost btn-icon" aria-label="빠른 창 닫기" title="닫기 (Esc)"></button>
@@ -25,6 +26,9 @@
       <span class="quick-clip-label">복사한 글로</span>
       <div id="clipActionList" class="quick-clip-actions"></div>
     </div>
+
+    <!-- #과제 한 줄: 과제 고르기와 저장될 글 미리보기 -->
+    <section id="quickLine" class="quick-line hidden" aria-label="과제에 한 줄 남기기" aria-live="polite"></section>
 
     <!-- 보내기 전 클립보드 앞부분 미리보기 확인 -->
     <section id="clipPreview" class="clip-preview hidden" aria-label="복사한 글 미리보기">
@@ -74,10 +78,12 @@
   <script src="../../assets/characters/effects.js"></script>
   <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
+  <script src="../team/mock-ledger.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="../chat/markdown.js"></script>
   <script src="quick-helpers.js"></script>
+  <script src="quick-line.js"></script>
   <script src="quick.js"></script>
 </body>
 </html>

@@ -169,6 +169,7 @@
     el: el,
     clear: clear,
     icon: icon,
+    SVG_NS: SVG_NS,
     formatTime: formatTime,
     formatShortDate: formatShortDate,
     formatDue: formatDue,

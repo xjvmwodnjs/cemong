@@ -24,7 +24,7 @@ const oldClosed = { ...base, status: 'closed', closedAt: time(16) };
 test('현황은 로컬 날짜와 고객 기준으로 집계한다', () => {
   const result = buildOverview([open, waiting, closed, oldClosed], { now });
   assert.deepEqual(result.counts, { open: 1, waiting: 1, closed: 1, attention: 2 });
-  assert.deepEqual(result.byCustomer, [{ customer: '고객A', open: 1, high: 1, oldestDays: 7 }]);
+  assert.deepEqual(result.byCustomer, [{ customer: '고객A', open: 1, waiting: 1, high: 1, oldestDays: 7 }]);
   assert.deepEqual(result.recentClosed, [closed, oldClosed]);
   assert.deepEqual(result.attention, [
     { issue: open, reasons: ['기한 지남', '높은 심각도', '5일째 업데이트 없음', '다음 할 일 없음'] },

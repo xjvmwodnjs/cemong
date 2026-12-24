@@ -33,11 +33,11 @@ async function seed({ store, feeder, config, teamService, ledger, dir }) {
     const p = await teamService.prepare({ title, customer, category, severity, status, due, nextAction, project: '연습 과제', summary: `${title} 건. 연습용 가상 내용이다.` });
     if (p.ok) await teamService.team().share(p.issue); else console.error('[demo]', p.errors);
   }
-  await require('./ledger/demo').seedLedger({ dir: teamDir, ledger });
+  await require('./ledger/demo').seedLedger({ dir: teamDir, ledger, feeder });
 }
 
 // 화면과 IPC가 실제로 이어져야 실행 점검을 통과한다.
-async function smoke({ app, windows, store, agent, teamService, canShare = true }) {
+async function smoke({ app, windows, store, agent, teamService, ledger, canShare = true }) {
   const problems = [];
   const shots = process.env.CEMONG_SHOTS;
   const watch = (name, win) => {
@@ -87,6 +87,7 @@ async function smoke({ app, windows, store, agent, teamService, canShare = true 
     })`);
     if (!instant) problems.push('날짜 질문에 바로 답하지 않음');
     await shoot('quick', quick);
+    problems.push(...await require('./ledger/demo').smokeLine({ win: quick, ledger, wait, shoot }));
     await quick.webContents.executeJavaScript('cemong.quick.close()');
     if (quick.isDestroyed() || quick.isVisible()) problems.push('빠른 창을 다시 쓸 수 있게 숨기지 못함');
     const chat = windows.get('chat');
@@ -113,6 +114,10 @@ async function smoke({ app, windows, store, agent, teamService, canShare = true 
     const diag = await chat.webContents.executeJavaScript('cemong.app.diagnose()');
     if (!diag?.ok || !Array.isArray(diag.items) || diag.items.length < 10 || typeof diag.text !== 'string') problems.push('자가 진단 응답 형식이 맞지 않음');
     for (const name of ['chat', 'team', 'settings']) await shoot(name, windows.get(name));
+    await windows.get('settings').webContents.executeJavaScript("document.getElementById('sec-team').scrollIntoView()");
+    await wait(400);
+    await shoot('settings-team', windows.get('settings'));
+    problems.push(...await require('./ledger/demo').smokeLedger({ win: windows.get('team'), ledger, wait, shoot }));
     await shoot('pet2', windows.pet());
   } catch (e) { problems.push(e.stack); }
   const real = problems.filter((p) => !/example\.com|ERR_BLOCKED|Failed to fetch/.test(p));

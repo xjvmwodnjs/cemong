@@ -141,7 +141,7 @@
       const live = issues.filter((i) => i.customer === c && i.status !== "closed");
       byCustomer.push({
         customer: c,
-        open: live.filter((i) => i.status === "open").length,
+        open: live.filter((i) => i.status === "open").length, waiting: live.filter((i) => i.status === "waiting").length,
         high: live.filter((i) => i.severity === "high").length,
         oldestDays: live.length ? Math.max.apply(null, live.map((i) => Math.round((NOW - Date.parse(i.createdAt)) / DAY))) : 0,
       });
@@ -153,7 +153,7 @@
       counts: {
         open: issues.filter((i) => i.status === "open").length,
         waiting: issues.filter((i) => i.status === "waiting").length,
-        closedThisWeek: closedThisWeek.length,
+        closed: closedThisWeek.length,
         attention: attention.length,
       },
       byCustomer, attention: attention.slice(0, 6), recentClosed, trend: [],

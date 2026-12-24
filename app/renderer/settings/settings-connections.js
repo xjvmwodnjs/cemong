@@ -474,6 +474,7 @@
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
         ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
+        item.purpose === 'ledger' ? ui.el('span', { className: 'badge badge-cream', text: '팀 보관함용' }) : null,
         loginBadge,
         ui.el('span', { className: 'switch' }, toggle)
       ),

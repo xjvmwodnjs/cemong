@@ -3,13 +3,14 @@
 const fs = require('node:fs/promises');
 const { KINDS } = require('./schema');
 const { buildExport, FORMATS } = require('./export');
+const { guessKind, guessDay } = require('./guess');
 
 const text = (v, n = 200) => String(v ?? '').slice(0, n);
 const RECORD_KEYS = ['project', 'kind', 'title', 'text', 'day', 'due', 'status', 'tags', 'reply'];
 const PROJECT_KEYS = ['name', 'aliases', 'customer', 'goal', 'stage', 'due', 'tags'];
 const only = (o, keys) => Object.fromEntries(keys.filter((k) => o && typeof o === 'object' && Object.hasOwn(o, k)).map((k) => [k, o[k]]));
 
-function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus }) {
+function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () => {} }) {
   // 저장소가 없으면 어떤 요청이든 같은 안내로 답한다.
   const need = (fn) => async (p, event) => { const l = ledger.get(); return l ? fn(l, p, event) : { ok: false, off: true, error: ledger.status().why }; };
   const cheer = (r) => { if (r.ok && r.verified && !r.same) bus.emit('action_completed_verified'); return r; };
@@ -20,7 +21,8 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus }) {
   on('ledger:setInfo', need((l, p) => l.setInfo(only(p, ['name', 'managers', 'keepMonths']))));
 
   on('ledger:projects', need((l, f) => ({ ok: true, items: l.projects({ query: text(f.query), stage: text(f.stage, 20), follow: f.follow === true, all: f.all === true }), kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])) })));
-  on('ledger:open', need((l, id) => { const view = l.open(String(id)); return view ? { ok: true, ...view } : { ok: false, error: '그 과제를 찾지 못했어.' }; }));
+  // 과제 번호나 기록 번호로 연다. 기록이면 그 기록(focus)을 바로 보여 준다.
+  on('ledger:open', need((l, p) => { const { id, limit } = p && typeof p === 'object' ? p : { id: p }; const r = l.record(String(id)); const view = l.open(r ? r.project : String(id), { limit: Math.min(2000, Math.max(1, Number(limit) || 200)) }); return view ? { ok: true, ...view, ...(r ? { focus: r.id } : {}) } : { ok: false, error: r ? '그 기록이 있던 과제를 찾지 못했어.' : '지워졌거나 없는 기록이야.' }; }));
   on('ledger:search', need((l, f) => ({ ok: true, ...l.search({ ...only(f, ['project', 'kinds', 'status', 'from', 'to', 'sort', 'mine']), query: text(f.query), limit: Math.min(300, Number(f.limit) || 50) }) })));
   on('ledger:addProject', need(async (l, p) => {
     const r = cheer(await l.addProject(only(p, PROJECT_KEYS)));
@@ -34,7 +36,12 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus }) {
   on('ledger:seen', need((l, id) => l.seen(String(id))));
 
   // 미리보기: 팀에 실제로 저장될 글 그대로와 뺀 곳의 수
-  on('ledger:preview', need((l, p) => { const r = l.prepareRecord(only(p, RECORD_KEYS), { partial: true }); return { ok: r.ok, item: r.value, errors: r.errors, hits: r.hits, removed: r.removed }; }));
+  on('ledger:preview', need((l, p) => {
+    const r = l.prepareRecord(only(p, RECORD_KEYS), { partial: true });
+    const kind = guessKind(p.text, 'progress');
+    const due = guessDay(p.text, l.today());
+    return { ok: r.ok, item: r.value, errors: r.errors, hits: r.hits, removed: r.removed, guess: { kind: kind === 'milestone' && !due ? 'progress' : kind, due } };
+  }));
   on('ledger:add', need(async (l, items) => {
     const list = (Array.isArray(items) ? items : [items]).slice(0, 30).map((x) => only(x, RECORD_KEYS));
     return cheer(await l.addRecords(list));
@@ -72,6 +79,9 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus }) {
     const same = made.bytes.equals(await fs.readFile(r.filePath));
     return same ? { ok: true, verified: true, path: r.filePath, records: made.records } : { ok: false, error: '저장한 파일을 다시 읽어 보니 달라. 저장할 곳을 바꿔서 다시 해 줘.' };
   }));
+
+  // 다른 창에서 팀 보관함의 그 자리(과제, 기록, 담을 거리)를 열어 준다.
+  on('ledger:reveal', (p) => { show(p.basket === true ? { basket: true } : p.record ? { record: text(p.record, 64) } : p.project ? { project: text(p.project, 64) } : {}); return { ok: true }; });
 
   on('ledger:mine', need((l) => ({ ok: true, count: l.mineCount(), alias: l.alias() })));
   on('ledger:eraseMine', need((l) => l.eraseMine()));

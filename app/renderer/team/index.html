@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
 <meta name="color-scheme" content="light dark">
-<title>팀 현황판 · CE몽</title>
+<title>팀 보관함 · CE몽</title>
+<link rel="stylesheet" href="../shared/theme.css">
 <link rel="stylesheet" href="team.css">
+<link rel="stylesheet" href="projects.css">
+<link rel="stylesheet" href="record.css">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <div id="brand">
-      <h1>팀 현황판</h1>
-      <p id="team-name" class="muted"></p>
+      <canvas id="teamPet" class="mini-pet" width="44" height="44" aria-hidden="true"></canvas>
+      <div>
+        <h1>팀 보관함</h1>
+        <p id="pet-line" class="muted">기록을 지키고 있어</p>
+      </div>
     </div>
-    <nav id="tabs" role="tablist" aria-label="현황판 메뉴">
-      <button id="tab-today" class="tab" role="tab" aria-selected="true" aria-controls="view-today">오늘 챙길 것</button>
+    <nav id="tabs" role="tablist" aria-label="팀 보관함 메뉴">
+      <button id="tab-projects" class="tab" role="tab" aria-selected="true" aria-controls="view-projects">과제</button>
+      <button id="tab-today" class="tab" role="tab" aria-selected="false" aria-controls="view-today" tabindex="-1">오늘 챙길 것</button>
       <button id="tab-issues" class="tab" role="tab" aria-selected="false" aria-controls="view-issues" tabindex="-1" data-pack-text>전체 이슈</button>
       <button id="tab-weekly" class="tab" role="tab" aria-selected="false" aria-controls="view-weekly" tabindex="-1">주간 보고</button>
     </nav>
-    <button id="btn-new" class="primary" data-pack-text>이슈 올리기</button>
+    <div class="topbar-end">
+      <button id="sync-chip" class="sync-chip hidden" type="button"><i aria-hidden="true"></i><span id="sync-text" aria-live="polite"></span></button>
+      <button id="btn-new" class="primary" data-pack-text hidden>이슈 올리기</button>
+    </div>
   </header>
   <p id="notice" hidden></p>
 
@@ -30,7 +40,27 @@
   </div>
 
   <main id="views">
-    <section id="view-today" role="tabpanel" aria-labelledby="tab-today">
+    <section id="view-projects" role="tabpanel" aria-labelledby="tab-projects">
+      <div id="pj-empty" class="hidden"></div>
+      <div id="pj-cols">
+        <aside id="pj-side" aria-label="과제 목록">
+          <div class="pj-top">
+            <input id="pj-search" class="input" type="search" placeholder="과제 찾기" aria-label="과제 찾기">
+            <button id="pj-new" type="button" class="btn btn-primary"></button>
+          </div>
+          <div id="pj-filters" class="chips" role="group" aria-label="과제 거르기"></div>
+          <button id="pj-basket" type="button" class="basket hidden"><span><b id="pj-basket-text"></b><small>먹인 자료에서 찾아 뒀어</small></span><span class="basket-go">볼래</span></button>
+          <div id="pj-list" class="pj-list"></div>
+          <button id="pj-split" type="button" class="btn"></button>
+          <p id="pj-foot" class="muted small"></p>
+        </aside>
+        <div id="pj-page"></div>
+      </div>
+    </section>
+
+    <section id="view-today" role="tabpanel" aria-labelledby="tab-today" hidden>
+      <section id="today-projects" class="card hidden"></section>
+      <h2 id="today-issues" class="part" data-pack-text>이슈</h2>
       <div id="counts">
         <div class="stat"><b id="c-open"></b><span>진행 중</span></div>
         <div class="stat"><b id="c-waiting"></b><span>답 기다림</span></div>
@@ -45,7 +75,7 @@
         <section class="card">
           <h2 data-pack-text>고객별 현황</h2>
           <table class="mini">
-            <thead><tr><th data-pack-text>고객</th><th>진행 중</th><th>높음</th><th>가장 오래된</th></tr></thead>
+            <thead><tr><th data-pack-text>고객</th><th>진행 중</th><th>기다림</th><th>높음</th><th>가장 오래된</th></tr></thead>
             <tbody id="customers-body"></tbody>
           </table>
         </section>
@@ -88,16 +118,15 @@
     </section>
 
     <section id="view-weekly" role="tabpanel" aria-labelledby="tab-weekly" hidden>
-      <div id="weekly-bar">
-        <button id="btn-copy" class="primary">주간 보고 복사</button>
-        <span id="copy-msg" class="muted" aria-live="polite"></span>
-      </div>
+      <div id="weekly-bar"></div>
       <article id="weekly"></article>
     </section>
   </main>
 </div>
 
 <datalist id="customers-list"></datalist>
+
+<div id="toastSlot" class="toast-slot" aria-live="polite"></div>
 
 <div id="overlay" hidden>
   <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
@@ -163,6 +192,19 @@
   <script src="../../assets/characters/effects.js"></script>
   <script src="../../assets/characters/puppet.js"></script>
 <script src="mock.js"></script>
+<script src="mock-ledger.js"></script>
+<script src="../shared/ui.js"></script>
+<script src="../shared/mascot.js"></script>
+<script src="../chat/markdown.js"></script>
+<script src="ledger-ui.js"></script>
+<script src="record-form.js"></script>
+<script src="record-list.js"></script>
+<script src="project-road.js"></script>
+<script src="review.js"></script>
+<script src="project-forms.js"></script>
+<script src="project-view.js"></script>
+<script src="projects.js"></script>
+<script src="weekly.js"></script>
 <script src="team.js"></script>
 </body>
 </html>

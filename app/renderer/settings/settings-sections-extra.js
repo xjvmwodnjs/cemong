@@ -1,4 +1,4 @@
-/* 전체 설정 카드 6~9: 메일 폴더, 팀 공유 폴더, PC 도와주기, 내 데이터(2단계 삭제 확인) */
+/* 전체 설정 카드: 메일 폴더, PC 도와주기, 내 데이터(2단계 삭제 확인). 팀 보관함 카드는 settings-team.js에 있다 */
 (function (root) {
   'use strict';
 
@@ -85,66 +85,7 @@
     );
   }
 
-  // 7) 팀 공유 폴더 카드
-  function buildTeam(ctx, makeCard) {
-    const lockedDir = f.isLocked(ctx.policy, 'team.dir');
-    const curDir = f.getPath(ctx.settings, 'team.dir', '');
-    const dirInput = ui.el('input', {
-      id: 'field-team-dir',
-      type: 'text',
-      className: 'input',
-      value: curDir || '',
-      placeholder: '예: \\\\share.example.internal\\ce-team',
-      readOnly: true,
-      disabled: lockedDir
-    });
-
-    const statusBox = ui.el('div', { className: 'status-box', text: '공유 폴더 상태를 확인하는 중...' });
-    ctx.loadTeamStatus().then((st) => {
-      if (st && st.connected) {
-        statusBox.className = 'status-box is-ok';
-        statusBox.textContent = (st.name || '팀 폴더') + '에 연결돼 있어.' + (st.broken ? ' (깨진 파일 ' + st.broken + '건 건너뜀)' : '');
-      } else {
-        statusBox.className = 'status-box';
-        statusBox.textContent = '아직 팀 공유 폴더가 연결되지 않았어. 폴더를 고르면 팀 보드를 쓸 수 있어.';
-      }
-    });
-
-    const pickBtn = ui.el('button', {
-      type: 'button',
-      className: 'btn btn-sm',
-      text: '폴더 고르기',
-      disabled: lockedDir,
-      onClick: async () => {
-        const picked = await ctx.pickFolder('team');
-        if (picked) {
-          dirInput.value = picked;
-          ctx.savePatch({ team: { dir: picked } }, true);
-        }
-      }
-    });
-
-    const openBoardBtn = ui.el('button', {
-      type: 'button',
-      className: 'btn btn-primary btn-sm',
-      text: '팀 보드 열기',
-      onClick: () => ctx.openScreen('team')
-    });
-
-    return makeCard('team', '팀 공유 폴더', `서버 없이 사내 공유 폴더로 팀원들과 같은 ${ctx.packs?.terms.issue || '이슈'} 보드를 봐.`,
-      ui.el('div', { className: 'field-row' },
-        ui.el('div', { className: 'field-label-bar' },
-          ui.el('label', { className: 'field-label', for: 'field-team-dir', text: '팀 공유 폴더 경로' }),
-          lockedDir ? f.lockBadge() : null
-        ),
-        ui.el('div', { className: 'input-row' }, dirInput, pickBtn)
-      ),
-      statusBox,
-      ui.el('div', { className: 'input-row' }, openBoardBtn)
-    );
-  }
-
-  // 8) PC 도와주기 카드
+  // 7) PC 도와주기 카드
   function buildComputer(ctx, makeCard) {
     return makeCard('computer', 'PC 도와주기', '기본은 꺼져 있어. 동작을 실행할 때는 매번 실제 내용을 보여주고 승인받아.',
       f.radioCardsField(ctx, {
@@ -168,7 +109,7 @@
     );
   }
 
-  // 9) 내 데이터 카드 (내보내기 + alert/confirm 없는 화면 내 2단계 전부 지우기 확인)
+  // 8) 내 데이터 카드 (내보내기 + alert/confirm 없는 화면 내 2단계 전부 지우기 확인)
   function buildData(ctx, makeCard) {
     const wipeSlot = ui.el('div', { className: 'field-row' });
     let wipeStep = 0;
@@ -190,7 +131,7 @@
 
       if (wipeStep === 1) {
         wipeSlot.appendChild(ui.el('div', { className: 'danger-box', role: 'alert' },
-          ui.el('p', { text: '1단계 확인: 먹인 자료, 할 일, 개인 기억, 대화 기록이 전부 지워져. 정말 계속할까?' }),
+          ui.el('p', { text: '1단계 확인: 먹인 자료, 할 일, 개인 기억, 대화 기록이 전부 지워져. 팀 보관함에 올린 기록은 그대로 남으니, 거두려면 위에서 먼저 거둬 줘. 정말 계속할까?' }),
           ui.el('div', { className: 'danger-actions' },
             ui.el('button', { type: 'button', className: 'btn btn-danger btn-sm', text: '계속할게', onClick: () => { wipeStep = 2; renderWipeArea(); } }),
             ui.el('button', { type: 'button', className: 'btn btn-sm', text: '취소', onClick: () => { wipeStep = 0; renderWipeArea(); } })
@@ -234,11 +175,13 @@
         ui.el('p', { className: 'field-help', text: '이름, 연락처, 주소, 각종 번호는 빼고 업무 내용만 글자로 담아. 급여·인사·건강·가족 일 같은 사적인 자료는 아예 받지 않아. 이 보호는 끌 수 없어.' }),
         ui.el('p', { className: 'field-help', id: 'privacy-count', text: '지금까지 뺀 곳 ' + removed + ' · 받지 않은 자료 ' + (p.refused || 0) })
       ),
+      root.CEmongSettingsTeam.keepDaysRow(ctx),
       ui.el('div', { className: 'field-row' },
         ui.el('span', { className: 'field-label', text: '백업 내보내기' }),
         ui.el('div', { className: 'input-row' }, exportBtn),
         ui.el('p', { className: 'field-help', text: '할 일, 먹인 자료, 기억, 대화 기록을 JSON 파일로 저장해.' })
       ),
+      root.CEmongSettingsTeam.eraseMineRow(ctx),
       ui.el('div', { className: 'field-row' },
         ui.el('span', { className: 'field-label', text: '초기화' }),
         wipeSlot
@@ -248,7 +191,6 @@
 
   root.CEmongSettingsSectionsExtra = {
     buildMail: buildMail,
-    buildTeam: buildTeam,
     buildComputer: buildComputer,
     buildData: buildData
   };

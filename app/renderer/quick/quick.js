@@ -37,6 +37,16 @@
       ? ui.createMascotController(petCanvas, { state: 'idle', shadow: false, size: 34, lowPower: false })
       : null;
 
+    // "#과제 한 줄". 팀 보관함이 있는 실행에서만 켜진다.
+    const lineBox = byId('quickLine'), btnLine = byId('btnQuickLine'), lineMod = opts.line || root.CEmongQuickLine;
+    const line = lineBox && lineMod && api && api.ledger ? lineMod.createQuickLine({ ui: ui, api: api, input: input, box: lineBox, resize: scheduleResize, act: petAct }) : null;
+    function petAct(name) { if (!mascotCtrl) return; mascotCtrl.setState(name); setTimeout(() => mascotCtrl.setState('idle'), 2200); }
+    async function showLineButton() {
+      if (!line || !btnLine) return;
+      const s = await Promise.resolve(api.ledger.status()).catch(() => null);
+      btnLine.classList.toggle('hidden', !(s && s.on));
+    }
+
     let isStreaming = false, isComposing = false, awaitingMine = false, pendingClip = null;
     let streamText = '', streamDirty = false, deltaRaf = null, deltaPending = false, slowTimer = null, lastSentText = '', lastClip = '', lastHeight = 0, resizeRaf = null, resizePending = false;
 
@@ -264,13 +274,18 @@
       e.preventDefault();
       const val = input.value.trim();
       if (!val) return;
+      if (line && line.active()) { void line.enter(); return; }
+      if (line) line.clear();
       input.value = '';
       sendPrompt(val);
     });
+    if (line) input.addEventListener('input', () => { if (line.update()) { clearClipPreview(); answerSec.classList.add('hidden'); } });
+    if (btnLine) btnLine.addEventListener('click', () => { if (!line) return; if (!line.active()) input.value = '# ' + input.value; input.value = input.value.replace(/^# (?=$)/, '#'); input.focus(); line.update(); });
     input.addEventListener('compositionstart', () => { isComposing = true; });
     input.addEventListener('compositionend', () => { isComposing = false; });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.isComposing || isComposing || e.keyCode === 229)) e.preventDefault();
+      else if (line && !e.isComposing && !isComposing && line.key(e)) return;
       else if (e.key === 'ArrowUp' && !input.value && lastSentText) { e.preventDefault(); input.value = lastSentText; }
     });
     btnStop.addEventListener('click', () => api && api.chat && api.chat.stop && api.chat.stop());
@@ -284,13 +299,14 @@
       if (e.key !== 'Escape' || e.isComposing || isComposing) return;
       e.preventDefault();
       if (pendingClip) { clearClipPreview(); input.focus(); return; }
+      if (line && line.open()) { line.clear(); input.focus(); return; }
       if (isStreaming && api && api.chat && api.chat.stop) { api.chat.stop(); return; }
       closeQuick();
     });
     win.addEventListener('focus', () => { prepareBrain(); scheduleResize(); });
 
     if (api && api.on) {
-      api.on('quick:open', () => { showNotice(''); prepareBrain(); input.focus(); scheduleResize(); });
+      api.on('quick:open', () => { showNotice(''); void showLineButton(); prepareBrain(); input.focus(); scheduleResize(); });
       api.on('chat:event', handleChatEvent);
       api.on('pet:state', (p) => { if (mascotCtrl && p && p.state) mascotCtrl.setState(p.state); });
       api.on('care:changed', (care) => {
@@ -300,6 +316,7 @@
     if (typeof win.ResizeObserver === 'function' && shell) new win.ResizeObserver(scheduleResize).observe(shell);
 
     prepareBrain();
+    void showLineButton();
     if (api && api.care && typeof api.care.get === 'function') {
       Promise.resolve(api.care.get()).then((r) => {
         if (r && r.ok && r.item && mascotCtrl && mascotCtrl.mascot && typeof mascotCtrl.mascot.setStage === 'function') mascotCtrl.mascot.setStage(r.item.stage);

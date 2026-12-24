@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
+const { aliasProblem } = require('./team/alias');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -161,7 +162,7 @@ function registerIpc(d) {
   }));
   on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
 
-  registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, store });
+  registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show: (at) => actions.showLedger(at) });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));
@@ -211,6 +212,7 @@ function registerIpc(d) {
     if (Object.hasOwn(patch.shortcut || {}, 'quick') && !ACCELERATORS.includes(patch.shortcut.quick)) {
       return { ok: false, error: '목록에 있는 단축키로 골라줘.' };
     }
+    if (Object.hasOwn(patch.team || {}, 'alias')) { const why = aliasProblem(config.get(), patch.team.alias); if (why) return { ok: false, error: why }; }
     return { ok: true, item: actions.applySettings(patch), packs: packStatus(), shortcut: shortcuts.get() };
   });
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));

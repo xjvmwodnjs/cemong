@@ -29,7 +29,7 @@
     { id: 'proactive', label: '먼저 말 걸기' },
     { id: 'capabilities', label: '볼 수 있는 것' },
     { id: 'mail', label: '메일 폴더' },
-    { id: 'team', label: '팀 공유 폴더' },
+    { id: 'team', label: '팀 보관함' },
     { id: 'computer', label: 'PC 도와주기' },
     { id: 'diagnose', label: '진단' },
     { id: 'data', label: '내 데이터' }
@@ -357,7 +357,7 @@
       buildProactive(ctx),
       buildCapabilities(ctx),
       extra.buildMail(ctx, makeCard),
-      extra.buildTeam(ctx, makeCard),
+      root.CEmongSettingsTeam.buildTeam(ctx, makeCard),
       extra.buildComputer(ctx, makeCard),
       diag.buildDiagnoseCard(ctx, makeCard),
       extra.buildData(ctx, makeCard)

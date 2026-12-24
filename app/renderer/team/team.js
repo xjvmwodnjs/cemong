@@ -1,5 +1,5 @@
 "use strict";
-// CE몽 팀 현황판 렌더러. 계약: docs/ARCHITECTURE.md 5·9절(cemong.team.*).
+// CE몽 팀 보관함 창의 뼈대와 이슈 탭. 계약: docs/ARCHITECTURE.md 5·9절(cemong.team.*).
 // 규칙: 화면에 넣는 글은 textContent로만(innerHTML 금지). 창은 1100x760 기준.
 
 // ===== 작은 도우미 =====
@@ -42,33 +42,36 @@ const termText = (text) => text.replace(/고객|이슈([가를])?/g, (word, part
   return label + (hasFinal ? ({ 가: "이", 를: "을" }[particle] || "") : (particle || ""));
 });
 const S = {
-  status: null, me: "", tab: "today",
-  stale: { today: true, issues: true, weekly: true },
-  overview: null, issues: [], weekly: "",
+  status: null, me: "", tab: "projects",
+  stale: { today: true, issues: true },
+  overview: null, issues: [],
   filters: { query: "", customer: "", status: "", severity: "" },
   sel: null, detailMsg: null, stateMode: null, mascot: null,
   dlg: { open: false, step: 1, by: "llm", base: null, preview: null, clean: false },
 };
-const VIEWS = [["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"]];
+const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"]];
+const L = window.CEmongLedger; // 과제와 주간 보고 탭은 projects.js, weekly.js가 그린다
 // 공유 창 2단계 칸: [칸 id, 이슈 필드]
 const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "project"], ["i-category", "category"],
   ["i-severity", "severity"], ["i-due", "due"], ["i-next", "nextAction"], ["i-summary", "summary"]];
 
 // ===== 시작과 새로고침 =====
-async function boot() { // 시작: 연결 확인 → 오늘 탭 → 남의 변경 listening
+async function boot() { // 시작: 연결 확인 → 과제 탭 → 남의 변경 듣기
   const settings = await api.settings?.get?.().catch(() => null);
   S.character = settings?.item?.pet?.character; Object.assign(terms, settings?.packs?.terms);
   for (const node of document.querySelectorAll('[data-pack-text]')) node.textContent = termText(node.textContent);
   for (const [id, attr] of [["f-query", "placeholder"], ["f-query", "aria-label"], ["f-customer", "aria-label"], ["detail", "aria-label"]]) {
     $(id).setAttribute(attr, termText($(id).getAttribute(attr)));
   }
+  L.termText = termText; L.goTab = setTab;
+  L.onChange = () => { if (S.tab === "today") markStale(); };
   wireEvents();
   api.on("data:changed", (p) => { if (p && p.kind === "team") markStale(); });
   await refreshStatus();
-  await setTab("today");
+  await setTab("projects");
 }
 function markStale() { // 자료가 바뀌었다는 소식: 캐시를 버리고 지금 탭을 다시 그린다
-  S.stale = { today: true, issues: true, weekly: true };
+  S.stale = { today: true, issues: true };
   loadTab();
 }
 async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 team.status)
@@ -76,7 +79,7 @@ async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 te
   if (!r.ok) { S.status = null; return showState("error", fail(r)); }
   if (!r.connected) { S.status = { connected: false }; return showState("off"); }
   S.status = r;
-  $("team-name").textContent = r.name + (r.dir ? " · " + r.dir : "");
+  $("today-issues").title = r.name + (r.dir ? " · " + r.dir : "");
   $("notice").hidden = !r.broken;
   $("notice").textContent = r.broken ? `읽을 수 없는 ${terms.issue} 파일이 ${r.broken}개 있어서 건너뛰었어.` : "";
   $("btn-new").disabled = false;
@@ -90,21 +93,21 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
     $("tab-" + t).tabIndex = now ? 0 : -1;
     $(v).hidden = !now;
   }
+  $("btn-new").hidden = name === "projects" || name === "weekly";
+  if (name !== "projects") L.projects.hide();
   await loadTab();
 }
 async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그린다
+  if (S.tab === "projects" || S.tab === "weekly") { hideState(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
   if (!S.status.connected) return showState("off");
-  if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : S.tab === "issues" ? renderIssues : renderWeekly)();
-  const r = S.tab === "today" ? await api.team.overview()
-    : S.tab === "issues" ? await api.team.list(S.filters)
-    : await api.team.weekly({ days: 7 });
+  if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : renderIssues)();
+  const r = S.tab === "today" ? await api.team.overview() : await api.team.list(S.filters);
   if (!r.ok) return showState("error", fail(r));
   if (S.tab === "today") { S.overview = r.overview; S.me = r.me || S.me; }
-  else if (S.tab === "issues") { S.issues = r.issues; S.me = r.me || S.me; }
-  else S.weekly = r.markdown || r.text || "";
+  else { S.issues = r.issues; S.me = r.me || S.me; }
   S.stale[S.tab] = false;
-  (S.tab === "today" ? renderToday : S.tab === "issues" ? renderIssues : renderWeekly)();
+  return (S.tab === "today" ? renderToday : renderIssues)();
 }
 
 // ===== 상태 화면(연결 안 됨 · 비었음 · 실패) =====
@@ -112,7 +115,6 @@ const STATES = { // 캐릭터 표정·버튼·안내 문구
   off: { pet: "sleep", btn: "설정 열기", text: "팀 폴더가 연결 안 됐어. 설정에서 팀 폴더를 정해 주면 여기에 현황이 쌓여." },
   empty: { pet: "greet", btn: "이슈 올리기", text: "아직 팀에 올린 이슈가 없어. 첫 이슈를 올려 보자!" },
   error: { pet: "error", btn: "다시 시도", text: "" },
-  quiet: { pet: "idle", btn: "새로고침", text: "이번 주엔 올린 이슈가 없어서 보고서가 비었어. 이슈를 올리면 자동으로 채워." },
 };
 function showState(mode, msg) { // 작은 CE몽 + 안내 + '다음에 할 일 하나'
   S.stateMode = mode; $("views").hidden = true; $("state-view").hidden = false;
@@ -137,12 +139,13 @@ async function onStateAction() { // 상태 화면의 '다음에 할 일 하나'
 }
 
 // ===== 오늘 챙길 것 =====
-function renderToday() { // 아침 요약: 숫자 → 챙길 것 → 고객별 → 최근 해결
+async function renderToday() { // 아침 요약: 과제 → 숫자 → 챙길 것 → 고객별 → 최근 해결
+  const care = await L.projects.today($("today-projects"));
   const ov = S.overview || {}, c = ov.counts || {}, recent = ov.recentClosed || [];
-  if (!((c.open || 0) + (c.waiting || 0) + (c.closedThisWeek || 0) + recent.length)) return showState("empty");
+  if (!((c.open || 0) + (c.waiting || 0) + (c.closed || 0) + recent.length || care)) return showState("empty");
   hideState();
   $("c-open").textContent = c.open || 0; $("c-waiting").textContent = c.waiting || 0;
-  $("c-closed").textContent = c.closedThisWeek || 0; $("c-attention").textContent = c.attention || 0;
+  $("c-closed").textContent = c.closed || 0; $("c-attention").textContent = c.attention || 0;
   const at = $("attention"); at.textContent = "";
   if (!(ov.attention || []).length) at.appendChild(el("li", "muted", "지금은 딱히 챙길 게 없어!"));
   for (const a of ov.attention || []) at.appendChild(attentionItem(a));
@@ -164,9 +167,9 @@ function attentionItem(a) { // 이유를 배지로. '보기'로 바로 점프
   li.appendChild(el("p", "muted small", (is.customer || "") + " · 업데이트 " + fmtDay(is.updatedAt)));
   return li;
 }
-function customerRow(row) { // 고객 | 진행 중 | 높음 | 가장 오래된 이슈 나이
+function customerRow(row) { // 고객 | 진행 중 | 답 기다림 | 높음 | 가장 오래된 이슈 나이
   const tr = el("tr");
-  td(tr, null, row.customer || "—"); td(tr, null, String(row.open || 0));
+  td(tr, null, row.customer || "—"); td(tr, null, String(row.open || 0)); td(tr, null, String(row.waiting || 0));
   td(tr, null, String(row.high || 0)); td(tr, null, row.oldestDays ? row.oldestDays + "일째" : "오늘");
   return tr;
 }
@@ -248,7 +251,7 @@ async function patchIssue(is, patch, said) { // 내 이슈 고치기(계약 team
   if (!r.ok) S.detailMsg = { id: is.id, text: fail(r), bad: true };
   else {
     Object.assign(is, patch, { updatedAt: new Date().toISOString() });
-    S.detailMsg = { id: is.id, text: said }; S.stale.today = true; S.stale.weekly = true; // 다른 탭은 열 때 다시 읽게
+    S.detailMsg = { id: is.id, text: said }; S.stale.today = true; // 다른 탭은 열 때 다시 읽게
   }
   renderIssues(); // 표와 상세를 다시 그리고(문구도 표시) 초점을 상세로
   $("detail").querySelector("h3").focus();
@@ -347,48 +350,11 @@ function ensureCategory(c) { // 팀이 정한 분류 밖의 값이면 선택 칸
   opt($("i-category"), c, c);
 }
 
-// ===== 주간 보고 =====
-function renderWeekly() { // team.weekly 마크다운을 읽기 좋게
-  if (!S.weekly.trim()) return showState("quiet");
-  hideState();
-  const box = $("weekly"); box.textContent = "";
-  renderMarkdown(box, S.weekly);
-}
-async function doCopy() { // 보고서를 클립보드로(계약 app.copy)
-  if (!S.weekly) return;
-  $("copy-msg").textContent = "복사하는 중...";
-  const r = await api.app.copy(S.weekly);
-  $("copy-msg").textContent = r.ok ? "복사했어! 메일이나 메모에 붙여 넣으면 돼." : fail(r);
-}
-function addRuns(node, text) { // **굵게** 조각을 텍스트 노드로 풀어 붙인다
-  String(text).split("**").forEach((p, i) => { if (p) node.appendChild(i % 2 ? el("strong", null, p) : document.createTextNode(p)); });
-}
-function renderMarkdown(box, md) { // 작은 마크다운 표시기: 제목·목록·표·굵게만 알아들어
-  let list = null, table = null;
-  for (const raw of String(md).split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) { list = null; table = null; continue; }
-    if (line[0] === "|") { // 표. 첫 줄(방금 tr을 넣어 rows가 1)은 머리 칸
-      const cs = line.split("|").slice(1, -1).map((x) => x.trim());
-      if (!cs.length || cs.every((x) => /^:?-{3,}:?$/.test(x))) continue; // | --- | 구분선
-      table = table || box.appendChild(el("table", "md"));
-      const tr = table.appendChild(el("tr"));
-      for (const x of cs) tr.appendChild(el(table.rows.length === 1 ? "th" : "td", null, x));
-      continue;
-    }
-    table = null;
-    if (/^#{1,3} /.test(line)) { const h = box.appendChild(el("h" + (line.match(/^#+/)[0].length + 1))); addRuns(h, line.replace(/^#+\s/, "")); list = null; continue; }
-    if (/^[-*] /.test(line)) { list = list || box.appendChild(el("ul")); addRuns(list.appendChild(el("li")), line.slice(2)); continue; }
-    list = null;
-    addRuns(box.appendChild(el("p")), line);
-  }
-}
-
 // ===== 한 번만 거는 입력 =====
 function wireEvents() {
   for (const [t] of VIEWS) on("tab-" + t, "click", () => setTab(t));
   on("btn-new", "click", openShare); on("state-action", "click", onStateAction);
-  on("btn-copy", "click", doCopy); on("dlg-close", "click", closeShare);
+  on("dlg-close", "click", closeShare);
   on("btn-cancel1", "click", closeShare); on("btn-draft", "click", doDraft);
   on("btn-back2", "click", () => gotoStep(1)); on("btn-preview", "click", doPreview);
   on("btn-edit2", "click", () => gotoStep(2)); on("btn-share", "click", doShare);

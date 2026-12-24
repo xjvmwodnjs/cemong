@@ -74,8 +74,11 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   const changedNow = (changed) => { if (changed && (changed.projects.size || changed.records.size)) onChange(changed); };
   async function run(options) {
     const first = !cache.meta('filled');
+    const owed = () => cache.waitingCount() + cache.wipes().length;
+    const before = owed();
     const r = await sync.run(options);
     changedNow(r.changed);
+    if (owed() !== before) onChange({ projects: new Set(), records: new Set() }); // "보낼 것 1개" 같은 표시를 화면이 고치게 한다
     if (r.ok) {
       const { letters, moved, again } = keeper.after(r.changed, { first });
       moved.forEach(changedNow);
@@ -138,7 +141,9 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const ids = family(p.id);
     const { items, total } = cache.records({ projects: ids, limit: Math.max(2000, limit) });
     const card = projects({ all: true }).find((x) => x.id === p.id);
-    return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items, Math.max(200, limit)) };
+    return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items, Math.max(200, limit)),
+      due: cache.records({ projects: ids, status: 'open', sort: 'due', limit: 500 }).items.map(tidy), // 열린 일은 오래된 것도 빠짐없이
+      fix: cache.records({ projects: ids, author: me(), hidden: true, limit: 2000 }).items.filter((r) => r.hidden === 'privacy').map(tidy) }; // 신고돼서 가려 둔 내 기록
   }
   const tidy = ({ changes, thankedBy, ...r }) => ({ ...r, mine: r.author === me(), edited: changes.length > 0, thanked: thankedBy.includes(me()) });
   const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };

@@ -71,6 +71,7 @@
     {"name": "window.cemong.ledger.set", "channel": "ledger:set", "handler": true},
     {"name": "window.cemong.ledger.setInfo", "channel": "ledger:setInfo", "handler": true},
     {"name": "window.cemong.ledger.setProject", "channel": "ledger:setProject", "handler": true},
+    {"name": "window.cemong.ledger.show", "channel": "ledger:reveal", "handler": true},
     {"name": "window.cemong.ledger.showAgain", "channel": "ledger:showAgain", "handler": true},
     {"name": "window.cemong.ledger.skip", "channel": "ledger:skip", "handler": true},
     {"name": "window.cemong.ledger.status", "channel": "ledger:status", "handler": true},

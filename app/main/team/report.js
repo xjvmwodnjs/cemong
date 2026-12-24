@@ -68,8 +68,8 @@ function buildOverview(issues, { now = new Date(), staleDays = 5 } = {}) {
     }
     counts[issue.status === 'waiting' ? 'waiting' : 'open'] += 1;
     const customer = customerName(issue);
-    const row = customers.get(customer) || { customer, open: 0, high: 0, oldestDays: 0 };
-    if (issue.status !== 'waiting') row.open += 1;
+    const row = customers.get(customer) || { customer, open: 0, waiting: 0, high: 0, oldestDays: 0 };
+    row[issue.status === 'waiting' ? 'waiting' : 'open'] += 1;
     if (issue.severity === 'high') row.high += 1;
     const age = today - localDay(issue.createdAt);
     if (age > row.oldestDays) row.oldestDays = age;

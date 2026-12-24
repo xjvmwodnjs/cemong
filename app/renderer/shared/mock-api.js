@@ -56,7 +56,7 @@
     care: { enabled: true },
     proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
     capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, connections: true, computer: false, features: true },
-    features: { off: [], on: [], aiPerDay: 30 },
+    features: { off: [], on: [], aiPerDay: 30 }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: ['p1'] },
     packs: { enabled: ['ce'] },
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },

@@ -95,6 +95,8 @@
             desc: cap.desc
           }));
         }
+        body.appendChild(ui.el('p', { className: 'field-label', text: '팀이 함께 쓰는 보관함은 이렇게 지켜' }));
+        body.appendChild(root.CEmongSettingsTeam.promise());
       }
 
       const skipBtn = ui.el('button', {

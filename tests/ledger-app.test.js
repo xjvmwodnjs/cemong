@@ -337,7 +337,7 @@ test('화면 요청은 정해진 칸만 받고, 저장소가 없으면 모두 �
   const saved = path.join(dir, 'out.csv');
   registerLedgerIpc((name, fn) => on.set(name, fn), { ledger: app, bus, BrowserWindow: { fromWebContents: () => null }, dialog: { showSaveDialog: async () => ({ filePath: saved }) } });
   const ask = async (name, payload) => on.get(`ledger:${name}`)(payload, { sender: null });
-  for (const name of on.keys()) if (!['ledger:status', 'ledger:sync'].includes(name)) assert.match((await on.get(name)({}, {})).error, /팀 폴더/, name);
+  for (const name of on.keys()) if (!['ledger:status', 'ledger:sync', 'ledger:reveal'].includes(name)) assert.match((await on.get(name)({}, {})).error, /팀 폴더/, name);
   config.team.dir = team.dir;
   const p = await ask('addProject', { name: '고객A 샘플', author: '끼워넣기', id: 'x' });
   assert.equal(p.ok, true);
