@@ -62,7 +62,7 @@ module.exports = [
     }
   },
   {
-    name: 'memory_search', label: '기억 찾기', risk: 'read', capability: 'memory',
+    name: 'memory_search', label: '기억 찾기', risk: 'read', pose: 'search', capability: 'memory',
     description: '기억해 둔 취향, 스타일, 사실, 업무 절차, 업무 이력을 찾는다. 검색어를 비우면 최근 기억을 보여준다.',
     parameters: {
       type: 'object',

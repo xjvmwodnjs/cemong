@@ -2,16 +2,18 @@
 // 사건 -> 캐릭터 상태. 상태는 항상 하나만 있고, 새 사건이 오면 바뀐다.
 const EVENT_STATE = {
   app_ready: 'idle', idle: 'idle', greeting: 'greet', listening: 'listen',
-  reasoning_started: 'think', approval_waiting: 'think', tool_started: 'work',
+  reasoning_started: 'think', approval_waiting: 'ask', tool_started: 'work', search_started: 'search',
   guidance_started: 'guide', action_completed_verified: 'success', task_failed: 'error',
   rest: 'sleep', dnd_on: 'sleep',
-  feed_hover: 'hungry', feed_added: 'munch', drag_start: 'held', petted: 'pat', cheer: 'cheer'
+  feed_hover: 'hungry', feed_added: 'munch', drag_start: 'held', falling: 'fall', dropped: 'land', shaken: 'dizzy', petted: 'pat', cheer: 'cheer',
+  reminder: 'alarm', news: 'mail', morning: 'coffee', gift: 'gift'
 };
 // 잠깐 보여주고 원래대로 돌아가는 상태(ms)
-const TEMPORARY = { greet: 4800, success: 2200, error: 3000, guide: 7200, munch: 3600, pat: 2600, cheer: 3000 };
+const TEMPORARY = { greet: 4800, success: 2200, error: 3000, guide: 7200, munch: 3600, pat: 2600, cheer: 3000,
+  land: 1700, dizzy: 3400, wake: 3200, alarm: 8000, mail: 5000, coffee: 6000, gift: 4200 };
 // 일하는 중인 상태. 그 사이에 쓰다듬거나 옮겨도 끝나면 다시 이 상태로 돌아온다.
-const ACTIVITY = new Set(['think', 'work']);
-const RELEASE = ['listening_end', 'feed_leave', 'drag_end'];
+const ACTIVITY = new Set(['think', 'work', 'search', 'ask']);
+const RELEASE = ['listening_end', 'feed_leave'];
 
 function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }) {
   let state = 'idle';
@@ -41,7 +43,7 @@ function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }
     if (type === 'dnd_on' && focused) return;
     apply(next);
   }));
-  offs.push(bus.on('dnd_off', () => { resting = false; apply(focused ? base() : 'greet'); }));
+  offs.push(bus.on('dnd_off', () => { resting = false; apply(focused ? base() : 'wake'); }));
   offs.push(bus.on('focus:changed', (item) => {
     focused = item.active;
     if (['idle', 'sleep', 'focus'].includes(state)) apply(base());

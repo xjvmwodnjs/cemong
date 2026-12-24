@@ -22,17 +22,22 @@
       <span id="focusTime" class="pet-focus-time"></span>
     </div>
 
-    <div id="petWrap" class="pet-wrap" role="button" tabindex="0" aria-label="CE몽, 왼쪽 클릭하면 대화창이 열리고 오른쪽 클릭하면 메뉴가 열려">
+    <div id="petWrap" class="pet-wrap" role="button" tabindex="0" data-pet-name="{이름}, 왼쪽 클릭하면 대화창이 열리고 오른쪽 클릭하면 메뉴가 열려" data-pet-attr="aria-label" aria-label="CE몽, 왼쪽 클릭하면 대화창이 열리고 오른쪽 클릭하면 메뉴가 열려">
       <div id="dropRing" class="pet-drop-ring" aria-hidden="true"></div>
       <canvas id="petCanvas" class="pet-canvas" width="150" height="150"></canvas>
     </div>
   </main>
 
-  <script src="../../assets/cemong/cemong-extras.js"></script>
-  <script src="../../assets/cemong/cemong.js"></script>
+  <script src="../../assets/characters/catalog.js"></script>
+  <script src="../../assets/characters/poses.js"></script>
+  <script src="../../assets/characters/motion.js"></script>
+  <script src="../../assets/characters/effects.js"></script>
+  <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/mascot.js"></script>
   <script src="pet-life.js"></script>
+  <script src="pet-touch.js"></script>
   <script src="pet.js"></script>
 </body>
 </html>

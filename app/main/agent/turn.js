@@ -1,6 +1,7 @@
 'use strict';
 // 대화 한 번 동안의 도구 실행. 직접 API 방식과 OpenCode 방식이 이 코드를 함께 쓴다. 승인은 언제나 여기(gate)를 지난다.
 const { validateArgs } = require('./registry');
+const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   const seen = new Map();
@@ -26,7 +27,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
         return { ok: false, verified: false, denied: true, summary: '사용자가 승인 카드에서 안 하겠다고 눌렀다. 오류나 중복이 아니다. 다른 이유를 지어내지 말고, 안 했다고만 짧게 답할 것. 다시 시도하지 말 것.' };
       }
       ctx.signal.throwIfAborted();
-      bus.emit(tool.pose === 'guide' ? 'guidance_started' : 'tool_started', { name: tool.name });
+      bus.emit(STARTED[tool.pose] || 'tool_started', { name: tool.name });
       report('running');
       const r = await tool.run(checked.args, ctx);
       const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };

@@ -32,7 +32,9 @@ function registerIpc(d) {
   on('pet:ready', () => { windows.pet().webContents.send('pet:layout', windows.layout()); actions.pushPet(); });
   on('pet:regions', (r) => windows.setRegions(r));
   on('pet:dragStart', () => { bus.emit('drag_start'); windows.dragStart(); });
-  on('pet:dragEnd', () => { windows.dragEnd(); bus.emit('drag_end'); });
+  on('pet:dragEnd', (how) => {
+    if (windows.dragEnd(how, () => bus.emit(how.shaken === true ? 'shaken' : 'dropped'))) bus.emit('falling');
+  });
   on('pet:menu', () => actions.menu());
   on('pet:bubbleAction', (id) => actions.bubble(String(id)));
   on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));

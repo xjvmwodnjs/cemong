@@ -1,4 +1,4 @@
-/* 첫 실행 3단계 마법사 및 좁은 창 반응형 스타일 */
+/* 첫 실행 마법사 및 좁은 창 반응형 스타일 */
 .wizard-shell {
   max-width: 620px;
   margin: 0 auto;
@@ -24,6 +24,11 @@
   border: 1px solid var(--cream-border);
 }
 
+.wizard-pet {
+  flex: none;
+  margin: -10px 0;
+}
+
 .wizard-hero-title {
   margin: 0 0 4px;
   font-size: 18px;
@@ -38,7 +43,7 @@
 
 .wizard-steps {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin-bottom: 20px;
 }

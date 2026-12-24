@@ -23,7 +23,7 @@ const outside = { ok: false, verified: false, summary: '내가 볼 수 있는 �
 
 module.exports = [
   {
-    name: 'files_find', label: '파일 찾기', risk: 'read', capability: 'files',
+    name: 'files_find', label: '파일 찾기', risk: 'read', pose: 'search', capability: 'files',
     description: '허용된 폴더에서 파일 이름으로 찾는다.',
     parameters: { type: 'object', properties: { name: { type: 'string', description: '파일 이름의 일부' } }, required: ['name'] },
     async run(args, { getConfig, signal }) {

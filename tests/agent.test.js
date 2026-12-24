@@ -93,9 +93,22 @@ test('내장 도구가 모두 규칙을 지키고, 밖으로 나가는 도구는
 test('캐릭터: 일하는 중에 옮겨도 일하던 표정으로 돌아온다', () => {
   const bus = createBus(); const seen = [];
   const timers = { setTimeout: () => 1, clearTimeout() {} };
+  let later = null; timers.setTimeout = (fn) => { later = fn; return 1; };
   createPetState({ bus, onChange: (s) => seen.push(s), timers });
-  for (const e of ['tool_started', 'drag_start', 'drag_end', 'action_completed_verified', 'idle']) bus.emit(e);
-  assert.deepEqual(seen, ['work', 'held', 'work', 'success']);
+  for (const e of ['tool_started', 'drag_start', 'dropped']) bus.emit(e);
+  later(); // 착지 동작이 끝난 뒤
+  for (const e of ['action_completed_verified', 'idle']) bus.emit(e);
+  assert.deepEqual(seen, ['work', 'held', 'land', 'work', 'success']);
+});
+
+test('캐릭터: 승인을 기다리는 동안은 확인 부탁 자세이고, 던지거나 흔들면 그에 맞게 반응한 뒤 돌아온다', () => {
+  const bus = createBus(); const seen = []; let later = null;
+  createPetState({ bus, onChange: (s) => seen.push(s), timers: { setTimeout: (fn) => { later = fn; return 1; }, clearTimeout() {} } });
+  for (const e of ['approval_waiting', 'drag_start', 'falling', 'shaken']) bus.emit(e);
+  later();
+  bus.emit('search_started'); bus.emit('idle');
+  bus.emit('dnd_on'); bus.emit('dnd_off'); later();
+  assert.deepEqual(seen, ['ask', 'held', 'fall', 'dizzy', 'ask', 'search', 'idle', 'sleep', 'wake', 'idle']);
 });
 
 test('설정: 이상한 값은 버리고 범위를 지킨다', () => {

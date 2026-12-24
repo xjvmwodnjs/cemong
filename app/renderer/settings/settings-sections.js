@@ -111,7 +111,7 @@
   function buildProfile(ctx) {
     const u = ctx.ui || ui;
     const fields = ctx.fields || f;
-    return makeCard('profile', '나와 말투', 'CE몽이 부를 이름, 말투, 화면 색과 빠른 창 단축키를 정해.',
+    return makeCard('profile', '나와 말투', '부를 이름, 말투, 화면 색과 빠른 창 단축키를 정해.',
       u.el('div', { className: 'field-grid-2' },
         fields.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 나' }),
         fields.textField(ctx, { path: 'user.nickname', label: '별명', placeholder: '예: 동료A' })
@@ -128,7 +128,7 @@
         path: 'app.theme',
         label: '화면 색',
         options: [
-          { value: 'light', label: '밝게', desc: 'CE몽이랑 제일 잘 어울려.' },
+          { value: 'light', label: '밝게', desc: '캐릭터랑 제일 잘 어울려.' },
           { value: 'dark', label: '어둡게', desc: '눈이 편한 어두운 색이야.' },
           { value: 'system', label: 'Windows처럼', desc: 'Windows 설정을 따라가.' }
         ]
@@ -233,14 +233,15 @@
       u.el('div', { className: 'range-row' }, range)
     );
 
-    return makeCard('pet', '캐릭터', '바탕화면 CE몽의 크기와 움직임을 맞춰.',
+    return makeCard('pet', '캐릭터', '같이 지낼 친구를 고르고, 크기와 움직임을 맞춰.',
+      root.CEmongSettingsCast ? root.CEmongSettingsCast.buildCastPicker(ctx, { size: 96 }) : null,
       sizeRow,
-      fields.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 CE몽 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
+      fields.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
       fields.toggleField(ctx, { path: 'pet.alwaysOnTop', label: '항상 위에 두기', desc: '다른 창 앞쪽에 머물러 있어.' }),
-      fields.toggleField(ctx, { path: 'pet.reactions', defaultValue: true, label: '심심할 때 움직이기', desc: '가만히 있을 때 하품·기지개·콧노래를 하고, 쓰다듬으면 반응해.' }),
-      fields.toggleField(ctx, { path: 'care.enabled', defaultValue: true, label: '새싹 키우기 보이기', desc: '오늘 카드와 캐릭터에 새싹 성장 단계를 보여줘. 기록은 내 PC에만 남아.' }),
+      fields.toggleField(ctx, { path: 'pet.reactions', defaultValue: true, label: '심심할 때 움직이기', desc: '가만히 있을 때 하품·기지개·콧노래를 하고, 오랜만에 다가가면 먼저 손을 흔들어.' }),
+      fields.toggleField(ctx, { path: 'care.enabled', defaultValue: true, label: '꽃 키우기 보이기', desc: '같이 일한 만큼 머리 위에 봉오리가 맺히고 꽃이 펴. 기록은 내 PC에만 남아.' }),
       fields.toggleField(ctx, { path: 'pet.lowPower', label: '저전력 모드', desc: '움직임을 멈추고 상태가 바뀔 때만 다시 그려.' }),
-      fields.toggleField(ctx, { path: 'pet.dnd', label: '방해 금지 (쉬는 중)', desc: '먼저 말 걸지 않고 담요 덮고 쉬고 있어.' })
+      fields.toggleField(ctx, { path: 'pet.dnd', label: '방해 금지 (쉬는 중)', desc: '먼저 말 걸지 않고 잠옷 모자 쓰고 쉬고 있어.' })
     );
   }
 

@@ -9,7 +9,7 @@ const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'se
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
-    ready: () => call('pet:ready'), setHitRegions: (r) => call('pet:regions', r), dragStart: () => call('pet:dragStart'), dragEnd: () => call('pet:dragEnd'),
+    ready: () => call('pet:ready'), setHitRegions: (r) => call('pet:regions', r), dragStart: () => call('pet:dragStart'), dragEnd: (how) => call('pet:dragEnd', how),
     menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
   },
   chat: {

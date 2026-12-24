@@ -14,7 +14,7 @@
     <form id="quickForm" class="quick-bar">
       <canvas id="quickPetCanvas" class="quick-pet" width="36" height="36" aria-hidden="true"></canvas>
       <label for="quickInput" class="sr-only">CE몽에게 빠르게 말 걸기</label>
-      <input id="quickInput" type="text" class="quick-input" placeholder="CE몽에게 빠르게 물어보기..." autocomplete="off">
+      <input id="quickInput" type="text" class="quick-input" placeholder="CE몽에게 빠르게 물어보기..." data-pet-name="{이름}에게 빠르게 물어보기..." data-pet-attr="placeholder" autocomplete="off">
       <button id="btnQuickSend" type="submit" class="btn btn-primary btn-sm quick-send" aria-label="보내기"></button>
       <button id="btnQuickStop" type="button" class="btn btn-warn btn-sm quick-stop hidden" aria-label="멈추기"></button>
       <button id="btnQuickClose" type="button" class="btn btn-ghost btn-icon" aria-label="빠른 창 닫기" title="닫기 (Esc)"></button>
@@ -68,10 +68,14 @@
     </section>
   </div>
 
-  <script src="../../assets/cemong/cemong-extras.js"></script>
-  <script src="../../assets/cemong/cemong.js"></script>
+  <script src="../../assets/characters/catalog.js"></script>
+  <script src="../../assets/characters/poses.js"></script>
+  <script src="../../assets/characters/motion.js"></script>
+  <script src="../../assets/characters/effects.js"></script>
+  <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/mascot.js"></script>
   <script src="../chat/markdown.js"></script>
   <script src="quick-helpers.js"></script>
   <script src="quick.js"></script>

@@ -25,9 +25,9 @@
         instant: true
       },
       {
-        title: '새싹 상태 보기',
-        desc: '지금 새싹 단계와 성장을 바로 알려줘.',
-        prompt: '새싹 얼마나 자랐어?',
+        title: '꽃 키우기 보기',
+        desc: '얼마나 자랐는지 바로 알려줘.',
+        prompt: '우리 얼마나 자랐어?',
         instant: true
       },
       {
@@ -103,7 +103,7 @@
       },
         ui.el('div', { className: 'help-head' },
           ui.el('div', null,
-            ui.el('h2', { id: 'helpDialogTitle', className: 'help-title', text: 'CE몽한테 이런 걸 시켜봐' }),
+            ui.el('h2', { id: 'helpDialogTitle', className: 'help-title', text: ui.petText('{이름}한테 이런 걸 시켜봐') }),
             ui.el('p', { className: 'help-sub', text: '카드를 누르면 입력창에 바로 들어가.' })
           ),
           closeBtn

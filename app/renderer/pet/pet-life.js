@@ -79,10 +79,11 @@
     return { move, reset, getLastTriggerAt: () => lastTriggerAt };
   }
 
-  // 가만히 있을 때 40~120초마다 하품·기지개·콧노래 중 하나를 스스로 재생한다.
+  // 가만히 있을 때 40~120초마다 하품·기지개·콧노래 같은 반응 하나를 스스로 재생한다.
   function createIdleReactor(options) {
     const opts = options || {};
-    const list = Array.isArray(opts.reactions) && opts.reactions.length ? opts.reactions : DEFAULT_REACTIONS;
+    // reactions는 목록이거나, 지금 어울리는 목록을 돌려주는 함수다.
+    const listNow = () => { const list = typeof opts.reactions === 'function' ? opts.reactions() : opts.reactions; return Array.isArray(list) && list.length ? list : DEFAULT_REACTIONS; };
     const minMs = typeof opts.minMs === 'number' ? opts.minMs : 40000;
     const maxMs = typeof opts.maxMs === 'number' ? opts.maxMs : 120000;
     const timers = opts.timers || DEFAULT_TIMERS;
@@ -107,6 +108,7 @@
     }
 
     function pickNext() {
+      const list = listNow();
       const pool = list.length > 1 ? list.filter((item) => item !== lastPicked) : list;
       const idx = Math.floor(random() * pool.length) % pool.length;
       lastPicked = pool[Math.max(0, idx)];
@@ -233,11 +235,11 @@
 
   // 256x256 캐릭터 좌표에서 새싹과 몸통에 맞춘 사각형들. 이 밖의 클릭은 아래 창으로 지나간다.
   const BODY_SLICES = [
-    [72, 184, 38, 88],
-    [84, 172, 88, 108],
-    [62, 194, 108, 134],
-    [46, 210, 134, 200],
-    [66, 190, 200, 224]
+    [88, 168, 46, 74],
+    [64, 192, 74, 98],
+    [56, 202, 98, 150],
+    [44, 214, 150, 198],
+    [64, 194, 198, 228]
   ];
 
   // 몸통 사각형과 보이는 말풍선 영역만 클릭 영역으로 계산한다. 집중 알약은 클릭 통과 대상이라 제외한다.

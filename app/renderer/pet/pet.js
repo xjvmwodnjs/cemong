@@ -4,6 +4,7 @@
 
   const ui = window.CEmongUI;
   const life = window.CEmongPetLife;
+  const touchKit = window.CEmongPetTouch;
   const api = window.cemong;
 
   const stageEl = document.getElementById('petStage');
@@ -16,16 +17,20 @@
   const petWrap = document.getElementById('petWrap');
   const petCanvas = document.getElementById('petCanvas');
 
-  const DRAG_THRESHOLD_PX = 4;
   const PAT_DURATION_MS = 2600;
+  const HELLO_AFTER_MS = 8 * 60000; // 한참 만에 다가오면 먼저 손을 흔든다
   const PAT_LINES = ['헤헤, 기분 좋다!', '고마워, 힘난다!', '기분 좋아졌어!'];
 
   let mainState = 'idle';
   let reactionsEnabled = true;
   let careEnabled = true;
   let careStage = 0;
-  let patTimer = null;
+  let localTimer = null; // 손길에 바로 보이는 반응(쓰다듬기·간지럼). 끝나면 메인이 정한 상태로 돌아간다
+  let localName = '';
   let patLineIdx = 0;
+  let patCount = 0;
+  let lastPatAt = -Infinity;
+  let lastNearAt = Date.now();
 
   let currentBubble = null;
   let bubbleTimer = null;
@@ -40,30 +45,27 @@
 
   let focusState = null;
   let focusTimer = null;
-  let pointerDown = false;
   let draggingWindow = false;
-  let startX = 0;
-  let startY = 0;
   let idleReactor = null;
 
   const mascotCtrl = ui.createMascotController(petCanvas, {
-    state: 'idle', shadow: true, size: 150, lowPower: false,
+    state: 'idle', shadow: true, size: 150, lowPower: false, dress: window.CEmongCast.dressOf(new Date()),
     onPlaybackChange: () => { if (idleReactor) idleReactor.sync(); syncFocusPill(); }
   });
 
   // 가만히 있을 때만 심심 반응(하품·기지개·콧노래)을 스스로 재생한다.
   idleReactor = life.createIdleReactor({
-    minMs: 40000, maxMs: 120000,
+    minMs: 40000, maxMs: 120000, reactions: () => touchKit.reactionsAt(new Date()),
     getDuration: (name) => (window.CEmong && window.CEmong.states[name] ? window.CEmong.states[name].duration : 3400),
     canRun: () => (
       mainState === 'idle' && reactionsEnabled && !mascotCtrl.isLowPower() && !mascotCtrl.isReducedMotion() &&
-      !document.hidden && !isDropHover && !draggingWindow && !patTimer && bubbleBox.classList.contains('hidden')
+      !document.hidden && !isDropHover && !draggingWindow && !localTimer && bubbleBox.classList.contains('hidden')
     ),
     onStart: (name) => mascotCtrl.setState(name),
-    onEnd: () => { if (!isDropHover && !patTimer) mascotCtrl.setState(mainState); }
+    onEnd: () => { if (!isDropHover && !localTimer) mascotCtrl.setState(mainState); }
   });
 
-  const rubDetector = life.createRubDetector({ cooldownMs: 3000 });
+  const hoverPath = life.createRubDetector({ cooldownMs: 3000 });
   const clickHandler = life.createClickHandler({
     dblClickMs: 190,
     hasDoubleAction: () => Boolean(api && api.quick && typeof api.quick.open === 'function'),
@@ -74,7 +76,13 @@
   function syncStage() { mascotCtrl.setStage(careEnabled ? careStage : 0); }
   function clearFocusTimer() { if (focusTimer) { clearTimeout(focusTimer); focusTimer = null; } }
   function clearBubbleTimer() { if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; } }
-  function clearPatTimer() { if (patTimer) { clearTimeout(patTimer); patTimer = null; } }
+  function clearLocal() { if (localTimer) clearTimeout(localTimer); localTimer = null; localName = ''; mascotCtrl.mascot.petAt(null); }
+
+  // 메인 상태 위에 잠깐 보여주는 반응.
+  function play(name, ms) {
+    idleReactor.yield(); clearLocal(); localName = name; mascotCtrl.setState(name);
+    localTimer = setTimeout(() => { clearLocal(); if (!isDropHover) mascotCtrl.setState(mainState); idleReactor.sync(); }, ms || window.CEmong.states[name].duration);
+  }
 
   // care 응답이나 care:changed payload에서 단계를 안전하게 꺼낸다.
   function applyCare(payload) {
@@ -131,6 +139,14 @@
     syncFocusPill();
     scheduleHitRegions();
     idleReactor.sync();
+  }
+
+  // 커서를 바라본다. 한참 만에 다가오면 먼저 손을 흔든다.
+  function look(point) {
+    mascotCtrl.mascot.setLook(point);
+    if (!point) return;
+    const away = Date.now() - lastNearAt; lastNearAt = Date.now();
+    if (away > HELLO_AFTER_MS && mainState === 'idle' && reactionsEnabled && !localTimer && !draggingWindow && !isDropHover) play('greet', 1300);
   }
 
   // 말풍선 텍스트와 최대 2개 동작 버튼을 그린다.
@@ -216,16 +232,11 @@
     scheduleHitRegions();
   }
 
-  // 머리 쓰다듬기 동작: pat 표정을 바로 보여주고, care.pat이 있으면 함께 기록한다.
+  // 머리 쓰다듬기: 표정을 바로 보여주고, care.pat이 있으면 함께 기록한다. 거듭 쓰다듬으면 하트를 안는다.
   function triggerPat() {
-    idleReactor.yield();
-    clearPatTimer();
-    mascotCtrl.setState('pat');
-    patTimer = setTimeout(() => {
-      patTimer = null;
-      if (!isDropHover) mascotCtrl.setState(mainState);
-      idleReactor.sync();
-    }, PAT_DURATION_MS);
+    const now = Date.now();
+    patCount = now - lastPatAt < 20000 ? patCount + 1 : 1; lastPatAt = now;
+    if (patCount % 4 === 0) play('heart'); else play('pat', PAT_DURATION_MS);
 
     if (!api || !api.care || typeof api.care.pat !== 'function') return;
     if (reactionsEnabled && !currentBubble && !isDropHover && bubbleBox.classList.contains('hidden')) {
@@ -239,11 +250,12 @@
   // 메인에서 상태가 오면 혼자 하던 심심 반응은 즉시 양보한다.
   function applyState(payload) {
     if (!payload) return;
-    idleReactor.yield();
+    if (payload.state && payload.state !== mainState) idleReactor.yield();
     if (payload.state) {
-      if (payload.state !== 'pat') clearPatTimer();
+      // 같은 상태를 다시 알려 온 것뿐이면 하던 반응을 끊지 않는다.
+      if (payload.state !== mainState && payload.state !== 'pat') clearLocal();
       mainState = payload.state;
-      if (!isDropHover) mascotCtrl.setState(payload.state);
+      if (!isDropHover && !localTimer) mascotCtrl.setState(payload.state);
     }
     if (Object.prototype.hasOwnProperty.call(payload, 'bubble')) {
       currentBubble = payload.bubble;
@@ -252,13 +264,31 @@
     idleReactor.sync();
   }
 
-  function finishDrag() {
-    if (!pointerDown && !draggingWindow) return;
-    const wasDragging = draggingWindow;
-    pointerDown = false; draggingWindow = false;
-    petWrap.classList.remove('is-dragging');
-    if (wasDragging && api && api.pet && api.pet.dragEnd) api.pet.dragEnd();
-    idleReactor.sync();
+  const playful = touchKit.createPlayful();
+  const touch = touchKit.createTouch({
+    mascot: mascotCtrl.mascot,
+    on: {
+      tap: () => clickHandler.handleTap({ x: lastPoint.x, y: lastPoint.y, now: Date.now() }),
+      squish: () => { clickHandler.cancel(); play('squish', 60000); },
+      relax: () => play(playful(Date.now())),
+      tug: () => play('poke'),
+      lift: () => {
+        clickHandler.cancel(); clearLocal(); draggingWindow = true; idleReactor.yield(); hoverPath.reset();
+        petWrap.classList.add('is-dragging'); mascotCtrl.setState('held');
+        if (api && api.pet && api.pet.dragStart) api.pet.dragStart();
+      },
+      drop: (how) => {
+        draggingWindow = false; petWrap.classList.remove('is-dragging');
+        if (api && api.pet && api.pet.dragEnd) api.pet.dragEnd(how); else play(how.shaken ? 'dizzy' : 'land');
+        idleReactor.sync();
+      }
+    }
+  });
+  let lastPoint = { x: 0, y: 0 };
+  function pointOf(e) {
+    const rect = petCanvas.getBoundingClientRect(); const k = 256 / Math.max(1, rect.height);
+    lastPoint = { x: e.screenX, y: e.screenY, cx: (e.clientX - rect.left) * k, cy: (e.clientY - rect.top) * k, now: Date.now() };
+    return lastPoint;
   }
 
   function holdBubble() { if (bubbleTimer) { bubbleRemainMs = Math.max(1200, bubbleDeadline - Date.now()); clearBubbleTimer(); } }
@@ -266,7 +296,7 @@
 
   function enterDropHover() {
     if (isDropHover) return;
-    isDropHover = true; idleReactor.yield(); clearPatTimer();
+    isDropHover = true; idleReactor.yield(); clearLocal();
     petWrap.classList.add('is-drop-hover');
     mascotCtrl.setState('hungry');
     renderBubble({ text: '냠! 여기 놓으면 내가 읽어볼게', actions: [] }, 'drop');
@@ -296,37 +326,19 @@
 
   petWrap.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    pointerDown = true; draggingWindow = false; rubDetector.reset();
-    startX = e.screenX; startY = e.screenY;
+    hoverPath.reset(); touch.down(pointOf(e));
     try { petWrap.setPointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
   });
-  petWrap.addEventListener('pointerleave', () => rubDetector.reset());
-
+  petWrap.addEventListener('pointerleave', () => hoverPath.reset());
   window.addEventListener('pointermove', (e) => {
-    if (pointerDown) {
-      if (!draggingWindow && Math.hypot(e.screenX - startX, e.screenY - startY) >= DRAG_THRESHOLD_PX) {
-        clickHandler.cancel(); draggingWindow = true; idleReactor.yield();
-        petWrap.classList.add('is-dragging');
-        if (api && api.pet && api.pet.dragStart) api.pet.dragStart();
-      }
-      return;
-    }
-    if (draggingWindow || isDropHover || e.buttons !== 0) return;
-    const rect = petCanvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const cx = ((e.clientX - rect.left) / rect.width) * 256;
-    const cy = ((e.clientY - rect.top) / rect.height) * 256;
-    if (rubDetector.move({ x: cx, y: cy, now: Date.now() })) triggerPat();
+    const at = pointOf(e);
+    if (touch.move(at) || isDropHover || e.buttons !== 0) return;
+    if (localName === 'pat') mascotCtrl.mascot.petAt((at.cx - 128) / 70);
+    if (hoverPath.move({ x: at.cx, y: at.cy, now: at.now })) triggerPat();
   });
-
-  window.addEventListener('pointerup', (e) => {
-    if (!pointerDown) return;
-    const wasDragging = draggingWindow;
-    finishDrag();
-    if (!wasDragging && e.button === 0) clickHandler.handleTap({ x: e.screenX, y: e.screenY, now: Date.now() });
-  });
-  window.addEventListener('pointercancel', () => { clickHandler.cancel(); finishDrag(); });
-  window.addEventListener('blur', () => { clickHandler.cancel(); rubDetector.reset(); finishDrag(); });
+  window.addEventListener('pointerup', (e) => { if (e.button === 0) { pointOf(e); touch.up(Date.now()); } });
+  window.addEventListener('pointercancel', () => { clickHandler.cancel(); touch.cancel(); });
+  window.addEventListener('blur', () => { clickHandler.cancel(); hoverPath.reset(); touch.cancel(); });
 
   petWrap.addEventListener('contextmenu', (e) => {
     e.preventDefault(); clickHandler.cancel();
@@ -350,7 +362,7 @@
   if (api && api.on) {
     api.on('pet:layout', applyLayout);
     api.on('pet:state', applyState);
-    api.on('pet:look', (point) => mascotCtrl.mascot.setLook && mascotCtrl.mascot.setLook(point));
+    api.on('pet:look', look);
     api.on('care:changed', applyCare);
     api.on('focus:changed', applyFocus);
     api.on('settings:changed', applySettings);

@@ -3,6 +3,7 @@
 const path = require('node:path');
 
 const PET = { width: 300, height: 340 };
+const THROW = 1.1; // 이보다 빠르게(px/ms) 놓으면 던진 것으로 본다
 const PAGES = {
   chat: { file: 'chat/index.html', width: 420, height: 640, minWidth: 360, minHeight: 480, frame: false },
   quick: { file: 'quick/index.html', width: 440, height: 102, minHeight: 96, maxHeight: 520, frame: false,
@@ -21,6 +22,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   let regions = [];
   let vertical = 'up';
   let drag = null;
+  let glide = null;
   let poll = null;
   let ignoring = null;
   let looking = null;
@@ -207,8 +209,29 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       const ok = (n) => Number.isFinite(n) && Math.abs(n) < 5000;
       regions = (Array.isArray(list) ? list : []).slice(0, 40).filter((r) => r && [r.x, r.y, r.w, r.h].every(ok));
     },
-    dragStart() { const c = screen.getCursorScreenPoint(); const b = pet.getBounds(); drag = { dx: c.x - b.x, dy: c.y - b.y }; clearTimeout(poll); tick(); },
-    dragEnd() { if (!drag) return; drag = null; savePet(place(current())); },
+    dragStart() { clearInterval(glide); glide = null; const c = screen.getCursorScreenPoint(); const b = pet.getBounds(); drag = { dx: c.x - b.x, dy: c.y - b.y }; clearTimeout(poll); tick(); },
+    /* 놓기. 빠르게 던지면 조금 미끄러지다 멈춘다(화면 끝에서는 살짝 튕긴다). 미끄러지기 시작했으면 true.
+       done은 자리를 잡은 뒤에 한 번 부른다. */
+    dragEnd(how, done = () => {}) {
+      if (!drag) return false;
+      drag = null;
+      const speed = (n) => (Number.isFinite(n) ? clamp(n, -2.4, 2.4) : 0);
+      let vx = speed(how?.vx); let vy = speed(how?.vy);
+      const settle = () => { clearInterval(glide); glide = null; if (pet.isDestroyed()) return; savePet(place(current())); done(); };
+      if (Math.hypot(vx, vy) < THROW || getConfig().pet.lowPower) { settle(); return false; }
+      const at = current(); const size = getConfig().pet.size;
+      const area = screen.getDisplayNearestPoint({ x: Math.round(at.x + size / 2), y: Math.round(at.y + size / 2) }).workArea;
+      const x1 = area.x + area.width - size; const y1 = area.y + area.height - size; const box = petBox();
+      glide = setInterval(() => {
+        if (pet.isDestroyed()) return settle();
+        at.x += vx * 16; at.y += vy * 16; vx *= 0.9; vy *= 0.9;
+        if (at.x < area.x || at.x > x1) { at.x = clamp(at.x, area.x, x1); vx *= -0.55; }
+        if (at.y < area.y || at.y > y1) { at.y = clamp(at.y, area.y, y1); vy *= -0.55; }
+        pet.setBounds({ x: Math.round(at.x - box.x), y: Math.round(at.y - box.y), ...PET });
+        if (Math.hypot(vx, vy) < 0.08) settle();
+      }, 16);
+      return true;
+    },
     // PC를 조작할 때 CE몽 창이 앞에 있으면 입력이 자기한테 들어간다. 잠깐 내려갔다가 끝나면 조용히 돌아온다.
     async stepAside() {
       const mine = [...open.values()].filter((w) => !w.isDestroyed() && w.isVisible() && !w.isMinimized());
@@ -216,7 +239,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       if (mine.length) await new Promise((r) => setTimeout(r, 350));
       return () => { for (const w of mine) if (!w.isDestroyed()) w.showInactive(); };
     },
-    destroy() { quitting = true; clearTimeout(poll); open.get('quick')?.destroy(); }
+    destroy() { quitting = true; clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
   };
 }
 module.exports = { createWindows, PET, PAGES };

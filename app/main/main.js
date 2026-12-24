@@ -125,7 +125,7 @@ function start() {
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
   const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };
   const bus = createBus();
-  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/cemong/icon.png'));
+  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
 
   // 화면이 쓰는 세션은 인터넷이 완전히 막혀 있고, LLM 전용 세션은 설정된 주소만 나간다.
   const localOnly = /^(file|data|blob|devtools|chrome-extension):/;
@@ -196,7 +196,7 @@ function start() {
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, now: () => new Date(), baseCtx });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, onTalk: () => care.visit() });
   const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
@@ -326,7 +326,7 @@ function start() {
     } else if (getConfig().pet.dnd) {
       bus.emit('dnd_on');
     } else if (!getConfig().app.firstRunDone) {
-      say({ event: 'greeting', text: '안녕! 나는 CE몽이야. 처음이니까 같이 준비해 볼까?', ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] });
+      say({ event: 'greeting', text: '안녕! 같이 지낼 친구를 골라 줄래?', ttlMs: 60000, actions: [{ id: 'open_settings', label: '시작할래' }] });
       windows.openPage('settings');
     } else if (!focus.active()) {
       say({ event: 'greeting', text: today.get().greeting, ttlMs: 5000 });
