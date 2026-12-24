@@ -102,13 +102,15 @@ function likePattern(query) {
 }
 
 // 같은 밀리초에 작성된 항목도 UUID로 구분한다.
-function identity() {
-  return { id: randomUUID(), createdAt: new Date().toISOString() };
+function identify(now) {
+  return { id: randomUUID(), createdAt: now().toISOString() };
 }
 
 // 저장소 하나가 데이터베이스 수명과 버전 관리를 맡는다.
 // onTodoDone: 할 일이 끝난 순간 한 번 불린다. 말풍선, 화면, 도구 어디서 끝내도 빠지지 않게 여기서 알린다.
-function openStore(filePath, { onTodoDone } = {}) {
+// now는 시험에서 시계를 옮길 때만 바꾼다.
+function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
+  const identity = () => identify(now);
   const db = new DatabaseSync(filePath);
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
@@ -206,7 +208,7 @@ function openStore(filePath, { onTodoDone } = {}) {
           if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = patch[field];
         }
         finished = todo.status === 'done' && before !== 'done';
-        if (todo.status !== before) todo.doneAt = todo.status === 'done' ? new Date().toISOString() : null;
+        if (todo.status !== before) todo.doneAt = todo.status === 'done' ? now().toISOString() : null;
         if (todo.due !== due && !Object.hasOwn(patch, 'remindedAt')) todo.remindedAt = null;
         run(`UPDATE todos SET ${todoFields.map((field) => field + ' = ?').join(', ')} WHERE id = ?`,
           ...todoFields.map((field) => todo[field]), id);
@@ -279,7 +281,7 @@ function openStore(filePath, { onTodoDone } = {}) {
           text: Object.hasOwn(patch, 'text') ? patch.text : row.text,
           title: Object.hasOwn(patch, 'title') ? patch.title : row.title,
           category: patch.kind || (Object.hasOwn(patch, 'category') ? patch.category : row.category),
-          updatedAt: patch.updatedAt || new Date().toISOString(),
+          updatedAt: patch.updatedAt || now().toISOString(),
         };
         run('UPDATE memories SET text = ?, title = ?, category = ?, updatedAt = ? WHERE id = ?',
           next.text, next.title, next.category, next.updatedAt, id);

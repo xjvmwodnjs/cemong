@@ -1,0 +1,59 @@
+'use strict';
+// app/features/<이름>/feature.js를 읽고 약속대로 만들어졌는지 검사한다. 하나가 틀려도 나머지는 켠다.
+const fs = require('node:fs');
+const path = require('node:path');
+const { checkTool } = require('../agent/registry');
+
+const DIR = path.join(__dirname, '..', '..', 'features');
+// 기능이 귀 기울일 수 있는 일. 이름과 함께 넘어오는 값(payload)은 docs/FEATURES.md 표와 같다.
+const EVENTS = { feed_added: '{ feed }', todo_done: '{ todo }', todo_added: '{ todo }', issue_shared: '{ issue }', app_start: '{}', came_back: '{}', focus_done: '{ minutes }' };
+const DAYS = ['daily', 'weekday'];
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const isObject = (v) => Boolean(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+function checkFeature(f, id) {
+  const fail = (why) => { throw new Error(why); };
+  if (!isObject(f) || f.id !== id) fail('id가 폴더 이름과 같아야 해.');
+  if (!/^[a-z][a-z0-9-]{1,30}$/.test(id)) fail('폴더 이름은 영문 소문자, 숫자, 하이픈으로 적어 줘.');
+  const unknown = Object.keys(f).filter((k) => !['id', 'label', 'about', 'on', 'needs', 'tools', 'rules', 'cards', 'actions'].includes(k));
+  if (unknown.length) fail(`약속에 없는 칸이야: ${unknown.join(', ')}`);
+  for (const k of ['label', 'about']) if (typeof f[k] !== 'string' || !f[k].trim()) fail(`${k}에 한 줄 설명을 적어 줘.`);
+  if (typeof f.on !== 'boolean') fail('on은 처음부터 켤지 정하는 true/false야.');
+  if (!Array.isArray(f.needs) || !f.needs.every((n) => typeof n === 'string')) fail("needs는 ['todo', 'feed']처럼 필요한 권한 목록이야.");
+  if (f.actions !== undefined && (!isObject(f.actions) || !Object.entries(f.actions).every(([k, fn]) => /^[a-z][a-zA-Z0-9]{0,30}$/.test(k) && !['ask', 'dismiss'].includes(k) && typeof fn === 'function'))) fail('actions는 { 이름: 함수 } 모양이고 ask, dismiss는 쓸 수 없어.');
+  for (const t of f.tools || []) {
+    checkTool({ capability: 'features', ...t }, id);
+    if (t.capability) fail(`${t.name}: capability는 적지 않아. 기능을 끄면 함께 꺼져.`);
+  }
+  const ids = (list, what) => { const names = list.map((x) => x?.id); if (names.some((n) => !/^[a-z][a-z0-9-]{0,30}$/.test(n || '')) || new Set(names).size !== names.length) fail(`${what}의 id를 영문 소문자로 서로 다르게 적어 줘.`); };
+  ids(f.rules || [], 'rules'); ids(f.cards || [], 'cards');
+  for (const r of f.rules || []) {
+    const w = r.when || {};
+    if (typeof r.run !== 'function') fail(`rules.${r.id}: run 함수가 필요해.`);
+    if ([w.event, w.at, w.every].filter((x) => x !== undefined).length !== 1) fail(`rules.${r.id}: when에는 event, at, every 중 하나만 적어.`);
+    if (w.event !== undefined && !Object.hasOwn(EVENTS, w.event)) fail(`rules.${r.id}: 모르는 일이야(${w.event}). 쓸 수 있는 이름: ${Object.keys(EVENTS).join(', ')}`);
+    if (w.at !== undefined && (!TIME.test(w.at) || !(DAYS.includes(w.days ?? 'weekday') || (Array.isArray(w.days) && w.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6))))) fail(`rules.${r.id}: at은 '09:00', days는 'weekday', 'daily', [1, 3] 중 하나야.`);
+    if (w.every !== undefined && !(Number.isInteger(w.every) && w.every >= 1 && w.every <= 1440)) fail(`rules.${r.id}: every는 1~1440분이야.`);
+  }
+  for (const c of f.cards || []) if (typeof c.build !== 'function' || !Number.isInteger(c.order)) fail(`cards.${c.id}: build 함수와 order 숫자가 필요해.`);
+  return f;
+}
+
+function loadFeatures({ dir = DIR, taken = () => false } = {}) {
+  const features = [];
+  const errors = [];
+  let names = [];
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name).sort(); } catch { /* 폴더가 없으면 기능 없이 켠다 */ }
+  const tools = new Set();
+  for (const id of names) {
+    try {
+      const f = checkFeature(require(path.join(dir, id, 'feature.js')), id);
+      const clash = (f.tools || []).find((t) => tools.has(t.name) || taken(t.name));
+      if (clash) throw new Error(`도구 이름이 이미 있어: ${clash.name}`);
+      for (const t of f.tools || []) tools.add(t.name);
+      features.push(f);
+    } catch (e) { errors.push({ id, reason: String(e.message).split('\n')[0].slice(0, 300) }); }
+  }
+  return { features, errors };
+}
+module.exports = { loadFeatures, checkFeature, EVENTS };

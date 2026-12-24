@@ -119,7 +119,19 @@
         },
         "capabilities": {
           "description": "AI가 쓸 수 있는 도구 권한.",
-          "default": {"todo": true, "memory": true, "feed": true, "files": false, "clipboard": false, "window": false, "apps": true, "team": true, "computer": false, "connections": true},
+          "default": {
+            "todo": true,
+            "memory": true,
+            "feed": true,
+            "files": false,
+            "clipboard": false,
+            "window": false,
+            "apps": true,
+            "team": true,
+            "computer": false,
+            "connections": true,
+            "features": true
+          },
           "type": "object",
           "properties": {
             "todo": {"description": "개인 할 일 도구를 켭니다.", "default": true, "type": "boolean"},
@@ -131,7 +143,27 @@
             "apps": {"description": "앱이나 허용 주소를 여는 도구를 켭니다.", "default": true, "type": "boolean"},
             "team": {"description": "팀 이슈와 지식 도구를 켭니다.", "default": true, "type": "boolean"},
             "computer": {"description": "PC 안내 및 제어 도구를 켭니다.", "default": false, "type": "boolean"},
-            "connections": {"description": "사내 REST 및 MCP 도구를 켭니다.", "default": true, "type": "boolean"}
+            "connections": {"description": "사내 REST 및 MCP 도구를 켭니다.", "default": true, "type": "boolean"},
+            "features": {"description": "app/features의 기능(예약, 고객 기억장 등)을 켭니다. 끄면 기능 전체가 멈춥니다.", "default": true, "type": "boolean"}
+          }
+        },
+        "features": {
+          "description": "비서 기능(app/features)의 사용 여부와 AI 호출 상한.",
+          "default": {"off": [], "on": [], "aiPerDay": 30},
+          "type": "object",
+          "properties": {
+            "off": {"description": "끌 기능 ID 목록. 여기 있으면 언제나 꺼집니다.", "default": [], "type": "array", "items": {"type": "string"}},
+            "on": {"description": "처음에는 꺼져 있지만 켜 둘 기능 ID 목록.", "default": [], "type": "array", "items": {"type": "string"}},
+            "aiPerDay": {"description": "기능이 스스로 AI를 부를 수 있는 하루 횟수(한 사람 기준).", "default": 30, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 500}}
+          }
+        },
+        "sync": {
+          "description": "사내 연결에서 자료를 자동으로 가져오는 설정.",
+          "default": {"on": [], "chat": false},
+          "type": "object",
+          "properties": {
+            "on": {"description": "자동으로 가져올 수집 ID 목록. 사용자가 켜거나 팀 기본값으로 정합니다.", "default": [], "type": "array", "items": {"type": "string"}},
+            "chat": {"description": "메신저 대화를 자동으로 가져올지 정합니다. 팀 정책의 고정값으로만 켤 수 있습니다.", "default": false, "type": "boolean"}
           }
         },
         "connections": {
@@ -196,5 +228,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "868b22bfd8c1c22bffd7eefbdc4301777821c482472943357ebf5fcc1f09f935", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "ee1e082d65f04aafbf190a18339af0a1817c30fe6030de9ee93cc1464c256e5f", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

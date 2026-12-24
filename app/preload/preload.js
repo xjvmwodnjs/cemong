@@ -5,7 +5,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
-  'focus:changed', 'care:changed', 'quick:open']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld('cemong', {
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
   },
+  features: {
+    list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),
+    cards: () => call('features:cards'), news: () => call('features:news'), seen: (id) => call('features:seen', id),
+    press: (p) => call('features:press', p)
+  },
   opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick') },
   settings: {
     get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
@@ -46,7 +51,7 @@ contextBridge.exposeInMainWorld('cemong', {
     setEnabled: (id, value) => call('connections:setEnabled', { id, value }),
     setSecret: (id, value, name) => call('connections:setSecret', { id, value, name }),
     test: (id) => call('connections:test', id), openFile: () => call('connections:openFile'),
-    reload: () => call('connections:reload'),
+    reload: () => call('connections:reload'), syncList: () => call('connections:syncList'), setSync: (id, value) => call('connections:setSync', { id, value }),
     login: (id, confirm) => call('connections:login', confirm === undefined ? id : { id, confirm }),
     logout: (id) => call('connections:logout', id)
   },
