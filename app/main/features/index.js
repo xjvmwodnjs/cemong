@@ -4,8 +4,9 @@ const { randomUUID } = require('node:crypto');
 const { loadFeatures } = require('./load');
 const { createFeatureHost } = require('./host');
 const { createTurn } = require('../agent/turn');
+const { createLedgerView } = require('./ledgerView');
 
-function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, agent, gate, registry, baseCtx, integrations, teamService, send, askChat, aiReady }) {
+function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, agent, gate, registry, baseCtx, integrations, teamService, ledger, send, askChat, aiReady }) {
   const loaded = loadFeatures({ dir, taken });
   for (const e of loaded.errors) console.error('[feature]', e.id, e.reason);
 
@@ -40,6 +41,7 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
       issues: async (filter) => { const t = teamService.team(); return t ? t.list(filter || {}) : []; },
       knowledge: async (query) => { const k = await knowledge?.(); const r = k ? await k.list({ query }) : []; return Array.isArray(r) ? r : r.items || []; }
     },
+    ledger: createLedgerView({ ledger, show: (at) => windows.openWith('team', 'ledger:show', at) }),
     isBusy: () => agent.busy(),
     show: (id) => windows.openWith('chat', 'features:show', { id })
   });

@@ -29,7 +29,7 @@ module.exports = {
 { id: 'remind', when: { at: '10:00', days: 'weekday' }, ai: false, async run(ctx, payload) { return null; } }
 ```
 - `when`은 셋 중 하나: `{ at: '10:00', days: 'weekday' | 'daily' | [1, 3] }`(0=일요일), `{ every: 30 }`(분), `{ event: 'feed_added' }`.
-- 사건과 함께 오는 값(`payload`): `feed_added { feed }`, `todo_added { todo }`, `todo_done { todo }`, `issue_shared { issue }`, `came_back { minutes }`(화면 잠금을 풀었을 때, 비운 시간), `focus_done { minutes }`, `app_start {}`.
+- 사건과 함께 오는 값(`payload`): `feed_added { feed }`, `todo_added { todo }`, `todo_done { todo }`, `issue_shared { issue }`, `came_back { minutes }`(화면 잠금을 풀었을 때, 비운 시간), `focus_done { minutes }`, `app_start {}`, `ledger_offer { state, id, title }`(먹인 자료에서 과제에 담을 거리를 찾음. `state`: `new` 담을 거리에 모아 둠(`id`는 담을 거리), `taken` 묻지 않고 담기로 한 과제라 바로 담음(`id`는 기록)), `ledger_letter { letters }`(팀 보관함에서 소식이 옴).
 - 돌려주는 값은 **알림** 또는 `null`(할 말 없음). 할 말이 없으면 반드시 `null`. 방해 금지, 조용한 시간, 시간당 횟수는 틀이 지키고, 그때 못 한 말은 오늘 화면의 소식으로 남는다.
 - `ai: true`를 적어야 `ctx.ai`를 쓸 수 있다. 규칙은 **아무것도 바꾸지 못한다**(할 일 추가 등은 버튼으로). 자기 상자(`ctx.box`)에 적는 것은 된다.
 
@@ -83,6 +83,11 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `ctx.memory.search({query, limit})` `.list({kind})` | 기억 `{id,kind,title,text,createdAt}`. `kind`: `fact` 사실, `preference` 취향, `style` 문체, `skill` 절차, `work` 업무 이력. 버튼·도구에서만 `.save({kind,title,text})` → `{ok,error}` |
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |
 | `await ctx.team.knowledge('낱말')` | 팀 지식 `{id,title,body}` |
+| `ctx.ledger.projects({query, follow, attention, done})` | 팀 보관함의 과제, 챙겨야 할 것 먼저 `{id,name,customer,goal,stage:'ready'\|'doing'\|'hold'\|'done',due,tone:'red'\|'yellow'\|'green'\|'gray'(멈췄거나 끝남),toneLabel,reasons:[글],next,lastDay,open,count,follow,fresh}`. `follow: true` 소식 받는 과제만, `attention: true` 빨강·노랑만, `done: true` 끝난 과제도 |
+| `ctx.ledger.project(id)` | 위 값에 `records`(최신 먼저 100개), `steps`(마일스톤), `openItems`(열린 위험·요청·일정, 기한 먼저)를 더한 것. 없으면 null |
+| `ctx.ledger.records({query, project, kind, status, from, to, mine, limit})` | 기록 `{id,project,projectName,kind,kindLabel,title,text,day,due,status,tags,by,mine,thanks,updatedAt}`. `kind`: `progress` 진행, `decision` 결정, `result` 결과, `meeting` 회의, `note` 메모, `risk` 위험, `ask` 요청, `milestone` 마일스톤(여럿이면 배열). `status`: `open`, `done`(위험·요청·마일스톤만). 날짜는 `YYYY-MM-DD` |
+| `ctx.ledger.basket()` `.report({from, to, follow})` | 담을 거리 `{id,feedId,project,projectName,kind,kindLabel,title,text,due}`, 기간의 주간 보고 글(없으면 빈 글) |
+| `ctx.ledger.show({project})` `({record})` `({basket: true})` | 팀 보관함 창의 그 자리를 연다(버튼에서만). 남기거나 바꾸는 일은 `ctx.use('project_log', …)`처럼 도구로 해서 승인 카드를 거친다 |
 | `await ctx.read('api_mail_list', 인자)` | 사내 연결의 읽기 도구 `{ok, value, error}`. `value`는 응답 전체(`work.cmd try`가 보여주는 모양) |
 | `await ctx.use('files_save', 인자)` | 다른 도구를 승인 카드까지 거쳐 부른다(버튼·바꾸는 도구에서만) `{ok, verified, summary}` |
 | `await ctx.ai.json({ask, materials:[{title,text}], schema, tone})` | AI에게 정해진 모양의 답을 받는다 `{ok, value}` 또는 `{ok:false, error}`. schema는 도구의 parameters와 같은 모양. **빈 글이 올 수 있는 칸은 `required`에 넣지 않는다**(빈 글은 빠진 것으로 보고 한 번 더 묻는다) |
@@ -129,8 +134,12 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `ok` `todos {open, has, due, note}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목(`due: {"제목": "2026-12-24T14:00"}`로 기한을, `note: {"제목": "들어 있을 글"}`로 메모까지), 저장된 기억, 부른 도구, 대화창에 물은 말 |
 | `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
 | `approvals` `approvalText` | 승인 카드가 뜬 횟수와 내용 |
+| `shown` | 팀 보관함 창을 열었는지: `project`, `record`, `basket` |
 
-`given`에 쓸 수 있는 것: `now config feeds todos memories issues knowledge events reads use ai`.
+`given`에 쓸 수 있는 것: `now config feeds todos memories issues knowledge events reads use ai projects basket`.
+
+- `projects: [{ name, customer, goal, due, stage, follow, at, records: [{ kind, title, text, due, status, mine, at }] }]` 팀 보관함의 과제와 기록. `at`은 만든 시각, `mine: false`면 다른 팀원이 남긴 것이다.
+- `basket: [{ title, text }]` 담을 거리. 글에 `projects`에 적은 과제 이름이 들어 있어야 한다.
 
 ## 새 카드 쓰는 법
 

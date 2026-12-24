@@ -1,0 +1,44 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F38",
+ "title": "과제에 담을 거리",
+ "feature": "basket",
+ "size": "S",
+ "order": 38,
+ "why": "메일로 정해진 일은 과제 기록에 남기지 않으면 한 달 뒤에 아무도 찾지 못한다.",
+ "result": "먹인 자료에서 과제에 남길 만한 것이 오늘 화면에 모이고, 저녁에 한 번 같이 보자고 한다.",
+ "make": {
+  "about": "먹인 자료에서 과제에 남길 만한 것을 모아 두고, 저녁에 한 번 같이 보자고 해.",
+  "on": true,
+  "needs": ["team","feed"],
+  "box": {"told":"{ id: 담을 거리 id }. 말한 것을 적어 두고, 새것이 없으면 조용히 있는다"},
+  "rules": [
+   {"id":"evening","when":{"at":"16:40","days":"weekday"},"does":"ctx.ledger.basket()에 아직 말하지 않은 것이 있으면 몇 개 모였는지 알린다. buttons: 같이 보기(look). 없으면 null."},
+   {"id":"taken","when":{"event":"ledger_offer"},"does":"state가 'taken'(묻지 않고 담기로 한 과제에 바로 담음)이면 담았다고 알리고 볼래(open, value: 기록 id) 버튼을 준다. 아니면 null."}
+  ],
+  "cards": [{"id":"today","order":35,"does":"담을 거리가 있으면 4개까지 제목과 '과제 · 종류 · 기한'을 보여주고 같이 보기(look) 버튼을 준다. 없으면 null."}],
+  "actions": {"look":"담을 거리가 있으면 ctx.ledger.show({ basket: true })로 창을 연다. 없으면 다 봤다고 말한다.","open":"ctx.ledger.show({ record: value })."}
+ },
+ "rules": ["여기서 바로 팀에 담지 않는다. 담을 글을 다 보고 고르는 일은 팀 보관함 창이 한다."],
+ "tests": [
+  { "name": "담을 거리를 모아 보여주고, 저녁에 한 번만 말한다",
+   "given": {"projects":[{"name":"고객A 신규 샘플","customer":"고객A"}],"basket":[{"title":"고객A 신규 샘플 평가 조건","text":"고객A 신규 샘플의 평가 온도를 85도로 확정했습니다."}]},
+   "do": [
+    {"card":"today","expect":{"title":"과제에 담을 거리","items":1,"first":"고객A 신규 샘플 · 결정","buttons":["look"]}},
+    {"press":"look","expect":{"ok":true,"shown":"basket"}},
+    {"at":"2026-12-24T16:40","expect":{"spoken":true,"text":"1개 모였어","buttons":["look"]}},
+    {"at":"2026-12-25T16:40","expect":{"silent":true}}
+   ] },
+  { "name": "담을 것이 없으면 조용하다",
+   "given": {"projects":[{"name":"고객A 신규 샘플"}]},
+   "do": [ {"card":"today","expect":{"card":false}}, {"at":"2026-12-24T16:40","expect":{"silent":true}} ] },
+  { "name": "묻지 않고 담았으면 담았다고 알린다",
+   "given": {"projects":[{"name":"고객A 신규 샘플"}]},
+   "do": [
+    {"event":"ledger_offer","payload":{"state":"new","id":"x","title":"평가 조건"},"expect":{"silent":true}},
+    {"event":"ledger_offer","payload":{"state":"taken","id":"rec-1","title":"평가 조건"},"expect":{"spoken":true,"text":["평가 조건","담아 뒀어"]}},
+    {"press":"볼래","expect":{"shown":"record"}}
+   ] }
+ ]
+}

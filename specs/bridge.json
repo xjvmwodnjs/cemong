@@ -126,7 +126,7 @@
     {"channel": "data:changed", "sentFrom": ["app/main/main.js"]},
     {"channel": "features:show", "sentFrom": ["app/main/features/index.js"]},
     {"channel": "focus:changed", "sentFrom": ["app/main/main.js"]},
-    {"channel": "ledger:show", "sentFrom": ["app/main/main.js"]},
+    {"channel": "ledger:show", "sentFrom": ["app/main/features/index.js", "app/main/main.js"]},
     {"channel": "pet:layout", "sentFrom": ["app/main/ipc.js", "app/main/windows.js"]},
     {"channel": "pet:look", "sentFrom": ["app/main/windows.js"]},
     {"channel": "pet:state", "sentFrom": ["app/main/main.js"]},

@@ -1,0 +1,11 @@
+{
+  "id": "basket",
+  "label": "과제에 담을 거리",
+  "about": "먹인 자료에서 과제에 남길 만한 것을 모아 두고, 저녁에 한 번 같이 보자고 해.",
+  "on": true,
+  "needs": ["team", "feed"],
+  "tools": [],
+  "rules": [{"id": "evening", "when": {"at": "16:40", "days": "weekday"}, "ai": false}, {"id": "taken", "when": {"event": "ledger_offer"}, "ai": false}],
+  "cards": [{"id": "today", "order": 35}],
+  "actions": ["look", "open"]
+}

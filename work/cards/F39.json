@@ -1,0 +1,46 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F39",
+ "title": "관심 과제 챙기기",
+ "feature": "project-watch",
+ "size": "M",
+ "order": 39,
+ "why": "여러 과제를 함께 보면 하나쯤은 기한을 놓친다. 늦은 뒤에 아는 것보다 이틀 전에 아는 편이 낫다.",
+ "result": "소식을 받기로 한 과제에서 기한이 다가온 일이 평일 아침에 한 번, 급한 것부터 나온다.",
+ "make": {
+  "about": "소식을 받기로 한 과제에서 기한이 다가오거나 지난 위험, 요청, 일정을 평일 아침에 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "box": {"told":"{ id: 기록 id, due, late, on: 날짜 }. 같은 일은 3일에 한 번만 말한다","todos":"{ id: 기록 id, todo: 할 일 id }"},
+  "rules": [
+   {"id":"morning","when":{"at":"09:10","days":"weekday"},"does":"follow한 과제의 열린 일(openItems) 가운데 기한이 이틀 안이거나 지난 것을 급한 순서로 모은다. 새로 말할 것이 하나면 제목과 며칠 남았는지, 여럿이면 개수를 말하고 카드를 붙인다. 없으면 null."}
+  ],
+  "cards": [{"id":"list","order":36,"does":"같은 목록을 6개까지 보여준다. 항목마다 열기(open), 내 할 일로(todo) 버튼. 없으면 null."}],
+  "actions": {"open":"ctx.ledger.show({ record: value }).","todo":"그 일을 내 할 일로 넣는다. 메모에 과제 이름. 기한은 그날 아침 9시, 이미 지났으면 기한 없이. 이미 넣은 것이면 넣지 않고 알려준다."}
+ },
+ "rules": ["누가 남긴 일인지, 누가 늦었는지는 말하지 않는다."],
+ "tests": [
+  { "name": "급한 것부터 보여주고, 다음 날은 조용하다가 기한이 지나면 다시 말한다",
+   "given": {"now":"2026-12-24T09:00","projects":[
+     {"name":"고객A 신규 샘플","follow":true,"records":[{"kind":"risk","title":"장비 점검","due":"2026-12-28","at":"2026-12-20T09:00"},{"kind":"ask","title":"조건 회신","due":"2026-12-24","mine":false,"at":"2026-12-20T09:00"},{"kind":"milestone","title":"1차 출하","due":"2027-01-20","at":"2026-12-20T09:00"}]},
+     {"name":"남의 과제","records":[{"kind":"risk","title":"안 보여야 하는 일","due":"2026-12-24","at":"2026-12-20T09:00"}]}]},
+   "do": [
+    {"at":"2026-12-24T09:10","expect":{"spoken":true,"text":["조건 회신","오늘까지"],"notText":["안 보여야 하는 일","1차 출하","다른 팀원"],"items":1,"buttons":["open","todo"]}},
+    {"at":"2026-12-25T09:10","expect":{"spoken":true,"text":"1일 지남"}},
+    {"at":"2026-12-28T09:10","expect":{"spoken":true,"items":2,"first":"조건 회신"}}
+   ] },
+  { "name": "내 할 일로는 한 번만 넣고, 지난 기한은 옮기지 않는다",
+   "given": {"now":"2026-12-24T09:00","projects":[{"name":"고객A 신규 샘플","follow":true,"records":[{"kind":"ask","title":"조건 회신","due":"2026-12-25","at":"2026-12-20T09:00"},{"kind":"risk","title":"장비 점검","due":"2026-12-22","at":"2026-12-20T09:00"}]}]},
+   "do": [
+    {"card":"list","expect":{"items":2,"first":"장비 점검"}},
+    {"press":"todo","item":"조건 회신","expect":{"ok":true,"todos":{"open":1,"due":{"조건 회신":"2026-12-25T09:00"},"note":{"조건 회신":"과제: 고객A 신규 샘플"}}}},
+    {"press":"todo","item":"조건 회신","expect":{"text":"이미 할 일에 있어","todos":{"open":1}}},
+    {"press":"todo","item":"장비 점검","expect":{"todos":{"open":2,"due":{"장비 점검":""}}}},
+    {"press":"open","item":"장비 점검","expect":{"shown":"record"}}
+   ] },
+  { "name": "챙길 것이 없으면 조용하다",
+   "given": {"projects":[{"name":"고객A 신규 샘플","follow":true,"records":[{"kind":"risk","title":"끝난 위험","due":"2026-12-20","status":"done","at":"2026-12-18T09:00"}]}]},
+   "do": [ {"card":"list","expect":{"card":false}}, {"wait":"1d","expect":{"silent":true}} ] }
+ ]
+}

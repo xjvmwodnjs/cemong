@@ -1,0 +1,11 @@
+{
+  "id": "project-watch",
+  "label": "관심 과제 챙기기",
+  "about": "소식을 받기로 한 과제에서 기한이 다가오거나 지난 위험, 요청, 일정을 평일 아침에 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "morning", "when": {"at": "09:10", "days": "weekday"}, "ai": false}],
+  "cards": [{"id": "list", "order": 36}],
+  "actions": ["open", "todo"]
+}

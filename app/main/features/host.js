@@ -9,6 +9,7 @@ const { minutes } = require('../proactive/limiter');
 const { createCalendar } = require('../sync/calendar');
 const { isPolite } = require('../care/voices');
 const { choose } = require('./speak');
+const { createLedgerView } = require('./ledgerView');
 
 const RULE_MS = 5 * 60000;
 const CARD_MS = 2000;
@@ -21,7 +22,7 @@ const within = (ms, work) => { let timer; return Promise.race([work, new Promise
 
 function createFeatureHost({ features = [], errors = [], store, memory, calendar = createCalendar({ store }), getConfig, getClient, bus, limiter, say = () => {}, show = () => {}, askChat = () => {},
   look = async () => ({ ok: false, error: '아직 AI가 연결되지 않았어.' }), useTool = async () => ({ ok: false, summary: '지금은 할 수 없어.' }),
-  readRaw = async () => ({ ok: false, error: '연결된 곳이 없어.' }), team = {}, isBusy = () => false, aiReady = () => true, now = () => new Date(), timers = { ruleMs: RULE_MS, cardMs: CARD_MS } }) {
+  readRaw = async () => ({ ok: false, error: '연결된 곳이 없어.' }), team = {}, ledger = createLedgerView({}), isBusy = () => false, aiReady = () => true, now = () => new Date(), timers = { ruleMs: RULE_MS, cardMs: CARD_MS } }) {
   const byId = new Map(features.map((f) => [f.id, f]));
   const days = createDays(now);
   const lastEvery = new Map();
@@ -69,6 +70,11 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
         save: guard((m) => memory.save(m))
       },
       team: { issues: other('team', async (o) => (await team.issues?.(o)) || [], []), knowledge: other('team', async (q) => (await team.knowledge?.(q)) || [], []) },
+      // 팀 보관함의 과제와 기록. 팀원이 쓴 글이 섞여 있다. 남기거나 바꾸는 일은 use('project_log' 등)로 한다.
+      ledger: {
+        projects: other('team', ledger.projects, []), project: other('team', ledger.project, null), records: other('team', ledger.records, []), basket: other('team', ledger.basket, []), report: other('team', ledger.report, ''),
+        show: guard(ledger.show)
+      },
       // 사내 연결의 읽기 도구를 부른다. 이름은 설정 화면의 "사내 연결"에 보이는 도구 이름(api_issue_list 등). {ok, value}
       read: other('connections', (name, args = {}) => readRaw(name, args, { signal }), { ok: false, error: '사내 연결이 꺼져 있어.' }),
       // 다른 도구를 승인 절차까지 거쳐 부른다(파일 저장, 팀 공유 등). {ok, verified, summary}

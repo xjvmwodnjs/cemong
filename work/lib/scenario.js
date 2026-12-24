@@ -12,6 +12,8 @@ const { createFeatureHost } = require('../../app/main/features/host');
 const { createCalendar } = require('../../app/main/sync/calendar');
 const { cleanMeta } = require('../../app/main/privacy/intake');
 const { createLimiter } = require('../../app/main/proactive/limiter');
+const { createLedgerView } = require('../../app/main/features/ledgerView');
+const { createTestLedger } = require('./ledger');
 
 const UNIT = { m: 60000, h: 3600000, d: 86400000 };
 const listOf = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -25,7 +27,7 @@ function createWorld(features, given = {}) {
   config.user.id = config.user.id || 'tester';
   config.proactive.maxPerHour = given.config?.proactive?.maxPerHour ?? 20;
   const getConfig = () => config;
-  const log = { said: [], asks: [], used: [], chats: [], approvals: [], errors: [] };
+  const log = { said: [], asks: [], used: [], chats: [], shown: [], approvals: [], errors: [] };
   const answers = [...listOf(given.ai)];
   const bus = createBus();
   let host = null;
@@ -46,11 +48,13 @@ function createWorld(features, given = {}) {
   const client = { chat: async ({ messages }) => { try { return { content: reply(messages.map((m) => m.content).join('\n')) }; } catch (e) { if (e.overrun) log.errors.push(e.message); throw e; } } };
   const limiter = createLimiter({ getConfig });
   const reads = given.reads || {};
+  const ledger = given.projects ? createTestLedger({ given, store, getConfig, now, addFeed: (f) => addFeed(f), setClock: (d) => { clock = new Date(d); } }) : null;
   host = createFeatureHost({
     features, store, memory, getConfig, getClient: () => client, bus, limiter, now, isBusy: () => busy, timers: { ruleMs: 5000, cardMs: 2000 },
     say: (b) => log.said.push(b), askChat: (t) => log.chats.push(t),
     look: async ({ ask }) => { try { return { ok: true, text: reply(ask, 'look') }; } catch (e) { if (e.overrun) log.errors.push(e.message); return { ok: false, code: 'failed', error: e.message }; } },
     useTool: async (name, args) => { log.used.push({ name, args }); return given.use?.[name] || { ok: true, verified: true, summary: '했어.' }; },
+    ledger: createLedgerView({ ledger, show: (at) => log.shown.push(at) }),
     readRaw: async (name) => reads[name] || { ok: false, error: `${name} 연결이 없어.` },
     team: { issues: async () => given.issues || [], knowledge: async (q) => (given.knowledge || []).filter((k) => !q || JSON.stringify(k).includes(q)) }
   });
@@ -63,8 +67,9 @@ function createWorld(features, given = {}) {
   for (const m of given.memories || []) memory.save(m);
   begun = true;
   return { config, store, host, log, registry, gate, bus, memory, now, addFeed, addTodo, answers,
+    ready: async () => { begun = false; await ledger?.fill(); begun = true; }, // 과제와 담을 거리를 채운다
     set clock(d) { clock = d; }, get clock() { return clock; }, set approve(v) { approve = v; }, set busy(v) { busy = v; },
-    close: () => { host.close(); store.close(); } };
+    close: () => { host.close(); ledger?.close(); store.close(); } };
 }
 
 function pick(world, shown, step) {
@@ -146,6 +151,7 @@ const TESTS = {
   approvals: (v, r, w) => (w.log.approvals.length === v ? null : `승인 카드가 ${v}번 떠야 하는데 ${w.log.approvals.length}번 떴어.`),
   approvalText: (v, r, w) => { const a = w.log.approvals.at(-1); const all = a ? `${a.title}\n${a.body}` : ''; const miss = listOf(v).filter((t) => !all.includes(t)); return miss.length ? `승인 카드에 '${miss[0]}'가 보여야 해. 지금: ${all || '(없음)'}` : null; },
   chat: (v, r, w) => (w.log.chats.at(-1)?.includes(v) ? null : `대화창에 '${v}'를 물어봐야 해. 지금: ${w.log.chats.at(-1) || '없음'}`),
+  shown: (v, r, w) => { const at = Object.keys(w.log.shown.at(-1) || {})[0] || ''; return at === v ? null : `팀 보관함 창에서 ${v || '아무것도 안'} 열려야 해(project, record, basket). 지금: ${at || '없음'}`; },
   used: (v, r, w) => { const miss = listOf(v).filter((u) => !w.log.used.some((x) => x.name === u.name && Object.entries(u.args || {}).every(([k, val]) => String(x.args[k]).includes(val)))); return miss.length ? `${miss[0].name} 도구를 ${JSON.stringify(miss[0].args || {})}로 써야 해. 지금: ${JSON.stringify(w.log.used)}` : null; }
 };
 const STEPS = ['feed', 'todo', 'todoDone', 'event', 'wait', 'at', 'card', 'tool', 'press', 'set'];
@@ -171,6 +177,7 @@ async function runScenario(features, scenario) {
   console.error = (...a) => { if (a[0] === '[feature]' || a[0] === '[tool]') errors.push(a.slice(1).map((x) => x?.stack || x).join(' ').split('\n').slice(0, 4).join('\n')); };
   let shown = { card: null };
   try {
+    await world.ready();
     for (const [i, step] of scenario.do.entries()) {
       const { expect = {}, ...what } = step;
       const at = `${i + 1}번째 단계 ${JSON.stringify(what).slice(0, 160)}`;
