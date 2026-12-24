@@ -1,0 +1,274 @@
+'use strict';
+// 과제 장부의 문. 화면, 대화 도구, 기능이 모두 여기로만 적는다. 적는 글은 전부 개인정보를 뺀 뒤 검사하고, 적은 뒤 다시 읽어 확인한다.
+const { redact, privateError } = require('../team/redact');
+const { VERSION: GUARD } = require('../store/guard');
+const { normalizeProject, normalizeRecord, newId, KINDS, STAGES } = require('./schema');
+const { newSalt, bodyOf, segmentName } = require('./log');
+const { createLedgerSync } = require('./sync');
+const { createHousekeeping } = require('./keep');
+const track = require('./track');
+const guess = require('./guess');
+
+const NO_STORE = '팀 저장소가 아직 연결 안 됐어. 설정의 팀 폴더부터 골라 줘.';
+const fail = (error) => ({ ok: false, verified: false, error });
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// 팀에 보이는 이름. 실명 대신 스스로 정한 역할이나 별명이고, 정하지 않았으면 번호로만 구분한다.
+function aliasOf(config) {
+  const alias = String(config.team?.alias || '').trim();
+  const real = String(config.user?.name || '').trim();
+  const code = `팀원 ${String(config.user?.id || '0000').slice(-4).toUpperCase()}`;
+  if (!alias || (real.length >= 2 && alias.includes(real))) return code;
+  const { text } = redact(alias, { me: real });
+  return /\[[^\]]+\]/.test(text) ? code : alias.slice(0, 20);
+}
+
+function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, now = () => new Date(), onChange = () => {}, onLetters = () => {}, waitMs = 6000 }) {
+  const me = () => getConfig().user.id;
+  const today = () => dayKey(now());
+  const sync = createLedgerSync({ cache, getStorage, getAuthor: me, now });
+  const boss = () => (cache.meta('info')?.managers || []).includes(me());
+
+  // --- 방어선: 글자 칸마다 개인정보를 빼고, 사적인 내용이면 거절한다 ---
+  const wash = (value, hits) => {
+    if (typeof value !== 'string') return value;
+    const r = redact(value, { extraPatterns: policy().redactPatterns || [], me: getConfig().user.name });
+    for (const h of r.hits) hits.set(h.type, (hits.get(h.type) || 0) + h.count);
+    return r.text;
+  };
+  function washAll(input, fields, hits) {
+    const out = { ...input };
+    for (const k of fields) if (Object.hasOwn(out, k)) out[k] = Array.isArray(out[k]) ? out[k].map((v) => wash(v, hits)) : wash(out[k], hits);
+    return out;
+  }
+  const done = (n, hits, errors) => ({ ok: n.ok && !errors.length, value: n.value, errors: [...errors, ...n.errors], hits: [...hits].map(([type, count]) => ({ type, count })), removed: [...hits.values()].reduce((a, b) => a + b, 0) });
+  function prepareRecord(input, { partial = false } = {}) {
+    const hits = new Map();
+    const refused = privateError(input?.title, input?.text);
+    const washed = washAll(input || {}, ['title', 'text', 'tags'], hits);
+    const errors = refused ? [refused.replace('팀 폴더에 올릴', '과제 장부에 남길')] : [];
+    const n = normalizeRecord(washed, { partial, today: today() });
+    if (n.value.project && !project(n.value.project)) errors.push('그 과제를 찾지 못했어. 다시 골라 줘.');
+    return done(n, hits, errors);
+  }
+  function prepareProject(input, { partial = false } = {}) {
+    const hits = new Map();
+    const refused = privateError(input?.name, input?.goal);
+    const n = normalizeProject(washAll(input || {}, ['name', 'aliases', 'customer', 'goal', 'tags'], hits), { partial });
+    const errors = refused ? [refused.replace('팀 폴더에 올릴', '과제 장부에 남길')] : [];
+    if (n.value.name) { const twin = projects({ all: true }).find((p) => p.id !== input?.id && guess.squash(p.name) === guess.squash(n.value.name)); if (twin) errors.push(`같은 이름의 과제가 이미 있어: ${twin.name}`); }
+    return done(n, hits, errors);
+  }
+
+  // --- 적기 ---
+  function event(op, on, set = {}, scope = '') {
+    const at = now().toISOString();
+    const salt = newSalt();
+    return { id: newId(), op, on, in: scope, at, by: aliasOf(getConfig()), set, salt, body: bodyOf(salt, set), seg: segmentName(me(), at), author: me() };
+  }
+  async function write(events) {
+    if (!getStorage()) return fail(NO_STORE);
+    changedNow(cache.add(events, me()));
+    return settle(events.map((e) => e.id));
+  }
+  // 저장소에 올라간 것을 다시 읽어 확인했을 때만 verified다. 끊겨 있으면 내 PC에 적어 두고 나중에 보낸다.
+  async function settle(ids) {
+    let timer;
+    const r = await Promise.race([run(), new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, slow: true }), waitMs); })]);
+    clearTimeout(timer);
+    const left = new Set(cache.waiting().map((e) => e.id));
+    const waiting = ids.some((id) => left.has(id));
+    return { ok: true, verified: !waiting, waiting, ...(waiting ? { note: r.slow ? '저장소가 느려서 뒤에서 마저 보낼게.' : '적어 뒀어. 저장소에 연결되면 보낼게.' } : {}) };
+  }
+  const changedNow = (changed) => { if (changed && (changed.projects.size || changed.records.size)) onChange(changed); };
+  async function run(options) {
+    const first = !cache.meta('filled');
+    const r = await sync.run(options);
+    changedNow(r.changed);
+    if (r.ok) {
+      const { letters, moved, again } = keeper.after(r.changed, { first });
+      moved.forEach(changedNow);
+      cache.setMeta('filled', true);
+      if (letters.length) onLetters(letters);
+      if (again) return sync.run();
+    }
+    return r;
+  }
+
+  // --- 과제 ---
+  let book = { version: -1, map: new Map() };
+  const everyProject = () => { if (book.version !== cache.version()) book = { version: cache.version(), map: new Map(cache.projects().map((p) => [p.id, p])) }; return book.map; };
+  function root(id, all = everyProject()) { // 합친 과제는 합쳐진 쪽으로 따라간다
+    let at = all.get(id);
+    for (let i = 0; at?.mergedInto && all.has(at.mergedInto) && i < 10; i += 1) at = all.get(at.mergedInto);
+    return at || null;
+  }
+  const family = (id) => [...everyProject().keys()].filter((k) => root(k)?.id === id);
+  const project = (id) => { const p = root(id); return p && !p.hidden ? p : null; };
+  const follows = () => new Set(kv.get('ledger.follow', []));
+  // 셈은 바뀐 것이 있을 때만 다시 한다. 기록이 몇만 건이어도 화면을 넘길 때마다 기다리지 않게 한다.
+  let made = { key: '', list: [] };
+  function cards() {
+    const key = `${cache.version()} ${today()}`;
+    if (made.key !== key) made = { key, list: count() };
+    return made.list;
+  }
+  function count() {
+    const byId = everyProject();
+    const sums = new Map();
+    for (const t of cache.totals()) {
+      const r = root(t.project, byId); if (!r) continue;
+      const s = sums.get(r.id) || { count: 0, lastDay: '', lastAt: '', news: 0 };
+      sums.set(r.id, { count: s.count + t.count, lastDay: t.lastDay > s.lastDay ? t.lastDay : s.lastDay, lastAt: t.lastAt > s.lastAt ? t.lastAt : s.lastAt, news: Math.max(s.news, t.news) });
+    }
+    const open = new Map();
+    for (const r of cache.open()) { const p = root(r.project, byId); if (p) open.set(p.id, [...(open.get(p.id) || []), r]); }
+    const rank = { red: 0, yellow: 1, green: 2, gray: 3 };
+    return [...byId.values()].filter((p) => !p.mergedInto && !p.hidden).map((p) => {
+      const s = sums.get(p.id) || { count: 0, lastDay: '', lastAt: '', news: 0 };
+      const mine = open.get(p.id) || [];
+      const next = mine.filter((r) => r.kind === 'milestone' && r.due).sort((a, b) => a.due.localeCompare(b.due))[0];
+      const { changes: _c, ...rest } = p;
+      return { ...rest, count: s.count, lastDay: s.lastDay, lastAt: s.lastAt || p.updatedAt, open: mine.filter((r) => r.kind !== 'milestone').length, signal: track.signalOf(p, { open: mine, lastDay: s.lastDay }, today()),
+        news: s.news, next: next ? { title: next.title, due: next.due, left: track.until(next.due, today()) } : null };
+    }).sort((a, b) => rank[a.signal.tone] - rank[b.signal.tone] || b.lastAt.localeCompare(a.lastAt) || a.name.localeCompare(b.name, 'ko'));
+  }
+  function projects({ query = '', stage = '', follow = false, all = false } = {}) {
+    const liked = follows();
+    const seen = kv.get('ledger.seen', {});
+    const q = guess.squash(query);
+    return cards().filter((p) => (all || !stage || p.stage === stage) && (!follow || liked.has(p.id)) && (!q || [p.name, ...p.aliases, p.customer, ...p.tags].some((v) => guess.squash(v).includes(q))))
+      .map(({ news, ...p }) => ({ ...p, follow: liked.has(p.id), fresh: liked.has(p.id) && news > (seen[p.id] ?? 0) }));
+  }
+  // 과제 하나를 펼친다. 기록, 마일스톤 길, 바뀐 내역까지 한 번에.
+  function open(id, { limit = 200 } = {}) {
+    const p = project(id);
+    if (!p) return null;
+    const ids = family(p.id);
+    const { items, total } = cache.records({ projects: ids, limit: 2000 });
+    const card = projects({ all: true }).find((x) => x.id === p.id);
+    return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items) };
+  }
+  const tidy = ({ changes, thankedBy, ...r }) => ({ ...r, mine: r.author === me(), edited: changes.length > 0, thanked: thankedBy.includes(me()) });
+  const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };
+
+  async function addProject(input) {
+    const p = prepareProject(input);
+    if (!p.ok) return { ...fail(p.errors.join(' ')), errors: p.errors };
+    const id = newId();
+    follow(id, true); // 내가 만든 과제는 소식을 받는다
+    return { ...(await write([event('project.add', id, p.value)])), id, removed: p.removed };
+  }
+  async function setProject(id, patch) {
+    const old = project(id);
+    if (!old) return fail('그 과제를 찾지 못했어.');
+    const p = prepareProject({ ...patch, id: old.id }, { partial: true });
+    if (!p.ok) return fail(p.errors.join(' '));
+    const set = Object.fromEntries(Object.entries(p.value).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
+    if (!Object.keys(set).length) return { ok: true, verified: true, same: true, id: old.id };
+    return { ...(await write([event('project.set', old.id, set)])), id: old.id, removed: p.removed };
+  }
+  async function mergeProject(id, into) {
+    const [a, b] = [cache.project(id), into ? project(into) : null];
+    if (!a || (into && (!b || b.id === a.id || root(b.id)?.id === a.id))) return fail('합칠 과제를 다시 골라 줘.');
+    return write([event('project.merge', a.id, { into: b ? b.id : '' })]);
+  }
+  async function hideProject(id) {
+    const p = project(id);
+    if (!p) return fail('그 과제를 찾지 못했어.');
+    if (p.author !== me() && !boss()) return fail('만든 사람이나 관리자만 과제를 치울 수 있어.');
+    return write([event('project.hide', p.id)]);
+  }
+
+  // --- 기록 ---
+  const record = (id) => cache.record(id);
+  async function addRecords(inputs) {
+    const made = inputs.map((x) => prepareRecord(x));
+    const bad = made.find((p) => !p.ok);
+    if (!made.length || bad) return { ...fail(bad ? bad.errors.join(' ') : '남길 기록이 없어.'), errors: bad?.errors };
+    const events = made.map((p) => event('record.add', newId(), p.value, project(p.value.project).id));
+    const r = await write(events);
+    return { ...r, ids: r.ok ? events.map((e) => e.on) : [], removed: made.reduce((n, p) => n + p.removed, 0) };
+  }
+  const addRecord = async (input) => { const r = await addRecords([input]); return { ...r, id: r.ids?.[0] }; };
+  async function setRecord(id, patch) {
+    const old = record(id);
+    if (!old || old.hidden) return fail('그 기록을 찾지 못했어.');
+    const own = old.author === me();
+    const keys = Object.keys(patch || {});
+    if (!own && !(KINDS[old.kind].track && keys.every((k) => k === 'status')) && !(boss() && keys.every((k) => ['status', 'project', 'kind', 'tags'].includes(k)))) return fail('다른 사람이 남긴 기록은 내용을 고칠 수 없어. 답을 달거나 끝났다고 표시할 수는 있어.');
+    const p = prepareRecord(patch, { partial: true });
+    if (!p.ok) return fail(p.errors.join(' '));
+    if (p.value.kind && p.value.kind !== old.kind) p.value.status = KINDS[p.value.kind].track ? old.status || 'open' : '';
+    const next = { ...old, ...p.value };
+    if (next.kind === 'milestone' && !next.due) return fail('마일스톤에는 날짜가 있어야 해.');
+    const set = Object.fromEntries(Object.entries(p.value).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
+    if (!Object.keys(set).length) return { ok: true, verified: true, same: true, id };
+    return { ...(await write([event('record.set', id, set, next.project)])), id, removed: p.removed };
+  }
+  // 예전 내용까지 지우면서 고친다. 바뀐 내역에도 남지 않아 개인정보가 들어갔던 기록에 쓴다.
+  async function rewriteRecord(id, patch) {
+    const old = record(id);
+    if (!old || old.author !== me()) return fail('내가 남긴 기록만 새로 쓸 수 있어.');
+    const p = prepareRecord({ ...old, ...patch, created: old.createdAt });
+    if (!p.ok) return fail(p.errors.join(' '));
+    changedNow(cache.purge(cache.eventsOf(id).filter((e) => e.author === me() && e.set).map((e) => e.id)));
+    return { ...(await write([event('record.add', id, p.value, p.value.project)])), id, removed: p.removed };
+  }
+  async function eraseRecord(id) {
+    const old = record(id);
+    if (!old) return fail('그 기록을 찾지 못했어.');
+    if (old.author !== me()) return boss() ? write([event('record.erase', id, {}, old.project)]) : fail('내가 남긴 기록만 지울 수 있어.');
+    changedNow(cache.purge(cache.eventsOf(id).filter((e) => e.author === me() && e.set).map((e) => e.id)));
+    const r = await run();
+    return { ok: true, verified: Boolean(r.ok) && !cache.wipes().length, waiting: !r.ok };
+  }
+  async function mark(id, op, set) {
+    const old = record(id);
+    return old ? write([event(op, id, set, old.project)]) : fail('그 기록을 찾지 못했어.');
+  }
+  const report = (id) => mark(id, 'record.hide', { why: 'privacy' }); // 누르는 즉시 모두에게 안 보이고, 쓴 사람에게 알려 준다
+  const thank = (id) => { const r = record(id); return !r || r.author === me() || r.thankedBy.includes(me()) ? fail('이미 고맙다고 했거나 내 기록이야.') : mark(id, 'record.thank', {}); };
+  const showAgain = (id) => { const r = record(id); return r && (r.author === me() || boss()) ? mark(id, 'record.show', {}) : fail('쓴 사람이나 관리자만 다시 보이게 할 수 있어.'); };
+
+  // --- 찾기와 보고 ---
+  function search(filter = {}) {
+    const { project: id, mine, ...rest } = filter;
+    const p = id ? project(id) : null;
+    if (id && !p) return { items: [], total: 0 };
+    const names = new Map(projects({ all: true }).map((x) => [x.id, x.name]));
+    const r = cache.records({ ...rest, limit: Math.min(500, rest.limit || 50), ...(p ? { projects: family(p.id) } : {}), ...(mine ? { author: me() } : {}) });
+    return { total: r.total, items: r.items.map((x) => ({ ...tidy(x), projectId: root(x.project)?.id || x.project, projectName: names.get(root(x.project)?.id) || '' })).filter((x) => x.projectName) };
+  }
+  function follow(id, on) { const s = follows(); if (on) s.add(id); else s.delete(id); kv.set('ledger.follow', [...s].slice(-300)); return { ok: true, follow: on === true }; }
+  function seen(id) { const all = kv.get('ledger.seen', {}); all[id] = cache.meta('news', 0); kv.set('ledger.seen', Object.fromEntries(Object.entries(all).slice(-300))); return { ok: true }; }
+  const brief = (id) => (project(id) ? track.briefMarkdown(deep(id), today()) : '');
+  function weekly({ from, to = today(), follow: only = false, ids } = {}) {
+    const start = from || dayKey(new Date(now().getTime() - 6 * 86400000));
+    const list = projects({ all: true, follow: only }).filter((p) => !ids || ids.includes(p.id));
+    return track.periodMarkdown(list.map((p) => deep(p.id, { card: p, period: [start, to] })), { from: start, to });
+  }
+  function status() {
+    const storage = getStorage();
+    const s = sync.state();
+    const h = cache.health();
+    const info = cache.meta('info') || {};
+    return { on: Boolean(storage), kind: storage?.id || '', where: storage?.where || '', name: info.name || '', ok: s.ok, at: s.at, error: s.error, waiting: cache.waitingCount(), erasing: cache.wipes().length, broken: h.broken, newer: h.newer, cut: h.cut, records: h.records, bytes: h.bytes, alias: aliasOf(getConfig()), manager: boss(), keepMonths: info.keepMonths || 0 };
+  }
+  const keeper = createHousekeeping({ cache, me, now, today, wash: (r) => prepareRecord({ ...r, created: r.createdAt }), rewrite: (id, value) => event('record.add', id, value, value.project), root, guard: GUARD });
+
+  return {
+    status, sync: run, busy: sync.busy, me, alias: () => aliasOf(getConfig()), today,
+    projects, project, open, addProject, setProject, mergeProject, hideProject, prepareProject,
+    record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
+    search, follow, seen, brief, weekly, deep,
+    match: (text) => guess.matchProjects(text, projects({ all: true }).filter((p) => p.stage !== 'done')),
+    complete: (part) => guess.completeProjects(part, projects({ all: true })).map(({ id, name, customer, stage }) => ({ id, name, customer, stage })),
+    parse: (line) => guess.parseLine(line, projects({ all: true }), today()),
+    // 내가 남긴 것 모두 거두기. 저장소의 내 파일에서도 내용이 지워진다.
+    async eraseMine() { changedNow(cache.purge(cache.mine(me()).filter((e) => e.op.startsWith('record.')).map((e) => e.id))); const r = await run(); return { ok: true, verified: Boolean(r.ok) && !cache.wipes().length, waiting: !r.ok }; },
+    mineCount: () => cache.records({ author: me(), limit: 1 }).total,
+    reset: () => cache.reset(), close: () => cache.close()
+  };
+}
+module.exports = { createLedger, aliasOf, dayKey, KINDS, STAGES };

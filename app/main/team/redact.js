@@ -3,9 +3,10 @@
 const { clean } = require('../privacy/clean');
 const { isPrivate } = require('../privacy/intake');
 
-function redact(value, { extraPatterns = [], own = [] } = {}) {
-  const { text, hits } = clean(value, { team: true, own, patterns: Array.isArray(extraPatterns) ? extraPatterns : [] });
-  return { text, hits };
+// me: 올리는 사람의 이름. 내 PC에서는 [나]로 적지만, 남이 읽는 글에서는 누구인지 헷갈리므로 [작성자]로 적는다.
+function redact(value, { extraPatterns = [], own = [], me = '' } = {}) {
+  const { text, hits } = clean(value, { team: true, own, me, patterns: Array.isArray(extraPatterns) ? extraPatterns : [] });
+  return { text: text.replace(/\[나\]/g, '[작성자]'), hits };
 }
 
 // 경로 식별자와 날짜는 유지하고 공유되는 자유 입력만 가린다.
