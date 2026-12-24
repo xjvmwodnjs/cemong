@@ -55,7 +55,7 @@ function quick() {
     prompt: async (p) => { const sessionId = p.sessionId || 'speed'; p.onEvent({ type: 'session', sessionId }); p.onEvent({ type: 'delta', text: '확인했어.' }); return { sessionId, text: '확인했어.' }; } };
 }
 
-function prepare(dir, size) {
+async function prepare(dir, size) {
   make.personal(path.join(dir, 'cemong.db'), size.feeds);
   make.team(path.join(dir, 'team'), size);
   make.ledger(path.join(dir, 'team'), size);
@@ -66,12 +66,12 @@ function prepare(dir, size) {
   const { zip } = load('ledger/xlsx');
   const cell = (r, c) => `<c r="${String.fromCharCode(65 + c)}${r}" t="inlineStr"><is><t>측정 ${r}-${c}</t></is></c>`;
   const sheet = `<worksheet><sheetData>${Array.from({ length: 5000 }, (_, r) => `<row r="${r + 1}">${Array.from({ length: 8 }, (_x, c) => cell(r + 1, c)).join('')}</row>`).join('')}</sheetData></worksheet>`;
-  fs.writeFileSync(path.join(files, '큰 표.xlsx'), zip([['[Content_Types].xml', '<Types/>'], ['xl/worksheets/sheet1.xml', sheet]]));
+  fs.writeFileSync(path.join(files, '큰 표.xlsx'), await zip([['[Content_Types].xml', '<Types/>'], ['xl/worksheets/sheet1.xml', sheet]]));
   return files;
 }
 
 async function measure({ at, dir, size }) {
-  const files = prepare(dir, size);
+  const files = await prepare(dir, size);
   let w = null;
   let n = 0;
   const uniq = () => `${Date.now()}-${n += 1}`;

@@ -217,3 +217,74 @@ test('바로가기의 실제 실행 파일과 원래 파일명을 차단한다',
   assert.equal((await adapter.perform({ type: 'launch', target: '예제' })).ok, false);
   assert.deepEqual(requests, [{ type: 'resolve', target: '예제' }]);
 });
+
+// 켜 두는 도우미를 흉내 낸다. 여러 줄을 받고 줄마다 답한다. reply가 null이면 답하지 않고, 'die'면 끊긴다.
+function stayingSpawn(reply, log) {
+  return (exe, args) => {
+    const child = new EventEmitter();
+    const script = args.at(-1).split(/[\\/]/u).at(-1);
+    const me = { script, lines: [], killed: false };
+    log.push(me);
+    child.stdin = new PassThrough();
+    child.stdout = new PassThrough();
+    child.kill = () => { if (!me.killed) { me.killed = true; queueMicrotask(() => child.emit('close', 1)); } return true; };
+    child.stdin.setEncoding('utf8');
+    child.stdin.on('data', (text) => {
+      for (const line of text.split('\n').filter(Boolean)) {
+        const command = JSON.parse(line);
+        me.lines.push(command.type);
+        const response = reply(command, me);
+        if (response === 'die') child.kill(); else if (response) queueMicrotask(() => child.stdout.write(`${JSON.stringify(response)}\n`));
+      }
+    });
+    return child;
+  };
+}
+
+test('도우미를 켜 두면 여러 번 물어도 하나만 켜고, 멈추면 하던 명령째 끊고 다음에 새로 켠다', async () => {
+  const log = [];
+  let hang = false;
+  const adapter = createWindowsAdapter({ stay: true, spawn: stayingSpawn((c) => (c.type === 'list' ? { ok: true, windows: [] } : hang && c.type === 'click' ? null : { ok: true }), log) });
+  await adapter.listWindows(); await adapter.listWindows();
+  assert.equal((await adapter.perform(click)).ok, true);
+  assert.deepEqual(log.map((m) => m.lines), [['stay', 'list', 'list', 'click']]);
+  hang = true;
+  const input = adapter.perform(click);
+  await new Promise((r) => { setTimeout(r, 20); });
+  await adapter.stop();
+  const result = await input;
+  assert.deepEqual([result.ok, /멈췄어/u.test(result.summary)], [false, true]);
+  assert.equal(log[0].killed, true);
+  await adapter.listWindows();
+  assert.equal(log.length, 2);
+});
+
+test('켜 두기가 안 되는 PC에서는 예전처럼 한 번씩 켜고, 보낸 뒤에 끊긴 입력은 다시 보내지 않는다', async () => {
+  const old = [];
+  const plain = createWindowsAdapter({ stay: true, spawn: stayingSpawn((c, me) => {
+    if (c.type === 'stay') return 'die';
+    if (c.type !== 'list') return { ok: true };
+    return { ok: true, windows: [] };
+  }, old) });
+  const listing = plain.listWindows();
+  await new Promise((r) => { setTimeout(r, 20); });
+  assert.deepEqual(old.map((m) => m.lines), [['stay'], ['list']]);
+  await plain.stop(); await assert.rejects(listing); // 흉내 낸 프로세스는 스스로 끝나지 않는다
+
+  const log = [];
+  const adapter = createWindowsAdapter({ stay: true, spawn: stayingSpawn((c) => (c.type === 'click' ? 'die' : { ok: true }), log) });
+  const result = await adapter.perform(click);
+  assert.equal(result.ok, false);
+  assert.deepEqual(log.map((m) => m.lines), [['stay', 'click']], '두 번 누르지 않는다');
+});
+
+test('글자 인식은 승인을 기다리는 동안 켜 두기만 하고, 승인한 뒤 그 도우미에게 한 번만 시킨다', async () => {
+  const log = [];
+  const adapter = createWindowsAdapter({ spawn: stayingSpawn(() => null, log) });
+  adapter.prepareImage(); adapter.prepareImage();
+  assert.deepEqual(log.map((m) => [m.script, m.lines]), [['ocr.ps1', []]]);
+  const reading = adapter.readWindowImage({ handle: '42', title: '보고서' });
+  await new Promise((r) => { setTimeout(r, 20); });
+  assert.deepEqual(log.map((m) => m.lines), [['ocr']]);
+  await adapter.stop(); await assert.rejects(reading, /멈췄어/u);
+});

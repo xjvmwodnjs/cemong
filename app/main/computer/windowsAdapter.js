@@ -5,18 +5,49 @@ const { spawn: spawnProcess } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { performance } = require('node:perf_hooks');
 const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require('./modes');
+const { createTaskHelper, LATE } = require('./taskHelper');
 
 const unavailable = 'Windows 도우미를 실행할 수 없어. PowerShell 설치와 실행 정책을 확인해 줘.';
+const late = 'Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.';
 const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.';
 const helper = path.join(__dirname, 'helper.ps1');
 const ocrScript = path.join(__dirname, 'ocr.ps1');
+const REST_MS = 5 * 60000; // 켜 둔 도우미를 이만큼 안 쓰면 끈다
 
 // 운영체제 호출을 주입받아 입력을 실제로 보내지 않고 검증할 수 있게 한다.
+// stay: 도우미를 켜 두고 다시 쓴다. 켤 때마다 1초쯤 걸리는 준비를 한 번만 한다.
 // yieldFocus: 조작 직전에 CE몽 창을 비켜 주고, 끝나면 되돌리는 함수를 돌려준다.
-function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, selfPid = process.pid, yieldFocus } = {}) {
+function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, selfPid = process.pid, yieldFocus, stay = false } = {}) {
   const pending = new Set();
+  let live = null;
+  let resting = null;
+  let refused = !stay; // 켜 둘 수 없는 PC에서는 예전처럼 한 번 쓰고 끝낸다
   const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32',
     'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+  const start = (script) => spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', script], {
+    shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+  });
+
+  // 글자 인식 도우미는 승인을 기다리는 동안 미리 켜 둔다. 어느 창인지 듣기 전까지는 아무것도 찍지 않고, 쓰지 않으면 1분 뒤 끈다.
+  let camera = null;
+  function takeCamera() {
+    const mine = camera;
+    camera = null;
+    clearTimeout(mine?.timer);
+    return mine?.child || null;
+  }
+  function prepareImage() {
+    if (camera) return;
+    let child;
+    try { child = start(ocrScript); } catch { return; }
+    const drop = () => { if (camera?.child === child) takeCamera(); };
+    child.on('error', drop);
+    child.on('close', drop);
+    child.stdin.on('error', drop);
+    camera = { child, timer: setTimeout(() => { drop(); child.kill(); }, 60000) };
+    camera.timer.unref?.();
+  }
 
   // 한 프로세스에 한 줄만 전달하고 stderr와 원본 응답을 노출하지 않는다.
   function request(command, timeout = 5000, signal, script = helper) {
@@ -24,9 +55,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       if (signal?.aborted) return reject(new Error(stopped));
       let child;
       try {
-        child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', script], {
-          shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
-        });
+        child = (script === ocrScript && takeCamera()) || start(script);
       } catch {
         return reject(new Error(unavailable));
       }
@@ -51,7 +80,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       }
 
       const timer = setTimeout(() => {
-        finish('Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.', null, true);
+        finish(late, null, true);
       }, timeout);
       pending.add(cancel);
       signal?.addEventListener('abort', cancel, { once: true });
@@ -79,10 +108,44 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     });
   }
 
+  // 도우미를 미리 켠다. 말을 걸려고 창을 열었을 때 부르면, 정작 쓸 때는 기다리지 않는다.
+  function warm() {
+    if (refused) return;
+    if (!live?.alive()) live = createTaskHelper({ spawn, script: helper, type: 'stay' });
+    clearTimeout(resting);
+    resting = setTimeout(() => { live?.close(); live = null; }, REST_MS);
+    resting.unref?.();
+  }
+
+  // 켜 둔 도우미로 한다. 다른 일을 하는 중이거나 켜지지 않으면 한 번 쓰고 끝나는 도우미로 한다.
+  async function ask(command, timeout = 5000, signal) {
+    if (signal?.aborted) throw new Error(stopped);
+    if (refused || live?.busy()) return request(command, timeout, signal);
+    warm();
+    const mine = live;
+    const controller = new AbortController();
+    const cancel = () => { controller.abort(); if (!mine.started()) mine.close(); };
+    pending.add(cancel);
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      const result = await mine.ask(command, timeout, controller.signal);
+      if (typeof result?.ok !== 'boolean') throw new Error();
+      return result;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(stopped);
+      if (mine.started()) throw new Error(error.message === LATE ? late : unavailable); // 보낸 뒤에 끊겼으면 다시 하지 않는다. 두 번 누를 수 있다
+      refused = true;
+      return request(command, timeout, signal);
+    } finally {
+      pending.delete(cancel);
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
   // 설치 유무와 실행 정책을 실제 도우미 응답으로 확인한다.
   async function available() {
     try {
-      const result = await request({ type: 'probe' });
+      const result = await (live?.alive() ? ask : request)({ type: 'probe' });
       if (result.ok) return { ok: true, reason: null };
     } catch {}
     return { ok: false, reason: unavailable };
@@ -90,7 +153,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
 
   // 실패를 빈 목록으로 오해하지 않게 한다.
   async function listWindows({ signal } = {}) {
-    const result = await request({ type: 'list', selfPid }, 5000, signal);
+    const result = await ask({ type: 'list', selfPid }, 5000, signal);
     if (!result.ok || !Array.isArray(result.windows)) {
       throw new Error('창 목록을 읽을 수 없어. Windows 세션을 확인해 줘.');
     }
@@ -99,7 +162,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
 
   // UI Automation 호출이 멈춰도 3초 안에 응답을 끊는다.
   async function readActiveWindow() {
-    const result = await request({ type: 'read', selfPid }, 6000);
+    const result = await ask({ type: 'read', selfPid }, 6000);
     if (!result.ok || !result.window) {
       throw new Error('활성 창의 글자를 읽을 수 없어. 읽을 창을 앞에 열어 줘.');
     }
@@ -109,7 +172,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   // 창 번호는 도우미에 구조화된 데이터로만 전달한다.
   function readElements({ handle, title, expect, timeout = 2500, signal }) {
     if (!/^[1-9]\d{0,18}$/u.test(String(handle))) throw new Error('올바른 창 번호가 필요해.');
-    return request({ type: 'elements', selfPid, handle: String(handle), title, expect }, timeout, signal);
+    return ask({ type: 'elements', selfPid, handle: String(handle), title, expect }, timeout, signal);
   }
 
   async function findElements({ handle, title, signal }) {
@@ -171,7 +234,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       return;
     }
 
-    const { ok, exe, original } = await request({ type: 'resolve', target }, 5000, signal);
+    const { ok, exe, original } = await ask({ type: 'resolve', target }, 5000, signal);
     if (!ok || typeof exe !== 'string' || !/^[a-z]:\\[^:\r\n]+\.exe$/iu.test(exe) ||
         isAlwaysBlocked({ type: 'launch', target: path.win32.basename(exe) }) ||
         (original && isAlwaysBlocked({ type: 'launch', target: path.win32.basename(original) }))) {
@@ -218,7 +281,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       const before = expect && handle
         ? await observe({ handle, title: action.expectWindow, expect, signal }) : null;
       if (before?.ok && before.owner > 0) bound.boundOwner = before.owner;
-      result = await request(bound, 5000, signal);
+      result = await ask(bound, 5000, signal);
       if (result.ok && before?.ok && before.owner > 0 && before.complete === true && before.matched === false) {
         verifiedText = await verifyText({ handle, expect, signal, before, deadline: performance.now() + 3000 });
       }
@@ -268,12 +331,12 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, listWindows, readActiveWindow, readWindowImage, findElements, perform, stop };
+  return { id: 'windows', available, warm, listWindows, readActiveWindow, prepareImage, readWindowImage, findElements, perform, stop };
 }
 
 const localErrors = new Set([
   unavailable,
-  'Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.',
+  late,
   'Windows 응답이 너무 커. 창을 줄인 뒤 다시 시도해 줘.',
   '주소를 열 수 없어. 기본 브라우저 설정을 확인해 줘.',
   '실행할 앱을 찾을 수 없어. 시작 메뉴의 앱 이름과 바로가기를 확인해 줘.',

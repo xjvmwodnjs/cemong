@@ -44,7 +44,7 @@ function openDatabase(file) {
 function openCache(file) {
   const db = openDatabase(file);
   const prepared = new Map();
-  const sql = (text) => { if (!prepared.has(text)) prepared.set(text, db.prepare(text)); return prepared.get(text); };
+  const sql = (text) => { let s = prepared.get(text); if (!s) { if (prepared.size >= 300) prepared.clear(); prepared.set(text, s = db.prepare(text)); } return s; };
   let depth = 0;
   let version = 0; // 접은 모습이 바뀔 때마다 오른다. 목록을 다시 셈할지 정하는 데 쓴다
   function tx(run) { // 겹쳐 불러도 바깥 것 하나로 묶는다
@@ -176,7 +176,7 @@ function openCache(file) {
   }
 
   const visible = "hidden = ''";
-  function records({ project, projects, kind, kinds, status, author, query, from, to, hidden = false, hiddenAs, limit = 100, offset = 0, sort = 'day', after, period } = {}) {
+  function records({ project, projects, kind, kinds, status, author, query, from, to, hidden = false, hiddenAs, limit = 100, offset = 0, sort = 'day', after, period, count = true } = {}) {
     const where = [];
     const args = [];
     const put = (text, ...values) => { where.push(text); args.push(...values); };
@@ -196,8 +196,8 @@ function openCache(file) {
     for (const word of flat(query || '').trim().split(/\s+/).filter(Boolean).slice(0, 6)) put('instr(find, ?) > 0', word);
     const tail = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const by = { day: 'day DESC, updatedAt DESC, id', news: 'news DESC', due: 'due IS NULL, due, day, id', updated: 'updatedAt DESC, id' }[sort] || 'day DESC, updatedAt DESC, id';
-    const items = db.prepare(`SELECT data FROM (SELECT id AS rid, ROW_NUMBER() OVER () AS n FROM (SELECT id FROM record ${tail} ORDER BY ${by} LIMIT ? OFFSET ?)) JOIN doc ON doc.id = rid ORDER BY n`).all(...args, limit, offset).map((r) => JSON.parse(r.data));
-    return { items, total: db.prepare(`SELECT COUNT(*) AS n FROM record ${tail}`).get(...args).n };
+    const items = sql(`SELECT data FROM (SELECT id AS rid, ROW_NUMBER() OVER () AS n FROM (SELECT id FROM record ${tail} ORDER BY ${by} LIMIT ? OFFSET ?)) JOIN doc ON doc.id = rid ORDER BY n`).all(...args, limit, offset).map((r) => JSON.parse(r.data));
+    return { items, total: count ? sql(`SELECT COUNT(*) AS n FROM record ${tail}`).get(...args).n : items.length };
   }
 
   // 처음 받을 때만 디스크를 덜 기다린다. 도중에 꺼져도 저장소에서 다시 받으면 되고, 끝나면 원래대로 돌린다.

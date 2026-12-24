@@ -96,6 +96,7 @@ module.exports = [
       if (target.title === 'CE몽' || vault.test(`${target.title} ${target.app || ''}`)) {
         throw new Error('이 창은 화면 글자 인식으로 읽지 않아. 비밀번호가 보이는 창은 사용자가 직접 복사해 줘.');
       }
+      computer.prepareImage?.(); // 답을 기다리는 동안 글자 인식을 준비한다
       return {
         title: '이 창을 한 번 찍어서 글자만 읽어도 될까?',
         body: [`창: ${target.title}`, target.app && `앱: ${target.app}`,

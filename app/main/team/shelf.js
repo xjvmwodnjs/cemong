@@ -72,6 +72,7 @@ async function readSmall(file) {
         const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
         if (!bytesRead) break;
         offset += bytesRead;
+        if (offset === stat.size) break; // 한 칸 더 달라고 했는데 딱 이만큼이면 끝까지 읽은 것이다
       }
       if (offset !== stat.size) return null;
       return { stat, text: buffer.toString('utf8', 0, offset) };
@@ -121,13 +122,16 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   const record = (stat, item) => ({ mtime: stat.mtimeMs, ctime: stat.ctimeMs, size: stat.size, item, updatedAtMs: item ? Date.parse(item.updatedAt) || 0 : 0, searchText: item ? index(item) : '' });
 
   // 파일의 수정 시각·변경 시각·크기가 같으면 전에 읽은 결과를 다시 쓴다.
-  async function readOne(folder, id, authorId, known) {
+  async function readOne({ folder, id, authorId, known, plain }) {
     const file = path.join(folder.path, `${id}.json`);
-    const stat = await optional(() => retry(() => fs.lstat(file)));
-    if (!stat) return;
-    if (!stat.isFile()) { folder.broken += 1; return; }
-    if (stat.size > MAX_BYTES) return;
     let entry = known?.files.get(id);
+    let stat = null;
+    if (entry || !plain) { // 처음 보는 평범한 파일은 어차피 열어서 확인하므로 왕복을 한 번 줄인다
+      stat = await optional(() => retry(() => fs.lstat(file)));
+      if (!stat) return;
+      if (!stat.isFile()) { folder.broken += 1; return; }
+      if (stat.size > MAX_BYTES) return;
+    }
     if (!entry || entry.mtime !== stat.mtimeMs || entry.ctime !== stat.ctimeMs || entry.size !== stat.size) {
       const data = await optional(() => readSmall(file));
       if (!data) return;
@@ -157,14 +161,14 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
       folder.mtime = stat.mtimeMs;
       if (same) folder.seenAt = known.seenAt;
       folder.quiet = (same && clock() - known.seenAt >= SETTLE_MS) || Date.now() - stat.mtimeMs > OLD_MS;
-      for (const file of await optional(() => retry(() => fs.readdir(folder.path))) || []) {
-        if (!file.endsWith('.json')) continue;
-        const id = file.slice(0, -5);
-        if (isValidId(id)) files.push({ folder, id, authorId, known }); else folder.broken += 1;
+      for (const file of await optional(() => retry(() => fs.readdir(folder.path, { withFileTypes: true }))) || []) {
+        if (!file.name.endsWith('.json')) continue;
+        const id = file.name.slice(0, -5);
+        if (isValidId(id)) files.push({ folder, id, authorId, known, plain: file.isFile() }); else folder.broken += 1;
       }
       checked.set(authorId, folder);
     });
-    await pool(files, ({ folder, id, authorId, known }) => readOne(folder, id, authorId, known));
+    await pool(files, readOne);
     await checkRoot();
     let changed = !last;
     const here = new Set(names);

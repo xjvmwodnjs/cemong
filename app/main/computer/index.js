@@ -55,6 +55,12 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     return inspect('findElements', options);
   }
 
+  // 창 도움을 켜 둔 사람에게만, 곧 쓸 도우미를 미리 켠다. 아직 아무 창도 보지 않는다.
+  function warm(what = 'warm') {
+    const { mode, adapter } = selection();
+    if (getConfig()?.capabilities?.window === true || ['background', 'drive'].includes(mode)) adapter?.[what]?.();
+  }
+
   // 화면 글자 인식은 Windows 어댑터만 지원한다. 다른 어댑터는 친근하게 안내한다.
   async function readWindowImage(options) {
     const { adapter } = selection();
@@ -112,7 +118,7 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     return stopping;
   }
 
-  return { status, listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
+  return { status, warm, prepareImage: () => warm('prepareImage'), listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
 }
 
 module.exports = { createComputer };

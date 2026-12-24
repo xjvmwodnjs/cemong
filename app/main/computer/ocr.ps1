@@ -71,6 +71,16 @@ public static class CemongCapture {
 }
 '@
 
+function Get-Reader {
+  if ($null -ne $script:reader) { return $script:reader }
+  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+  $null = [Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
+  $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
+  $script:reader = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('ko'))
+  if ($null -eq $script:reader) { $script:reader = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+  return $script:reader
+}
+
 function Read-WindowText($command) {
   $window = [IntPtr]::new([long]$command.handle)
   if (![CemongCapture]::IsWindow($window)) { return @{ ok = $false; code = 'no_window' } }
@@ -81,11 +91,7 @@ function Read-WindowText($command) {
   $title = [CemongCapture]::Title($window)
   if ($title -cne [string]$command.title -or $owner -eq [uint32]$command.selfPid) { return @{ ok = $false; code = 'window_changed' } }
 
-  $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
-  $null = [Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
-  $null = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
-  $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('ko'))
-  if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+  $engine = Get-Reader
   if ($null -eq $engine) { return @{ ok = $false; code = 'no_ocr' } }
 
   $image = [CemongCapture]::Draw($window, [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension)
@@ -108,6 +114,7 @@ function Read-WindowText($command) {
 
 try {
   [CemongCapture]::UsePhysicalPixels()
+  try { $null = Get-Reader } catch {} # 어느 창인지 듣기 전에 준비만 해 둔다
   $result = Read-WindowText ([Console]::ReadLine() | ConvertFrom-Json)
 } catch {
   $result = @{ ok = $false; code = 'helper_error' }

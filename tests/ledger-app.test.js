@@ -226,7 +226,8 @@ test('내보내기는 네 가지 모두 숨긴 기록을 빼고, 엑셀에서 �
   await l.addRecord({ project, kind: 'risk', title: '=1+1 처럼 시작하는 글', text: `${'&'.repeat(1900)} 끝`, due: '2027-01-15' });
   const hidden = await l.addRecord({ project, title: '가려진 기록' });
   await l.report(hidden.id);
-  const made = Object.fromEntries(['xlsx', 'csv', 'md', 'jsonl'].map((format) => [format, buildExport(l, { format })]));
+  const made = {};
+  for (const format of ['xlsx', 'csv', 'md', 'jsonl']) made[format] = await buildExport(l, { format });
   for (const [format, r] of Object.entries(made)) { assert.equal(r.records, 1, format); assert.match(r.name, new RegExp(`\\.${format}$`)); }
   const files = unzip(made.xlsx.bytes);
   assert.equal(Object.keys(files).filter((f) => f.includes('sheet')).length, 4);

@@ -119,7 +119,17 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const turn = at ? past.indexOf(at.id) : -1;
     return turn < 0 ? at || null : all.get(past.slice(turn).sort()[0]);
   }
-  const family = (id) => [...everyProject().keys()].filter((k) => root(k)?.id === id);
+  // 대표 과제 → 거기 합쳐진 것까지 모두. 과제마다 전부 다시 따라가지 않게 바뀔 때만 만든다.
+  let families = { version: -1, map: new Map() };
+  function family(id) {
+    const all = everyProject();
+    if (families.version !== cache.version()) {
+      const map = new Map();
+      for (const k of all.keys()) { const top = root(k, all)?.id; if (map.has(top)) map.get(top).push(k); else map.set(top, [k]); }
+      families = { version: cache.version(), map };
+    }
+    return families.map.get(id) || [];
+  }
   const project = (id) => { const p = root(id); return p && !p.hidden ? p : null; };
   const follows = () => new Set(kv.get('ledger.follow', []));
   // 셈은 바뀐 것이 있을 때만 다시 한다. 기록이 몇만 건이어도 화면을 넘길 때마다 기다리지 않게 한다.
@@ -157,18 +167,20 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
       .map(({ news, ...p }) => ({ ...p, follow: liked.has(p.id), fresh: liked.has(p.id) && news > (seen[p.id] ?? 0) }));
   }
   // 과제 하나를 펼친다. 기록, 마일스톤 길, 바뀐 내역까지 한 번에.
-  function open(id, { limit = 200 } = {}) {
+  // rows면 내보낼 때처럼 기록과 내역만 쓴다(열린 일, 가려 둔 것은 따로 찾지 않는다).
+  function open(id, { limit = 200, rows = false } = {}) {
     const p = project(id);
     if (!p) return null;
     const ids = family(p.id);
     const { items, total } = cache.records({ projects: ids, limit: Math.max(2000, limit) });
     const card = projects({ all: true }).find((x) => x.id === p.id);
+    if (rows) return { records: items.slice(0, limit).map(tidy), history: track.history(p, items, Math.max(200, limit)) };
     return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items, Math.max(200, limit)),
       due: cache.records({ projects: ids, status: 'open', sort: 'due', limit: 500 }).items.map(tidy), // 열린 일은 오래된 것도 빠짐없이
       fix: cache.records({ projects: ids, author: me(), hidden: true, limit: 2000 }).items.filter((r) => r.hidden === 'privacy').map(tidy) }; // 신고돼서 가려 둔 내 기록
   }
   const tidy = ({ changes, thankedBy, ...r }) => ({ ...r, mine: r.author === me(), edited: changes.length > 0, thanked: thankedBy.includes(me()) });
-  const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };
+  const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period, count: false }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };
 
   async function addProjects(inputs) {
     const made = inputs.map((x) => prepareProject(x));

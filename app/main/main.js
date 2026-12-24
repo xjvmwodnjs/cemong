@@ -159,7 +159,7 @@ function start() {
   const isMock = () => !policyBroken() && (DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !getConfig().llm.baseUrl || !getConfig().llm.model));
   const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
   const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
-    prepare: () => agent.prepare(), onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
+    prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
     onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
@@ -193,7 +193,7 @@ function start() {
   const overlay = createOverlay({ BrowserWindow, screen });
   const border = createOverlay({ BrowserWindow, screen });
   const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
-  const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
+  const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside, stay: true }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');

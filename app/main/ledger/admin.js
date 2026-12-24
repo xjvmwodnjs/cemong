@@ -139,9 +139,10 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
 
     export: ({ dir }) => {
       if (!dir) throw new Error('저장할 폴더를 적어 줘. 예: ledger.cmd export D:\\보관\\과제장부');
-      return open((ledger) => {
+      return open(async (ledger) => {
         fs.mkdirSync(dir, { recursive: true });
-        const made = Object.keys(FORMATS).map((format) => { const r = buildExport(ledger, { format }); const file = path.join(dir, r.name); fs.writeFileSync(file, r.bytes); if (!fs.readFileSync(file).equals(r.bytes)) throw new Error(`${r.name}을(를) 다시 읽어 보니 달라. 저장할 곳을 바꿔 줘.`); return r; });
+        const made = [];
+        for (const format of Object.keys(FORMATS)) { const r = await buildExport(ledger, { format }); const file = path.join(dir, r.name); fs.writeFileSync(file, r.bytes); if (!fs.readFileSync(file).equals(r.bytes)) throw new Error(`${r.name}을(를) 다시 읽어 보니 달라. 저장할 곳을 바꿔 줘.`); made.push(r); }
         return done([`과제 ${made[0].projects}개, 기록 ${made[0].records}건을 내보냈어: ${dir}`, ...made.map((r) => `  ${r.name}`), '가려 둔 기록은 넣지 않았어. 파일에는 업무 내용이 그대로 있으니 함께 보는 사람을 생각해서 둘 곳을 골라 줘.']);
       });
     },

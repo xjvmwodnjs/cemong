@@ -72,7 +72,7 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   on('ledger:weekly', need((l, p) => ({ ok: true, markdown: l.weekly({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true }) })));
   on('ledger:export', need(async (l, p, event) => {
     const format = Object.hasOwn(FORMATS, p.format) ? p.format : 'xlsx';
-    const made = buildExport(l, { format, ids: Array.isArray(p.ids) ? p.ids.map(String) : null });
+    const made = await buildExport(l, { format, ids: Array.isArray(p.ids) ? p.ids.map(String) : null });
     const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: made.name, filters: [{ name: FORMATS[format].label, extensions: [FORMATS[format].ext] }] });
     if (r.canceled) return { ok: false, canceled: true, error: '내보내기를 그만뒀어.' };
     await fs.writeFile(r.filePath, made.bytes);

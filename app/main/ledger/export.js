@@ -4,6 +4,7 @@ const { STAGES, KINDS } = require('./schema');
 const { TONES } = require('./track');
 const { localMinute } = require('../localTime');
 const { writeXlsx } = require('./xlsx');
+const { createBreath } = require('../breath');
 
 const FORMATS = { xlsx: { label: '엑셀', ext: 'xlsx' }, csv: { label: 'CSV', ext: 'csv' }, md: { label: '글(마크다운)', ext: 'md' }, jsonl: { label: '줄 단위 JSON', ext: 'jsonl' } };
 const col = (label, width, type) => ({ label, width, type });
@@ -11,9 +12,16 @@ const state = (r) => (KINDS[r.kind].track ? (r.status === 'done' ? '끝' : '열�
 // 엑셀이 글을 수식으로 읽지 않게 한다. 다른 사람이 쓴 글이 그대로 들어가기 때문이다.
 const plain = (v) => (/^[=+\-@\t\r]/.test(String(v ?? '')) ? `'${v}` : String(v ?? ''));
 
-function collect(ledger, ids) {
-  const projects = ledger.projects({ all: true }).filter((p) => !ids || ids.includes(p.id));
-  return projects.map((card) => ({ card, ...ledger.open(card.id, { limit: 100000 }) }));
+async function collect(ledger, ids) {
+  const rest = createBreath();
+  const list = [];
+  for (const card of ledger.projects({ all: true })) {
+    if (ids && !ids.includes(card.id)) continue;
+    const opened = ledger.open(card.id, { limit: 100000, rows: true });
+    if (opened) list.push({ card, ...opened }); // 사이에 숨긴 과제는 빠진다
+    if (rest.due()) await rest();
+  }
+  return list;
 }
 function tables(list) {
   const records = list.flatMap(({ card, records: rs }) => rs.map((r) => ({ card, r })));
@@ -30,15 +38,15 @@ function tables(list) {
 }
 const csvCell = (v) => { const s = plain(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-function buildExport(ledger, { format = 'xlsx', ids = null } = {}) {
-  const list = collect(ledger, ids);
+async function buildExport(ledger, { format = 'xlsx', ids = null } = {}) {
+  const list = await collect(ledger, ids);
   const records = list.reduce((n, p) => n + p.records.length, 0);
   const about = list.length === 1 ? list[0].card.name.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '과제장부';
   const name = `${about}_${ledger.today()}.${FORMATS[format].ext}`;
   let bytes;
-  if (format === 'xlsx') bytes = writeXlsx(tables(list));
+  if (format === 'xlsx') bytes = await writeXlsx(tables(list));
   else if (format === 'csv') { const { columns, rows } = tables(list)[1]; bytes = Buffer.from(`\uFEFF${[columns.map((c) => c.label), ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`); }
-  else if (format === 'md') bytes = Buffer.from(list.map(({ card }) => ledger.brief(card.id)).join('\n---\n\n'));
+  else if (format === 'md') { const [pages, rest] = [[], createBreath()]; for (const { card } of list) { pages.push(ledger.brief(card.id)); if (rest.due()) await rest(); } bytes = Buffer.from(pages.join('\n---\n\n')); }
   else bytes = Buffer.from(list.flatMap(({ card, records: rs }) => rs.map((r) => JSON.stringify({ project: { id: card.id, name: card.name, customer: card.customer, stage: card.stage }, id: r.id, day: r.day, kind: r.kind, title: r.title, text: r.text, due: r.due, status: r.status, tags: r.tags, by: r.by, createdAt: r.createdAt, updatedAt: r.updatedAt }))).join('\n') + (records ? '\n' : ''));
   return { name, bytes, records, projects: list.length };
 }

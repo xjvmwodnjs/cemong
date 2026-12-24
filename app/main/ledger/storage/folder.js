@@ -71,7 +71,7 @@ function createFolderStorage({ dir }) {
       if (!(await realDir(base)) || !(await realDir(log))) return [];
       const out = [];
       const authors = (await retry(() => fs.readdir(log, { withFileTypes: true }))).filter((d) => d.isDirectory() && isValidId(d.name));
-      await pool(authors, 8, async (d) => {
+      await pool(authors, 16, async (d) => {
         for (const file of await retry(() => fs.readdir(path.join(log, d.name))).catch(missing) || []) {
           const name = `${d.name}/${file}`;
           const p = parseName(name);

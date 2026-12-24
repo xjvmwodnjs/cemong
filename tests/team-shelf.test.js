@@ -34,13 +34,13 @@ test('안 바뀐 폴더의 파일은 다시 확인하지 않고, 바뀐 폴더�
   const h = await home(t);
   const s = h.shelf();
   assert.equal((await h.titles(s)).length, 20);
-  assert.deepEqual(h.seen, { stats: 20, opens: 20 });
+  assert.deepEqual(h.seen, { stats: 0, opens: 20 });
   h.reset();
   assert.equal((await h.titles(s)).length, 20);
   assert.deepEqual(h.seen, { stats: 0, opens: 0 });
   await fs.writeFile(path.join(h.dir(2), 'new.json'), body('새 이슈'));
   assert.ok((await h.titles(s)).includes('새 이슈'));
-  assert.deepEqual(h.seen, { stats: 6, opens: 1 });
+  assert.deepEqual(h.seen, { stats: 5, opens: 1 });
   h.reset();
   await h.titles(s);
   assert.equal(h.seen.stats, 6, '방금 바뀐 폴더는 눈금이 거친 저장소를 생각해 한 번 더 본다');
@@ -101,7 +101,7 @@ test('내 PC의 사본이 있으면 다시 켰을 때 바뀐 폴더만 읽고, �
   h.reset();
   const again = await h.titles(h.shelf({ copyFile }));
   assert.equal(again.length, 21);
-  assert.deepEqual(h.seen, { stats: 6, opens: 1 });
+  assert.deepEqual(h.seen, { stats: 5, opens: 1 });
   for (const wrong of [saved.replace(/"version":"[^"]+"/, '"version":"0.0.0"'), saved.slice(0, 200), saved.replace(/"root":"[^"]+"/, '"root":"C:/other"')]) {
     await fs.writeFile(copyFile, wrong); h.reset();
     assert.equal((await h.titles(h.shelf({ copyFile }))).length, 21);
