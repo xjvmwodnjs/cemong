@@ -4,8 +4,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { DEFAULTS } = require('../app/main/config');
 const { loadPacks } = require('../app/main/packs');
-const { buildPersona } = require('../app/main/llm/persona');
-const { VOICES, phrase, speak } = require('../app/main/care/voices');
+const { buildPersona, buildContext } = require('../app/main/llm/persona');
+const { SCENES, VOICES, phrase, speak } = require('../app/main/care/voices');
 const { createLines } = require('../app/main/care/lines');
 const { createInstant } = require('../app/main/agent/instant');
 const { IDS, find } = require('../app/assets/characters/catalog');
@@ -21,8 +21,18 @@ describe('친구마다 다른 말투', () => {
       const mine = [...VOICES[id].rules, ...VOICES[id][speech === 'banmal' ? 'casual' : 'formal']];
       for (const line of mine) assert.ok(prompt.includes(line), `${id}: ${line}`);
       assert.ok(prompt.includes(find(id).soul));
+      assert.equal(VOICES[id].casual.length, SCENES.length); assert.equal(VOICES[id].formal.length, SCENES.length);
       for (const other of IDS.filter((x) => x !== id)) for (const line of VOICES[other].rules) assert.ok(!prompt.includes(line), `${id}에 ${other}의 말투가 섞임`);
       for (const line of VOICES[id][speech === 'banmal' ? 'formal' : 'casual']) assert.ok(!prompt.includes(`"${line}"`), `${id}: 반말과 존댓말 본보기가 섞임`);
+    }
+  });
+
+  it('질문 바로 앞에도 지금 친구의 말투 한 줄이 매번 붙어서 친구를 바꾼 뒤 옛 말투에 끌려가지 않는다', () => {
+    for (const id of IDS) for (const speech of ['banmal', 'jondaemal']) {
+      const last = buildContext({ config: config(id, speech) }).split('\n').at(-1);
+      assert.ok(last.startsWith(VOICES[id].cue), id);
+      assert.match(last, speech === 'banmal' ? /반말로\./ : /존댓말로\./);
+      assert.match(last, /남에게 보낼 글/);
     }
   });
 

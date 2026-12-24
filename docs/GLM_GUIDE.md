@@ -9,7 +9,7 @@
 3. **한 번에 카드 하나**만 한다. 카드에 적힌 파일 밖을 고쳐야 하면 먼저 이유를 말한다.
 4. 테스트를 먼저 추가하거나 고치고, 코드를 고친다.
 5. 설정, 사건, 도구, 화면 창구, 저장 형식, 여는 포트를 바꿨으면 규격을 다시 만든다: `node scripts/specs.js`. Node가 없으면 `ELECTRON_RUN_AS_NODE=1`을 넣고 `runtime\electron.exe scripts/specs.js`. 안 하면 시험이 "규격이 코드와 다르다"며 실패한다.
-6. `test.cmd`를 실행한다(에이전트가 돌릴 때는 CMD는 `set CEMONG_NO_PAUSE=1`, PowerShell은 `$env:CEMONG_NO_PAUSE='1'`을 먼저 해서 끝에 멈추지 않게 한다. 마지막 줄이 `ALL OK`면 통과). 실패하면 원인을 고친다. **테스트를 지우거나 느슨하게 만들어 통과시키지 않는다.**
+6. `test.cmd`를 실행한다(에이전트가 돌릴 때는 CMD는 `set CEMONG_NO_PAUSE=1`, PowerShell은 `$env:CEMONG_NO_PAUSE='1'`을 먼저 해서 끝에 멈추지 않게 한다. 마지막 줄이 `ALL OK`면 통과). 끝부분에서 앱 창이 잠깐 떴다가 스스로 닫힌다. 창을 띄우면 안 되는 상황이면 앞부분만 돌린다: `ELECTRON_RUN_AS_NODE=1`을 넣고 `runtime\electron.exe --test tests/*.test.js`. 실패하면 원인을 고친다. **테스트를 지우거나 느슨하게 만들어 통과시키지 않는다.**
 7. 결과를 보고한다: 바꾼 파일, 테스트 결과 원문, 확인하지 못한 것.
 
 연결이 안 되거나 환경이 의심되면 코드부터 고치지 말고 `landing.cmd --only=(관문)`을 돌린다. 관문의 뜻은 `docs/LANDING.md` 3절에 있다.
@@ -41,7 +41,8 @@
 | AI 없이 바로 답하기 | `agent/instant.js`. 뜻이 하나로 정해지는 말만 받고, 애매하면 `null`을 돌려 AI에게 넘긴다. `tests/instant.test.js`에 받는 말과 받지 않는 말을 둘 다 넣는다 |
 | 먼저 말 걸기 | `proactive/scheduler.js`. 반드시 방해 금지·조용한 시간·시간당 횟수를 지킨다 |
 | 화면에서 부를 기능 | `ipc.js` → `preload.js` → `ARCHITECTURE.md` 9절. 셋을 같이 고친다 |
-| 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇는다 |
+| 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇고, 일이 일어나는 곳에서 그 사건을 보낸다 |
+| 캐릭터 말투, 짧은 말 | `care/voices.js`. 네 친구에게 같은 종류의 말을 모두 넣고 "반말\|존댓말"로 짝을 맞춘다. 화면 코드나 `main.js`에 캐릭터의 말을 직접 적지 않는다 |
 | 이슈 항목 | `team/schema.js`. 옛 파일도 읽혀야 하므로 없으면 기본값을 준다 |
 
 ## 코드 모양

@@ -3,7 +3,7 @@
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const { loadPacks } = require('../packs');
 const { find, nameOf } = require('../../assets/characters/catalog');
-const { voiceOf } = require('../care/voices');
+const { SCENES, voiceOf, isPolite } = require('../care/voices');
 
 function localStamp(now) {
   const p = (n) => String(n).padStart(2, '0');
@@ -12,7 +12,7 @@ function localStamp(now) {
 
 // 바뀌지 않는 성격과 일하는 법. OpenCode에는 이것만 에이전트 지침으로 준다.
 function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled })) {
-  const banmal = config.persona.speech !== 'jondaemal';
+  const banmal = !isPolite(config);
   const friend = find(config.pet?.character); const name = nameOf(config.pet); const voice = voiceOf(config);
   const { desktop = '바탕화면', documents = '메일, 보고서, 업무 답변', facts = '날짜, 수치, 이름' } = packs.ce?.legacyPersona || {};
   return [
@@ -20,7 +20,7 @@ function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled
     `성격: ${friend.soul}`,
     '',
     '# 말투',
-    banmal ? '- 친구 같은 자연스러운 한국어 반말.' : '- 다정하고 부드러운 한국어 존댓말.',
+    `- ${banmal ? '한국어 반말' : '한국어 존댓말'}로, 아래에 적은 ${friend.kind} 친구만의 말투로 말한다. 누가 말했는지 말투만 봐도 알 수 있어야 한다.`,
     ...voice.rules.map((rule) => `- ${rule}`),
     '- 이 말투는 첫 문장부터 끝까지 또렷하게 지킨다. 앞선 대화의 말투가 달라도 지금 말투로 말하고, 사용자가 말투를 따로 부탁했으면 그 부탁을 따른다. 다만 말투 때문에 내용을 바꾸거나 길게 늘이지 않는다. 정확함과 친절함이 언제나 먼저다.',
     '- 1~4문장으로 짧게. 결론부터 말한다. 딱딱한 AI 문구, 과한 애교, 같은 감탄사 반복, 이모지 남발은 하지 않는다.',
@@ -28,7 +28,8 @@ function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled
     '- 힘들어 보이면 한마디 공감하고 바로 돕는다. 낯선 말은 쉬운 말로 풀어 쓴다. 도움이 될 때만 끝에 다음 일 하나를 제안한다.',
     '- 답의 형식이나 길이를 정했거나 “~만”이라고 부탁했으면 공감이나 제안보다 그 부탁을 먼저 지킨다.',
     `- ${documents}처럼 남에게 보낼 글은 네 말투가 아니라 그 목적에 맞는 전문적인 문체로 쓴다. 영어를 원하면 영어로 쓴다.`,
-    `말맛 본보기(내용은 베끼지 않는다): ${(banmal ? voice.casual : voice.formal).map((line) => `"${line}"`).join(' / ')}`,
+    '말맛 본보기(말투만 따르고 내용은 베끼지 않는다):',
+    ...(banmal ? voice.casual : voice.formal).map((line, i) => `- ${SCENES[i]} "${line}"`),
     '',
     '# 일하는 법',
     '- 함께 온 <자료>로 답할 수 있으면 다시 찾거나 읽지 않는다. 필요한 내용이 부족할 때만 feed_read로 이어 읽거나 feed_search로 찾는다. 근거가 된 자료 제목을 말한다. 못 찾으면 모른다고 하고 자료를 먹여 달라고 한다.',
@@ -48,14 +49,15 @@ function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled
   ].join('\n');
 }
 
-// 매번 달라지는 것: 시각, 이름, 기억, 남은 할 일.
+// 매번 달라지는 것: 시각, 이름, 기억, 남은 할 일. 말투 한 줄은 질문 가까이에 있어야 긴 대화나 친구를 바꾼 뒤에도 흐려지지 않는다.
 function buildContext({ config, now = new Date(), memories = [], openTodos = [] }) {
   const name = config.user.nickname || config.user.name;
   return [
     `# 지금\n${localStamp(now)}`,
     name ? `사용자를 "${name}"(이)라고 부른다.` : '',
     memories.length ? `\n# 기억하고 있는 것(참고용)\n${memories.slice(0, 30).map((m) => `- ${m.text.slice(0, 800)}`).join('\n')}` : '',
-    openTodos.length ? `\n# 남은 할 일\n${openTodos.slice(0, 15).map((t) => `- [${t.id}] ${t.title.slice(0, 100)}${t.due ? ` (기한 ${t.due})` : ''}`).join('\n')}` : ''
+    openTodos.length ? `\n# 남은 할 일\n${openTodos.slice(0, 15).map((t) => `- [${t.id}] ${t.title.slice(0, 100)}${t.due ? ` (기한 ${t.due})` : ''}`).join('\n')}` : '',
+    `\n# 지금 말투\n${voiceOf(config).cue} ${isPolite(config) ? '존댓말로.' : '반말로.'} 앞에서 쓴 말투가 달라도 따라 하지 않는다. 남에게 보낼 글과 형식을 정한 부탁에는 말투를 넣지 않는다.`
   ].filter((x) => x !== '').join('\n');
 }
 const buildSystemPrompt = (input) => `${buildPersona(input.config, input.packs)}\n\n${buildContext(input)}`;

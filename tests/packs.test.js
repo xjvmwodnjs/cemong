@@ -31,7 +31,7 @@ test('분리 전 CE의 OpenCode 지시문과 직접 API 지시문을 두 말투 
       openTodos: [{ id: 'todo-example', title: '문의 확인', due: '2026-12-24' }]
     };
     assert.equal(buildPersona(config, packs), baseline.persona[speech].join('\n'));
-    assert.equal(buildSystemPrompt(input), baseline.persona[speech].join('\n') + baseline.contextSuffix.join('\n'));
+    assert.equal(buildSystemPrompt(input), baseline.persona[speech].join('\n') + baseline.contextSuffix[speech].join('\n'));
   }
 });
 
