@@ -1,0 +1,20 @@
+{
+  "id": "mytone",
+  "label": "내 문체 배우기",
+  "about": "내가 쓴 글을 보여주고 \"내 문체 배워 줘\"라고 하면 특징을 기억해 뒀다가 초안에 써.",
+  "on": true,
+  "needs": ["memory"],
+  "tools": [
+    {
+      "name": "tone_learn",
+      "label": "문체 살펴보기",
+      "risk": "personal",
+      "confirmAfterReading": false,
+      "description": "사용자가 자기가 쓴 메일이나 글을 주며 문체를 배워 달라고 할 때 쓴다(\"내 문체 배워 줘\", \"앞으로 이런 식으로 써 줘\"). 남이 쓴 글에는 쓰지 않는다.",
+      "parameters": {"type": "object", "required": ["sample"], "properties": {"sample": {"type": "string", "description": "사용자가 직접 쓴 글. 100자 이상"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [{"id": "review", "order": 15}],
+  "actions": ["save", "drop"]
+}

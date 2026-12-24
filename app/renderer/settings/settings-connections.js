@@ -58,8 +58,7 @@
     const target = item && item.target ? String(item.target) : '';
     if (!target) return '대상: (대상 없음)';
     if ((item && item.kind === 'api') || /^https?:\/\//.test(target)) return '대상: ' + target;
-    const looksCommand = /[\s"\\]/.test(target) || /\.exe$/i.test(target);
-    return (looksCommand ? '명령: ' : '대상: ') + target;
+    return (/[\s"\\]/.test(target) || /\.exe$/i.test(target) ? '명령: ' : '대상: ') + target;
   }
 
   // 마지막 확인 시각을 짧은 한국어 시각(오늘이 아니면 월/일 포함)으로 바꾼다.
@@ -68,9 +67,7 @@
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     const now = new Date();
-    const sameDay = d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate();
+    const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
     const t = ui.formatTime(iso);
     return sameDay ? t : ui.formatShortDate(iso) + ' ' + t;
   }
@@ -426,20 +423,18 @@
     });
     actionButtons.push(testBtn);
 
+    const isWinAuth = item.authType === 'windows';
     const loginBadge = login
-      ? (login.signedIn
-        ? ui.el('span', { className: 'badge', text: '로그인됨' })
+      ? (login.signedIn ? ui.el('span', { className: 'badge', text: '로그인됨' })
         : (loginBusy ? ui.el('span', { className: 'badge badge-warn', text: '로그인 중' }) : null))
-      : null;
+      : (isWinAuth ? ui.el('span', { className: 'badge', text: 'Windows 자동 로그인' }) : null);
 
     const loginHint = login && !login.signedIn
-      ? ui.el('p', {
-        className: 'field-help conn-login-hint',
-        text: !item.enabled
-          ? '위 스위치를 먼저 켜면 회사 계정으로 로그인할 수 있어.'
-          : '로그인을 누르면 기본 브라우저가 열려. CE몽 안에서는 비밀번호를 입력하지 않아.'
-      })
-      : null;
+      ? ui.el('p', { className: 'field-help conn-login-hint',
+        text: !item.enabled ? '위 스위치를 먼저 켜면 회사 계정으로 로그인할 수 있어.'
+          : '로그인을 누르면 기본 브라우저가 열려. CE몽 안에서는 비밀번호를 입력하지 않아.' })
+      : (isWinAuth ? ui.el('p', { className: 'field-help conn-login-hint',
+        text: '현재 Windows 로그인으로 자동 인증돼. 아이디·비밀번호는 묻거나 저장하지 않아.' }) : null);
 
     const tools = Array.isArray(item.tools) ? item.tools : [];
     const unclassified = tools.filter((t) => t && t.classified === false).length;
@@ -477,7 +472,7 @@
         ui.el('span', { className: st.dot, 'aria-hidden': 'true' }),
         ui.el('span', { className: 'conn-status', text: st.text }),
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
-        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : 'MCP' }),
+        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
         loginBadge,
         ui.el('span', { className: 'switch' }, toggle)

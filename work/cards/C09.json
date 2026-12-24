@@ -1,0 +1,31 @@
+{
+ "kind": "connect",
+ "needs": ["C01"],
+ "id": "C09",
+ "title": "업무 DB 조회",
+ "size": "M",
+ "order": 109,
+ "human": [
+  "DB 종류와 서버, 데이터베이스 이름은?",
+  "읽기 전용 계정이나 Windows 로그인으로 볼 수 있다는 DB 담당의 답은?",
+  "자주 하는 조회문은? (지금 쓰는 SELECT 문 그대로)"
+ ],
+ "why": "API가 없는 시스템도 정해 둔 조회만으로 답에 쓸 수 있다.",
+ "result": "정해 둔 조회를 말로 부를 수 있다. 다른 SQL은 실행되지 않는다.",
+ "files": ["connections.json"],
+ "read": ["docs/INTEGRATIONS.md의 데이터베이스 절"],
+ "steps": [
+  "connections.json의 db에 id가 work인 항목을 만들고 받은 조회문을 queries로 옮긴다. 바뀌는 값은 :이름 자리로 쓴다.",
+  "행 수를 TOP이나 LIMIT로 줄이고, 조건 없이 큰 표를 읽는 조회는 넣지 않는다.",
+  "사람에게 부탁한다: CE몽을 켜고 설정 → 사내 연결에서 이 연결을 켠 뒤 비밀 칸을 채우거나 로그인하고, 트레이에서 CE몽을 끈다.",
+  "work.cmd try db_work_(조회이름) 으로 모양을 본다."
+ ],
+ "commands": [{"name":"조회가 있나","args":["work/lib/expect.js","connection","work","read=1","only-read"]},{"name":"연결 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": [
+  "키, 비밀번호, 토큰은 파일에 적지 않는다. 앱 설정의 비밀 칸에 사람이 직접 넣는다.",
+  "답이나 API 문서에 없는 주소, 칸 이름, 도구 이름은 지어내지 않는다. 빠진 것은 사람에게 다시 묻는다.",
+  "이 카드에 필요한 항목만 넣고 이미 있는 항목은 지우거나 바꾸지 않는다.",
+  "쓰기 권한이 있는 계정은 쓰지 않는다."
+ ],
+ "verify": ["조회 결과를 지금 쓰는 도구의 결과와 견준다."]
+}

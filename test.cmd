@@ -6,7 +6,7 @@ set "E=%~dp0runtime\electron.exe"
 if not exist "%E%" set "E=%~dp0node_modules\electron\dist\electron.exe"
 set "RC=0"
 set ELECTRON_RUN_AS_NODE=1
-"%E%" --test "tests/*.test.js"
+"%E%" --test --test-timeout=120000 "tests/*.test.js"
 if errorlevel 1 set "RC=1"
 set ELECTRON_RUN_AS_NODE=
 "%E%" . --demo --smoke %*

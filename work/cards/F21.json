@@ -1,0 +1,36 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F21",
+ "title": "한 번에 찾기",
+ "feature": "find-all",
+ "size": "S",
+ "order": 21,
+ "why": "어디에 적었는지 모를 때 자료, 할 일, 이슈를 하나씩 뒤지게 된다.",
+ "result": "\"수율 얘기 어디 있었지?\"라고 하면 자료, 할 일, 이슈, 팀 지식, 기억에서 한 번에 찾는다. AI가 도구를 여러 번 부르지 않아 답도 빠르다.",
+ "make": {
+  "about": "어디에 있는지 몰라도 자료, 할 일, 이슈, 기억에서 한 번에 찾아 줘.",
+  "on": true,
+  "needs": [],
+  "tools": [
+   {"name":"find_everywhere","label":"한 번에 찾기","risk":"read","description":"무엇이 어디 있는지 모를 때 자료, 할 일, 팀 이슈, 팀 지식, 기억을 한 번에 찾는다(\"수율 얘기 어디 있었지?\", \"그때 그 일정 메일\"). 어느 곳인지 분명하면 그곳의 도구를 쓴다.","parameters":{"type":"object","required":["query"],"properties":{"query":{"type":"string","description":"찾을 낱말. 두세 개까지 띄어 쓴다"}}},"does":"낱말마다 다섯 곳에서 찾아 합친다(모든 낱말이 있는 것을 먼저, 그다음 최신). 곳마다 5건까지 { 곳, id, 제목, 날짜, 앞뒤 80자 }. 자료·이슈·팀 지식의 글은 ctx.quote로 감싼다. summary에 곳마다 몇 건인지. 없으면 다른 낱말로 찾아보라고."}
+  ]
+ },
+ "rules": [
+  "두 글자보다 짧은 낱말은 뺀다. 남는 낱말이 없으면 ok: false로 다시 불러 달라고 한다.",
+  "한 곳이 실패해도 나머지는 돌려준다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  { "name": "다섯 곳에서 찾는다",
+   "given": {"now":"2026-12-24T10:00","feeds":[{"title":"수율 자료","text":"지난주 수율 표","kind":"mail","meta":{"from":"고객A","date":"2026-12-20T09:00"},"at":"2026-12-20T09:00"},{"title":"식단","text":"메뉴","kind":"mail","meta":{"from":"총무","date":"2026-12-20T10:00"},"at":"2026-12-20T10:00"}],"todos":[{"title":"수율 정리"}],"issues":[{"id":"1","title":"수율 문의","customer":"고객A","status":"open","severity":"mid","summary":"수율 문의","authorId":"other","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}],"memories":[{"kind":"fact","text":"수율 표는 매주 화요일에 나온다"}],"knowledge":[{"id":"k","title":"수율 읽는 법","body":"표의 둘째 줄"}]},
+   "do": [
+    {"tool":"find_everywhere","args":{"query":"수율"},"expect":{"ok":true,"text":["수율 자료","수율 정리","수율 문의","매주 화요일","수율 읽는 법","<자료"],"notText":"식단","aiCalls":0}}
+   ] },
+  { "name": "없으면 없다고, 너무 짧으면 다시 묻는다",
+   "do": [
+    {"tool":"find_everywhere","args":{"query":"없는낱말"},"expect":{"ok":true,"text":"없"}},
+    {"tool":"find_everywhere","args":{"query":"가"},"expect":{"ok":false}}
+   ] }
+ ]
+}

@@ -1,0 +1,140 @@
+'use strict';
+// 자동 수집. 사내 연결의 읽기 도구를 정해진 간격으로 불러 메일·메신저·일정을 CE몽의 자료로 바꾼다.
+// 사용자가 하나씩 켠 것만 돈다. 메신저는 팀 정책(locked.sync.chat)이 허용할 때만 켤 수 있다.
+const { loadRules, at, KINDS } = require('./rules');
+const { createCalendar } = require('./calendar');
+const { htmlToText } = require('../ingest/mime');
+
+const SEEN = 2000;
+const NEED_POLICY = '메신저는 팀 정책에서 허용해야 켤 수 있어.';
+const plain = (v) => { const s = v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v); return /<(?:html|body|div|p|br|table|span)\b[^>]*>/i.test(s) ? htmlToText(s) : s; };
+const pad = (n) => String(n).padStart(2, '0');
+const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// 초나 밀리초 숫자로 주는 곳도 있어 함께 받는다. 읽을 수 없으면 비워 둔다.
+function toIso(v) {
+  if (v === undefined || v === null || v === '') return '';
+  const n = typeof v === 'number' || /^\d{10,13}$/.test(v) ? Number(v) : NaN;
+  const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00` : v);
+  return Number.isNaN(+d) ? '' : d.toISOString();
+}
+
+function createSync({ files, store, feeder, getConfig, policy = () => ({}), readRaw, now = () => new Date() }) {
+  let loaded = null;
+  const calendar = createCalendar({ store, now });
+  const read = () => { loaded ||= loadRules(files()); return loaded; };
+  const state = (id) => store.kv.get(`sync:${id}`, { last: 0, since: '', seen: [], error: '' });
+  const save = (id, patch) => store.kv.set(`sync:${id}`, { ...state(id), ...patch });
+  const allowed = (r) => r.kind !== 'chat' || (policy().locked?.sync?.chat === true && getConfig().sync.chat === true);
+  const enabled = (r) => getConfig().capabilities.connections === true && getConfig().capabilities.feed === true && getConfig().sync.on.includes(r.id) && allowed(r);
+  const due = (d) => read().rules.filter((r) => enabled(r) && d - state(r.id).last >= r.everyMin * 60000);
+
+  // 도구에 넘길 값의 {since}, {today}, {tomorrow}, {id} 자리를 채운다.
+  function fill(args, r, d, item = {}) {
+    const day = (n) => dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+    const words = { since: state(r.id).since || new Date(+d - r.firstDays * 86400000).toISOString(), now: d.toISOString(), today: day(0), tomorrow: day(1), nextweek: day(7), id: item.id };
+    // 시각을 숫자로 적어 두는 DB와 API가 많다. 칸이 {sinceMs} 하나뿐이면 글자가 아니라 숫자로 넘긴다.
+    for (const w of ['since', 'now']) { words[`${w}Ms`] = +new Date(words[w]); words[`${w}Sec`] = Math.floor(words[`${w}Ms`] / 1000); }
+    const number = (v) => words[/^\{((?:since|now)(?:Ms|Sec))\}$/.exec(v)?.[1]];
+    return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? number(v) ?? v.replace(/\{((?:since|now)(?:Ms|Sec)?|today|tomorrow|nextweek|id)\}/g, (all, w) => (words[w] === undefined ? all : String(words[w]))) : v]));
+  }
+  const pick = (map, value) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, at(value, p)]).filter(([, v]) => v !== undefined && v !== null));
+
+  async function pull(r, d, signal) {
+    const got = await readRaw(r.from, fill(r.args, r, d), { signal });
+    if (!got.ok) throw new Error(got.error || '연결에서 읽지 못했어.');
+    const list = at(got.value, r.items);
+    if (!Array.isArray(list)) throw new Error(`결과에서 목록을 못 찾았어. items를 확인해 줘.`);
+    const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '').map((v) => ({ ...v, id: String(v.id).slice(0, 300) }));
+    if (list.length && !rows.length) throw new Error('결과에서 id 칸을 못 찾았어. map.id를 확인해 줘.');
+    if (r.kind === 'event') {
+      calendar.replace(r.id, rows.slice(0, 200).map((v) => ({ id: `${r.id}:${v.id}`, title: plain(v.title).slice(0, 200), start: toIso(v.start), end: toIso(v.end), place: plain(v.place).slice(0, 200), people: plain(v.people).slice(0, 500), text: plain(v.text).slice(0, 4000) })).filter((v) => v.title && v.start));
+      return { added: [], seen: state(r.id).seen, more: false };
+    }
+    const seen = new Set(state(r.id).seen);
+    const fresh = rows.filter((v) => !seen.has(v.id));
+    const added = [];
+    for (const row of fresh.slice(0, r.limit)) {
+      signal?.throwIfAborted();
+      let v = row;
+      if (r.detail) {
+        const one = await readRaw(r.detail.from, fill(r.detail.args, r, d, row), { signal });
+        if (!one.ok) throw Object.assign(new Error(one.error || '본문을 읽지 못했어.'), { added, seen });
+        v = { ...row, ...pick(r.detail.map, one.value), id: row.id };
+      }
+      const text = plain(v.text).trim();
+      if (text) {
+        const from = plain(v.from).slice(0, 200);
+        const head = [from && `보낸 사람: ${from}`, toIso(v.at) && `시각: ${toIso(v.at)}`].filter(Boolean).join('\n');
+        const saved = await feeder.addText({ text: head ? `${head}\n\n${text}` : text, title: plain(v.title).slice(0, 200) || text.slice(0, 60), source: r.label, kind: r.kind, meta: { sync: r.id, externalId: v.id, from, date: toIso(v.at), url: plain(v.url).slice(0, 1000) } });
+        if (saved.ok && !saved.duplicate) added.push(saved.feed);
+      }
+      seen.add(v.id);
+    }
+    return { added, seen: [...seen], more: fresh.length > r.limit };
+  }
+
+  // 연결을 맞추는 사람이 보는 시험. 자료로 저장하지 않고, 칸마다 몇 건이 채워졌는지만 센다.
+  async function preview(id, signal) {
+    const { rules, errors } = read();
+    const r = rules.find((x) => x.id === id);
+    if (!r) return { ok: false, error: errors.length ? `sync '${errors[0].id}': ${errors[0].reason}` : `connections.json의 sync에 '${id}'가 없어. 있는 것: ${rules.map((x) => x.id).join(', ') || '없음'}` };
+    if (!allowed(r)) return { ok: false, error: NEED_POLICY };
+    const d = now();
+    const got = await readRaw(r.from, fill(r.args, r, d), { signal });
+    if (!got.ok) return { ok: false, error: got.error };
+    const list = at(got.value, r.items);
+    if (!Array.isArray(list)) return { ok: false, error: `items '${r.items || '(맨 위)'}' 자리에 목록이 없어. work.cmd try ${r.from} 으로 모양을 봐 줘.` };
+    const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
+    let detail = '';
+    if (r.detail && rows[0]) {
+      const one = await readRaw(r.detail.from, fill(r.detail.args, r, d, rows[0]), { signal });
+      if (!one.ok) detail = `한 건을 읽지 못했어: ${one.error}`;
+      else rows.splice(0, rows.length, { ...rows[0], ...pick(r.detail.map, one.value) });
+    }
+    if (list.length && !rows.length) return { ok: false, label: r.label, total: list.length, looked: 0, fields: [], error: `map.id '${r.map.id}' 칸이 결과에 없어.` };
+    const times = r.kind === 'event' ? ['start', 'end'] : ['at'];
+    const good = (k, v) => (times.includes(k) ? Boolean(toIso(v)) : Boolean(plain(v).trim()));
+    const fields = [...new Set([...Object.keys(r.map), ...Object.keys(r.detail?.map || {})])].map((k) => ({ name: k, filled: rows.filter((v) => good(k, v[k])).length }));
+    const must = r.kind === 'event' ? ['id', 'title', 'start'] : ['id', 'text'];
+    const bad = fields.filter((f) => must.includes(f.name) && rows.length && !f.filled).map((f) => f.name);
+    return { ok: !detail && !bad.length, label: r.label, total: list.length, looked: rows.length, fields, error: detail || (bad.length ? `꼭 필요한 칸이 비어 있어: ${bad.join(', ')}` : '') };
+  }
+
+  async function poll({ signal, only } = {}) {
+    const d = now();
+    const result = { added: [], errors: [] };
+    for (const r of only ? read().rules.filter((x) => x.id === only && enabled(x)) : due(d)) {
+      if (signal?.aborted) break;
+      if (!state(r.id).since) save(r.id, { since: new Date(+d - r.firstDays * 86400000).toISOString() });
+      try {
+        const got = await pull(r, d, signal);
+        // 다 못 읽었으면 since를 옮기지 않는다. 다음에 남은 것부터 이어서 읽는다.
+        save(r.id, { last: +d, seen: got.seen.slice(-SEEN), error: '', count: got.added.length, ...(got.more ? {} : { since: d.toISOString() }) });
+        result.added.push(...got.added);
+      } catch (e) {
+        if (signal?.aborted) break;
+        if (e.added) result.added.push(...e.added);
+        save(r.id, { last: +d, error: String(e.message).slice(0, 200), ...(e.seen ? { seen: [...e.seen].slice(-SEEN) } : {}) });
+        result.errors.push(`${r.label}: ${String(e.message).slice(0, 120)}`);
+      }
+    }
+    return result;
+  }
+
+  return {
+    poll, preview, due: (d) => due(d).length > 0, calendar,
+    reload() { loaded = null; },
+    list: () => ({
+      items: read().rules.map((r) => { const s = state(r.id); return { id: r.id, label: r.label, kind: r.kind, kindLabel: KINDS[r.kind], everyMin: r.everyMin, from: r.from, enabled: enabled(r), allowed: allowed(r), note: allowed(r) ? s.error : NEED_POLICY, lastAt: s.last ? new Date(s.last).toISOString() : '' }; }),
+      errors: read().errors
+    }),
+    choose(id, on) {
+      const r = read().rules.find((x) => x.id === id);
+      if (!r || typeof on !== 'boolean') return { ok: false, error: '그런 수집은 없어.' };
+      if (on && !allowed(r)) return { ok: false, error: NEED_POLICY };
+      const current = getConfig().sync.on;
+      return { ok: true, patch: { sync: { on: on ? [...new Set([...current, id])] : current.filter((x) => x !== id) } } };
+    }
+  };
+}
+module.exports = { createSync };

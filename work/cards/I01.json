@@ -1,0 +1,21 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I01",
+ "title": "우리 팀 질문으로 채점하기",
+ "size": "S",
+ "order": 201,
+ "human": ["실제로 CE몽에게 묻고 싶은 질문 10개 이상과 바라는 답은? (고객 이름과 번호는 지어낸 것으로)"],
+ "why": "모델이나 지시문을 바꿨을 때 좋아졌는지 나빠졌는지는 우리 질문으로 재야 안다.",
+ "result": "eval.cmd를 돌리면 우리 팀 질문의 점수가 함께 나온다.",
+ "files": ["eval/cases/local/**"],
+ "read": ["docs/EVAL.md","eval/cases/mail-deadline.json"],
+ "steps": [
+  "질문 하나를 파일 하나로 만든다. 바라는 답은 \"꼭 들어가야 할 말\"과 \"들어가면 안 될 말\"로 바꿔 적는다.",
+  "질문에 필요한 자료(메일, 할 일)는 지어낸 내용으로 함께 넣는다.",
+  "사람에게 부탁한다: 한가한 때 eval.cmd를 돌리고 틀린 문항을 함께 본다. AI를 문항마다 한두 번 부른다."
+ ],
+ "commands": [{"name":"문항의 모양","args":["-e","const n=require('./scripts/eval-rules').loadCases('eval/cases/local',[]).length;if(n<10){console.log('문항이 '+n+'개야. 10개 이상 만들어 줘.');process.exit(1)}"]}],
+ "rules": ["글자 하나까지 똑같아야 맞는 문항은 만들지 않는다. 뜻이 맞으면 통과하게 쓴다.","진짜 고객 이름, 번호, 금액을 넣지 않는다."],
+ "verify": ["틀렸다고 나온 답을 사람이 읽어 보고, 답이 틀렸는지 문항이 까다로운지 정한다."]
+}

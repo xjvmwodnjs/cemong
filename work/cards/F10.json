@@ -1,0 +1,52 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F10",
+ "title": "돌아왔을 때",
+ "feature": "comeback",
+ "size": "M",
+ "order": 10,
+ "why": "자리를 비웠다 오면 어디까지 했는지, 그동안 무엇이 왔는지 떠올리는 데 시간이 든다.",
+ "result": "\"여기까지 했어\"라고 남겨 두면 돌아왔을 때 알려주고, 한 시간 넘게 비웠으면 그동안 온 것을 한 줄로 알려준다.",
+ "make": {
+  "about": "자리를 비웠다 돌아오면 하던 일과 그동안 온 것을 알려줘. 나가기 전에 \"여기까지 했어: …\"라고 말해 둬.",
+  "on": true,
+  "needs": [],
+  "box": {"mark":"{ id: 'now', text } 마지막으로 남긴 메모"},
+  "tools": [
+   {"name":"mark_here","label":"여기까지 표시","risk":"personal","confirmAfterReading":true,"description":"사용자가 자리를 비우거나 일을 바꾸기 전에 어디까지 했는지 남긴다(\"여기까지 했어: 3장 표 고치는 중\", \"잠깐 회의 다녀올게, 견적서 보던 중\").","parameters":{"type":"object","required":["text"],"properties":{"text":{"type":"string","description":"어디까지 했고 다음에 무엇을 할지 한 줄"}}},"does":"상자 mark에 { id: 'now', text }로 적는다(새로 적으면 바뀐다)."}
+  ],
+  "rules": [
+   {"id":"back","when":{"event":"came_back"},"does":"비운 시간이 5분 미만이면 null.\n메모가 있고 12시간 안에 적은 것이면 text에 \"아까 …\" 하고 알려주고 버튼 알겠어(clear), 이어서 할래(ask).\n메모가 없고 60분 이상 비웠으면 그동안(비운 시간 안에) 새로 들어온 자료 수, 그 사이 기한이 지난 할 일 수를 세어 하나라도 있으면 알림(card에 제목 목록, 버튼 정리해 줘(ask)). 아무것도 없으면 null."}
+  ],
+  "actions": {"clear":"메모를 지운다."}
+ },
+ "rules": [
+  "비운 시간은 payload.minutes만 쓴다. 화면이나 키보드를 살피지 않는다.",
+  "메모와 그동안 온 것이 둘 다 있으면 메모를 text로, 온 것은 card에 함께 넣는다."
+ ],
+ "tests": [
+  { "name": "남겨 둔 메모를 알려준다",
+   "given": {"now":"2026-12-24T10:00"},
+   "do": [
+    {"tool":"mark_here","args":{"text":"3장 표 고치는 중"},"expect":{"ok":true}},
+    {"event":"came_back","payload":{"minutes":2},"expect":{"silent":true}},
+    {"wait":"30m"},
+    {"event":"came_back","payload":{"minutes":28},"expect":{"spoken":true,"text":"3장 표 고치는 중"}},
+    {"press":"clear","expect":{"ok":true}},
+    {"event":"came_back","payload":{"minutes":28},"expect":{"silent":true}}
+   ] },
+  { "name": "오래 비웠으면 그동안 온 것을 센다",
+   "given": {"now":"2026-12-24T14:00","feeds":[{"title":"새 메일 하나","text":"a","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T13:10"},"at":"2026-12-24T13:10"},{"title":"새 메일 둘","text":"b","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T13:20"},"at":"2026-12-24T13:20"},{"title":"아침 메일","text":"c","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T08:00"},"at":"2026-12-24T08:00"}],"todos":[{"title":"한 시 반 회신","due":"2026-12-24T13:30"}]},
+   "do": [
+    {"event":"came_back","payload":{"minutes":30},"expect":{"silent":true}},
+    {"event":"came_back","payload":{"minutes":90},"expect":{"spoken":true,"text":["2","새 메일 하나","한 시 반 회신"],"notText":"아침 메일"}}
+   ] },
+  { "name": "비운 시간을 모르거나 온 것이 없으면 조용하다",
+   "given": {"now":"2026-12-24T14:00"},
+   "do": [
+    {"event":"came_back","payload":{"minutes":0},"expect":{"silent":true}},
+    {"event":"came_back","payload":{"minutes":180},"expect":{"silent":true}}
+   ] }
+ ]
+}

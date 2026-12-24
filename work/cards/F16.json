@@ -1,0 +1,53 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F16",
+ "title": "반복 업무 체크리스트",
+ "feature": "checklists",
+ "size": "M",
+ "order": 16,
+ "why": "가끔 하는 일일수록 한 단계씩 빠뜨린다.",
+ "result": "순서를 한 번 알려주면 다음부터 \"샘플 출하 시작\"이라고만 해도 단계별 카드가 나오고, 하나씩 눌러 지운다.",
+ "make": {
+  "about": "반복하는 일의 순서를 저장해 두고 하나씩 체크하면서 할 수 있어. \"샘플 출하 체크리스트 만들어 줘\"라고 해 봐.",
+  "on": true,
+  "needs": [],
+  "box": {"lists":"{ id, name, steps: [글] }","runs":"{ id: 'now', name, steps: [{ text, done }] } 지금 하는 것 하나"},
+  "tools": [
+   {"name":"checklist_save","label":"체크리스트 저장","risk":"personal","confirmAfterReading":true,"description":"반복하는 일의 순서를 이름과 단계로 저장한다(\"샘플 출하는 신청, 승인, 포장, 메일 순서야, 저장해 둬\"). 같은 이름이면 바꾼다.","parameters":{"type":"object","required":["name","steps"],"properties":{"name":{"type":"string","description":"짧은 이름. 예: 샘플 출하"},"steps":{"type":"array","items":{"type":"string"},"description":"순서대로 2~20개, 하나 100자 안쪽"}}},"does":"단계가 2~20개가 아니면 ok: false. 같은 이름(빈칸·대소문자 무시)이면 단계를 바꾼다. 다시 읽어 확인한다."},
+   {"name":"checklist_start","label":"체크리스트 시작","risk":"personal","confirmAfterReading":true,"description":"저장해 둔 체크리스트를 시작한다(\"샘플 출하 시작\"). 오늘 화면에 카드가 나온다. 이름을 모르면 name을 비워 부르면 목록을 알려준다.","parameters":{"type":"object","properties":{"name":{"type":"string"}}},"does":"name이 비면 저장된 이름 목록을 data로(ok: true). 이름이 들어 있는 것이 하나면 runs에 새로 시작한다. 하는 중인 것이 있으면 ok: false로 먼저 끝내거나 그만두자고 말한다. 못 찾거나 여럿이면 ok: false로 이름들을 알려준다."}
+  ],
+  "cards": [
+   {"id":"run","order":8,"does":"하는 중인 체크리스트가 있으면 title은 이름, text는 몇 개 가운데 몇 개 했는지, items는 단계(한 것은 tone good, 버튼 없음. 아직이면 버튼 했어(check, value: 번호)). 단계가 8개보다 많으면 아직 안 한 것부터 보이게 한다. 카드 버튼 그만두기(quit). 없으면 null."}
+  ],
+  "actions": {"check":"그 단계를 한 것으로 바꾸고 바뀐 카드를. 마지막 단계였으면 runs를 비우고 축하 한마디를 text로.","quit":"runs를 비운다."}
+ },
+ "tests": [
+  { "name": "저장하고 시작해서 끝까지 체크한다",
+   "do": [
+    {"tool":"checklist_save","args":{"name":"샘플 출하","steps":["신청서 쓰기","승인 받기","메일 보내기"]},"expect":{"ok":true}},
+    {"tool":"checklist_start","args":{"name":"샘플"},"expect":{"ok":true}},
+    {"card":"run","expect":{"items":3,"title":"샘플 출하","buttons":["check","quit"]}},
+    {"tool":"checklist_start","args":{"name":"샘플 출하"},"expect":{"ok":false}},
+    {"press":"check","item":"승인 받기","expect":{"ok":true,"items":3,"text":"1"}},
+    {"press":"check","item":"신청서 쓰기","expect":{"ok":true}},
+    {"press":"check","item":"메일 보내기","expect":{"ok":true}},
+    {"card":"run","expect":{"card":false}}
+   ] },
+  { "name": "같은 이름은 바꾸고, 모르면 목록을 알려준다",
+   "do": [
+    {"tool":"checklist_save","args":{"name":"출하","steps":["가","나"]}},
+    {"tool":"checklist_save","args":{"name":" 출하 ","steps":["다","라","마"]},"expect":{"ok":true}},
+    {"tool":"checklist_start","args":{},"expect":{"ok":true,"text":"출하"}},
+    {"tool":"checklist_start","args":{"name":"없는 것"},"expect":{"ok":false,"text":"출하"}},
+    {"tool":"checklist_start","args":{"name":"출하"}},
+    {"card":"run","expect":{"items":3,"first":"다"}},
+    {"press":"quit","expect":{"ok":true}},
+    {"card":"run","expect":{"card":false}}
+   ] },
+  { "name": "단계가 하나뿐이면 저장하지 않는다",
+   "do": [
+    {"tool":"checklist_save","args":{"name":"x","steps":["하나"]},"expect":{"ok":false}}
+   ] }
+ ]
+}

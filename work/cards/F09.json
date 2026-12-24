@@ -1,0 +1,47 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F09",
+ "title": "하루 마무리",
+ "feature": "wrapup",
+ "size": "S",
+ "order": 9,
+ "why": "남은 일을 머리에 이고 퇴근하지 않게 한다.",
+ "result": "오후 5시가 지나면 오늘 화면에 오늘 끝낸 일과 남은 일이 나오고, 버튼 하나로 내일로 넘긴다.",
+ "make": {
+  "about": "퇴근 무렵 오늘 끝낸 일과 남은 일을 보여주고, 남은 일을 내일로 넘겨 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "cards": [
+   {"id":"wrapup","order":5,"does":"17시부터만. 오늘 끝낸 할 일 수를 text에 다정하게, 오늘까지이거나 지난 열린 할 일을 items로. 항목 버튼 내일로(tomorrow)와 다 했어(done). 두 개 이상이면 카드 버튼 모두 내일로(allTomorrow). 끝낸 것도 남은 것도 없으면 null."}
+  ],
+  "actions": {"tomorrow":"기한을 다음 근무일(금요일이면 월요일) 같은 시각으로 옮기고, 새 목록을 card로(없으면 text).","done":"끝냄으로 바꾸고 칭찬 한마디와 새 목록.","allTomorrow":"남은 것을 모두 다음 근무일로 옮긴다."}
+ },
+ "rules": ["기한이 없는 할 일은 남은 일에 넣지 않는다.","남은 일이 많아도 재촉하거나 실망한 말을 하지 않는다.","옮긴 뒤의 기한은 원래 시각을 지킨다."],
+ "tests": [
+  { "name": "저녁에만 보이고 내일로 넘긴다",
+   "given": {"now":"2026-12-24T10:00","todos":[{"title":"끝낸 일","status":"done"},{"title":"회신","due":"2026-12-24T15:00"},{"title":"밀린 일","due":"2026-12-22T09:00"},{"title":"내일 일","due":"2026-12-25T09:00"},{"title":"언젠가"}]},
+   "do": [
+    {"card":"wrapup","expect":{"card":false}},
+    {"at":"2026-12-24T17:10","expect":{"silent":true}},
+    {"card":"wrapup","expect":{"items":2,"text":["회신","밀린 일","1"],"notText":["언젠가","내일 일"],"buttons":["allTomorrow"]}},
+    {"press":"done","item":"밀린 일","expect":{"ok":true,"todos":{"open":3}}},
+    {"card":"wrapup","expect":{"items":1}},
+    {"press":"tomorrow","item":"회신","expect":{"ok":true,"todos":{"open":3}}},
+    {"card":"wrapup","expect":{"items":0}}
+   ] },
+  { "name": "금요일에는 월요일로",
+   "given": {"now":"2026-12-25T18:00","todos":[{"title":"가","due":"2026-12-25T15:00"},{"title":"나","due":"2026-12-25T16:00"}]},
+   "do": [
+    {"card":"wrapup","expect":{"items":2}},
+    {"press":"allTomorrow","expect":{"ok":true}},
+    {"at":"2026-12-28T17:00"},
+    {"card":"wrapup","expect":{"items":2,"text":["가","나"]}}
+   ] },
+  { "name": "한 것도 남은 것도 없으면 그리지 않는다",
+   "given": {"now":"2026-12-24T18:00"},
+   "do": [
+    {"card":"wrapup","expect":{"card":false}}
+   ] }
+ ]
+}

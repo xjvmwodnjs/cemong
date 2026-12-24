@@ -14,7 +14,8 @@
     { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },
     { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀 폴더에 이슈를 올려.' },
     { key: 'connections', label: '사내 연결 도구', desc: '연결 파일(connections.json)에 등록한 사내 API·MCP 도구를 승인 규칙대로 써.' },
-    { key: 'computer', label: 'PC 도와주기', desc: '선택한 PC 도움 모드 범위 안에서 도와줘.' }
+    { key: 'computer', label: 'PC 도와주기', desc: '선택한 PC 도움 모드 범위 안에서 도와줘.' },
+    { key: 'features', label: '비서 기능', desc: '예약 비서처럼 때맞춰 챙겨 주는 기능을 켜고 꺼.' }
   ];
 
   // 점 표기 경로(예: 'llm.baseUrl')로 중첩 객체 값을 안전하게 읽는다.
@@ -62,12 +63,13 @@
 
   // 글자/숫자/시간 입력 필드를 만들고 즉시 저장(짧은 디바운스)을 연결한다.
   function textField(ctx, opts) {
+    const u = ctx.ui || ui || root.CEmongUI;
     const locked = isLocked(ctx.policy, opts.path);
     const id = 'field-' + opts.path.replace(/\./g, '-');
     const val = getPath(ctx.settings, opts.path, '');
     let timer = null;
 
-    const input = ui.el('input', {
+    const input = u.el('input', {
       id: id,
       type: opts.type || 'text',
       className: 'input',
@@ -87,15 +89,15 @@
       }
     });
 
-    const labelBar = ui.el('div', { className: 'field-label-bar' },
-      ui.el('label', { className: 'field-label', for: id, text: opts.label }),
-      locked ? lockBadge() : null
+    const labelBar = u.el('div', { className: 'field-label-bar' },
+      u.el('label', { className: 'field-label', for: id, text: opts.label }),
+      locked ? lockBadge(u) : null
     );
 
-    return ui.el('div', { className: 'field-row' },
+    return u.el('div', { className: 'field-row' },
       labelBar,
       input,
-      opts.help ? ui.el('p', { className: 'field-help', text: opts.help }) : null
+      opts.help ? u.el('p', { className: 'field-help', text: opts.help }) : null
     );
   }
 

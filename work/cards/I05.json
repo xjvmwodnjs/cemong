@@ -1,0 +1,31 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I05",
+ "title": "양식 형식의 사내 API",
+ "size": "M",
+ "order": 205,
+ "why": "오래된 사내 API는 JSON이 아니라 웹 양식 형식(form)으로 값을 받는 일이 많다.",
+ "result": "connections.json의 API 도구에 \"bodyType\": \"form\"을 적으면 양식 형식으로 보낸다.",
+ "files": [
+  "app/main/integrations/schema.js",
+  "app/main/integrations/httpApi.js",
+  "scripts/specs-connections.js",
+  "docs/INTEGRATIONS.md",
+  "tests/**"
+ ],
+ "read": [
+  "work/accept/I05.test.js",
+  "app/main/integrations/httpApi.js의 callApi",
+  "app/main/integrations/schema.js의 apiTools"
+ ],
+ "steps": [
+  "work/accept/I05.test.js를 읽는다. 이 시험이 바라는 동작의 전부다.",
+  "apiTools에서 bodyType을 읽는다. 없으면 json이고, json과 form 말고는 오류다.",
+  "callApi에서 form이면 본문을 양식 형식으로 바꾸고 Content-Type을 맞춘다. 묶음이나 목록 값은 보내지 않고 오류로 알린다.",
+  "규격(scripts/specs-connections.js)과 docs/INTEGRATIONS.md의 필드 표에 bodyType을 더한다."
+ ],
+ "commands": [{"name":"합격 시험","args":["--test","work/accept/I05.test.js"]}],
+ "rules": ["bodyType을 적지 않은 도구의 동작은 조금도 바뀌지 않는다.","승인 카드에는 보낼 값이 지금처럼 모두 보여야 한다."],
+ "verify": ["실제 양식 형식 API가 있으면 읽기 도구 하나로 불러 본다."]
+}

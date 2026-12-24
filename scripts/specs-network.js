@@ -102,6 +102,12 @@ const networkRows = [
     'app/main/integrations/oauth.js': ["redirect: 'error'"],
     'app/main/main.js': ['secureUrl(new URL(url))']
   }],
+  ['windows-auth', '켜진 Windows 자동 로그인 연결의 허용 호스트에만 비저장 세션으로 Kerberos/NTLM 요청을 보냅니다.', {
+    'app/main/main.js': ["session.fromPartition('cemong-windows-auth')", 'windowsSession.webRequest.onBeforeRequest', 'allowNTLMCredentialsForDomains'],
+    'app/main/integrations/windowsAuth.js': ['formatNtlmDomains'],
+    'app/main/integrations/index.js': ['allowedWindows(url)'],
+    'app/main/integrations/httpApi.js': ["redirect: 'error'"]
+  }],
   ['opencode', '전용 로컬 서버와 통신합니다. AI 제공자와 선택적 모델 목록 주소로의 통신은 OpenCode가 맡습니다.', {
     [settings]: ['allowedProviders.includes', 'OPENCODE_MODELS_URL', 'enabled_providers'],
     [engine]: ['buildEnv({ ...buildInlineConfig'],

@@ -33,11 +33,16 @@ function loadTools(dir) {
   return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
 }
 
-function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations }) {
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
-  const list = () => [...tools.values(), ...(integrations?.tools().filter((t) => !tools.has(t.name)) || [])];
+  // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
+  function list() {
+    const all = new Map(tools);
+    for (const t of [...(integrations?.tools() || []), ...(features()?.tools() || [])]) if (!all.has(t.name)) all.set(t.name, t);
+    return [...all.values()];
+  }
   return {
-    get: (name) => { const t = tools.get(name) || integrations?.get(name); return t && enabled(t) ? t : null; },
+    get: (name) => { const t = tools.get(name) || integrations?.get(name) || features()?.get(name); return t && enabled(t) ? t : null; },
     all: list,
     // LLM에게는 켜진 도구만 보여준다.
     specs: () => list().filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))

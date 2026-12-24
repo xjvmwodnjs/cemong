@@ -1,0 +1,20 @@
+{
+  "id": "before-send",
+  "label": "보내기 전 점검",
+  "about": "메일을 보내기 전에 다른 고객 이름, 빠진 첨부, 빈칸, 지난 날짜가 있는지 봐 줘.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "draft_check",
+      "label": "보내기 전 점검",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "고객이나 다른 팀에 보낼 글을 보내기 전에 살핀다(\"이거 보내도 돼?\", \"보내기 전에 봐 줘\"). 고객에게 보낼 초안을 써 준 뒤에도 스스로 한 번 부른다.",
+      "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "보낼 글 전체"}, "customer": {"type": "string", "description": "받는 고객 이름"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

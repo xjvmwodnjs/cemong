@@ -45,6 +45,7 @@ test('Electron 없이 규격을 검사하고 어긋난 파일, 채널, 설정 �
   assert.equal(unchanged.status, 0, unchanged.stderr);
   for (const [setup, message] of [
     ["fs.readFileSync = (p, ...args) => String(p).endsWith('tools.json') ? '{}' : read(p, ...args);", /코드와 다른 규격 파일\nspecs\/tools\.json/],
+    ["const list = fs.readdirSync; fs.readdirSync = (p, ...args) => (/specs.features$/.test(String(p)) ? [...list(p, ...args), 'gone.json'] : list(p, ...args));", /specs\/features\/gone\.json \(없어진 기능\)/],
     ["fs.readFileSync = (p, ...args) => String(p).endsWith('preload.js') ? read(p, ...args).replace('pet:ready', 'pet:missing') : read(p, ...args);",
       /pet:missing 본체 처리기가 필요/],
     ["require('./app/main/config').DEFAULTS.care.sample = true;", /care\.sample의 한국어 설명/]

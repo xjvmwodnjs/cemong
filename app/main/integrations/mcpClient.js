@@ -19,6 +19,7 @@ function createMcpClient({
   const connectMs = connectTimeoutMs ?? timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   const callMs = callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   const writeDrainMs = drainTimeoutMs ?? connectMs;
+  const credentials = entry?.auth?.type === 'windows' ? 'include' : 'omit';
   const appLife = new AbortController();
   let current;
   let connectTask;
@@ -31,7 +32,7 @@ function createMcpClient({
   function dispose(s, error, backoff = true, terminate = false) {
     if (s !== current) return;
     if (terminate && s.sessionId) {
-      request(fetch, entry.url, { method: 'DELETE', headers: headers(s), signal: AbortSignal.timeout(1500) })
+      request(fetch, entry.url, { method: 'DELETE', headers: headers(s), credentials, signal: AbortSignal.timeout(1500) })
         .then((r) => r.body?.cancel()).catch(() => {});
     }
     current = undefined;
@@ -83,7 +84,7 @@ function createMcpClient({
     combined.throwIfAborted();
     if (s.child) { await s.child.send(body, combined); return; }
     const response = await request(fetch, s.endpoint || entry.url, {
-      method: 'POST', headers: { ...headers(s), 'Content-Type': 'application/json' }, body, signal: combined
+      method: 'POST', headers: { ...headers(s), 'Content-Type': 'application/json' }, body, credentials, signal: combined
     }).catch((error) => {
       if (error?.status === 401 && message.method === 'tools/call' && !read) error.writeSent = true;
       throw error;
@@ -117,7 +118,7 @@ function createMcpClient({
             const resumed = await request(fetch, entry.url, {
               method: 'GET',
               headers: { ...headers(s), Accept: 'text/event-stream', 'Last-Event-ID': lastEventId },
-              signal: combined
+              credentials, signal: combined
             });
             await readSse(resumed, onEvent, { onId, limit: sseLimit });
           } catch (e) {
@@ -186,7 +187,7 @@ function createMcpClient({
     s.life.signal.addEventListener('abort', cancelled, { once: true });
     (async () => {
       const response = await request(fetch, entry.url, {
-        method: 'GET', headers: { ...headers(s), Accept: 'text/event-stream' }, signal: s.life.signal
+        method: 'GET', headers: { ...headers(s), Accept: 'text/event-stream' }, credentials, signal: s.life.signal
       });
       await readSse(response, (event, value) => {
         if (event === 'endpoint' && !s.endpoint) {
@@ -214,7 +215,7 @@ function createMcpClient({
           ...headers(s), Accept: 'text/event-stream',
           ...(s.listenLastId ? { 'Last-Event-ID': s.listenLastId } : {})
         };
-        const response = await request(fetch, entry.url, { method: 'GET', headers: reqHeaders, signal: s.life.signal });
+        const response = await request(fetch, entry.url, { method: 'GET', headers: reqHeaders, credentials, signal: s.life.signal });
         listen404s = 0;
         await readSse(response, (_type, value) => {
           receive(s, decode(value));

@@ -1,0 +1,34 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F19",
+ "title": "맡은 이슈 챙기기",
+ "feature": "issue-watch",
+ "size": "S",
+ "order": 19,
+ "why": "이슈는 올린 날보다 조용해진 뒤가 위험하다.",
+ "result": "평일 오전에 내가 올린 이슈 가운데 기한이 다가오거나 한동안 소식이 없는 것을 한 번에 알려준다.",
+ "make": {
+  "about": "내가 올린 이슈의 기한이 다가오거나 오래 조용하면 평일 오전에 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "box": {"told":"{ id: 이슈id, why, on: 날짜 }"},
+  "rules": [
+   {"id":"morning","when":{"at":"10:30","days":"weekday"},"does":"내 이슈(authorId가 ctx.me, 닫히지 않은 것) 가운데 기한이 이틀 안이거나 지난 것, updatedAt이 7일 넘은 것을 급한 순으로. 같은 이슈를 같은 까닭으로 3일 안에 다시 말하지 않는다(told). 있으면 알림 하나와 card(항목 sub에 까닭과 다음 할 일). 버튼 정리해 줘(ask: 이 이슈들의 다음 할 일을 정리해 달라는 말). 없으면 null."}
+  ]
+ },
+ "tests": [
+  { "name": "기한과 조용한 이슈를 한 번에",
+   "given": {"now":"2026-12-24T09:00","config":{"user":{"id":"tester"}},"issues":[{"id":"1","title":"기한 임박","customer":"고객A","status":"open","severity":"mid","summary":"기한 임박","authorId":"tester","authorName":"동료","due":"2026-12-25","nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"2","title":"오래 조용","customer":"고객A","status":"open","severity":"mid","summary":"오래 조용","authorId":"tester","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-10T01:00:00.000Z"},{"id":"3","title":"괜찮은 것","customer":"고객A","status":"open","severity":"mid","summary":"괜찮은 것","authorId":"tester","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"4","title":"남의 것","customer":"고객A","status":"open","severity":"mid","summary":"남의 것","authorId":"other","authorName":"동료","due":"2026-12-24","nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"5","title":"닫힌 것","customer":"고객A","status":"closed","severity":"mid","summary":"닫힌 것","authorId":"tester","authorName":"동료","due":"2026-12-24","nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"at":"2026-12-24T10:30","expect":{"spoken":true,"items":2,"first":"기한 임박","text":"오래 조용","notText":["괜찮은 것","남의 것","닫힌 것"],"aiCalls":0}},
+    {"at":"2026-12-25T10:30","expect":{"silent":true}},
+    {"at":"2026-12-28T10:30","expect":{"spoken":true,"text":"기한 임박"}}
+   ] },
+  { "name": "챙길 것이 없으면 조용하다",
+   "given": {"now":"2026-12-24T09:00","issues":[{"id":"3","title":"괜찮은 것","customer":"고객A","status":"open","severity":"mid","summary":"괜찮은 것","authorId":"tester","authorName":"동료","due":null,"nextAction":"","createdAt":"2026-12-01T01:00:00.000Z","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"at":"2026-12-24T10:30","expect":{"silent":true}}
+   ] }
+ ]
+}

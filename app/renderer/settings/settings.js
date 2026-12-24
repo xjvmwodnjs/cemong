@@ -131,6 +131,11 @@
         login: connFn('login'),
         logout: connFn('logout')
       },
+      // 비서 기능 목록과 켜기/끄기.
+      features: {
+        list: async () => (api && api.features && api.features.list ? api.features.list() : { ok: false, error: '이 실행에서는 비서 기능을 불러올 수 없어.' }),
+        setEnabled: async (id, value) => (api && api.features && api.features.setEnabled ? api.features.setEnabled(id, value) : { ok: false, error: '비서 기능을 바꿀 수 없어.' })
+      },
       // 진단과 기록 폴더. 같은 이유로 감싼다.
       diagnose: async () => (api && api.app && api.app.diagnose ? api.app.diagnose() : { ok: false, error: '이 실행에서는 진단이 아직 준비 안 됐어. 최신 배포본에서 쓸 수 있어!' }),
       openLogs: async () => (api && api.app && api.app.openLogs ? api.app.openLogs() : { ok: false, error: '기록 폴더 열기는 최신 배포본에서 쓸 수 있어.' }),

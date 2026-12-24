@@ -1,0 +1,11 @@
+{
+  "id": "dayplan",
+  "label": "오늘 계획",
+  "about": "일정 사이 빈 시간에 할 일을 놓아 오늘 순서를 제안해 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [],
+  "rules": [],
+  "cards": [{"id": "plan", "order": 12}],
+  "actions": ["make", "remind"]
+}

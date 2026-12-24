@@ -238,14 +238,14 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     } finally { clearInterval(watch); }
   }
 
-  async function run({ text, session = 'main', send, feedIds, clip: copied }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied, unattended = false }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     const controller = new AbortController();
     running = controller;
     const config = getConfig();
-    const ctx = { ...baseCtx, session, signal: controller.signal, now };
+    const ctx = { ...baseCtx, session, unattended, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: MAX_TOOL_CALLS });
     let known = null;
     const started = performance.now();

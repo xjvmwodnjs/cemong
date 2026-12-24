@@ -1,0 +1,11 @@
+{
+  "id": "issue-watch",
+  "label": "맡은 이슈 챙기기",
+  "about": "내가 올린 이슈의 기한이 다가오거나 오래 조용하면 평일 오전에 알려줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "morning", "when": {"at": "10:30", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": []
+}

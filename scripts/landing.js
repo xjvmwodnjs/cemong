@@ -63,7 +63,7 @@ function runApp(args, env, ms) {
 
 async function testsGate({ check }) {
   await check('unit', '자동 시험', async () => {
-    const r = await runApp(['--test', 'tests/*.test.js'], { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, 300000);
+    const r = await runApp(['--test', '--test-timeout=120000', 'tests/*.test.js'], { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, 300000);
     const count = (word) => Number(r.out.match(new RegExp(`^(?:ℹ|#) ${word} (\\d+)`, 'm'))?.[1] || 0);
     const names = [...new Set([...r.out.matchAll(/^✖ (.+?) \(\d/gm)].map((m) => m[1]))];
     return r.code === 0 && count('pass') ? ok(`${count('pass')}개 모두 통과`) : fail(`${count('fail') || '여러'}개 실패: ${names.slice(0, 3).join(' / ') || r.out.trim().split('\n').at(-1)?.slice(0, 160)}`, 'test.cmd를 돌려 전체 내용을 봐요. 코드를 고친 뒤라면 그 변경부터 되돌려 봐요.');

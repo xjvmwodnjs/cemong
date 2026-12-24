@@ -1,0 +1,19 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I08",
+ "title": "캐릭터 동작 조절",
+ "size": "S",
+ "order": 208,
+ "human": ["시범에서 귀찮다고 한 동작과 좋다고 한 동작은?"],
+ "why": "귀여운 동작도 일할 때 자꾸 나오면 방해가 된다.",
+ "result": "귀찮다는 동작은 드물게, 좋다는 동작은 알맞게 나온다.",
+ "files": ["app/assets/characters/**","app/main/pet/**","app/renderer/pet/**","tests/**"],
+ "read": ["docs/CHARACTER.md"],
+ "steps": [
+  "docs/CHARACTER.md에서 그 동작이 나오는 조건을 찾아 빈도나 조건만 바꾼다. 동작 자체는 지우지 않는다.",
+  "node scripts/film.js 로 그림을 만들어 사람에게 보여준다."
+ ],
+ "rules": ["절전, 방해 금지, 집중 시간에는 움직이지 않는다."],
+ "verify": ["하루 동안 켜 두고 느낌을 본다."]
+}

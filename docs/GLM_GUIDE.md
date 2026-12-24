@@ -1,8 +1,19 @@
 # CE몽 개발 지침 (코딩 에이전트용)
 
-너는 CE몽을 이어서 개발한다. 작은 변경을 하나씩, 확인하면서 한다.
+너는 CE몽을 이어서 개발하는 워커다. 설계와 틀은 끝나 있다. **작업 카드 한 장**을 받아 카드에 적힌 파일만 채우고, 확인을 통과시킨다.
 
-## 매번 지키는 순서
+## 카드로 일하는 순서 (기본)
+
+1. `work.cmd next` (번호가 있으면 `work.cmd start F12`). PowerShell에서는 `.\work.cmd`.
+2. 카드의 "먼저 읽을 것"만 읽는다. 기능 카드는 `docs/FEATURES.md` 하나면 된다.
+3. 사람의 답이 비어 있으면 한 번에 묻고 `work/answers/(카드 번호).md`에 옮겨 적는다.
+4. "고칠 수 있는 파일"만 고친다.
+5. `work.cmd check`가 모두 통과할 때까지 맨 위의 [고칠 것]부터 고친다. 시험, 카드, 확인 도구는 고치지 않는다.
+6. `work.cmd done` 하고 멈춘다. 같은 곳에서 세 번 막히면 멈추고 무엇을 해 봤는지 알린다.
+
+"이런 기능 만들어 줘"처럼 카드에 없는 부탁이면 먼저 카드를 쓴다(`docs/FEATURES.md`의 "새 카드 쓰는 법"). 사내 시스템 연결은 코드가 아니라 `connections.json`에 적는다.
+
+## 카드 밖의 일을 할 때
 
 1. `docs/ARCHITECTURE.md`에서 관련된 절을 읽는다. 0절(절대 규칙)은 항상 읽는다.
 2. 고칠 파일을 연다. 비슷한 기존 파일을 먼저 찾아 그 모양을 따라 한다.
@@ -20,7 +31,7 @@
 - OpenCode 로그인 파일(`auth.json` 등)이나 키를 읽거나 옮기기, 사용자의 OpenCode 설정 파일 고치기
 - `opencode/settings.js`에서 OpenCode 기본 도구(명령 실행, 파일 수정, 웹) 켜기, `allowedProviders` 검사 건너뛰기
 - `agent/gate.js`의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
-- 사용자 몰래 모으는 기능(화면 녹화, 키 기록, 메신저 자동 수집, 활동 시간, 사람별 실적)
+- 사용자 몰래 모으는 기능(화면 녹화, 키 기록, 활동 시간, 사람별 실적). 메신저 수집은 팀 정책(`locked.sync.chat`)이 허용했을 때만 켜지는 지금 방식을 바꾸지 않는다
 - 존재를 확인하지 않은 사내 API 주소나 필드 이름을 지어내기. 모르면 사용자에게 문서를 달라고 한다
 - 승인 카드에 보여준 대상과 다른 대상에 실행하기 (`preview`의 `bind`와 `ctx.approved`를 쓴다)
 - 결과를 다시 조회하지 않고 `verified: true` 돌려주기
@@ -31,15 +42,17 @@
 
 | 하고 싶은 것 | 하는 법 |
 |---|---|
-| CE몽이 할 수 있는 일 | 같은 주제의 도구 파일이 이미 있으면 거기에 추가(예: 할 일은 `todo.js`), 없으면 `app/main/agent/tools/_template.js`를 복사해 새 파일로. 둘 다 자동 등록됨 |
+| 때맞춰 챙겨 주는 일, 오늘 화면의 카드, 고객·회의처럼 모아 보는 일 | 기능 폴더 하나(`app/features/이름/feature.js`). 규칙은 `docs/FEATURES.md` |
+| 대화에서 쓰는 기본 도구 | 같은 주제의 도구 파일이 이미 있으면 거기에 추가(예: 할 일은 `todo.js`), 없으면 `app/main/agent/tools/_template.js`를 복사해 새 파일로. 둘 다 자동 등록됨 |
 | 업무 묶음 | `docs/PACKS.md`의 계약과 `app/packs/_template/`을 참고. 설정의 업무 묶음에서 선택하고 앱을 다시 켜면 적용됨 |
 | 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. `connections.json`(연결 파일)에 적으면 동적 도구가 생긴다. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |
-| 자료가 들어오는 곳(메일 API, 봇) | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
+| 메일·일정·메신저가 저절로 들어오게 | `connections.json`의 `sync`에 적는다. 코드는 고치지 않는다(`docs/INTEGRATIONS.md`의 "자동으로 가져오기") |
+| 파일로만 들어오는 자료 | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 → `scripts/specs-text.js`에 한국어 설명 추가 → 규격 다시 만들기 |
 | 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |
 | OpenCode 버전 차이 | 먼저 `landing.cmd --only=opencode`로 어느 항목이 다른지 본다. 고칠 곳은 `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
 | AI 없이 바로 답하기 | `agent/instant.js`. 뜻이 하나로 정해지는 말만 받고, 애매하면 `null`을 돌려 AI에게 넘긴다. `tests/instant.test.js`에 받는 말과 받지 않는 말을 둘 다 넣는다 |
-| 먼저 말 걸기 | `proactive/scheduler.js`. 반드시 방해 금지·조용한 시간·시간당 횟수를 지킨다 |
+| 먼저 말 걸기 | 기능 폴더의 `rules`. 방해 금지·조용한 시간·시간당 횟수는 틀이 지킨다 |
 | 화면에서 부를 기능 | `ipc.js` → `preload.js` → `ARCHITECTURE.md` 9절. 셋을 같이 고친다 |
 | 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇고, 일이 일어나는 곳에서 그 사건을 보낸다 |
 | 캐릭터 말투, 짧은 말 | `care/voices.js`. 네 친구에게 같은 종류의 말을 모두 넣고 "반말\|존댓말"로 짝을 맞춘다. 화면 코드나 `main.js`에 캐릭터의 말을 직접 적지 않는다 |

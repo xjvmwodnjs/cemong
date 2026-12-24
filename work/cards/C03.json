@@ -1,0 +1,20 @@
+{
+ "kind": "connect",
+ "needs": [],
+ "id": "C03",
+ "title": "가려야 할 낱말 정하기",
+ "size": "S",
+ "order": 103,
+ "human": ["팀 폴더에 올리기 전에 가려야 할 것은? (과제 번호, 제품 코드 같은 것의 모양. 진짜 번호 말고 모양만. 예: 영문 3자-숫자 4자)"],
+ "why": "이슈를 팀에 공유할 때 과제 번호나 코드가 그대로 올라가는 일을 막는다.",
+ "result": "정해 둔 모양의 글자는 공유 전 미리보기에서 [가림]으로 바뀐다.",
+ "files": ["policy.json","tests/redact-team.test.js"],
+ "read": ["app/main/team/redact.js","docs/SECURITY.md"],
+ "steps": [
+  "모양마다 정규식 하나를 redactPatterns에 넣는다. type은 화면에 보일 이름이다.",
+  "tests/redact-team.test.js에 모양마다 가려져야 할 예 2개와 가려지면 안 될 예 2개를 지어내어 적는다."
+ ],
+ "commands": [{"name":"정책 칸이 채워졌나","args":["work/lib/expect.js","policy","redactPatterns"]},{"name":"정책 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": ["진짜 과제 번호나 제품 이름을 파일에 적지 않는다.","보통 낱말이 가려질 만큼 넓은 식은 쓰지 않는다."],
+ "verify": ["가려야 할 글이 든 이슈를 공유 직전까지 가 보고 미리보기를 확인한다."]
+}

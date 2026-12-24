@@ -1,0 +1,31 @@
+{
+ "kind": "connect",
+ "needs": [],
+ "id": "C11",
+ "title": "내 PC에 저장된 자료 읽기",
+ "size": "M",
+ "order": 111,
+ "human": [
+  "읽으려는 프로그램과 저장 파일의 위치는? (메일 앱, 메신저, 업무 도구의 .db 파일 등)",
+  "그 파일을 다른 프로그램이 읽어도 된다는 보안 담당의 답은? (누가, 언제)",
+  "읽어 올 내용은? (예: 최근 일주일의 제목과 본문)"
+ ],
+ "why": "서버 API가 없는 프로그램도 내 PC에 남긴 기록이 있으면 답에 쓸 수 있다.",
+ "result": "정해 둔 조회로 내 PC의 기록을 찾아 답한다.",
+ "files": ["connections.json"],
+ "read": ["docs/INTEGRATIONS.md의 데이터베이스 절","docs/SECURITY.md"],
+ "steps": [
+  "connections.json의 db에 id가 local인 sqlite 항목을 만든다.",
+  "먼저 표 이름만 보는 조회(SELECT name FROM sqlite_master WHERE type = 'table')를 넣고 work.cmd try 로 열리는지 본다.",
+  "\"암호가 걸려 있거나 읽을 수 없는 파일\"이면 여기서 멈추고 사람에게 알린다. 공식 API(C04, C12)를 알아보는 것이 다음 길이다.",
+  "열리면 필요한 표의 모양을 보고 조회문을 만든다. 확인용 조회는 지운다.",
+  "자동으로 가져올 것이면 sync 항목을 만든다. work.cmd try가 시각 칸을 \"숫자\"라고 알려 주면 args에 {since} 대신 {sinceMs}(밀리초)나 {sinceSec}(초)를 쓰고, parameters의 그 값은 type을 integer로 적는다."
+ ],
+ "commands": [{"name":"조회가 있나","args":["work/lib/expect.js","connection","local","read=1","only-read"]},{"name":"연결 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": [
+  "암호를 풀거나 우회하지 않는다. 메모리에서 열쇠를 찾는 방법도 쓰지 않는다.",
+  "답이나 API 문서에 없는 주소, 칸 이름, 도구 이름은 지어내지 않는다. 빠진 것은 사람에게 다시 묻는다.",
+  "원본 파일을 복사해 다른 곳에 두지 않는다."
+ ],
+ "verify": ["그 프로그램을 켜 둔 채로 조회해도 프로그램이 느려지거나 멈추지 않는다."]
+}

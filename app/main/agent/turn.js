@@ -13,6 +13,8 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     const tool = registry.get(call.name);
     const report = (status, summary) => send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary });
     if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.` };
+    // 예약한 일처럼 사람이 보고 있지 않을 때는 읽기만 한다. 승인 카드도 띄우지 않는다.
+    if (ctx.unattended && tool.risk !== 'read') return { ok: false, verified: false, summary: '지금은 사용자가 보고 있지 않아 읽기만 할 수 있다. 바꾸는 일은 하지 말고, 찾은 내용만 정리해 답할 것.' };
     if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
     const checked = validateArgs(tool.parameters, call.arguments);
     if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
@@ -32,7 +34,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const r = await tool.run(checked.args, ctx);
       const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (result.data && (['team', 'window'].includes(tool.capability) || String(result.data).includes('<자료'))) ctx.tainted = true;
+      if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
       return result;
     } catch (e) {
