@@ -82,7 +82,8 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     return ledger ? { ...base, ...ledger.status(), basket: parts().basket.count() } : { ...base, on: false, why: place().why, waiting: 0, basket: 0 };
   }
   return {
-    get, basket: () => parts().basket, status, word: (kind, values) => word(getConfig(), kind, values),
+    get, key: () => parts().key, // 지금 저장소의 이름표. 승인한 뒤 저장소가 바뀌었는지 볼 때 쓴다
+    basket: () => parts().basket, status, word: (kind, values) => word(getConfig(), kind, values),
     start(delay = 6000) { timer = setTimeout(tick, delay); },
     sync: async () => { const l = get(); return l ? l.sync() : { ok: false, off: true, error: place().why }; },
     // 먹인 자료를 보고 담을 거리를 만든다. 실패해도 자료를 먹이는 일은 그대로 끝난다.

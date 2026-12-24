@@ -19,6 +19,9 @@ function decide(messages, tools) {
   if (/이슈.*(공유|올려)/.test(text) && (!tools || tools.some((t) => t.function.name === 'team_share_issue'))) return call('team_share_issue', { title: '연습 이슈', summary: '연습 모드에서 만든 가상 이슈다. 문의: test@example.com', customer: '고객A', category: '요청', severity: 'mid', nextAction: '확인 후 회신' });
   if (/할 ?일.*(뭐|보여|알려|목록)|뭐 해야/.test(text)) return call('todo_list', {});
   if (/(할 ?일|챙겨|기억해|리마인드|알림)/.test(text)) return call('todo_add', { title: text.replace(/(할 ?일(에|로)?|추가|챙겨 ?줘|해줘|리마인드|알림)/g, '').trim().slice(0, 80) || '새 할 일' });
+  const has = (name) => !tools || tools.some((t) => t.function.name === name);
+  if (/과제.*(남겨|적어)/.test(text) && has('project_log')) return call('project_log', { project: '고객A 신규 샘플', records: [{ kind: 'ask', title: '평가 조건 회신 부탁', text: '연습 모드에서 만든 가상 기록이다. 문의: test@example.com' }] });
+  if (/과제.*(뭐|보여|알려|목록|어때|챙길)/.test(text) && has('project_list')) return call('project_list', {});
   if (/(자료|찾아|검색|메일)/.test(text)) return call('feed_search', { query: text.replace(/(자료|에서|찾아 ?줘?|검색|해줘|메일)/g, '').trim().slice(0, 40) });
   if (/안녕|왔어|하이/.test(text)) return '왔어?! 오늘도 같이 해보자! 지금은 연습 모드야.';
   return '지금은 연습 모드라서 정해진 말만 할 수 있어. 설정에서 사내 AI를 연결하면 진짜로 도와줄게! "할 일 추가"나 "자료 찾아줘"는 지금도 돼.';

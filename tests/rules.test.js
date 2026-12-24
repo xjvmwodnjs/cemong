@@ -77,6 +77,9 @@ const coverage = {
   screen_read: ['tests/ocr.test.js', 'screen_read는 승인한 창만 찍고'],
   files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
   files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
+  project_new: ['tests/project-tools.test.js', '과제 만들기와 기록 남기기'],
+  project_log: ['tests/project-tools.test.js', '과제 만들기와 기록 남기기'],
+  project_update: ['tests/project-tools.test.js', '과제 고치기(project_update)'],
   team_knowledge_share: ['tests/knowledge.test.js', '팀 지식 도구: 미연결 처리'],
   team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고']
 };

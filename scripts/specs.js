@@ -65,7 +65,7 @@ function run(args) {
       } else {
         // 기능은 계속 늘어난다. 한 파일에 하나씩 두면 길어지지 않고, 여럿이 함께 만들어도 겹치지 않는다.
         const { features = [], ...rest } = data;
-        outputs.push([name, format(rest, 0, name === 'tools.json' ? 260 : 185) + '\n'], ...features.map((f) => ['features/' + f.id + '.json', format(f) + '\n']));
+        outputs.push([name, format(rest, 0, name === 'tools.json' ? 640 : 185) + '\n'], ...features.map((f) => ['features/' + f.id + '.json', format(f) + '\n']));
       }
     } catch (error) { errors.push('specs/' + name + ' · ' + error.message); }
   }
