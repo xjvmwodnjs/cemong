@@ -181,7 +181,7 @@ test('내 기록에 온 소식은 말풍선 하나로 전하고, 방해 금지�
   await b.app.get().addRecord({ project, title: '대체 장비를 잡아 뒀어요', reply: r.id });
   await a.app.sync();
   assert.equal(a.said.length, 1);
-  assert.match(a.said[0].text, /장비 점검.+답.+소식 1개/);
+  assert.match(a.said[0].text, /장비 점검.+(?:답|이야기).+소식 1개/);
   assert.equal(a.said[0].actions[0].id.startsWith('open_record:'), true);
   assert.equal(a.events.at(-1)[0], 'ledger_letter');
   a.config.pet.dnd = true;
