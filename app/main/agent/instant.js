@@ -170,7 +170,8 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
       const details = { instant: true, ...(undo ? { undo } : {}) };
       store.chat.append({ session, role: 'assistant', content, extra: details });
       send({ type: 'final', content, ...details });
-      bus.emit(succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
+      // 할 일을 넣었을 때의 축하는 끄덕임이 대신한다. 도구에서 이미 끄덕이기 시작했으니 여기서는 조용히 돌아온다.
+      bus.emit(kind === 'add' ? 'idle' : succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
       return { ok: true, content, ...details };
     } catch {
       if (signal?.aborted) {

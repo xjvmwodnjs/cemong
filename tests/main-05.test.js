@@ -304,3 +304,19 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
   assert.deepEqual(posted.at(-1).feedIds, ['f1']);
   assert.equal((await call('settings:set', { shortcut: { quick: 'Ctrl+E' } })).ok, false);
 });
+
+test('할 일 칸에서 직접 넣으면 끄덕임 사건을 내고, 빈 할 일은 거절한다', async () => {
+  const handlers = new Map();
+  const todos = { add: (t) => ({ id: 't1', ...t }) };
+  const bus = createBus(); const fired = [];
+  bus.on('*', (_p, type) => fired.push(type));
+  registerIpc({ ipcMain: { handle: (c, fn) => handlers.set(c, fn) }, store: { todos }, bus });
+  const call = (p) => handlers.get('todo:add')({ senderFrame: { url: 'file:///chat/index.html' } }, p);
+  const added = await call({ title: ' 장보기 ' });
+  assert.equal(added.ok, true);
+  assert.equal(added.item.title, '장보기');
+  assert.ok(fired.includes('todo_added'), '직접 넣었을 때 끄덕임 사건을 낸다');
+  fired.length = 0;
+  assert.equal((await call({ title: ' ' })).ok, false);
+  assert.ok(!fired.includes('todo_added'), '안 넣었을 때는 끄덕이지 않는다');
+});

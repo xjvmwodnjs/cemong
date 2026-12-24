@@ -1,5 +1,5 @@
 'use strict';
-// todo_snooze(할 일 미루기)가 조건을 지키는지 본다. 실제 저장소로 저장 → 다시 조회 확인까지 본다.
+// todo_snooze(할 일 미루기)와 todo_add(할 일 넣기)가 조건을 지키는지 본다. 실제 저장소로 저장 → 다시 조회 확인까지 본다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { openStore } = require('../app/main/store/db');
@@ -90,5 +90,25 @@ test('남이 쓴 글을 읽은 뒤에 기한을 바꾸면 물어보고, 거절�
     // 평소처럼 내가 직접 부를 때는 묻지 않는다.
     assert.equal(await gate.ask(snooze, { id: todo.id, due: '2026-12-24' }, { session: 'main', store }), true);
     assert.equal(sent.filter((e) => e.type === 'approval').length, 1, '한 번만 물었다');
+  } finally { store.close(); }
+});
+
+test('할 일을 실제로 넣었을 때만 끄덕임 사건을 낸다', async () => {
+  const store = openStore(':memory:');
+  try {
+    const add = tools.find((t) => t.name === 'todo_add');
+    const bus = createBus(); const fired = [];
+    bus.on('*', (_p, type) => fired.push(type));
+    const r = await add.run({ title: '회의 자료 챙기기', due: '2026-12-24' }, { store, bus });
+    assert.equal(r.ok, true);
+    assert.equal(r.verified, true);
+    assert.ok(fired.includes('todo_added'), '넣었을 때 끄덕임 사건을 낸다');
+
+    // 기한을 못 읽어 안 넣었을 때는 끄덕이지 않는다.
+    fired.length = 0;
+    const bad = await add.run({ title: '회의', due: '언제든' }, { store, bus });
+    assert.equal(bad.ok, false);
+    assert.ok(!fired.includes('todo_added'), '안 넣었을 때는 끄덕이지 않는다');
+    assert.equal(store.todos.list({}).length, 1);
   } finally { store.close(); }
 });

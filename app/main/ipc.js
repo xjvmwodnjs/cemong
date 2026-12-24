@@ -106,6 +106,7 @@ function registerIpc(d) {
     if (!title) return { ok: false, error: '할 일을 한마디로 적어줘!' };
     const t = store.todos.add({ title, due: p.due ? toDue(p.due) : null, note: String(p.note || ''), customer: String(p.customer || ''), feedId: p.feedId || null });
     changed('todo');
+    bus.emit('todo_added'); // 직접 넣었을 때도 끄덕임. 집중·방해 금지 중에는 petState가 알아서 뺀다.
     return { ok: true, item: t };
   });
   on('todo:update', ({ id, patch }) => {
