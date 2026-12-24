@@ -14,7 +14,8 @@
         "required": ["type", "pattern"],
         "properties": {
           "type": {"description": "가린 부분을 표시할 이름.", "type": "string", "pattern": "\\S"},
-          "pattern": {"description": "가릴 글을 찾는 자바스크립트 정규식 문자열.", "type": "string", "minLength": 1, "format": "regex"}
+          "pattern": {"description": "가릴 글을 찾는 자바스크립트 정규식 문자열.", "type": "string", "minLength": 1, "format": "regex"},
+          "everywhere": {"description": "true면 팀에 공유할 때뿐 아니라 내 PC에 저장할 때와 AI에게 보낼 때도 가린다.", "type": "boolean", "default": false}
         }
       }
     }
@@ -228,5 +229,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "ee1e082d65f04aafbf190a18339af0a1817c30fe6030de9ee93cc1464c256e5f", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "3aefab01120a9b848181801d3674a866011777d2e2f4386bcf4987bd4d63c59d", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

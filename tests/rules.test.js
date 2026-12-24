@@ -114,6 +114,17 @@ test('허용한 진입점에서만 Electron을 직접 불러온다', () => {
   show(errors, 'Electron에 의존하는 호출은 허용한 진입점에서 가져와 필요한 기능만 인자로 넘겨 줘.');
 });
 
+// 자료를 넣는 문과 저장 파일을 여는 문이 하나씩이어야 개인정보 방어선(app/main/privacy)을 돌아가는 길이 생기지 않는다.
+test('자료는 feeder로만 넣고, 저장 파일은 저장소만 열고, 방어선을 끄는 설정은 없다', () => {
+  const app = jsFiles.filter((file) => /^(?:app|work\/lib)\//.test(file) && !file.startsWith('app/renderer/'));
+  const only = (pattern, allowed) => app.filter((file) => !allowed.includes(file) && pattern.test(codeOnly(source(file))));
+  show(only(/\bfeeds\.add\(/, ['app/main/ingest/feed.js', 'work/lib/scenario.js']), '자료는 feeder.addText나 feeder.addFile로 넣어 줘. 그래야 개인정보를 빼고 사적인 자료를 거른다.');
+  // install은 버전만, dbWorker는 연결한 사내 자료만 읽기 전용으로 연다.
+  show(only(/node:sqlite/, ['app/main/store/db.js', 'app/main/store/open.js', 'app/main/install.js', 'app/main/integrations/dbWorker.js']), '저장 파일은 store를 통해서만 써 줘. 직접 열면 개인정보가 그대로 남는다.');
+  const { DEFAULTS } = require('../app/main/config');
+  assert.doesNotMatch(JSON.stringify(Object.keys(DEFAULTS)), /privacy|redact/i, '개인정보 방어선을 끄거나 느슨하게 하는 설정은 만들지 않는다.');
+});
+
 test('화면 코드에는 HTML 삽입과 코드 실행, 인라인 스타일과 스크립트를 두지 않는다', () => {
   const screen = sourceFiles.filter((file) => /^app\/(?:renderer|preload|assets\/characters)\//.test(file));
   const errors = [];

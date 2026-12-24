@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { mailExtensions } = require('../ingest/text');
+const { tag } = require('../privacy/clean');
 
 const ageLimit = 14 * 24 * 60 * 60 * 1000;
 const pollLimit = 50;
@@ -30,7 +31,7 @@ async function collect(root, directory, extensions, cutoff, store, signal, candi
       if (!entry.isFile() || !extensions.has(path.extname(entry.name).toLowerCase())) continue;
       const file = await fs.lstat(full);
       if (!file.isFile() || file.mtimeMs < cutoff) continue;
-      const key = 'mailFolder:' + full;
+      const key = 'mailFolder:' + tag(full); // 파일 이름에는 제목과 사람 이름이 들어 있다
       const seen = store.kv.get(key);
       if (seen?.mtimeMs === file.mtimeMs && seen.size === file.size) {
         result.skipped += 1;
@@ -63,12 +64,12 @@ async function poll({ config, store, feeder, signal }) {
     if (signal?.aborted) break;
     try {
       const saved = await feeder.addFile(full, { root, expected: file, signal, extensions: [...extensions] });
-      if (!saved.ok) {
+      if (!saved.ok && !saved.private) {
         if (!signal?.aborted) result.errors.push(saved.error);
         continue;
       }
       store.kv.set(key, { mtimeMs: file.mtimeMs, size: file.size });
-      if (saved.duplicate) result.skipped += 1;
+      if (saved.private || saved.duplicate) result.skipped += 1;
       else result.added.push(saved.feed);
     } catch {
       if (!signal?.aborted) result.errors.push('메일을 저장할 수 없어. 파일 상태를 확인하고 다시 읽어 줘.');

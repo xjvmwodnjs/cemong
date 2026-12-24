@@ -16,7 +16,7 @@
         "required": ["title", "who"],
         "properties": {
           "title": {"type": "string", "description": "무엇을 기다리는지. 예: 샘플 일정 회신"},
-          "who": {"type": "string", "description": "누구의 답인지. 예: 고객A"},
+          "who": {"type": "string", "description": "어느 업체나 부서의 답인지. 예: 고객A. 사람 이름은 저장되지 않는다"},
           "until": {"type": "string", "description": "언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤"}
         }
       }

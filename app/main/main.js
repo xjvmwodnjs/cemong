@@ -23,6 +23,7 @@ const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { checkModel } = require('./opencode/settings');
 const { openSafeStore } = require('./store/open');
+const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
@@ -117,7 +118,11 @@ function start() {
   const packStatus = () => packs.status(getConfig().packs.enabled, config.packReferences());
   nativeTheme.themeSource = getConfig().app.theme;
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
+  // 개인정보 문이 알아야 할 것: 빼지 않을 내 호칭, [나]로 적을 내 이름, 팀 정책이 정한 추가 모양. 문을 끄는 값은 없다.
+  const privacy = () => { const { name, nickname } = getConfig().user; return { own: [nickname || name], me: name, patterns: extraRedact() }; };
+  const vault = createVault({ getOptions: privacy });
   const opened = openSafeStore(path.join(data, 'cemong.db'), {
+    privacy,
     onTodoDone(t) {
       logWork(`할 일 완료: ${t.title}`, `todo:${t.id}`);
       if (!agent.busy() && !getConfig().pet.dnd) notify({ text: lines.todo(), ttlMs: 4000 });
@@ -141,7 +146,7 @@ function start() {
   const llmSession = session.fromPartition('cemong-llm');
   llmSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !isAllowed(d.url, getConfig().llm.baseUrl) }));
   const fetch = createGuardedFetch({ fetch: (url, o) => llmSession.fetch(url, o), getBaseUrl: () => getConfig().llm.baseUrl });
-  const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey() });
+  const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey(), vault });
   const mock = createMockClient();
   const policyBroken = () => Boolean(config.policy().broken);
   const blockedClient = { mock: true, chat: async () => { throw new Error(POLICY_BLOCKED); } };
@@ -163,8 +168,8 @@ function start() {
   sayRef.fn = say;
   const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify, onFocusDone: (item) => features.emit('focus_done', { minutes: item.minutes }) });
   const looking = (name) => { const w = windows.get(name); return Boolean(w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused())); };
-  function chatEvent(e) {
-    windows.send('chat:event', e);
+  function chatEvent(given) {
+    const e = vault.reveal(given); windows.send('chat:event', e);
     if (e.type === 'approval_closed' && bubble.kind() === 'approval') hush();
     // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다. 승인 카드는 빠른 창에 없으므로 빠른 창만 떠 있으면 알린다.
     if (looking('chat') || (looking('quick') && e.type !== 'approval')) return;
@@ -203,12 +208,12 @@ function start() {
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint });
-  const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const baseCtx = { store, vault, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, onTalk: () => care.visit() });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
@@ -223,9 +228,8 @@ function start() {
     dataDir: data,
     config,
     engine: diagEngine,
-    computer,
-    log,
-    isEncryptionAvailable: checkSafeStorage
+    computer, log,
+    isEncryptionAvailable: checkSafeStorage, privacyState: () => store.privacy.state()
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features });
@@ -264,7 +268,7 @@ function start() {
     fed(results) {
       const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
-      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(),
+      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(results.reduce((n, r) => n + (r.removed || 0), 0)),
         actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
           ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] });
     },
@@ -297,7 +301,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe();
+      store.wipe(); vault.clear();
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.

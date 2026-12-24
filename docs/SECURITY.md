@@ -17,7 +17,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 | 데이터 | 언제 | 어디로 | 사용자 승인 | 근거 |
 |---|---|---|---|---|
-| 대화, 먹인 자료(메일·문서·붙여넣은 글) | 사용자가 말하거나 자료를 줄 때 | 내 PC의 OpenCode → 허용된 사내 AI | 대화 자체는 별도 승인 없음(도구는 4절) | `specs/network.json`, `app/main/opencode/engine.js` |
+| 대화, 먹인 자료(메일·문서·붙여넣은 글). 개인정보는 뺀 글 | 사용자가 말하거나 자료를 줄 때 | 내 PC의 OpenCode → 허용된 사내 AI | 대화 자체는 별도 승인 없음(도구는 4절) | `specs/network.json`, `app/main/opencode/engine.js` |
 | 지금 창 글자, 클립보드 | 기능을 켜고 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안" | `specs/tools.json`, `app/preload/preload.js` |
 | 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
@@ -34,6 +34,30 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 먹이지 않은 것은 읽지 않습니다. 화면 녹화, 키 입력 기록, 활동 시간 측정은 만들지 않습니다(`docs/ARCHITECTURE.md` 0절, `docs/PRIVACY.md`). 메일은 사용자가 고른 폴더의 메일 파일과, 사용자가 켠 자동 가져오기 항목만 읽습니다(`docs/ARCHITECTURE.md` 4절). 다른 프로그램의 암호화된 저장 파일을 풀거나 우회하는 코드는 없습니다.
 
+### 2-1. 개인정보 방어선
+
+목적은 **팀원 각자의 PC에 과제·업무 내용만 글자로 쌓이게** 하는 것입니다. 개인정보는 모으지 않습니다. 끄는 설정은 없습니다(`tests/rules.test.js`).
+
+| 단계 | 하는 일 | 근거 |
+|---|---|---|
+| 1. 받을지 정하기 | 급여·인사·건강·가족·채용·노조 같은 사적인 자료는 받지 않음. 자동 가져오기는 제목만 보고 본문을 부르지도 않음. 사적인 일정은 "개인 일정" | `app/main/privacy/intake.js`, `app/main/sync/index.js` |
+| 2. 빼기 | 이름, 연락처, 주소, 각종 번호, 비밀값을 종류 이름으로 바꿈. 보낸 사람은 소속만, 받는 사람·첨부 이름·파일 위치·원본은 버림 | `app/main/privacy/clean.js`, `rules.js`, `names.js`, `app/main/ingest/feed.js` |
+| 3. 저장 직전의 문 | 자료·할 일·기억·대화·상태 값의 모든 쓰기가 같은 규칙을 다시 지남. 앞 단계를 잊은 코드가 있어도 여기서 걸림. 글이 아닌 자료는 오류 | `app/main/store/guard.js`, `app/main/store/db.js` |
+| 4. AI로 나가는 문 | 이름·메일 주소·전화번호는 `[이름 1]` 같은 번호표로, 나머지는 종류로 바꿔 보냄. 창·클립보드·사내 서버에서 읽은 결과도 같음. 번호표의 원래 값은 메모리에만 있고 앱을 끄면 사라짐 | `app/main/privacy/vault.js`, `app/main/agent/turn.js`, `app/main/llm/client.js`, `app/main/opencode/engine.js` |
+| 5. 팀에 나가는 문 | 같은 규칙에 사내 주소와 `redactPatterns`를 더함. 사적인 내용은 올리지 못함 | `app/main/team/redact.js`, `app/main/team/service.js` |
+| 6. 이미 쌓인 것 | 규칙 버전이 오르면 처음 켤 때 한 번 전부 다시 훑고, 고치기 전 글이 든 백업과 파일의 빈자리까지 지움 | `app/main/store/scrub.js`, `app/main/store/open.js` |
+| 7. 스스로 점검 | 지어낸 개인정보를 넣어 저장 파일·AI로 가는 글·팀에 올릴 글에 남는지 봄. 하나라도 남으면 실패 | `app/main/privacy/check.js`, 설정 → 진단, `landing.cmd` |
+
+확인 방법: `landing.cmd --only=pc`의 "개인정보 방어선", `tests/privacy.test.js`(모든 길로 넣고 DB 파일의 바이트까지 확인), `tests/privacy-rules.test.js`(지어낸 개인정보 문장과 업무 문장 묶음).
+
+**남는 위험**
+
+- 이름은 모양이 없어 완벽히 찾을 수 없습니다. 성과 직함 없이 적힌 드문 이름, 붙여 쓴 이름, 글자 인식이 틀린 이름은 놓칠 수 있습니다. 회사가 정한 번호 모양은 `redactPatterns`에 `"everywhere": true`로 넣으면 내 PC에 저장할 때도 가립니다.
+- 업무 내용으로 사람을 짐작할 수 있는 경우("지난주 출장 간 담당자")까지 막지는 못합니다.
+- 켜 있는 동안 메모리와 대화 화면에는 방금 한 말의 이름이 있습니다.
+- 팀 이슈의 올린 사람 칸에는 설정에 적은 이름이 들어갑니다. 실명을 쓰지 않으려면 설정의 이름을 호칭으로 바꿉니다.
+- 사용자가 직접 저장한 파일과 사내 서버의 원본은 앱의 규칙 밖입니다.
+
 ## 3. 신뢰 경계와 위협별 대응 표
 
 경계는 (1) 렌더러 ↔ 메인, (2) AI(OpenCode·사내 연결) ↔ 로컬 도구·개인 데이터, (3) 내 PC ↔ 사내망, (4) 개인 ↔ 팀 공유 폴더입니다.
@@ -45,7 +69,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인. OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
 | 승인한 것과 다른 것이 실행됨 | 카드에 보인 인자를 얼려(freeze) 그대로 실행하고, 미리보기가 묶은 대상(창 번호·실제 경로·연결 지문)이 실행 순간과 다르면 멈춥니다 | 읽기(read) 도구는 이 묶음 검사 대상이 아닙니다 | `app/main/agent/gate.js`, `app/main/integrations/index.js`, `app/main/computer/index.js`, `tests/approval.test.js` |
 | 다른 웹 페이지·프로그램이 로컬 도구 서버 호출 | 서버는 127.0.0.1에만 열리고, 앱 실행 때마다 새로 만든 암호표(Bearer, 상수시간 비교)를 가진 상대만 통과. Origin 헤더가 있거나 Host가 다르면 403, 암호가 다르면 401 | 같은 PC에서 같은 계정으로 도는 악성 프로그램은 이 길을 쓰지 않고 개인 데이터 파일을 직접 읽을 수 있습니다(앱이 막을 수 있는 범위가 아닙니다) | `app/main/opencode/mcpServer.js`, `app/main/opencode/server.js`, `specs/network.json` |
-| 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 사용자가 대화에 직접 적은 키는 앱이 걷어내지 못합니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `tests/log-mask.test.js` |
+| 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 모양이 흔치 않은 키를 이름표 없이 적으면 알아보지 못할 수 있습니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `tests/log-mask.test.js` |
 | 허용하지 않은 외부 AI 사용 | OpenCode는 정책 `opencode.allowedProviders`에 없는 제공자면 시작하지 않습니다. 정책 파일이 깨지면 AI를 끄는 안전 실패(fail-closed)로 동작합니다. 직접 API는 설정 주소와 출처(origin)가 같은 요청만 나갑니다 | 사내 OpenCode 계정으로 쓸 수 있는 제공자가 많으면 목록을 정책으로 미리 좁혀야 합니다 | `app/main/opencode/settings.js`, `app/main/main.js`, `app/main/netGuard.js`, `specs/policy.schema.json` |
 | 가짜 연결 주소·리다이렉트 | 나가는 요청은 redirect를 따라가지 않고(에러) 일반 연결에는 자격 증명을 붙이지 않습니다. Windows 자동 로그인은 서버 주소(포트까지)마다 따로 만든 비저장 세션에서, 켜지고 정책을 통과한 정확한 호스트 이름에만 허용하며(와일드카드 금지) 쿠키가 다른 서버로 가거나 다음 실행에 남지 않습니다. 연결·로그인 주소는 정책 `connections.allowedHosts`와 대조하고, 인증 서버가 연결과 다른 주소면 주소를 보여 동의를 받습니다. 토큰·Windows 인증 주소는 https만 허용합니다(내 PC 제외). `id_token`/`access_token`의 이름·메일은 읽거나 저장하지 않습니다 | 사내 DNS·프록시가 가로채는 경우는 앱이 확인하지 못합니다(https 인증서에 의존) | `app/main/netGuard.js`, `app/main/integrations/httpApi.js`, `app/main/integrations/oauth.js`, `app/main/integrations/windowsAuth.js`, `app/main/integrations/windowsSessions.js`, `app/main/integrations/format.js`, `app/main/integrations/login.js`, `app/main/integrations/oauthConfig.js`, `tests/integrations-oauth.test.js`, `tests/login-corp.test.js` |
 | 팀 폴더의 조작된 파일 | 이슈·지식은 정해진 필드만 읽고 깨진 파일은 건너뛰고 개수만 표시합니다. 팀 글을 읽은 요청은 오염 표시가 붙고, 공유 직전에 정규화와 가림을 다시 합니다 | 팀 폴더에 쓸 수 있는 사람은 가짜 이슈·지식을 올릴 수 있습니다. 폴더 권한 통제가 필요합니다 | `app/main/team/schema.js`, `app/main/team/store.js`, `app/main/team/redact.js`, `app/main/agent/turn.js`, `tests/team-schema.test.js` |
@@ -99,7 +123,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 암호화와 보관:
 
 - 키·비밀·토큰은 Windows 계정 암호화(DPAPI, safeStorage)로 저장합니다. 파일을 복사해 가도 다른 PC·다른 계정에서는 풀리지 않고, 암호화를 못 쓰는 PC에서는 저장 자체를 거부합니다(`app/main/secrets.js`).
-- `cemong.db`는 별도 암호화 없이 Windows 계정 폴더 권한으로 보호됩니다(`docs/PRIVACY.md`). 디스크 암호화가 전제입니다.
+- `cemong.db`는 별도 암호화 없이 Windows 계정 폴더 권한으로 보호됩니다(`docs/PRIVACY.md`). 개인정보는 2-1절의 단계에서 빠진 뒤 저장되고, 지운 자리는 0으로 덮습니다. 디스크 암호화가 전제입니다.
 - 로그는 대화·자료 본문·프롬프트·도구 인자·비밀값을 남기지 않고 7일 뒤 자동 삭제합니다(`app/main/log.js`).
 
 전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `releases/`), 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`).
@@ -120,7 +144,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
 | `opencode.maxCallsPerMinute` | 예: `6` | 분당 AI 호출 상한(넘으면 60초 기다림, `app/main/opencode/pacer.js`, `app/main/opencode/engine.js`) |
 | `team.dir` | `\\share.example.internal\ce-team` | 팀 폴더 고정(`specs/policy.schema.json`) |
-| `redactPatterns` | 사내 식별자 정규식 | 로그·공유에 추가 가림(`app/main/log.js`, `app/main/team/redact.js`) |
+| `redactPatterns` | 사내 식별자 정규식 | 로그·공유에 추가 가림. `everywhere: true`면 내 PC 저장과 AI 전송에도 가림(`app/main/log.js`, `app/main/team/redact.js`, `app/main/privacy/clean.js`) |
 
 ## 7. 아직 안 된 것 / 회사가 정해야 할 것
 

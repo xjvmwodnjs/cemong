@@ -114,7 +114,7 @@ module.exports = {
         // 3. 연락할 곳
         const contacts = new Set();
         for (const f of feeds) {
-          if (f.meta && f.meta.from) contacts.add(String(f.meta.from).trim());
+          if (f.meta && f.meta.from && !f.meta.mine && !/^(?:외부 )?담당자$/.test(f.meta.from)) contacts.add(String(f.meta.from).trim());
         }
         for (const t of todos) {
           if (t.customer) contacts.add(String(t.customer).trim());

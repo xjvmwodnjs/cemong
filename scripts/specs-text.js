@@ -92,5 +92,6 @@ module.exports = {
   locked: '사용자 설정 위에 적용하는 팀 고정값.',
   redactPatterns: '공유하거나 진단할 때 추가로 가릴 글의 패턴 목록.',
   'redactPatterns.type': '가린 부분을 표시할 이름.',
-  'redactPatterns.pattern': '가릴 글을 찾는 자바스크립트 정규식 문자열.'
+  'redactPatterns.pattern': '가릴 글을 찾는 자바스크립트 정규식 문자열.',
+  'redactPatterns.everywhere': 'true면 팀에 공유할 때뿐 아니라 내 PC에 저장할 때와 AI에게 보낼 때도 가린다.'
 };

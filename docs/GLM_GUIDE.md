@@ -31,6 +31,8 @@
 - OpenCode 로그인 파일(`auth.json` 등)이나 키를 읽거나 옮기기, 사용자의 OpenCode 설정 파일 고치기
 - `opencode/settings.js`에서 OpenCode 기본 도구(명령 실행, 파일 수정, 웹) 켜기, `allowedProviders` 검사 건너뛰기
 - `agent/gate.js`와 `agent/known.js`(조회 도구에 넘기는 값의 출처 판단)의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
+- `app/main/privacy/`와 `store/guard.js`를 느슨하게 고치거나 돌아가는 길 만들기. 시험이나 기능이 `[이름]` 때문에 안 되면 규칙이 아니라 기능을 고친다(사람 대신 소속·자료 id를 쓴다)
+- 이름, 메일 주소, 번호, 원본 파일, 그림을 저장하는 기능. 저장은 업무 내용을 글자로만 한다
 - 사용자 몰래 모으는 기능(화면 녹화, 키 기록, 활동 시간, 사람별 실적). 메신저 수집은 팀 정책(`locked.sync.chat`)이 허용했을 때만 켜지는 지금 방식을 바꾸지 않는다
 - 존재를 확인하지 않은 사내 API 주소나 필드 이름을 지어내기. 모르면 사용자에게 문서를 달라고 한다
 - 승인 카드에 보여준 대상과 다른 대상에 실행하기 (`preview`의 `bind`와 `ctx.approved`를 쓴다)
@@ -49,6 +51,8 @@
 | 메일·일정·메신저가 저절로 들어오게 | `connections.json`의 `sync`에 적는다. 코드는 고치지 않는다(`docs/INTEGRATIONS.md`의 "자동으로 가져오기") |
 | 파일로만 들어오는 자료 | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 → `scripts/specs-text.js`에 한국어 설명 추가 → 규격 다시 만들기 |
+| 가려야 할 번호 모양(과제 번호 등) | 코드가 아니라 `policy.json`의 `redactPatterns`(카드 C03). 내 PC에서도 가리려면 `"everywhere": true` |
+| 놓친 개인정보, 잘못 가려진 업무 낱말 | `docs/ARCHITECTURE.md`의 "개인정보 방어선" 순서대로. 진짜 값은 시험에 넣지 않는다 |
 | 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |
 | OpenCode 버전 차이 | 먼저 `landing.cmd --only=opencode`로 어느 항목이 다른지 본다. 고칠 곳은 `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
 | AI 없이 바로 답하기 | `agent/instant.js`. 뜻이 하나로 정해지는 말만 받고, 애매하면 `null`을 돌려 AI에게 넘긴다. `tests/instant.test.js`에 받는 말과 받지 않는 말을 둘 다 넣는다 |

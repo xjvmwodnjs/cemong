@@ -2,6 +2,8 @@
 
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
+const { scrub } = require('./scrub');
 
 const migrations = [
   `
@@ -106,14 +108,18 @@ function identify(now) {
   return { id: randomUUID(), createdAt: now().toISOString() };
 }
 
+const NOT_MINE = { own: [] }; // 받은 자료에서는 내 이름도 [나]로 적는다
 // 저장소 하나가 데이터베이스 수명과 버전 관리를 맡는다.
 // onTodoDone: 할 일이 끝난 순간 한 번 불린다. 말풍선, 화면, 도구 어디서 끝내도 빠지지 않게 여기서 알린다.
 // now는 시험에서 시계를 옮길 때만 바꾼다.
-function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
+// 쓰는 글은 모두 guard(개인정보 문)를 지난다. privacy는 빼지 않을 내 호칭과 팀 정책의 추가 모양만 알려 줄 뿐, 문을 끄지는 못한다.
+function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {}) {
   const identity = () => identify(now);
+  const guard = createGuard({ getOptions: privacy });
   const db = new DatabaseSync(filePath);
+  let scrubbed = false; // 예전 자료를 새 규칙으로 다시 훑었나
   try {
-    db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;'); // 지운 글이 파일에 남지 않게 0으로 덮는다
     transaction(db, () => {
       const version = db.prepare('PRAGMA user_version').get().user_version;
       if (version > migrations.length) throw new Error('더 최신 버전의 CE몽에서 이 데이터를 열어 줘.');
@@ -122,6 +128,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
         db.exec(`PRAGMA user_version = ${i + 1}`);
       }
     });
+    scrubbed = scrub(db, guard, transaction);
   } catch (error) {
     db.close();
     throw error;
@@ -131,14 +138,17 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
+  // 무엇을 몇 곳 뺐는지 수만 적어 둔다. 뺀 내용은 어디에도 남기지 않는다.
+  const tally = (force = false) => { if (guard.changed() || force) run('INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', PRIVACY_KEY, JSON.stringify(guard.state())); };
 
   const feeds = {
     // UTF-16 서로게이트 중간에서 본문을 자르지 않는다.
     add({ title = '', source = '', kind = 'text', text = '', meta = {} }) {
-      const entry = { ...identity(), title, source, kind, text: text.slice(0, 200000), meta };
+      const entry = { ...identity(), title: guard.text(title, NOT_MINE), source: guard.text(source, NOT_MINE), kind, text: guard.text(text, NOT_MINE).slice(0, 200000), meta: guard.deep(meta) };
       entry.text = entry.text.replace(/[\uD800-\uDBFF]$/, '');
       run('INSERT INTO feeds VALUES (?, ?, ?, ?, ?, ?, ?)',
-        entry.id, title, source, kind, entry.text, JSON.stringify(meta), entry.createdAt);
+        entry.id, entry.title, entry.source, kind, entry.text, JSON.stringify(entry.meta), entry.createdAt);
+      tally();
       return entry;
     },
     // JSON 메타데이터를 원래 형태로 돌려준다.
@@ -178,10 +188,11 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
   const todos = {
     // 새 할 일은 열린 상태에서 시작한다.
     add({ title, due = null, note = '', customer = '', feedId = null }) {
-      const todo = { ...identity(), title, note, due, customer, status: 'open',
+      const todo = { ...identity(), title: guard.text(title), note: guard.text(note), due, customer: guard.text(customer), status: 'open',
         feedId, remindedAt: null, doneAt: null };
       run('INSERT INTO todos VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)',
-        todo.id, title, note, due, customer, todo.status, feedId, todo.createdAt);
+        todo.id, todo.title, todo.note, due, todo.customer, todo.status, feedId, todo.createdAt);
+      tally();
       return todo;
     },
     // 일반 객체로 돌려주고 없는 ID는 undefined로 둔다.
@@ -205,13 +216,14 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
         const before = todo.status;
         const due = todo.due;
         for (const field of todoFields) {
-          if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = patch[field];
+          if (Object.hasOwn(patch, field) && patch[field] !== undefined) todo[field] = ['title', 'note', 'customer'].includes(field) ? guard.text(patch[field]) : patch[field];
         }
         finished = todo.status === 'done' && before !== 'done';
         if (todo.status !== before) todo.doneAt = todo.status === 'done' ? now().toISOString() : null;
         if (todo.due !== due && !Object.hasOwn(patch, 'remindedAt')) todo.remindedAt = null;
         run(`UPDATE todos SET ${todoFields.map((field) => field + ' = ?').join(', ')} WHERE id = ?`,
           ...todoFields.map((field) => todo[field]), id);
+        tally();
         return todo;
       });
       if (finished) onTodoDone?.({ ...result });
@@ -234,10 +246,10 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
       const cat = kind || category || 'general';
       const base = identity();
       const created = createdAt || base.createdAt;
-      const updated = updatedAt || created;
-      run('INSERT INTO memories (id, text, category, createdAt, title, ref, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        base.id, text, cat, created, title, ref, updated);
-      return unpackMemory({ id: base.id, text, category: cat, createdAt: created, title, ref, updatedAt: updated });
+      const entry = { id: base.id, text: guard.text(text), category: cat, createdAt: created, title: guard.text(title), ref: ref && guard.key(ref), updatedAt: updatedAt || created };
+      run('INSERT INTO memories (id, text, category, createdAt, title, ref, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)', ...Object.values(entry));
+      tally();
+      return unpackMemory(entry);
     },
     // 단건 기억을 kind와 함께 돌려준다.
     get(id) {
@@ -278,20 +290,21 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
         if (!row) return undefined;
         const next = {
           ...row,
-          text: Object.hasOwn(patch, 'text') ? patch.text : row.text,
-          title: Object.hasOwn(patch, 'title') ? patch.title : row.title,
+          text: Object.hasOwn(patch, 'text') ? guard.text(patch.text) : row.text,
+          title: Object.hasOwn(patch, 'title') ? guard.text(patch.title) : row.title,
           category: patch.kind || (Object.hasOwn(patch, 'category') ? patch.category : row.category),
           updatedAt: patch.updatedAt || now().toISOString(),
         };
         run('UPDATE memories SET text = ?, title = ?, category = ?, updatedAt = ? WHERE id = ?',
           next.text, next.title, next.category, next.updatedAt, id);
+        tally();
         return unpackMemory(next);
       });
     },
     // 업무 이력의 ref 중복 저장을 막기 위해 같은 ref가 있는지 먼저 찾는다.
     findByRef(ref, kind = 'work') {
       if (!ref) return undefined;
-      return unpackMemory(get('SELECT * FROM memories WHERE category = ? AND ref = ?', kind, ref));
+      return unpackMemory(get('SELECT * FROM memories WHERE category = ? AND ref = ?', kind, guard.key(ref)));
     },
     // 이력이 무한정 늘어나지 않게 최신 상한만 남기고 오래된 항목을 지운다.
     prune(kind, maxCount) {
@@ -311,9 +324,10 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
   const chat = {
     // 추가 정보는 JSON으로 같이 보관한다.
     append({ session, role, content, extra = {} }) {
-      const message = { ...identity(), session, role, content, extra };
+      const message = { ...identity(), session, role, content: guard.text(content), extra: guard.deep(extra) };
       run('INSERT INTO chat VALUES (?, ?, ?, ?, ?, ?)',
-        message.id, session, role, content, JSON.stringify(extra), message.createdAt);
+        message.id, session, role, message.content, JSON.stringify(message.extra), message.createdAt);
+      tally();
       return message;
     },
     // 최근 메시지부터 고른 뒤 대화 순서대로 넘긴다.
@@ -341,18 +355,21 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
   const kv = {
     // 저장된 null과 등록되지 않은 키를 구별한다.
     get(key, fallback) {
-      const row = get('SELECT value FROM kv WHERE key = ?', key);
+      const row = get('SELECT value FROM kv WHERE key = ?', guard.key(key));
       return row ? JSON.parse(row.value) : fallback;
     },
     // 같은 키의 값을 한 문장으로 교체한다.
     set(key, value) {
       run('INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-        key, JSON.stringify(value));
+        guard.key(key), JSON.stringify(guard.deep(value)));
+      if (key !== PRIVACY_KEY) tally();
     },
   };
+  // 화면과 점검이 보는 수. refuse는 사적인 자료를 아예 받지 않았을 때 센다.
+  const shield = { state: guard.state, options: guard.options, key: guard.key, refuse() { guard.refuse(); tally(); } };
 
   return {
-    feeds, todos, memories, chat, kv,
+    feeds, todos, memories, chat, kv, privacy: shield, scrubbed,
     // 전체 데이터를 같은 시점의 JSON 형태로 읽는다.
     exportAll() {
       return transaction(db, () => ({
@@ -360,12 +377,13 @@ function openStore(filePath, { onTodoDone, now = () => new Date() } = {}) {
         todos: todos.list(),
         memories: memories.list(),
         chat: chat.list({ limit: -1 }),
-        kv: Object.fromEntries(all('SELECT * FROM kv').map(({ key, value }) => [key, JSON.parse(value)])),
+        kv: Object.fromEntries(all('SELECT * FROM kv WHERE key != ?', PRIVACY_KEY).map(({ key, value }) => [key, JSON.parse(value)])),
       }));
     },
     // 중간 실패가 나도 일부만 지워진 상태가 남지 않게 한다.
     wipe() {
       transaction(db, () => db.exec('DELETE FROM feeds; DELETE FROM todos; DELETE FROM memories; DELETE FROM chat; DELETE FROM kv;'));
+      guard.reset(); tally(true);
     },
     // 종료 전에 SQLite 핸들을 돌려준다.
     close() {

@@ -10,6 +10,7 @@ const { createRegistry } = require('../../app/main/agent/registry');
 const { createMemory } = require('../../app/main/memory');
 const { createFeatureHost } = require('../../app/main/features/host');
 const { createCalendar } = require('../../app/main/sync/calendar');
+const { cleanMeta } = require('../../app/main/privacy/intake');
 const { createLimiter } = require('../../app/main/proactive/limiter');
 
 const UNIT = { m: 60000, h: 3600000, d: 86400000 };
@@ -54,7 +55,7 @@ function createWorld(features, given = {}) {
     team: { issues: async () => given.issues || [], knowledge: async (q) => (given.knowledge || []).filter((k) => !q || JSON.stringify(k).includes(q)) }
   });
   const registry = createRegistry({ getConfig, tools: new Map(), features: () => host });
-  const addFeed = (f) => { const saved = clock; if (f.at) clock = new Date(f.at); const made = store.feeds.add({ title: f.title, source: f.source || '붙여넣기', kind: f.kind || 'text', text: f.text || '', meta: f.meta || {} }); clock = saved; return made; };
+  const addFeed = (f) => { const saved = clock; if (f.at) clock = new Date(f.at); const made = store.feeds.add({ title: f.title, source: f.source || '붙여넣기', kind: f.kind || 'text', text: f.text || '', meta: cleanMeta(f.meta || {}, { name: config.user.name }) }); clock = saved; return made; };
   const addTodo = (t) => { const made = store.todos.add({ ...t, due: t.due ? new Date(t.due).toISOString() : null }); return t.status === 'done' ? store.todos.update(made.id, { status: 'done' }) : made; };
   if (given.events) createCalendar({ store, now }).replace('test', given.events.map((e, i) => ({ id: `e${i}`, end: '', place: '', people: '', text: '', ...e, start: new Date(e.start).toISOString(), ...(e.end ? { end: new Date(e.end).toISOString() } : {}) })));
   for (const f of given.feeds || []) addFeed(f);

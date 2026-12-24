@@ -225,6 +225,7 @@ function restorePreservedBack(filePath, brokenPath, log) {
 function openSafeStore(filePath, opts = {}) {
   const {
     onTodoDone,
+    privacy,
     now = () => new Date(),
     backupDir,
     keepBackups = 3,
@@ -233,8 +234,9 @@ function openSafeStore(filePath, opts = {}) {
     autoBackup = true
   } = opts;
 
+  const storeOptions = { onTodoDone, privacy };
   if (filePath === ':memory:') {
-    const store = openStore(':memory:', { onTodoDone });
+    const store = openStore(':memory:', storeOptions);
     return {
       store,
       recovered: null,
@@ -267,7 +269,7 @@ function openSafeStore(filePath, opts = {}) {
         if (!([8, 14].includes(e?.errcode) && fs.existsSync(`${filePath}-wal`))) throw e;
       }
     }
-    const opened = openStore(filePath, { onTodoDone });
+    const opened = openStore(filePath, storeOptions);
     try {
       verifyDatabase(filePath, { busyTimeoutMs });
     } catch (e) {
@@ -297,7 +299,7 @@ function openSafeStore(filePath, opts = {}) {
           }
           fs.copyFileSync(candidate, tempRestore);
           fs.renameSync(tempRestore, filePath);
-          opened = openStore(filePath, { onTodoDone });
+          opened = openStore(filePath, storeOptions);
           verifyDatabase(filePath, { busyTimeoutMs });
           store = opened;
           opened = null;
@@ -325,7 +327,7 @@ function openSafeStore(filePath, opts = {}) {
         for (const suffix of ['', '-wal', '-shm']) {
           try { fs.rmSync(`${filePath}${suffix}`, { force: true }); } catch { /* 무시 */ }
         }
-        store = openStore(filePath, { onTodoDone });
+        store = openStore(filePath, storeOptions);
         recovered = 'empty';
         notice = '내 데이터 파일이 손상돼서 새로 시작했어. 손상된 파일은 따로 보관해 뒀어.';
         log?.warn?.('[store]', '사용 가능한 백업이 없어 빈 데이터베이스로 시작했습니다.');
@@ -345,6 +347,13 @@ function openSafeStore(filePath, opts = {}) {
     log,
     ...backupOpts
   });
+
+  // 규칙이 바뀌어 자료를 다시 훑었으면, 고치기 전 글이 든 옛 백업과 손상 보관본은 남기지 않는다.
+  if (store.scrubbed) {
+    cleanStoreArtifacts(filePath, { backupDir: bDir });
+    brokenPath = null;
+    if (notice) notice = notice.replace('손상된 파일은 따로 보관해 뒀어.', '손상된 파일에는 가리지 않은 글이 있어서 지웠어.');
+  }
 
   if (autoBackup && !recovered) {
     backup();

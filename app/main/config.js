@@ -101,14 +101,14 @@ function scanPolicyValues(obj, rootName, prefix = '') {
   return { violations, unknown };
 }
 
-// redactPatterns 배열 원소를 엄격히 검사한다: {type, pattern} 문자열과 쓸 수 있는 정규식만 받는다.
+// redactPatterns 배열 원소를 엄격히 검사한다: {type, pattern} 문자열과 쓸 수 있는 정규식만. everywhere: true면 내 PC에 저장할 때도 가린다.
 function scanRedactPatterns(list) {
   const violations = [];
   for (let i = 0; i < (list?.length || 0); i += 1) {
     const item = list[i];
     if (!isPlainObject(item) || typeof item.type !== 'string' || !item.type.trim()
-      || typeof item.pattern !== 'string' || !item.pattern) {
-      violations.push(`redactPatterns의 ${i + 1}번째 항목은 { "type": "...", "pattern": "..." } 형식이어야 해.`);
+      || typeof item.pattern !== 'string' || !item.pattern || !['undefined', 'boolean'].includes(typeof item.everywhere)) {
+      violations.push(`redactPatterns의 ${i + 1}번째 항목은 { "type": "...", "pattern": "..." } 형식이어야 해. "everywhere"는 true나 false만 쓸 수 있어.`);
       continue;
     }
     try { new RegExp(item.pattern, 'g'); } catch {

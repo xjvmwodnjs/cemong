@@ -60,7 +60,7 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(result.ok, true);
     assert.equal(inspectCalls, 1);
     assert.equal(modelsCalls, 1);
-    assert.equal(result.items.length, 13);
+    assert.equal(result.items.length, 14);
     assert.equal(result.items.some((i) => i.status === 'fail'), false);
 
     const byId = Object.fromEntries(result.items.map((i) => [i.id, i]));
@@ -76,6 +76,7 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(byId.team_folder.status, 'ok');
     assert.equal(byId.powershell.status, 'skip');
     assert.equal(byId.safe_storage.status, 'ok');
+    assert.equal(byId.privacy.status, 'ok');
     assert.equal(byId.connections.status, 'skip');
     assert.equal(byId.last_error.status, 'ok');
 

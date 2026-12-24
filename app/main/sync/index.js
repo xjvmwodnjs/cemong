@@ -4,6 +4,8 @@
 const { loadRules, at, KINDS } = require('./rules');
 const { createCalendar } = require('./calendar');
 const { htmlToText } = require('../ingest/mime');
+const { isPrivate, sender } = require('../privacy/intake');
+const { tag } = require('../privacy/clean');
 
 const SEEN = 2000;
 const PAGES = 30;
@@ -70,16 +72,18 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
 
   async function pull(r, d, signal) {
     const done = new Set(state(r.id).seen);
-    const { rows, rest } = await readAll(r, d, signal, (all) => (r.kind === 'event' ? all.length >= 200 : all.filter((v) => !done.has(v.id)).length > r.limit));
+    const { rows, rest } = await readAll(r, d, signal, (all) => (r.kind === 'event' ? all.length >= 200 : all.filter((v) => !done.has(tag(v.id))).length > r.limit));
     if (r.kind === 'event') {
-      calendar.replace(r.id, rows.slice(0, 200).map((v) => ({ id: `${r.id}:${v.id}`, title: plain(v.title).slice(0, 200), start: toIso(v.start), end: toIso(v.end), place: plain(v.place).slice(0, 200), people: plain(v.people).slice(0, 500), text: plain(v.text).slice(0, 4000) })).filter((v) => v.title && v.start));
+      calendar.replace(r.id, rows.slice(0, 200).map((v) => ({ id: tag(`${r.id}:${v.id}`), title: plain(v.title).slice(0, 200), start: toIso(v.start), end: toIso(v.end), place: plain(v.place).slice(0, 200), people: plain(v.people).slice(0, 500), text: plain(v.text).slice(0, 4000) })).filter((v) => v.title && v.start));
       return { added: [], seen: state(r.id).seen, more: false };
     }
     const seen = new Set(state(r.id).seen);
-    const fresh = rows.filter((v) => !seen.has(v.id));
+    const fresh = rows.filter((v) => !seen.has(tag(v.id))); // 메일 번호에는 주소가 들어 있기도 해서 알아볼 수 없는 번호로 바꿔 적는다
     const added = [];
     for (const row of fresh.slice(0, r.limit)) {
       signal?.throwIfAborted();
+      // 제목만 봐도 사적인 것은 본문을 읽어 오지도 않는다.
+      if (isPrivate({ title: plain(row.title) })) { store.privacy?.refuse(); seen.add(tag(row.id)); continue; }
       let v = row;
       if (r.detail) {
         const one = await readRaw(r.detail.from, fill(r.detail.args, r, d, row), { signal });
@@ -89,11 +93,12 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       const text = plain(v.text).trim();
       if (text) {
         const from = plain(v.from).slice(0, 200);
-        const head = [from && `보낸 사람: ${from}`, toIso(v.at) && `시각: ${toIso(v.at)}`].filter(Boolean).join('\n');
+        const who = sender(from, { name: getConfig().user?.name }).label;
+        const head = [who && `보낸 사람: ${who}`, toIso(v.at) && `시각: ${toIso(v.at)}`].filter(Boolean).join('\n');
         const saved = await feeder.addText({ text: head ? `${head}\n\n${text}` : text, title: plain(v.title).slice(0, 200) || text.slice(0, 60), source: r.label, kind: r.kind, meta: { sync: r.id, externalId: v.id, from, date: toIso(v.at), url: plain(v.url).slice(0, 1000) } });
         if (saved.ok && !saved.duplicate) added.push(saved.feed);
       }
-      seen.add(v.id);
+      seen.add(tag(v.id));
     }
     if (rest && !fresh.length) throw Object.assign(new Error('한 번에 다 읽지 못할 만큼 많아 뒤쪽이 빠졌어. sync에 page를 적거나 조회의 limit을 늘려 줘.'), { added, seen });
     return { added, seen: [...seen], more: rest || fresh.length > r.limit };

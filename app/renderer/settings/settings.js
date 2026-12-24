@@ -109,6 +109,7 @@
       settings: state.settings,
       packs: state.packs,
       policy: state.policy,
+      privacy: state.privacy,
       hasApiKey: state.hasApiKey,
       savePatch: savePatch,
       saveApiKey: saveApiKey,
@@ -245,6 +246,7 @@
     state.packs = setRes?.packs;
     state.hasApiKey = Boolean(setRes && (setRes.hasApiKey || f.getPath(state.settings, 'llm.hasApiKey', false)));
     state.policy = unwrap(polRes);
+    state.privacy = infoRes && infoRes.privacy;
 
     if (infoRes && infoRes.version) {
       appVersionText.textContent = 'CE몽 v' + infoRes.version + ' · 바꾸면 바로 저장돼.';

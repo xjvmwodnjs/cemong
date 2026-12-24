@@ -47,7 +47,8 @@ function policySchema() {
         type: 'object', required: ['type', 'pattern'],
         properties: {
           type: { description: description('redactPatterns.type'), type: 'string', pattern: '\\S' },
-          pattern: { description: description('redactPatterns.pattern'), type: 'string', minLength: 1, format: 'regex' }
+          pattern: { description: description('redactPatterns.pattern'), type: 'string', minLength: 1, format: 'regex' },
+          everywhere: { description: description('redactPatterns.everywhere'), type: 'boolean', default: false }
         }
       }
     }

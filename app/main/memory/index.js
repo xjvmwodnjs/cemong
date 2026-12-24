@@ -1,6 +1,8 @@
 'use strict';
 
 const { redact } = require('../team/redact');
+const { clean } = require('../privacy/clean');
+const { isPrivate } = require('../privacy/intake');
 
 const KINDS = Object.freeze(['preference', 'style', 'fact', 'skill', 'work']);
 const SECRET_TYPES = new Set(['비밀번호', '토큰', '주민번호', '카드번호']);
@@ -89,15 +91,20 @@ function createMemory({ store, now = () => new Date(), maxWork = MAX_WORK }) {
     if (!KINDS.includes(resolved)) {
       return { ok: false, error: `지원하지 않는 기억 종류야: ${kind}` };
     }
-    const cleanTitle = clipText(String(title ?? ''), 80);
-    const cleanText = clipText(String(text ?? ''), resolved === 'skill' ? 2000 : 500);
-    if (!cleanText) return { ok: false, error: '기억할 내용이 비어 있어.' };
-    if (resolved === 'skill' && !cleanTitle) {
+    // 저장될 모습(이름과 번호를 뺀 글)으로 바꿔 놓고 견줘야 같은 기억이 두 번 쌓이지 않는다.
+    const strip = (v) => clean(v, store.privacy?.options()).text;
+    const givenTitle = clipText(String(title ?? ''), 80);
+    const givenText = clipText(String(text ?? ''), resolved === 'skill' ? 2000 : 500);
+    if (!givenText) return { ok: false, error: '기억할 내용이 비어 있어.' };
+    if (isPrivate({ title: givenTitle, text: givenText })) return { ok: false, rejected: true, error: '급여·인사·건강·가족 같은 사적인 일은 기억에 저장하지 않아.' };
+    if (resolved === 'skill' && !givenTitle) {
       return { ok: false, error: '업무 절차(skill)에는 이름이 필요해.' };
     }
-    if (hasSecret(cleanTitle ? `${cleanTitle}\n${cleanText}` : cleanText)) {
+    if (hasSecret(`${givenTitle}\n${givenText}`)) {
       return { ok: false, rejected: true, error: '비밀번호나 토큰 같은 민감한 정보는 기억에 저장하지 않아.' };
     }
+    const cleanTitle = strip(givenTitle);
+    const cleanText = strip(givenText);
 
     const stamp = toIso(now);
     const existing = store.memories.list({ kind: resolved });

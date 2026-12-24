@@ -77,7 +77,7 @@ function storageSpec() {
         entry(settings + '.bak', '마지막으로 정상 저장한 설정 사본.', 'remove', config),
         entry(settings + '.broken-*', '깨진 설정의 조사용 사본.', 'remove', config),
         entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config),
-        entry(db, '개인 데이터 SQLite 저장소.', 'clearRows', dbFile),
+        entry(db, '업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.', 'clearRows', dbFile),
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
         entry('backups/', '날짜별 SQLite 사본과 백업용 임시 파일.', 'remove', store),
         entry('cemong.broken-*.db 및 SQLite 부속 파일', '손상된 DB와 옆에 있던 파일의 조사용 사본.', 'remove', store),

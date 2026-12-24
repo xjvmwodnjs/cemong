@@ -1,6 +1,8 @@
 'use strict';
 // 대화 한 번 동안의 도구 실행. 직접 API 방식과 OpenCode 방식이 이 코드를 함께 쓴다. 승인은 언제나 여기(gate)를 지난다.
 const { validateArgs } = require('./registry');
+const { createVault } = require('../privacy/vault');
+const { withoutPrivate } = require('../privacy/intake');
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
@@ -8,7 +10,8 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
   let didWork = false;
   let count = 0;
-  if (ctx.asked) gate.learn?.(ctx.session, '', ctx.asked);
+  const vault = ctx.vault || createVault(); // AI와 주고받는 글에서는 개인정보가 [이름 1] 같은 번호표로 바뀌어 있다
+  if (ctx.asked) gate.learn?.(ctx.session, '', vault.restore(ctx.asked));
 
   async function execute(call) {
     const tool = registry.get(call.name);
@@ -19,6 +22,11 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
     const checked = validateArgs(tool.parameters, call.arguments);
     if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
+    // 사내 서버와 클립보드로 나가는 값만 원래대로 되돌린다. 승인 카드에도 실제로 나갈 값이 보인다. 저장하는 도구에는 가린 채로 준다.
+    if (tool.source || ['clipboard', 'computer'].includes(tool.capability)) {
+      checked.args = vault.restoreDeep(checked.args);
+      if (tool.source && vault.masked(checked.args)) { report('failed', '가려진 값이라 못 보내'); return { ok: false, verified: false, summary: '값에 [이름], [이메일]처럼 가려진 표시가 있어 사내 서버로 보낼 수 없다. 저장된 자료에는 개인정보가 없다. 가려진 값 없이 하거나, 꼭 필요하면 사용자에게 그 값을 이번 대화에 직접 적어 달라고 할 것.' }; }
+    }
     // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
@@ -34,11 +42,12 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       bus.emit(STARTED[tool.pose] || 'tool_started', { name: tool.name });
       report('running');
       const r = await tool.run(checked.args, ctx);
-      const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
+      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard'].includes(tool.capability) ? withoutPrivate(r.data) : r.data };
+      const result = vault.hideDeep(raw);
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
       if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
-      if (tool.source && result.data) gate.learn?.(ctx.session, tool.source, typeof result.data === 'string' ? result.data : JSON.stringify(result.data));
-      report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
+      if (tool.source && raw.data) gate.learn?.(ctx.session, tool.source, typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
+      report(!raw.ok ? 'failed' : raw.verified ? 'done' : 'sent', raw.summary);
       return result;
     } catch (e) {
       if (ctx.signal.aborted) throw e;

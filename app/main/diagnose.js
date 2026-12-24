@@ -9,6 +9,7 @@ const { randomUUID } = require('node:crypto');
 const { checkModel } = require('./opencode/settings');
 const { createMcpServer } = require('./opencode/mcpServer');
 const { maskText } = require('./log');
+const { checkPrivacy } = require('./privacy/check');
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -147,8 +148,7 @@ function createDiagnose({
   log,
   isEncryptionAvailable = () => false,
   probeToolServer = defaultProbeToolServer,
-  statfs = (p) => fsp.statfs(p),
-  now = () => new Date(),
+  privacyState, statfs = (p) => fsp.statfs(p), now = () => new Date(),
   userProfile = process.env.USERPROFILE || process.env.HOME || '',
   timeouts = {}
 } = {}) {
@@ -411,9 +411,7 @@ function createDiagnose({
 
     // 10. 암호화 저장소 (safeStorage)
     items.push(await runWithTimeout('safe_storage', '암호화 저장소', ms.fast, async () => {
-      const ok = typeof isEncryptionAvailable === 'function'
-        ? Boolean(await isEncryptionAvailable())
-        : Boolean(isEncryptionAvailable);
+      const ok = Boolean(typeof isEncryptionAvailable === 'function' ? await isEncryptionAvailable() : isEncryptionAvailable);
       if (ok) return { status: 'ok', detail: 'Windows 암호화 저장소(DPAPI) 사용 가능' };
       return {
         status: useOpenCode ? 'warn' : 'fail',
@@ -422,6 +420,7 @@ function createDiagnose({
       };
     }, 'Windows 사용자 계정의 암호화 저장소 상태를 확인해 줘.'));
 
+    items.push(await runWithTimeout('privacy', '개인정보 방어선', ms.disk, () => checkPrivacy(privacyState?.()), '임시 폴더(%TEMP%)에 쓸 수 있는지 확인해 줘.'));
     // 11. 외부 연결 (주입된 connections.list(), 아직 없을 수 있음)
     items.push(await runWithTimeout('connections', '외부 연결', ms.connections, async () => {
       if (!connections || typeof connections.list !== 'function') {

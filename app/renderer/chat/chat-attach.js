@@ -129,6 +129,7 @@
       }
       const items = Array.isArray(res.items) ? res.items : (res.item ? [res.item] : []);
       attachReadyItems(items);
+      if (opts.onToast && Array.isArray(res.errors) && res.errors.length) opts.onToast(res.errors.length + '개는 못 담았어: ' + res.errors[0], 'error');
       if (opts.onFeedsChanged) opts.onFeedsChanged();
     }
 

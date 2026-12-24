@@ -23,6 +23,9 @@ const listCard = (ctx) => {
   const all = listOf(ctx);
   return all.length ? { title: '답 기다리는 일', items: all.map((x) => shape(ctx, x)) } : null;
 };
+// 사람 이름은 저장되지 않아 "[이름] 책임"으로 남는다. 그럴 때는 누구 대신 제목으로 맞춰 본다.
+const whoOf = (x) => (/\[이름/.test(x.who || '') ? '' : String(x.who || '').trim());
+const matches = (x, feed, hay) => (whoOf(x).length >= 2 ? hay.includes(whoOf(x)) : /\[이름/.test(x.who || '') && x.title.length >= 4 && String(feed.title || '').includes(x.title));
 const gone = (ctx) => ({ text: ctx.speak('그 일은 이미 정리했어.|그 일은 이미 정리했어요.') });
 
 module.exports = {
@@ -32,7 +35,7 @@ module.exports = {
     {
       name: 'waiting_add', label: '기다리는 일 적기', risk: 'personal', confirmAfterReading: true,
       description: '다른 사람의 답이나 자료를 기다리는 일을 적어 둔다("고객A한테 메일 보냈는데 금요일까지 답 기다려 줘"). 내가 할 일이면 todo_add를 쓴다.',
-      parameters: { type: 'object', required: ['title','who'], properties: { title: { type: 'string', description: '무엇을 기다리는지. 예: 샘플 일정 회신' }, who: { type: 'string', description: '누구의 답인지. 예: 고객A' }, until: { type: 'string', description: '언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤' } } },
+      parameters: { type: 'object', required: ['title','who'], properties: { title: { type: 'string', description: '무엇을 기다리는지. 예: 샘플 일정 회신' }, who: { type: 'string', description: '어느 업체나 부서의 답인지. 예: 고객A. 사람 이름은 저장되지 않는다' }, until: { type: 'string', description: '언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤' } } },
       async run(args, ctx) {
         // 상자 items에 적는다. until이 없으면 ctx.days.add(3), 읽을 수 없는 날짜면 ok: false로 다시 불러 달라고 한다. summary에 누구의 무엇을 며칠까지(ctx.days.label) 기다리는지 적는다.
         const no = (text) => ({ ok: false, verified: false, summary: text });
@@ -85,7 +88,7 @@ module.exports = {
         if (!feed || !all.length) return null;
         const hay = [feed.meta?.from, feed.title, String(feed.text || '').slice(0, 500)].filter(Boolean).join('\n');
         // who가 두 글자보다 짧으면 아무 글에나 걸리니 자료와 맞춰 보지 않는다.
-        const hit = all.find((x) => x.who && x.who.trim().length >= 2 && hay.includes(x.who.trim()));
+        const hit = all.find((x) => matches(x, feed, hay));
         if (!hit) return null;
         const say = ctx.speak('"{title}"의 답이 온 것 같아! 확인해 볼래?|"{title}"의 답이 온 것 같아요! 확인해 볼래요?', { title: hit.title });
         const buttons = [{ id: 'came', label: '왔어', value: hit.id }, { id: 'dismiss', label: '아직' }];

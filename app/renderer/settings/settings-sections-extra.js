@@ -226,7 +226,14 @@
       onClick: () => ctx.exportData()
     }, ui.icon('download', 14), ui.el('span', { text: '내 데이터 내보내기' }));
 
-    return makeCard('data', '내 데이터', '내 PC에 저장된 개인 데이터를 백업하거나 깨끗하게 비울 수 있어.',
+    const p = ctx.privacy || {};
+    const removed = Object.values(p.removed || {}).reduce((a, b) => a + b, 0);
+    return makeCard('data', '내 데이터', '내 PC에 저장된 업무 자료를 백업하거나 깨끗하게 비울 수 있어.',
+      ui.el('div', { className: 'field-row' },
+        ui.el('span', { className: 'field-label', text: '개인정보는 저장하지 않아' }),
+        ui.el('p', { className: 'field-help', text: '이름, 연락처, 주소, 각종 번호는 빼고 업무 내용만 글자로 담아. 급여·인사·건강·가족 일 같은 사적인 자료는 아예 받지 않아. 이 보호는 끌 수 없어.' }),
+        ui.el('p', { className: 'field-help', id: 'privacy-count', text: '지금까지 뺀 곳 ' + removed + ' · 받지 않은 자료 ' + (p.refused || 0) })
+      ),
       ui.el('div', { className: 'field-row' },
         ui.el('span', { className: 'field-label', text: '백업 내보내기' }),
         ui.el('div', { className: 'input-row' }, exportBtn),

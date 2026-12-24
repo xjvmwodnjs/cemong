@@ -4,7 +4,7 @@
 
 const STOP_WORDS = new Set([
   '회의', '미팅', '주간', '월간', '일간', '정기', '보고', '점검', '공유',
-  '논의', '검토', '협의', '안건', '준비', '브리핑', '회의실',
+  '논의', '검토', '협의', '안건', '준비', '브리핑', '회의실', '담당자', '외부',
   'meeting', 'weekly', 'daily', 'monthly', 'sync', 'review', 'check', 'call'
 ]);
 
@@ -21,7 +21,7 @@ function extractKeywords(ev) {
   const tokens = source
     .split(/[\s,;/()\[\]·•:<>'"!?]+/)
     .map((w) => w.trim().toLowerCase())
-    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w) && !/^\d+명$/.test(w));
   return [...new Set(tokens)];
 }
 

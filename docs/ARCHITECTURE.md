@@ -87,10 +87,30 @@ memory.list / search / get / remove
 
 개인 기억은 팀으로 저절로 가지 않습니다. 팀 지식은 `team_knowledge_share` 도구로 전문을 보고 승인한 것만 `<팀폴더>/knowledge/<authorId>/<id>.json`에 저장됩니다.
 
+### 개인정보 방어선 `privacy/`
+
+목적은 업무 내용만 글자로 쌓는 것입니다. 단계와 남는 위험은 `docs/SECURITY.md` 2-1절에 있습니다. 새 코드는 아래만 지키면 저절로 보호됩니다.
+
+- 자료는 `feeder.addText`나 `feeder.addFile`로만 넣습니다. 저장은 `store`로만 합니다. 저장된 값은 준 값과 다를 수 있으니 **돌려받은 값**을 씁니다.
+- AI에게 보내는 글은 `llm/client.js`나 `opencode/engine.js`를 지납니다. 다른 길을 만들지 않습니다.
+- 사람을 구분해야 하면 이름 대신 `feed.meta.from`(소속)과 `feed.meta.mine`(내가 보냄)을 봅니다.
+
+| 파일 | 맡은 일 |
+|---|---|
+| `rules.js` | 번호·주소·비밀값의 모양 |
+| `names.js`, `words.js` | 사람 이름 찾기, 이름처럼 생긴 업무 낱말 |
+| `clean.js` | 글에서 빼기 `clean(text, options) -> {text, hits, names}` |
+| `intake.js` | 사적인 자료인지, 보낸 사람을 소속으로, 일정 다듬기 |
+| `vault.js` | AI와 주고받을 때의 번호표(메모리에만) |
+| `check.js` | 자체 점검 |
+| `../store/guard.js`, `../store/scrub.js` | 저장 직전의 문, 이미 쌓인 자료 청소 |
+
+규칙을 강하게 고치면 `store/guard.js`의 `VERSION`을 하나 올립니다. 다음에 켤 때 이미 쌓인 자료도 새 규칙으로 훑습니다. 업무 낱말이 잘못 가려지면 `words.js`에 그 낱말만 더하고 `tests/fixtures/privacy-work.json`에 문장을 넣습니다. 놓친 모양은 지어낸 값으로 바꿔 `tests/fixtures/privacy-people.json`에 먼저 넣습니다.
+
 ## 3. 자료 넣기 `ingest/`
 
 - `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error}`. 지원: txt md csv tsv log json xml html, 메일(eml 및 설정한 확장자), docx/xlsx/pptx(내장 zlib로 ZIP을 풀어 본문만). 그 외는 `ok:false`와 친근한 안내 문구. 20MB 초과 거절. UTF-8이 깨지면 EUC-KR로 재시도.
-- `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 첨부는 이름만 남기고 내용은 저장하지 않음.
+- `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 첨부는 개수만 남기고 이름과 내용은 저장하지 않음.
 - `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
 
 ## 4. 연결 `connectors/`

@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { KIT_MANIFEST } = require('../package');
 const { defaultProbeToolServer } = require('../../app/main/diagnose');
+const { checkPrivacy } = require('../../app/main/privacy/check');
 const { ok, warn, fail, skip, some } = require('./checks');
 
 const GB = 1024 ** 3;
@@ -80,6 +81,10 @@ async function pcGate({ check, dataDir, env = process.env }) {
     const info = await fsp.statfs(path.dirname(dataDir));
     const free = (info.bavail * info.bsize) / GB;
     return free < 1 ? warn(`남은 공간 ${free.toFixed(1)}GB`, '1GB 이상 비워 두면 안전해요.') : ok(`쓰기 가능 · 남은 공간 ${free.toFixed(0)}GB`);
+  });
+  await check('pc_privacy', '개인정보 방어선', () => {
+    const r = checkPrivacy();
+    return r.status === 'ok' ? ok(r.detail) : r.status === 'warn' ? warn(r.detail, '최근에 고친 규칙이나 redactPatterns가 너무 넓지 않은지 봐요.') : fail(r.detail, 'app/main/privacy 폴더와 app/main/store/guard.js를 받은 그대로 되돌려요. 그 전에는 나눠주지 않아요.');
   });
   await check('pc_loopback', '내 PC 안 통신(127.0.0.1)', async () => {
     const r = await defaultProbeToolServer(4000);

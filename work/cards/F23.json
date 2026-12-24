@@ -14,7 +14,7 @@
   "needs": ["feed","todo"],
   "box": {"items":"{ id, feedId, text(문장), due(YYYY-MM-DD) }"},
   "rules": [
-   {"id":"found","when":{"event":"feed_added"},"does":"보낸 사람(feed.meta.from)이 적혀 있는데 ctx.name이 비었거나 그 안에 없으면 남의 약속이니 null. 자료 앞 6000자에서 promise.js로 약속 문장을 3개까지 찾는다. 있으면 items에 적고 알림 { text, card: 목록(항목마다 넣기(add)·아니야(skip)) }. 없으면 null. AI는 부르지 않는다."}
+   {"id":"found","when":{"event":"feed_added"},"does":"보낸 사람(feed.meta.from)이 적혀 있는데 feed.meta.mine(내가 보낸 메일)이 아니면 남의 약속이니 null. 자료 앞 6000자에서 promise.js로 약속 문장을 3개까지 찾는다. 있으면 items에 적고 알림 { text, card: 목록(항목마다 넣기(add)·아니야(skip)) }. 없으면 null. AI는 부르지 않는다."}
   ],
   "actions": {"add":"문장을 할 일로(제목은 문장 앞 60자, 기한은 그날 9시, feedId) 넣고 상자에서 지운다. 남은 목록을 card로(없으면 text).","skip":"상자에서 지우고 남은 목록을 card로(없으면 text)."}
  },

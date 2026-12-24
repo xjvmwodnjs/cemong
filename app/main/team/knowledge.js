@@ -5,7 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isValidId, isTimestamp } = require('./schema');
-const { redact } = require('./redact');
+const { redact, privateError } = require('./redact');
 
 const MAX_BYTES = 256 * 1024;
 const READERS = 8;
@@ -160,8 +160,7 @@ function createKnowledge({ dir, author, now = () => new Date(), redactPatterns =
     const dateValue = typeof now === 'function' ? now() : now;
     const stamp = (dateValue instanceof Date ? dateValue : new Date(dateValue)).toISOString();
     const title = cleanText(mask(src.title), 100);
-    const rawBody = src.body ?? src.content ?? src.text;
-    const body = cleanText(mask(rawBody), 4000);
+    const body = cleanText(mask(src.body ?? src.content ?? src.text), 4000);
     const tags = Array.isArray(src.tags)
       ? src.tags.slice(0, 10).map((tag) => cleanText(mask(tag), 30)).filter(Boolean)
       : [];
@@ -171,6 +170,7 @@ function createKnowledge({ dir, author, now = () => new Date(), redactPatterns =
     if (Object.hasOwn(src, 'authorId') && (!isValidId(src.authorId) || src.authorId !== author?.id)) {
       errors.push('작성자 ID가 일치하지 않아.');
     }
+    if (privateError(title, body)) errors.push(privateError(title, body));
     if (!title) errors.push('제목이 비어 있어. 팀 지식 제목을 적어 줘.');
     if (!body) errors.push('내용이 비어 있어. 공유할 내용을 적어 줘.');
     if (src.createdAt != null && !isTimestamp(src.createdAt)) errors.push('만든 시각이 올바르지 않아.');

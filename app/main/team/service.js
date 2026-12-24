@@ -1,7 +1,7 @@
 'use strict';
 // 팀 공유의 앞단. 초안 만들기 → 정규화 → 가리기를 한 곳에서 한다. 화면과 대화 도구가 같은 길을 지나게 하려는 것이다.
 const { normalizeIssue } = require('./schema');
-const { redactIssue } = require('./redact');
+const { redactIssue, privateError } = require('./redact');
 const { createTeamStore } = require('./store');
 const { createKnowledge } = require('./knowledge');
 
@@ -46,6 +46,8 @@ function createTeamService({ getConfig, getClient, store, packs, policy = () => 
 
   // 순서가 중요하다: 가린 다음 정규화해야 저장되는 글자 수와 미리보기가 똑같다.
   async function prepare(input) {
+    const refused = privateError(input?.title, input?.summary);
+    if (refused) return { ok: false, issue: null, errors: [refused], hits: [] };
     const conf = team() ? await team().config() : null;
     const masked = redactIssue({ ...input }, { extraPatterns: policy().redactPatterns || [] });
     const n = normalizeIssue(masked.issue, { author: author(), now: now(), categories: conf?.categories ?? packs?.categories });

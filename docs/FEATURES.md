@@ -78,7 +78,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 |---|---|
 | `ctx.box('items')` | 이 기능만의 상자(이름은 영문 소문자와 -). `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
 | `ctx.todos.list({status:'open'})` | 안 적으면 전부, `'done'`이면 끝낸 것만. 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
-| `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 사람) `meta.date`(보낸 시각)가 있을 수 있다. `.get(id)` |
+| `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 곳. 이름이 아니라 업체·부서, 내가 보냈으면 `나`) `meta.mine`(내가 보낸 메일이면 true) `meta.date`(보낸 시각)가 있을 수 있다. `.get(id)` |
 | `ctx.events({from, to})` | 가져온 일정, 시작 순서 `{id,title,start,end,place,people,text}`(ISO). 안 적으면 지금부터 24시간 |
 | `ctx.memory.search({query, limit})` `.list({kind})` | 기억 `{id,kind,title,text,createdAt}`. `kind`: `fact` 사실, `preference` 취향, `style` 문체, `skill` 절차, `work` 업무 이력. 버튼·도구에서만 `.save({kind,title,text})` → `{ok,error}` |
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |
@@ -91,7 +91,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `ctx.now()` | 지금(Date). `new Date()`와 `Date.now()` 대신 쓴다 |
 | `ctx.days` | `.today()` → `'2026-12-24'`, `.key(날짜)`, `.add(3)` 오늘부터 3일 뒤, `.add(-7)`, `.until(날짜)` 며칠 남았나(지났으면 음수), `.label(날짜)` → `'12월 24일(목)'`, `.time(ISO)` → `'14:30'`, `.weekday()` 0=일 |
 | `ctx.speak('반말\|존댓말', {name:'값'})` | 지금 말투에 맞는 문장. `{name}` 자리를 채운다. 반말은 글말이 아니라 말하듯이("나뉜다." 말고 "나뉘어.") 쓴다. **CE몽이 하는 말은 모두 이걸로** |
-| `ctx.polite` `ctx.nickname` `ctx.name` `ctx.me` | 존댓말인지, 부를 이름, 설정에 적은 내 이름(둘 다 없으면 빈 글), 내 번호. 메일의 보낸 사람이 나인지 볼 때는 `ctx.name` |
+| `ctx.polite` `ctx.nickname` `ctx.name` `ctx.me` | 존댓말인지, 부를 이름, 설정에 적은 내 이름(둘 다 없으면 빈 글), 내 번호. 내가 보낸 메일인지는 `ctx.name`이 아니라 `feed.meta.mine`으로 본다 |
 
 - 권한이 꺼져 있으면 읽는 함수는 오류 없이 빈 목록(한 건은 `null`)을, `ctx.read`와 `ctx.ai`는 `{ok:false, error}`를 돌려준다. 따로 `try`로 감싸지 않아도 된다.
 - 날짜만 있는 기한을 할 일에 넣을 때는 그날 아침 9시로 바꾼다: `new Date(`${기한}T09:00:00`).toISOString()`.

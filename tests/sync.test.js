@@ -7,6 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { DEFAULTS } = require('../app/main/config');
 const { openStore } = require('../app/main/store/db');
+const { tag } = require('../app/main/privacy/clean');
 const { createFeeder } = require('../app/main/ingest/feed');
 const { createSync } = require('../app/main/sync');
 const { readRule } = require('../app/main/sync/rules');
@@ -38,7 +39,7 @@ test('목록과 본문을 나눠 읽고, 같은 메일은 한 번만, 남은 것
   assert.match(first.added[0].text, /보낸 사람: 고객A[\s\S]*본문 1/);
   assert.doesNotMatch(first.added[0].text, /<p>/);
   assert.equal(first.added[0].kind, 'mail');
-  assert.equal(first.added[0].meta.externalId, '1');
+  assert.equal(first.added[0].meta.externalId, tag('1'), '메일 번호는 알아볼 수 없는 번호로 적는다');
   assert.equal(s.sync.due(s.later(5)), false);
   assert.equal(s.sync.due(s.later(5)), true);
   const since = s.calls[0].args.since;

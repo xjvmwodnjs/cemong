@@ -28,8 +28,7 @@ module.exports = {
         const feed = payload?.feed;
         if (!feed || !feed.text) return null;
         // 남이 보낸 메일의 "드리겠습니다"는 내 약속이 아니다.
-        const from = String(feed.meta?.from || '');
-        if (from && !(ctx.name && from.includes(ctx.name))) return null;
+        if (feed.meta?.from && !feed.meta.mine) return null;
         const found = extractPromises(feed.text, ctx, 3);
         if (!found.length) return null;
         const box = ctx.box('items');

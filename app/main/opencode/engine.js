@@ -6,6 +6,7 @@ const path = require('node:path');
 const { createTurn } = require('../agent/turn');
 const { prefetch } = require('../agent/prefetch');
 const { pickHistory, carriesTaint, clip, recallFor } = require('../agent/loop');
+const { createVault } = require('../privacy/vault');
 const { buildPersona, buildContext } = require('../llm/persona');
 const { find, exec, parseVersion } = require('./locate');
 const { AGENT, TEXT_AGENT, checkModel, buildInlineConfig, buildEnv } = require('./settings');
@@ -29,8 +30,8 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   const sessions = new Map();                     // CE몽 대화 → {id, turns}
   const stale = new Set();                        // 지울 OpenCode 세션
   const pacer = createPacer({ getLimit: () => getConfig().opencode.maxCallsPerMinute });
-  let transport = null;
-  let signature = '';
+  const vault = baseCtx?.vault || createVault();
+  let [transport, signature] = [null, ''];
   let starting = null;
   let warming = null;
   let retryPrepareAt = 0;
@@ -215,7 +216,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const watch = setInterval(() => { if (!slot.waiting && Date.now() - slot.active > quietMs) inner.abort(new EngineError('답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?', 'timeout')); }, 1000);
     try {
       return await t.prompt({
-        agent, sessionId, text, signal,
+        agent, sessionId, signal, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
         onEvent(e) {
           slot.active = Date.now();
           if (e.sessionId) slot.sessionId = e.sessionId;

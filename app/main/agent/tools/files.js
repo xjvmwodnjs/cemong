@@ -2,6 +2,7 @@
 // 파일. 설정에서 고른 폴더 안에서만 움직인다. 덮어쓰기와 삭제는 만들지 않았다: 되돌릴 수 없기 때문이다.
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { clean } = require('../../privacy/clean');
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.json', '.html']);
 
 // 바로가기나 ..로 폴더 밖을 가리키는 길을 막으려고 실제 경로로 비교한다.
@@ -63,20 +64,22 @@ module.exports = [
     name: 'files_save', label: '파일 저장', risk: 'write', capability: 'files',
     description: '글을 새 파일로 저장한다(txt, md, csv, json, html). 이미 있는 파일은 덮어쓰지 않는다.',
     parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
+    // 파일도 쌓이는 자료라 개인정보를 뺀 글로 저장한다. 승인 카드에도 저장될 그대로를 보여준다.
     async preview(a, { getConfig }) {
       const p = await resolveInside(a.path, getConfig().files.allowedDirs);
       if (!p) throw new Error(outside.summary);
-      return { title: '새 파일로 저장할게', body: `위치: ${p}\n\n${a.content}`, confirmLabel: '저장해 줘', bind: { path: p } };
+      return { title: '새 파일로 저장할게', body: `위치: ${p}\n\n${clean(a.content).text}`, confirmLabel: '저장해 줘', bind: { path: p } };
     },
     async run(args, { getConfig, approved }) {
       const p = await resolveInside(args.path, getConfig().files.allowedDirs);
       if (!p) return outside;
       if (p !== approved?.path) return { ok: false, verified: false, summary: '승인한 뒤에 저장 위치가 바뀌어서 멈췄어. 다시 해볼까?' };
       if (!TEXT_EXT.has(path.extname(p).toLowerCase())) return { ok: false, verified: false, summary: '글 파일(txt, md, csv, json, html)만 저장할 수 있어.' };
-      try { await fs.writeFile(p, args.content, { encoding: 'utf8', flag: 'wx' }); } catch (e) {
+      const content = clean(args.content).text;
+      try { await fs.writeFile(p, content, { encoding: 'utf8', flag: 'wx' }); } catch (e) {
         return { ok: false, verified: false, summary: e.code === 'EEXIST' ? '같은 이름의 파일이 있어서 멈췄어. 다른 이름으로 해보자.' : '저장하지 못했어.' };
       }
-      const same = (await fs.readFile(p, 'utf8')) === args.content;
+      const same = (await fs.readFile(p, 'utf8')) === content;
       return { ok: same, verified: same, summary: `저장했어: ${path.basename(p)}`, data: { path: p } };
     }
   }

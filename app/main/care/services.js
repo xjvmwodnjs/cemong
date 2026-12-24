@@ -4,6 +4,9 @@ const { createFocus } = require('./focus');
 const { createGrowth } = require('./growth');
 const { createLines } = require('./lines');
 const { createToday } = require('./today');
+const { createVault } = require('../privacy/vault');
+const { isPrivate } = require('../privacy/intake');
+const PRIVATE_PASTE = '업무가 아닌 사적인 자료(급여·인사·건강·가족 일) 같아서 읽지 않았어. AI에게 보내지도, 저장하지도 않았어.';
 
 function createCareServices({ store, bus, getConfig, notify, onFocusDone = () => {}, now = () => new Date(), random = Math.random }) {
   const lines = createLines({ getConfig, now, random });
@@ -37,7 +40,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, onTalk = () => {} }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {} }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -52,12 +55,15 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   function busy() { return Boolean(running) || direct.busy() || openCode.busy(); }
   function stop() { const stopped = direct.stop(); return openCode.stop() || stopped; }
   function launch(given) {
-    const params = written.has(String(given.text || '').trim()) ? { ...given, outside: true } : given;
+    // 친 말 속의 개인정보는 여기서 번호표로 바꾼다. 뒤로는 저장도 AI도 번호표만 본다. 화면에 보일 때만 되돌린다(main.js의 chatEvent).
+    const typed = String(given.text || '').trim();
+    const params = { ...given, text: vault.hide(typed), ...(written.has(typed) ? { outside: true } : {}) };
     if (policyBroken()) return { ok: false, error: policyError };
+    if (typed.length >= 200 && isPrivate({ text: typed })) return { ok: false, private: true, error: PRIVATE_PASTE }; // 짧은 물음("급여 명세서 어디서 봐?")은 막지 않는다
     const yielding = background && !params.unattended ? background : null; // 사람이 먼저다
     if (busy() && !yielding) return { ok: false, busy: true, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     if (yielding) { background = null; stop(); }
-    if (params.outside) written.delete(params.text.trim());
+    if (params.outside) written.delete(typed);
     const me = running = {};
     if (!params.unattended) onTalk();
     const done = (async () => {

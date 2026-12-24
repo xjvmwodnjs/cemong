@@ -1,6 +1,7 @@
 'use strict';
 // 사내 LLM(OpenAI Chat Completions 호환) 클라이언트. GLM-5.3처럼 항상 추론하는 모델을 기본으로 가정한다.
 const { createThinkFilter, parseTextTools, toTextToolMessages } = require('./textTools');
+const { createVault } = require('../privacy/vault');
 
 class LlmError extends Error {
   constructor(message, { status, retryable = false } = {}) { super(message); this.name = 'LlmError'; this.status = status; this.retryable = retryable; }
@@ -70,7 +71,8 @@ function addToolDelta(calls, deltas) {
   }
 }
 
-function createClient({ fetch, getConfig, getApiKey }) {
+// 사내 AI로 나가는 글은 여기서 개인정보를 가린다(OpenCode 방식의 같은 자리는 opencode/engine.js의 askNow).
+function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
   let nativeToolsRejected = ''; // tools를 거절한 주소+모델. 바뀌면 다시 시도한다.
 
   async function request({ messages, tools, signal, onEvent }, useText) {
@@ -81,7 +83,7 @@ function createClient({ fetch, getConfig, getApiKey }) {
     const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const body = {
       model: cfg.model, stream: true, temperature: cfg.temperature, max_tokens: cfg.maxTokens,
-      messages: useText ? toTextToolMessages(messages, tools) : messages
+      messages: vault.hideMessages(useText ? toTextToolMessages(messages, tools) : messages)
     };
     if (tools?.length && !useText) { body.tools = tools; body.tool_choice = 'auto'; }
 
