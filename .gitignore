@@ -9,3 +9,5 @@ policy.json
 connections.json
 /eval/cases/local/
 /eval/results/
+/landing-report.*
+/policy.new.json

@@ -14,6 +14,7 @@ const { createBus } = require('../../app/main/bus');
 const { openStore } = require('../../app/main/store/db');
 const { DEFAULTS } = require('../../app/main/config');
 const { startFakeAi, PROVIDER, MODEL } = require('./fake-ai');
+const { createChecks, ok, warn, fail } = require('./checks');
 
 const TESTED = ['1.19.6', '2.2.7', '2.3.2'];
 const FLAGS = {
@@ -46,26 +47,7 @@ function bench(opencode, { inline, limit = 0 } = {}) {
   };
 }
 
-function createChecks(onItem = () => {}) {
-  const items = [];
-  // 한 항목이 실패하거나 멈춰도 나머지는 계속 본다.
-  async function check(id, stage, label, fn, ms = 60000) {
-    const started = Date.now();
-    let timer;
-    let r;
-    try {
-      r = await Promise.race([Promise.resolve().then(fn), new Promise((_, no) => { timer = setTimeout(() => no(new Error('시간 초과')), ms); })]);
-    } catch (e) { r = { status: 'fail', detail: String(e.message || e).slice(0, 200) }; } finally { clearTimeout(timer); }
-    const item = { id, stage, label, status: r.status || 'ok', detail: r.detail || '', fix: r.fix || '', ms: Date.now() - started };
-    items.push(item);
-    onItem(item);
-    return item.status === 'ok' || item.status === 'warn';
-  }
-  return { items, check };
-}
-const ok = (detail) => ({ status: 'ok', detail });
-const warn = (detail, fix) => ({ status: 'warn', detail, fix });
-const fail = (detail, fix) => ({ status: 'fail', detail, fix });
+const providers = (items) => [...new Set(items.map((x) => x.split('/')[0]))].slice(0, 8).join(', ');
 
 async function checkInstall({ check, facts, opencode }) {
   const b = bench(opencode);
@@ -92,8 +74,8 @@ async function checkInstall({ check, facts, opencode }) {
       if (!r.ok) return fail(r.error, 'OpenCode를 직접 열어 로그인한 뒤 다시 돌려요.');
       facts.modelCount = r.items.length;
       const m = checkModel(opencode);
-      if (!m.ok) return fail(`${m.error} (목록 ${r.items.length}개)`, `policy.json의 opencode.model과 allowedProviders를 채워요. 보이는 제공자: ${[...new Set(r.items.map((x) => x.split('/')[0]))].slice(0, 8).join(', ')}`);
-      return r.items.includes(opencode.model) ? ok(`목록 ${r.items.length}개, 고른 모델이 있음`) : fail('고른 모델이 목록에 없어', '설정에서 모델을 다시 고르거나 policy.json의 opencode.model을 고쳐요.');
+      if (!m.ok) return fail(`${m.error} (목록 ${r.items.length}개)`, `policy.json의 opencode.model과 allowedProviders를 채워요. 보이는 제공자: ${providers(r.items)}`);
+      return r.items.includes(opencode.model) ? ok(`목록 ${r.items.length}개, 고른 모델이 있음`) : fail(`고른 모델이 목록 ${r.items.length}개에 없어`, `policy.json의 opencode.model을 목록에 있는 이름으로 고쳐요. 보이는 제공자: ${providers(r.items)}`);
     });
     return true;
   } finally { await b.close(); }
@@ -238,12 +220,12 @@ async function checkWithReal({ check, facts, opencode }) {
   } finally { await b.close(); }
 }
 
-async function runConformance({ opencode, real = false, onItem } = {}) {
+async function runConformance({ opencode, fake = true, real = false, onItem } = {}) {
   const { items, check } = createChecks(onItem);
   const facts = {};
   const ctx = { check, facts, opencode };
   if (await checkInstall(ctx)) {
-    await checkWithFake(ctx);
+    if (fake) await checkWithFake(ctx);
     if (real) {
       const m = checkModel(opencode);
       if (m.ok) await checkWithReal(ctx); else await check('real_hello', '사내 AI', '짧은 답', () => fail(m.error, 'policy.json에 모델과 허용 제공자를 먼저 채워요.'));
@@ -251,7 +233,7 @@ async function runConformance({ opencode, real = false, onItem } = {}) {
   }
   return { items, facts, ok: items.every((i) => i.status !== 'fail') };
 }
-module.exports = { runConformance, TESTED, createChecks };
+module.exports = { runConformance, TESTED };
 
 if (require.main === module) {
   // 직접 돌릴 때: node scripts/landing/conformance.js <opencode.exe> [제공자/모델] [--ai] [--cli]
