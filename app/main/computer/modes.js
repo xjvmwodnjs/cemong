@@ -166,4 +166,11 @@ function checkMode(mode, action) {
   return { allowed: Object.hasOwn(labels, action?.type), reason: null, note: null };
 }
 
-module.exports = { validateAction, checkMode, describeAction, isAlwaysBlocked, isWebTarget, canOpen };
+// "PC 도와주기"는 권한(볼 수 있는 것)과 수준(모드) 두 칸이다. 수준을 고르면 권한도 함께 켠다. 하나만 켜서 말없이 안 되는 일이 없게.
+function withPermission(patch, before) {
+  const mode = patch?.computer?.mode;
+  if (!mode || mode === 'off' || mode === before.computer.mode || patch.capabilities?.computer !== undefined) return patch;
+  return { ...patch, capabilities: { ...patch.capabilities, computer: true } };
+}
+
+module.exports = { withPermission, validateAction, checkMode, describeAction, isAlwaysBlocked, isWebTarget, canOpen };

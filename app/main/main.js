@@ -33,7 +33,7 @@ const { createComputer } = require('./computer');
 const { createScreenTasks } = require('./computer/task');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
-const { describeAction } = require('./computer/modes');
+const { describeAction, withPermission } = require('./computer/modes');
 const { createTeamService, createKnowledgeService } = require('./team/service');
 const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
@@ -256,7 +256,7 @@ function start() {
     quit: () => app.quit(),
     applySettings(patch) {
       const before = structuredClone(getConfig());
-      const next = config.set(patch);
+      const next = config.set(withPermission(patch, before));
       integrations.sync();
       if (before.pet.dnd !== next.pet.dnd) { hush(); bus.emit(next.pet.dnd ? 'dnd_on' : 'dnd_off'); }
       if (['size', 'visible', 'alwaysOnTop', 'lowPower', 'reactions'].some((k) => before.pet[k] !== next.pet[k])) windows.refreshPet();

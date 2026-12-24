@@ -5,12 +5,20 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 const { setImmediate: nextTurn } = require('node:timers/promises');
-const { checkMode, validateAction, describeAction, isAlwaysBlocked } = require('../app/main/computer/modes');
+const { checkMode, validateAction, describeAction, isAlwaysBlocked, withPermission } = require('../app/main/computer/modes');
 const { createComputer } = require('../app/main/computer');
 const { createWindowsAdapter } = require('../app/main/computer/windowsAdapter');
 const { createOpenDiveAdapter, toOpenDive, fromOpenDive } = require('../app/main/computer/openDiveAdapter');
 
 const click = { type: 'click', x: 0, y: 1000 };
+
+test('도움 수준을 고르면 권한도 함께 켜지고, 사용자가 따로 끈 것은 건드리지 않는다', () => {
+  const now = (mode, computer = false) => ({ computer: { mode }, capabilities: { computer } });
+  assert.deepEqual(withPermission({ computer: { mode: 'drive' } }, now('off')), { computer: { mode: 'drive' }, capabilities: { computer: true } });
+  assert.deepEqual(withPermission({ computer: { mode: 'off' } }, now('drive', true)), { computer: { mode: 'off' } });
+  assert.deepEqual(withPermission({ computer: { mode: 'drive' }, capabilities: { computer: false } }, now('off')).capabilities, { computer: false });
+  for (const patch of [{ pet: { size: 1 } }, { computer: { adapter: 'windows' } }, { capabilities: { computer: false } }, { computer: { mode: 'drive' } }]) assert.equal(withPermission(patch, now('drive')), patch);
+});
 
 test('동작의 좌표, 필드, 키, 시간 범위를 검사한다', () => {
   assert.deepEqual(validateAction({ ...click, extra: true }).action, click);

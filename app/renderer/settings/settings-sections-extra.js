@@ -85,9 +85,24 @@
     );
   }
 
-  // 7) PC 도와주기 카드
+  // 7) PC 도와주기 카드. 권한("볼 수 있는 것")이 꺼져 있으면 수준을 골라도 안 되니, 여기서 알려 주고 바로 켜게 한다.
+  let syncComputer = null;
+  if (root.cemong && root.cemong.on) root.cemong.on('settings:changed', (next) => { if (syncComputer) syncComputer(next); });
   function buildComputer(ctx, makeCard) {
+    const notice = ui.el('div', { className: 'status-box is-error hidden', role: 'status' });
+    syncComputer = (settings) => {
+      const allowed = f.getPath(settings, 'capabilities.computer', false) === true;
+      const toggle = document.getElementById('toggle-capabilities-computer');
+      if (toggle) toggle.checked = allowed;
+      ui.clear(notice);
+      notice.classList.toggle('hidden', allowed || f.getPath(settings, 'computer.mode', 'off') === 'off');
+      if (f.isLocked(ctx.policy, 'capabilities.computer')) { notice.appendChild(ui.el('span', { text: '팀 정책으로 PC 도와주기 권한이 꺼져 있어서 지금은 도와줄 수 없어.' })); return; }
+      notice.appendChild(ui.el('span', { text: "'볼 수 있는 것'에서 'PC 도와주기' 권한이 꺼져 있어서 지금은 도와줄 수 없어. " }));
+      notice.appendChild(ui.el('button', { type: 'button', className: 'btn btn-sm', text: '권한 켜기', onClick: () => ctx.savePatch({ capabilities: { computer: true } }) }));
+    };
+    syncComputer(ctx.settings);
     return makeCard('computer', 'PC 도와주기', '기본은 꺼져 있어. 부탁하면 어느 창에서 무엇을 할지 카드로 먼저 물어봐. 보내기·결재·삭제 단추와 비밀번호는 늘 직접 해.',
+      notice,
       f.radioCardsField(ctx, {
         path: 'computer.mode',
         label: 'PC 도움 수준',
