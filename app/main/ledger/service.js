@@ -71,8 +71,21 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const waiting = ids.some((id) => left.has(id));
     return { ok: true, verified: !waiting, waiting, ...(waiting ? { note: r.slow ? '저장소가 느려서 뒤에서 마저 보낼게.' : '적어 뒀어. 저장소에 연결되면 보낼게.' } : {}) };
   }
+  // 바꿀 것이 없을 때. 그 값이 아직 저장소에 못 올라갔으면 이번에 보내 본다.
+  async function same(id) {
+    const left = cache.waiting().filter((e) => e.on === id).map((e) => e.id);
+    return { ...(left.length ? await settle(left) : { ok: true, verified: true }), same: true, id };
+  }
   const changedNow = (changed) => { if (changed && (changed.projects.size || changed.records.size)) onChange(changed); };
-  async function run(options) {
+  const jobs = new Set();
+  function run(options) { // 뒷정리로 이어지는 일까지 한 건으로 센다. 저장소를 닫을 때 모두 끝나기를 기다린다
+    const job = work(options);
+    const end = () => jobs.delete(job);
+    jobs.add(job); job.then(end, end);
+    return job;
+  }
+  async function idle() { while (jobs.size) await Promise.allSettled([...jobs]); await sync.idle(); }
+  async function work(options) {
     const first = !cache.meta('filled');
     const owed = () => cache.waitingCount() + cache.wipes().length;
     const before = owed();
@@ -84,18 +97,27 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
       moved.forEach(changedNow);
       cache.setMeta('filled', true);
       if (letters.length) onLetters(letters);
-      if (again) return sync.run();
+      if (again) return work();
     }
     return r;
   }
 
   // --- 과제 ---
   let book = { version: -1, map: new Map() };
-  const everyProject = () => { if (book.version !== cache.version()) book = { version: cache.version(), map: new Map(cache.projects().map((p) => [p.id, p])) }; return book.map; };
-  function root(id, all = everyProject()) { // 합친 과제는 합쳐진 쪽으로 따라간다
+  function everyProject() {
+    if (book.version === cache.version()) return book.map;
+    const map = new Map(cache.projects().map((p) => [p.id, p]));
+    for (const p of [...map.values()]) if (p.mergedInto && !map.has(p.mergedInto) && cache.gone(p.mergedInto)) map.delete(p.id); // 합쳐진 쪽이 기간이 지나 지워짐
+    book = { version: cache.version(), map };
+    return map;
+  }
+  // 합친 과제는 합쳐진 쪽으로 따라간다. 두 사람이 같은 때에 서로 반대로 합쳤으면 번호가 앞선 쪽을 모두의 대표로 한다.
+  function root(id, all = everyProject()) {
+    const past = [];
     let at = all.get(id);
-    for (let i = 0; at?.mergedInto && all.has(at.mergedInto) && i < 10; i += 1) at = all.get(at.mergedInto);
-    return at || null;
+    while (at?.mergedInto && all.has(at.mergedInto) && !past.includes(at.id)) { past.push(at.id); at = all.get(at.mergedInto); }
+    const turn = at ? past.indexOf(at.id) : -1;
+    return turn < 0 ? at || null : all.get(past.slice(turn).sort()[0]);
   }
   const family = (id) => [...everyProject().keys()].filter((k) => root(k)?.id === id);
   const project = (id) => { const p = root(id); return p && !p.hidden ? p : null; };
@@ -116,9 +138,9 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
       sums.set(r.id, { count: s.count + t.count, lastDay: t.lastDay > s.lastDay ? t.lastDay : s.lastDay, lastAt: t.lastAt > s.lastAt ? t.lastAt : s.lastAt, news: Math.max(s.news, t.news) });
     }
     const open = new Map();
-    for (const r of cache.open()) { const p = root(r.project, byId); if (p) open.set(p.id, [...(open.get(p.id) || []), r]); }
+    for (const r of cache.open()) { const p = root(r.project, byId); if (!p) continue; if (open.has(p.id)) open.get(p.id).push(r); else open.set(p.id, [r]); }
     const rank = { red: 0, yellow: 1, green: 2, gray: 3 };
-    return [...byId.values()].filter((p) => !p.mergedInto && !p.hidden).map((p) => {
+    return [...byId.values()].filter((p) => root(p.id, byId).id === p.id && !p.hidden).map((p) => {
       const s = sums.get(p.id) || { count: 0, lastDay: '', lastAt: '', news: 0 };
       const mine = open.get(p.id) || [];
       const next = mine.filter((r) => r.kind === 'milestone' && r.due).sort((a, b) => a.due.localeCompare(b.due))[0];
@@ -163,7 +185,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const p = prepareProject({ ...patch, id: old.id }, { partial: true });
     if (!p.ok) return fail(p.errors.join(' '));
     const set = Object.fromEntries(Object.entries(p.value).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
-    if (!Object.keys(set).length) return { ok: true, verified: true, same: true, id: old.id };
+    if (!Object.keys(set).length) return same(old.id);
     return { ...(await write([event('project.set', old.id, set)])), id: old.id, removed: p.removed };
   }
   async function mergeProject(id, into) {
@@ -201,7 +223,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const next = { ...old, ...p.value };
     if (next.kind === 'milestone' && !next.due) return fail('마일스톤에는 날짜가 있어야 해.');
     const set = Object.fromEntries(Object.entries(p.value).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
-    if (!Object.keys(set).length) return { ok: true, verified: true, same: true, id };
+    if (!Object.keys(set).length) return same(id);
     return { ...(await write([event('record.set', id, set, next.project)])), id, removed: p.removed };
   }
   // 예전 내용까지 지우면서 고친다. 바뀐 내역에도 남지 않아 개인정보가 들어갔던 기록에 쓴다.
@@ -210,8 +232,11 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     if (!old || old.author !== me()) return fail('내가 남긴 기록만 새로 쓸 수 있어.');
     const p = prepareRecord({ ...old, ...patch, created: old.createdAt });
     if (!p.ok) return fail(p.errors.join(' '));
-    changedNow(cache.purge(cache.eventsOf(id).filter((e) => e.author === me() && e.set).map((e) => e.id)));
-    return { ...(await write([event('record.add', id, p.value, p.value.project)])), id, removed: p.removed };
+    if (!getStorage()) return fail(NO_STORE);
+    const made = event('record.add', id, p.value, p.value.project);
+    // 옛 글을 지우는 것과 새 글을 적는 것은 한 묶음이다. 사이에 꺼져도 글을 잃지 않는다.
+    cache.tx(() => [cache.purge(cache.eventsOf(id).filter((e) => e.author === me() && e.set).map((e) => e.id)), cache.add([made], me())]).forEach(changedNow);
+    return { ...(await settle([made.id])), id, removed: p.removed };
   }
   async function eraseRecord(id) {
     const old = record(id);
@@ -257,7 +282,8 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   async function setInfo(patch) {
     const storage = getStorage();
     if (!storage) return fail(NO_STORE);
-    await run();
+    const seen = await run();
+    if (!seen.ok) return fail(seen.error);
     const old = cache.meta('info') || { name: '', managers: [], keepMonths: 0 };
     if (old.managers.length && !boss()) return fail('팀 설정은 관리자만 바꿀 수 있어.');
     const managers = Array.isArray(patch.managers) ? [...new Set(patch.managers.map((v) => String(v).trim()).filter((v) => /^[A-Za-z0-9_-]{4,64}$/.test(v)))].slice(0, 50) : old.managers;
@@ -266,17 +292,20 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const now2 = managers.length ? managers : [me()];
     const former = [...new Set([...old.managers, ...(old.former || [])])].filter((v) => !now2.includes(v)).slice(0, 50);
     const next = { schema: 1, name: patch.name === undefined ? old.name : wash(String(patch.name), new Map()).slice(0, 60).trim(), managers: now2, keepMonths: months, ...(former.length ? { former } : {}) };
+    let kept = false;
     try {
-      await storage.writeInfo(`${JSON.stringify(next, null, 2)}\n`);
-      await run();
+      const text = `${JSON.stringify(next, null, 2)}\n`;
+      await storage.writeInfo(text);
+      kept = String(await storage.readInfo()).trim() === text.trim();
+      const r = await run();
+      if (!r.ok) return fail(r.error);
     } catch (error) { return fail(error.message); }
-    const same = JSON.stringify(cache.meta('info')) === JSON.stringify(next);
-    return same ? { ok: true, verified: true, info: next } : fail('저장한 뒤 다시 읽어 보니 달라. 다른 사람이 함께 고치고 있을 수 있어. 다시 해 볼래?');
+    return kept && JSON.stringify(cache.meta('info')) === JSON.stringify(next) ? { ok: true, verified: true, info: next } : fail('저장한 뒤 다시 읽어 보니 달라. 다른 사람이 함께 고치고 있을 수 있어. 다시 해 볼래?');
   }
   const keeper = createHousekeeping({ cache, me, now, today, wash: (r, partial = false) => prepareRecord({ ...r, created: r.createdAt }, { partial }), washProject: (p) => prepareProject(p, { partial: true }), event, root, guard: GUARD });
 
   return {
-    status, sync: run, busy: sync.busy, idle: sync.idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
+    status, sync: run, busy: sync.busy, idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
     projects, project, open, addProject, addProjects, root, setProject, mergeProject, hideProject, prepareProject,
     record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
     search, follow, seen, brief, weekly, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),

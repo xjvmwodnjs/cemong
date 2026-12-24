@@ -29,7 +29,7 @@ function foldProject(events, { managers = new Set() } = {}) {
     if (!state) continue;
     const boss = e.author === state.author || managers.has(e.author);
     if (e.op === 'project.set') apply(state, e, PROJECT_FIELDS);
-    else if (e.op === 'project.merge') { state.mergedInto = typeof e.set.into === 'string' && e.set.into !== state.id ? e.set.into : ''; state.updatedAt = e.at; }
+    else if (e.op === 'project.merge') { state.mergedInto = typeof e.set.into === 'string' && e.set.into !== state.id ? e.set.into : ''; state.updatedAt = e.at > state.updatedAt ? e.at : state.updatedAt; }
     else if (e.op === 'project.hide' && boss) state.hidden = true;
     else if (e.op === 'project.show' && boss) state.hidden = false;
   }

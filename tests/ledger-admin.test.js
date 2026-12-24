@@ -249,6 +249,11 @@ test('과제 목록 들여오기: 미리보기, 한 번 더 해도 그대로, �
   const again = team.raw();
   assert.match((await run('import', { file, yes: true })).text, /새 과제 0개, 이미 있는 과제 2개.*새 기록 0건, 이미 넣은 기록 3건[\s\S]*새로 넣을 것이 없어/);
   assert.equal(team.raw(), again);
+  // 신고돼서 가려진 기록은 같은 파일을 다시 넣어도 새 기록으로 돌아오지 않는다.
+  await b.ledger.report(risk.id);
+  assert.match((await run('import', { file, yes: true })).text, /새 기록 0건, 이미 넣은 기록 3건/);
+  await b.ledger.sync();
+  assert.equal(b.ledger.search({ query: '장비, 점검 지연' }).total, 0);
 });
 
 test('들여오기 표 읽기: 나누는 글자, 한글 완성형, 날짜 적는 법', () => {
@@ -296,6 +301,9 @@ test('내보내기는 네 가지 파일을 만들고, 명령줄은 모르는 말
   assert.equal(await main(['status', `--data=${data}`, `--dir=${team.dir}`], { say: (x) => said.push(x) }), 0);
   assert.match(said[1], /기록 2건/);
   assert.deepEqual(fs.readdirSync(data), []);
+  fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ ledger: { store: 'api' } }));
+  assert.equal(await main(['status', `--data=${data}`], { say: (x) => said.push(x) }), 1);
+  assert.match(said[2], /--data를 쓸 수 없어/); // 앱을 켜지 않고 멈춘다
 });
 
 test('사내 API 저장소는 앱 안에서 돌고, 연결이 없거나 꺼져 있으면 이유를 말한다', async (t) => {

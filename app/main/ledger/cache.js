@@ -50,7 +50,7 @@ function openCache(file) {
   function tx(run) { // 겹쳐 불러도 바깥 것 하나로 묶는다
     if (depth) return run();
     db.exec('BEGIN IMMEDIATE'); depth += 1;
-    try { const r = run(); db.exec('COMMIT'); return r; } catch (error) { db.exec('ROLLBACK'); throw error; } finally { depth -= 1; }
+    try { const r = run(); db.exec('COMMIT'); return r; } catch (error) { db.exec('ROLLBACK'); version += 1; throw error; } finally { depth -= 1; }
   }
   const unpackEvent = (r) => r && { id: r.id, seg: r.seg, author: r.author, clock: r.clock, at: r.at, by: r.by, op: r.op, on: r.target, in: r.scope, set: r.data === null ? null : JSON.parse(r.data), salt: r.salt, body: r.body, wait: r.wait === 1 };
   const eventsOf = (target) => sql('SELECT * FROM ev WHERE target = ?').all(target).map(unpackEvent);
@@ -158,7 +158,7 @@ function openCache(file) {
   }
 
   const visible = "hidden = ''";
-  function records({ project, projects, kind, kinds, status, author, query, from, to, hidden = false, limit = 100, offset = 0, sort = 'day', after, period } = {}) {
+  function records({ project, projects, kind, kinds, status, author, query, from, to, hidden = false, hiddenAs, limit = 100, offset = 0, sort = 'day', after, period } = {}) {
     const where = [];
     const args = [];
     const put = (text, ...values) => { where.push(text); args.push(...values); };
@@ -172,7 +172,8 @@ function openCache(file) {
     if (to) put('day <= ?', to);
     if (after !== undefined) put('news > ?', after);
     if (period) put("((day >= ? AND day <= ?) OR status = 'open' OR kind = 'milestone')", ...period);
-    if (!hidden) put("+hidden = ''"); // +는 이 칸의 색인을 쓰지 말라는 표시. 쓰면 줄마다 따로 찾아가 몇 배 느리다
+    if (hiddenAs) put('hidden = ?', hiddenAs);
+    else if (!hidden) put("+hidden = ''"); // +는 이 칸의 색인을 쓰지 말라는 표시. 쓰면 줄마다 따로 찾아가 몇 배 느리다
     // 한 해치를 다 훑어도 0.1초쯤이라 따로 색인을 두지 않는다. 색인을 두면 처음 받는 시간이 몇 배로 길어진다.
     for (const word of flat(query || '').trim().split(/\s+/).filter(Boolean).slice(0, 6)) put('instr(find, ?) > 0', word);
     const tail = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -191,8 +192,10 @@ function openCache(file) {
     dropSegment(name) { return tx(() => { const t = new Set(sql('SELECT DISTINCT target FROM ev WHERE seg = ? AND wait = 0').all(name).map((r) => r.target)); sql('DELETE FROM ev WHERE seg = ? AND wait = 0').run(name); sql('DELETE FROM seg WHERE name = ?').run(name); return refold(t); }); },
     projects: () => sql('SELECT data FROM project').all().map((r) => JSON.parse(r.data)),
     project: (id) => { const r = sql('SELECT data FROM project WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
+    gone: (id) => !sql('SELECT 1 FROM project WHERE id = ?').get(id) && Boolean(sql("SELECT 1 FROM ev WHERE target = ? AND op = 'project.add' AND data IS NULL").get(id)), // 보존 기간이 지나 만든 사람이 지운 과제
     record: (id) => { const r = sql('SELECT data FROM doc WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
-    byMark: (mark) => { const r = sql(`SELECT data FROM record JOIN doc USING (id) WHERE mark = ? AND ${visible} LIMIT 1`).get(mark); return r ? JSON.parse(r.data) : null; },
+    // 가려 둔 기록도 찾는다. 빼면 신고돼서 가린 글이 같은 파일이나 메일에서 다시 들어온다.
+    byMark: (mark) => { const r = sql('SELECT data FROM record JOIN doc USING (id) WHERE mark = ? LIMIT 1').get(mark); return r ? JSON.parse(r.data) : null; },
     // 과제마다 마지막 기록 날과 열린 일. 목록을 그릴 때 기록을 다 읽지 않게 한다.
     totals: () => sql(`SELECT project, COUNT(*) AS count, MAX(day) AS lastDay, MAX(updatedAt) AS lastAt, MAX(news) AS news FROM record WHERE ${visible} GROUP BY project`).all(),
     open: () => sql(`SELECT project, kind, due, title FROM record WHERE status = 'open' AND ${visible}`).all(), version: () => version,

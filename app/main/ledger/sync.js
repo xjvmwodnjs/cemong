@@ -1,7 +1,7 @@
 'use strict';
 // 저장소와 내 PC 사본을 맞춘다. 남의 파일은 늘어난 꼬리만 읽고, 내 것은 못 보낸 사건만 붙인다. 붙인 뒤에는 다시 읽어 확인한다.
 const { setImmediate: breathe } = require('node:timers/promises');
-const { encode, seed, readLines, eraseIn, parseName, segmentName, hash } = require('./log');
+const { encode, decode, seed, readLines, eraseIn, parseName, segmentName, hash } = require('./log');
 
 const monthOf = (date, back = 0) => { const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
 const merge = (into, more) => { for (const k of ['projects', 'records']) for (const id of more?.[k] || []) into[k].add(id); return into; };
@@ -48,24 +48,33 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
     // 저장소에서 사라진 남의 파일은 사본에서도 뺀다. 목록이 통째로 비었으면 저장소를 잘못 고른 것일 수 있어 그대로 둔다.
     if (full && listed.length) {
       const now2 = new Set(listed.map((s) => s.name));
-      for (const name of known.keys()) if (!now2.has(name) && parseName(name).author !== me) merge(changed, cache.dropSegment(name));
+      for (const [name, seg] of known) {
+        if (now2.has(name)) continue;
+        if (parseName(name).author !== me) merge(changed, cache.dropSegment(name)); else if (seg.size) merge(changed, lostMine(name));
+      }
     }
     return { listed, got: todo.length };
   }
 
+  // 내 파일이 저장소에서 사라졌다. 내 PC에 있는 것을 모두 다시 보낼 것으로 돌린다.
+  const lostMine = (name) => cache.absorb(name, Buffer.alloc(0), { size: 0, tag: '', from: 0, mine: true });
+
   async function push(storage, changed) {
     const me = getAuthor();
+    const mine = () => cache.waiting().filter((e) => e.author === me);
     let sent = 0;
-    const groups = new Map();
-    for (const e of cache.waiting()) { const name = segmentName(me, e.at); if (e.author === me) groups.set(name, [...(groups.get(name) || []), e]); }
-    for (const [name, events] of groups) {
+    for (const name of new Set(mine().map((e) => segmentName(me, e.at)))) {
       for (let round = 0; ; round += 1) {
         const seg = cache.segment(name);
         const size = seg?.size || 0;
         let sum = seg?.sum || seed(name);
-        const left = new Set(cache.waiting().map((w) => w.id));
-        const todo = events.filter((e) => left.has(e.id)).slice(0, 400); // 다시 읽는 사이 이미 올라간 것으로 밝혀진 것은 뺀다
+        const todo = mine().filter((e) => segmentName(me, e.at) === name).slice(0, 400); // 다시 읽는 사이 올라간 것은 빠지고, 다시 보낼 것은 들어온다
         if (!todo.length) break;
+        // 줄은 다 적혔는데 줄바꿈만 빠졌으면 줄바꿈만 붙인다. 그냥 다시 보내면 같은 줄이 두 번 쌓인다.
+        if (seg && seg.used < size && round < 3 && decode((await storage.read(name, seg.used)).toString('utf8')).event) {
+          const r = await storage.append(name, Buffer.from('\n'), size);
+          if (r.ok) { merge(changed, cache.absorb(name, await storage.read(name, 0), { size: r.size, tag: r.tag || '', from: 0, mine: true })); continue; }
+        }
         const lines = [];
         let bulk = 0;
         for (const e of todo) { const made = encode(e, sum); lines.push(made.line); sum = made.sum; bulk += Buffer.byteLength(made.line); if (bulk > MAX_PUSH) break; } // 남은 것은 다음 바퀴에
@@ -75,7 +84,7 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
         if (r.moved || !r.ok) {
           if (round >= 3) throw new Error('저장소의 내 파일이 계속 바뀌고 있어. 잠시 뒤에 다시 해 볼게.');
           const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
-          if (fresh) merge(changed, cache.absorb(name, await storage.read(name, 0), { ...fresh, from: 0, mine: true }));
+          merge(changed, fresh ? cache.absorb(name, await storage.read(name, 0), { ...fresh, from: 0, mine: true }) : lostMine(name));
           continue;
         }
         const back = await storage.read(name, size);

@@ -37,15 +37,17 @@ function readArgs(argv) {
     else if (['keep', 'days'].includes(m[1])) { if (!/^\d{1,4}$/.test(m[2])) throw new Error(`--${m[1]}에는 숫자를 적어 줘.`); args[m[1]] = Number(m[2]); } else args[m[1]] = m[2];
   }
   const { path: file, ...more } = args;
-  return { name, args: { ...more, ...(file ? (name === 'import' ? { file } : { dir: file }) : {}) }, dir: at.dir || '', dataDir: at.data || path.join(process.env.APPDATA || '', 'CEmong') };
+  return { name, args: { ...more, ...(file ? (name === 'import' ? { file } : { dir: file }) : {}) }, dir: at.dir || '', other: Boolean(at.data), dataDir: at.data || path.join(process.env.APPDATA || '', 'CEmong') };
 }
 
 async function main(argv, { say = console.log } = {}) {
-  const { help, name, args, dir, dataDir } = readArgs(argv);
+  const { help, name, args, dir, dataDir, other } = readArgs(argv);
   if (help) { say(HELP); return 0; }
   const config = createConfig({ file: path.join(dataDir, 'settings.json'), policyFiles: [path.join(ROOT, 'policy.json')], readOnly: true });
   if (config.policy().broken) { say('policy.json에 오류가 있어. landing.cmd --only=files 로 고칠 곳을 먼저 봐 줘.'); return 1; }
   const cfg = config.get();
+  // 앱은 늘 이 PC의 진짜 설정으로 켜진다. 다른 설정 폴더를 준 것을 모른 척하면 엉뚱한 곳에 일하게 된다.
+  if (!dir && cfg.ledger.store === 'api' && other) { say('저장소가 사내 API면 --data를 쓸 수 없어. 비밀값이 이 PC의 앱 설정에 있어서야. --data를 빼고 다시 해 줘.'); return 1; }
   if (!dir && cfg.ledger.store === 'api') { await runInApp(ROOT, { name: `ledger:${name}`, args }, say, { limitMs: LIMIT_MS }); return process.exitCode || 0; }
   const where = dir || cfg.team.dir;
   if (!where) { say('팀 폴더가 아직 없어. CE몽 설정 → 팀 보관함에서 고르거나 --dir=폴더 를 붙여 줘.'); return 1; }

@@ -4,23 +4,34 @@ const { KINDS, PROJECT_FIELDS } = require('./schema');
 
 const REPORT_DAYS = 14; // 개인정보가 보인다는 신고를 받고 이만큼 고치지 않으면 내용을 지운다
 
+// 달력으로 센다. 31일이 없는 달이면 그 달의 마지막 날이다.
+function addMonths(iso, months) {
+  const d = new Date(iso);
+  const day = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + months);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d;
+}
+
 // 이제 내용을 지울 것: 오래 고치지 않은 신고, 보존 기간이 지난 끝난 과제. author를 주면 그 사람의 것만(앱), 안 주면 모두의 것(관리자 도구).
 function expired({ cache, root, now, keepMonths = 0, author }) {
   const ago = (iso) => (now().getTime() - Date.parse(iso)) / 86400000;
   const events = (id) => cache.eventsOf(id).filter((e) => e.set && (!author || e.author === author)).map((e) => e.id);
-  const list = (projects) => cache.records({ ...(projects ? { projects } : {}), ...(author ? { author } : {}), hidden: true, limit: 1000000 }).items;
-  const reported = list().filter((r) => r.hidden === 'privacy' && ago(r.hiddenAt) >= REPORT_DAYS);
+  const list = (filter) => cache.records({ ...filter, ...(author ? { author } : {}), hidden: true, limit: 1000000 }).items;
+  const reported = list({ hiddenAs: 'privacy' }).filter((r) => ago(r.hiddenAt) >= REPORT_DAYS);
   // 관리자가 지웠는데 쓴 사람의 CE몽이 아직 내용을 지우지 않은 것
   const erased = cache.erased().filter((id) => !cache.record(id)).map((id) => cache.eventsOf(id).filter((e) => e.set && e.op !== 'record.erase' && (!author || e.author === author)).map((e) => e.id)).filter((ids) => ids.length);
   const out = { ids: [...reported.flatMap((r) => events(r.id)), ...erased.flat()], reports: reported.length, erased: erased.length, projects: 0, records: 0 };
   if (!(keepMonths > 0)) return out;
-  // 끝난 과제에서 마지막 움직임이 그만큼 지난 것. 진행 중인 과제는 오래돼도 남긴다.
-  const last = new Map(cache.totals().map((t) => [t.project, t.lastAt]));
-  for (const p of cache.projects()) {
-    const top = root(p.id) || p;
-    const at = [p.updatedAt, top.updatedAt, last.get(p.id) || ''].sort().at(-1);
-    if (top.stage !== 'done' || ago(at) < keepMonths * 30.44) continue;
-    const records = list([p.id]);
+  // 끝난 과제에서 마지막 움직임이 그만큼 지난 것. 진행 중인 과제는 오래돼도 남긴다. 합친 과제는 한 덩어리로 본다.
+  const heard = new Map(cache.totals().map((t) => [t.project, t.lastAt]));
+  const all = cache.projects().map((p) => ({ p, top: root(p.id) || p }));
+  const last = new Map();
+  for (const { p, top } of all) last.set(top.id, [last.get(top.id) || '', p.updatedAt, heard.get(p.id) || ''].sort().at(-1));
+  for (const { p, top } of all) {
+    const left = p.mergedInto && cache.gone(p.mergedInto); // 합쳐진 쪽이 먼저 지워졌으면 남은 쪽도 지운다
+    if (!left && (top.stage !== 'done' || now() < addMonths(last.get(top.id), keepMonths))) continue;
+    const records = list({ projects: [p.id] });
     out.projects += 1;
     out.records += records.length;
     out.ids.push(...events(p.id), ...records.flatMap((r) => events(r.id)));
@@ -58,8 +69,13 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
     return out;
   }
 
+  // 한 묶음으로 적는다. 옛 글을 지우고 새 글을 적기 전에 꺼지면 아무것도 안 한 것이 되어 다음에 처음부터 다시 한다.
   function after(changed, { first = false } = {}) {
     const letters = lettersOf(changed, first);
+    const moved = cache.tx(() => tidyUp(changed, first));
+    return { letters, moved, again: moved.length > 0 };
+  }
+  function tidyUp(changed, first) {
     const drop = [];
     const redo = [];
     // 관리자가 지운 내 기록, 오래 고치지 않은 신고
@@ -69,7 +85,7 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
     }
     // 만든 사람이 보존 기간에 따라 지운 과제. 과제가 없어졌으니 거기 남긴 내 글도 함께 지운다.
     for (const id of changed.projects) {
-      if (cache.project(id) || !cache.eventsOf(id).some((e) => e.op === 'project.add' && !e.set)) continue;
+      if (!cache.gone(id)) continue;
       drop.push(...own(id).map((e) => e.id), ...cache.records({ projects: [id], author: me(), hidden: true, limit: 100000 }).items.flatMap((r) => own(r.id).map((e) => e.id)));
     }
     // 하루에 한 번이면 되는 일
@@ -100,8 +116,7 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
       }
       cache.setMeta('keptDay', today());
     }
-    const moved = [drop.length ? cache.purge(drop) : null, redo.length ? cache.add(redo, me()) : null].filter(Boolean);
-    return { letters, moved, again: moved.length > 0 };
+    return [drop.length ? cache.purge(drop) : null, redo.length ? cache.add(redo, me()) : null].filter(Boolean);
   }
   return { after };
 }
