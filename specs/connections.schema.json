@@ -1,10 +1,11 @@
 {
-  "description": "사내 REST와 MCP 연결 파일의 기본 형식과 가져오기 형식을 정합니다.",
+  "description": "사내 REST, MCP, 읽기 전용 데이터베이스 연결 파일의 기본 형식과 가져오기 형식을 정합니다.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
     "schema": {"const": 1, "default": 1},
     "api": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/api"}}, {"type": "null"}]},
+    "db": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/db"}}, {"type": "null"}]},
     "mcp": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]}
   },
   "if": {"not": {"required": ["mcp"], "properties": {"mcp": {"not": {"type": "null"}}}}},
@@ -298,6 +299,34 @@
       "required": ["id", "baseUrl", "tools"],
       "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]}
     },
+    "db": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
+        "label": {"type": "string", "pattern": "\\S"},
+        "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
+        "type": {"enum": ["sqlite", "odbc"]},
+        "file": {"type": "string", "pattern": "^(?:%[^%]+%|[a-zA-Z]:[\\\\/]|\\\\\\\\)"},
+        "connection": {
+          "type": "string",
+          "pattern": "^[^\\u0000]*$",
+          "not": {
+            "pattern": "(?:^|;)[ \\t]*(?:[Uu][Ii][Dd]|[Pp][Ww][Dd]|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Uu][Ss][Ee][Rr][Ii][Dd]|[Uu][Ss][Ee][Rr]_[Ii][Dd]|[Aa][Uu][Tt][Hh][Ee][Nn][Tt][Ii][Cc][Aa][Tt][Ii][Oo][Nn]|[Aa][Uu][Tt][Hh]|[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Aa][Pp][Ii][-_]?[Kk][Ee][Yy])[ \\t]*="
+          }
+        },
+        "secretConnection": {"type": "array", "items": {"type": "string", "pattern": "^[\\w -]{1,64}$"}},
+        "queries": {"type": "array", "items": {"$ref": "#/$defs/dbQuery"}}
+      },
+      "required": ["id", "type"],
+      "not": {"anyOf": [{"required": ["auth"]}, {"required": ["headers"]}, {"required": ["secretHeaders"]}, {"required": ["secretEnv"]}, {"required": ["env"]}, {"required": ["tools"]}]},
+      "allOf": [
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "sqlite"}}},
+          "then": {"required": ["file"], "not": {"anyOf": [{"required": ["connection"]}, {"required": ["secretConnection"]}]}}
+        },
+        {"if": {"required": ["type"], "properties": {"type": {"const": "odbc"}}}, "then": {"required": ["connection"], "not": {"anyOf": [{"required": ["file"]}]}}}
+      ]
+    },
     "apiTool": {
       "type": "object",
       "properties": {
@@ -334,13 +363,25 @@
         "items": {"$ref": "#/$defs/parameters"},
         "properties": {"type": "object", "propertyNames": {"not": {"const": "__proto__"}}, "additionalProperties": {"$ref": "#/$defs/parameters"}}
       }
+    },
+    "dbQuery": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
+        "description": {"type": "string", "pattern": "\\S"},
+        "sql": {"type": "string", "pattern": "\\S"},
+        "parameters": {"$ref": "#/$defs/parameters", "properties": {"type": {"const": "object"}}, "required": ["type"]},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 200}
+      },
+      "required": ["name", "description", "sql"]
     }
   },
-  "$comment": "x-cemong-check는 앱과 같은 검사로 이름 중복, 경로 겹침, 헤더·환경 변수와 불러온 비밀 슬롯을 확인합니다. 파일 크기는 앱이 파일을 읽을 때 적용합니다.",
+  "$comment": "x-cemong-check는 앱과 같은 검사로 이름 중복, 경로 겹침, 헤더·환경 변수와 불러온 비밀 슬롯을 확인합니다. db 항목의 실제 파일·조회문 검사도 앱이 파일을 읽을 때 적용합니다. 파일 크기는 앱이 파일을 읽을 때 적용합니다.",
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "347eea0c08f00865ac82b37e60c0b6c4bafc332219e4a8aaf2d5a20fbcc7d04b",
+    "app/main/integrations/schema.js": "9929afc0969a29877e0d3d99b42a86a0c50e4c1d7f0bae355d41770b56fc9283",
+    "app/main/integrations/db.js": "826278f631a049f4666b711e36bb1af96cabd2b2b625175b36674491ad814d83",
     "app/main/integrations/oauthConfig.js": "ab7998f6290715a4e031c58af073b27ed6b56a361d03c516f37a1e39fce968c8"
   }
 }

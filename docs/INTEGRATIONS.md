@@ -187,6 +187,61 @@ API 문서에서 네 가지만 찾으면 됩니다.
 - 응답에서 특정 필드만 꺼낼 때 `pick`(예: `"items"`, `"data.list"`), 쓰기 성공 확인은 `confirm`(예: `"id"`)을 씁니다. 응답의 `Content-Type`에 `charset=euc-kr` 등이 있으면 자동으로 맞춰 읽고, 모르는 문자셋은 UTF-8로 읽습니다.
 - 요청은 `baseUrl`의 출처와 경로 안에서만 나가며 리다이렉트는 따르지 않습니다.
 
+## 데이터베이스 읽기 전용 연결 (SQLite · ODBC)
+
+연결 파일의 `db` 목록에 데이터베이스를 적으면, **파일에 미리 정해 둔 조회문만** 도구로 쓸 수 있습니다. 자유로운 SQL 실행 도구는 만들지 않습니다. 도구 이름은 `db_<id>_<조회 이름>`(예: `db_history_recent`)이고 위험 분류는 항상 `read`라 승인 없이 실행됩니다. 결과는 다른 연결과 같이 남이 쓴 글로 취급합니다.
+
+```json
+{
+  "schema": 1,
+  "db": [
+    {
+      "id": "history",
+      "label": "내 PC 이력 DB",
+      "type": "sqlite",
+      "file": "%APPDATA%\\ExampleTool\\history.db",
+      "timeoutSec": 10,
+      "queries": [
+        {
+          "name": "recent",
+          "description": "최근 이력을 제목으로 찾는다",
+          "sql": "SELECT id, title, updated FROM items WHERE title LIKE '%' || :word || '%' ORDER BY updated DESC",
+          "parameters": { "type": "object", "properties": { "word": { "type": "string" } }, "required": ["word"] },
+          "limit": 50
+        }
+      ]
+    },
+    {
+      "id": "erp",
+      "label": "사내 업무 DB",
+      "type": "odbc",
+      "connection": "Driver={ODBC Driver 17 for SQL Server};Server=db.example.internal;Database=Work;Trusted_Connection=Yes",
+      "secretConnection": ["UID", "PWD"],
+      "queries": [
+        {
+          "name": "orders",
+          "description": "주문 상태를 조회한다",
+          "sql": "SELECT TOP 50 no, status FROM orders WHERE customer = :customer",
+          "parameters": { "type": "object", "properties": { "customer": { "type": "string" } }, "required": ["customer"] }
+        }
+      ]
+    }
+  ]
+}
+```
+
+필드와 규칙:
+
+- `type`은 `sqlite`(내 PC 파일) 또는 `odbc`(사내 서버) 중 하나입니다.
+- **sqlite `file`**: `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` 환경 변수만 펼쳐 쓰는 절대 경로입니다. 심볼릭 링크를 푼 실제 경로가 있어야 하고 확장자는 `.db`·`.sqlite`·`.sqlite3`만 됩니다. CE몽 자신의 데이터 폴더(`%APPDATA%\CEmong`) 안에 있는 파일은 거절합니다.
+- **odbc `connection`**: 연결 문자열입니다. `UID=`, `PWD=`, `Password=`, `User Id=`처럼 비밀이 되는 키를 여기 직접 적으면 오류가 납니다. `secretConnection`에 **이름만** 적어 두면 설정 화면에 비밀값 칸이 따로 생기고, 값은 Windows 암호화 저장소에만 저장됩니다. `Trusted_Connection=Yes`면 Windows 로그인(AD)이 그대로 쓰입니다.
+- **ODBC용 계정은 서버 쪽 읽기 전용 계정을 권장합니다.** CE몽은 정해 둔 조회만 실행하지만, 계정 자체가 쓸 수 있으면 실수를 막을 수 없습니다. 조회 전용 계정을 만들어 쓰세요.
+- **`queries[].sql` 검사**: 주석을 뺀 뒤 `SELECT` 또는 `WITH`로 시작하는 **한 문장**만 허용합니다. 세미콜론 뒤에 내용이 있거나 `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `ATTACH`, `PRAGMA`, `EXEC`, `MERGE`, `INTO`, `CALL`, `GRANT`, `TRUNCATE` 낱말이 코드에 있으면(문자열 안은 제외) 거절합니다. `:이름` 자리와 `parameters`가 서로 일치해야 합니다. 이 검사는 덧문이고, **진짜 방어는 SQLite를 읽기 전용으로 여는 것**입니다. 쓰기 조회를 넣어도 데이터베이스가 열리지 않아 아무 일도 일어나지 않습니다.
+- **결과 크기**: 행은 `limit`(기본 50, 최대 200)까지, 칸 하나는 2,000자, 전체는 100,000자에서 자르고, BLOB 값은 `[파일]` 표식으로 바꿉니다.
+- SQLite 파일에 암호가 걸려 있거나 데이터베이스가 아닌 파일이면 **"암호가 걸려 있거나 읽을 수 없는 파일이야"** 안내로 끝납니다. 암호를 풀거나 우회하는 기능은 만들지 않습니다.
+- ODBC 조회는 Windows PowerShell 5.1의 `System.Data.Odbc`으로 실행하며, 연결 문자열·SQL·값은 **표준 입력 JSON으로만** 전달해 명령줄에 비밀이 남지 않습니다. 없는 드라이버·서버 문제는 "서버에 연결하지 못했어" 안내로만 표시됩니다.
+- 조회마다 데이터베이스를 새로 열어 바로 닫습니다. 그래서 다른 프로그램이 데이터베이스를 쓰는 중에도(WAL 포함) 서로 방해하지 않습니다. 제한 시간은 `timeoutSec`(기본 60초)이며 넘으면 조회를 그 자리에서 멈춥니다.
+
 ## 필드 한눈에 보기 (`schema.js` 기준)
 
 | 필드 | 대상 | 설명 |
