@@ -51,12 +51,11 @@ module.exports = [
       if (!p) throw new Error(outside.summary);
       return { title: '이 파일을 읽어도 될까?', body: p, confirmLabel: '읽어도 돼' };
     },
-    async run(args, { getConfig, feeder, bus }) {
+    async run(args, { getConfig, feeder }) {
       const p = await resolveInside(args.path, getConfig().files.allowedDirs);
       if (!p) return outside;
       const r = await feeder.addFile(p);
       if (!r.ok) return { ok: false, verified: false, summary: r.error };
-      bus.emit('data', { kind: 'feed' });
       return { ok: true, verified: true, summary: `${r.feed.title} 읽었어.`, data: { id: r.feed.id } };
     }
   },

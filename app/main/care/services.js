@@ -68,7 +68,8 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     prepare, busy, launch,
     run(params) { const entry = launch(params); return entry.done || Promise.resolve(entry); },
     stop() { const stopped = direct.stop(); return openCode.stop() || stopped; },
-    forget: (session) => openCode.forget(session)
+    forget: (session) => openCode.forget(session),
+    forgetAll: () => openCode.forgetAll()
   };
 }
 

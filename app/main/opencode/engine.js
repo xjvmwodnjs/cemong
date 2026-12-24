@@ -350,6 +350,15 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     stop() { const was = Boolean(running); running?.abort(new Error('stopped')); return was; },
     busy: () => Boolean(running),
     forget(session) { const s = sessions.get(session); sessions.delete(session); if (s) { stale.add(s.id); if (transport?.alive()) sweep(); else saveState(); } },
+    // 전체 삭제용. OpenCode 기록에 남은 대화까지 지운다. 꺼져 있으면 잠깐 켜는데, 켜기만 하고 AI는 부르지 않는다.
+    async forgetAll() {
+      retireAll();
+      failedRemoves.clear();
+      if (cleaned) saveState();
+      if (!stale.size && !readState().sessions?.length) return;
+      retryPrepareAt = 0;
+      if (transport?.alive()) await sweep(); else await prepare();
+    },
     // 로그인된 모델 이름만 묻는다. AI를 부르지 않는다.
     async models() {
       const found = await inspect();

@@ -18,7 +18,12 @@
       {"path": "key.bin.connections 및 .tmp·.broken", "description": "사내 연결과 로그인에 쓰는 암호화 값 및 임시·손상 파일.", "wipe": "remove", "sources": ["app/main/secrets.js"]},
       {"path": "connections.json", "description": "개인 REST와 MCP 연결 정의.", "wipe": "keep", "sources": ["app/main/integrations/index.js", "app/main/main.js"]},
       {"path": "logs/", "description": "가림을 적용한 날짜별 진단 로그.", "wipe": "remove", "sources": ["app/main/log.js", "app/main/main.js"]},
-      {"path": "engine-state.json", "description": "정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보.", "wipe": "partial", "sources": ["app/main/opencode/engine.js", "app/main/main.js"]},
+      {
+        "path": "engine-state.json",
+        "description": "정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보. 전체 삭제 때 이 목록의 대화를 OpenCode 기록에서도 지웁니다.",
+        "wipe": "partial",
+        "sources": ["app/main/opencode/engine.js", "app/main/main.js"]
+      },
       {"path": "opencode/", "description": "OpenCode를 실행하는 작업 폴더.", "wipe": "keep", "sources": ["app/main/opencode/engine.js"]},
       {"path": "doctor-report.txt", "description": "실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.", "wipe": "keep", "sources": ["app/main/diagnose.js"]},
       {"path": "Electron 기본 프로필 캐시", "description": "Electron이 관리하는 기본 세션과 실행 캐시.", "wipe": "keep", "sources": ["app/main/main.js"]}

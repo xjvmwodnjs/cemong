@@ -248,6 +248,22 @@ test('세션을 못 지우면 잊지 않고 다시 지운다', async (t) => {
   await until(() => s.log.removed.length === 2);
 });
 
+test('전체 삭제: 켜져 있으면 바로, 꺼져 있으면 켜서라도 OpenCode에 남은 대화를 지운다', async (t) => {
+  const s = setup(t, { script: async () => '응' });
+  await s.engine.run({ text: '안녕', send: s.send });
+  await s.engine.forgetAll();
+  assert.deepEqual(s.log.removed, ['ses_1']);
+
+  const off = setup(t, { script: async () => '응' });
+  await off.engine.forgetAll();
+  assert.deepEqual(off.log.made, [], '남은 대화가 없으면 켜지 않는다');
+  fs.writeFileSync(path.join(off.dir, 'engine-state.json'), JSON.stringify({ server: null, sessions: ['ses_old'] }));
+  await off.engine.forgetAll();
+  await until(() => off.log.removed.includes('ses_old'));
+  assert.equal(off.log.prompts.length, 0, 'AI는 부르지 않는다');
+  await until(() => !fs.readFileSync(path.join(off.dir, 'engine-state.json'), 'utf8').includes('ses_old'));
+});
+
 // 가짜 opencode 실행 파일
 function fakeRun(lines, { code = 0, stderr = '' } = {}) {
   const seen = {};

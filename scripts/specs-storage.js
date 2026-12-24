@@ -86,7 +86,7 @@ function storageSpec() {
         entry(key + '.connections 및 .tmp·.broken', '사내 연결과 로그인에 쓰는 암호화 값 및 임시·손상 파일.', 'remove', secrets),
         entry(personal('connections.json'), '개인 REST와 MCP 연결 정의.', 'keep', 'app/main/integrations/index.js', main),
         entry(personal('logs') + '/', '가림을 적용한 날짜별 진단 로그.', 'remove', 'app/main/log.js', main),
-        entry('engine-state.json', '정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보.', 'partial', engine, main),
+        entry('engine-state.json', '정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보. 전체 삭제 때 이 목록의 대화를 OpenCode 기록에서도 지웁니다.', 'partial', engine, main),
         entry('opencode/', 'OpenCode를 실행하는 작업 폴더.', 'keep', engine),
         entry(doctorReport, '실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.', 'keep', doctor),
         entry('Electron 기본 프로필 캐시', 'Electron이 관리하는 기본 세션과 실행 캐시.', 'keep', main)

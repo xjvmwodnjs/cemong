@@ -11,7 +11,7 @@ function createFeeder({ store, bus, getConfig }) {
     const existing = store.feeds.list({ hash, limit: 1 })[0];
     if (existing) return { ok: true, feed: existing, duplicate: true };
     const feed = store.feeds.add({ text, title, source, kind, meta: { ...meta, hash } });
-    bus?.emit('data:changed', { type: 'feeds' });
+    bus?.emit('data', { kind: 'feed' }); // 메일 폴더처럼 스스로 들어온 자료도 화면 목록에 바로 보인다
     return { ok: true, feed, duplicate: false };
   }
 

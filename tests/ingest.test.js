@@ -63,7 +63,7 @@ test('설정한 메일과 EUC-KR 텍스트를 읽고 기존 자료를 다시 반
   t.after(() => store.close());
   const bus = new EventEmitter();
   let changes = 0;
-  bus.on('data:changed', () => { changes += 1; });
+  bus.on('data', (p) => { assert.equal(p.kind, 'feed'); changes += 1; });
   const feeder = createFeeder({ store, bus, getConfig: () => ({ mail: { extensions: ['MAIL'] } }) });
   const mail = write('korean.mail', koreanMail());
   const normal = write('normal.txt', Buffer.from([0xc7, 0xd1, 0xb1, 0xdb]));

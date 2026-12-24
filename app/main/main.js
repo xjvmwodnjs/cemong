@@ -248,7 +248,6 @@ function start() {
       return next;
     },
     fed(results) {
-      bus.emit('data', { kind: 'feed' });
       const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
       notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(),
@@ -281,7 +280,7 @@ function start() {
     },
     wipeData() {
       agent.stop();
-      agent.forget('main');
+      agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
       store.wipe();
       bubble.reset();
       reset();
