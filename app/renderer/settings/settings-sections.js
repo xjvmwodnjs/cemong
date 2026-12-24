@@ -7,6 +7,7 @@
   const oc = root && root.CEmongSettingsOpenCode;
   const conn = root && root.CEmongSettingsConnections;
   const feat = root && root.CEmongSettingsFeatures;
+  const sync = root && root.CEmongSettingsSync;
   const diag = root && root.CEmongSettingsDiagnose;
 
   const SHORTCUT_OPTIONS = [
@@ -349,6 +350,7 @@
       buildProfile(ctx),
       buildLlm(ctx),
       conn.buildConnectionsCard(ctx, makeCard),
+      sync.buildSyncCard(ctx, makeCard),
       buildPacks(ctx),
       feat.buildFeaturesCard(ctx, makeCard),
       buildPet(ctx),

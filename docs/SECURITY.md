@@ -22,6 +22,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
 | 직접 API(예비 연결) | `engine.kind`가 `api`일 때 | 정책이 정한 사내 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/netGuard.js`, `app/main/main.js` |
 | 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번(읽기 도구는 읽은 뒤 확인) | `app/main/integrations/index.js`, `specs/tools.json` |
+| 자동 가져오기(메일·일정·메신저) | 사용자가 항목을 하나씩 켰을 때 정해진 간격으로 | 연결에 적힌 사내 서버 → 내 PC | 켤 때 한 번. 메신저는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있음 | `app/main/sync/index.js`, `tests/sync.test.js` |
+| 비서 기능의 AI 호출 | 켜 둔 기능의 때가 됐을 때(하루 상한 있음) | 내 PC의 OpenCode → 허용된 사내 AI | 없음. 읽기 도구만 쓰고 아무것도 바꾸지 못함 | `app/main/features/host.js`, `tests/features.test.js` |
 | 회사 계정 로그인(OAuth) | 사용자가 로그인 단추를 눌렀을 때 | 기본 브라우저 → 허용된 인증 서버(원격 MCP·REST API) | 단추 클릭, 다른 주소면 주소 동의 추가 | `app/main/integrations/login.js`, `app/main/integrations/oauth.js` |
 | Windows 자동 로그인(Kerberos/NTLM) | `auth.type: "windows"` 연결 호출 시 | 비저장 전용 세션 → 켜지고 정책 통과한 호스트만 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/main.js`, `app/main/integrations/windowsAuth.js` |
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
@@ -29,7 +31,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
 | 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
 
-먹이지 않은 것은 읽지 않습니다. 화면 녹화, 키 입력 기록, 메신저 자동 수집, 활동 시간 측정은 만들지 않습니다(`docs/ARCHITECTURE.md` 0절, `docs/PRIVACY.md`). 메일은 사용자가 고른 폴더의 메일 파일만 읽습니다(`docs/ARCHITECTURE.md` 4절).
+먹이지 않은 것은 읽지 않습니다. 화면 녹화, 키 입력 기록, 활동 시간 측정은 만들지 않습니다(`docs/ARCHITECTURE.md` 0절, `docs/PRIVACY.md`). 메일은 사용자가 고른 폴더의 메일 파일과, 사용자가 켠 자동 가져오기 항목만 읽습니다(`docs/ARCHITECTURE.md` 4절). 다른 프로그램의 암호화된 저장 파일을 풀거나 우회하는 코드는 없습니다.
 
 ## 3. 신뢰 경계와 위협별 대응 표
 
@@ -38,6 +40,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 위협 | 막는 방법 | 남는 위험 | 근거·시험 |
 |---|---|---|---|
 | 남이 보낸 메일·문서 속 지시문(프롬프트 주입) | 메일·창·팀 글을 읽은 요청은 오염(tainted)으로 표시되고, 기억·완료 같은 조용한 변경 도구도 승인을 받습니다 | 읽기 결과는 승인 없이 AI에 전달되므로 답변 내용은 영향을 받을 수 있습니다 | `app/main/agent/turn.js`, `app/main/agent/gate.js`, `tests/approval.test.js` |
+| 사람이 보지 않는 때의 AI 대화(비서 기능) | 도구가 읽기(read)로만 제한되고, 규칙과 카드는 할 일·기억·파일을 바꾸는 함수가 오류를 냅니다. 바꾸는 일은 사람이 누른 버튼에서만 됩니다. 하루 상한(`features.aiPerDay`)이 있고 사람의 대화가 먼저입니다 | 남이 쓴 글에 영향을 받은 요약이 소식으로 보일 수 있습니다 | `app/main/features/host.js`, `app/main/agent/turn.js`, `tests/features.test.js` |
 | AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인. OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
 | 승인한 것과 다른 것이 실행됨 | 카드에 보인 인자를 얼려(freeze) 그대로 실행하고, 미리보기가 묶은 대상(창 번호·실제 경로·연결 지문)이 실행 순간과 다르면 멈춥니다 | 읽기(read) 도구는 이 묶음 검사 대상이 아닙니다 | `app/main/agent/gate.js`, `app/main/integrations/index.js`, `app/main/computer/index.js`, `tests/approval.test.js` |
 | 다른 웹 페이지·프로그램이 로컬 도구 서버 호출 | 서버는 127.0.0.1에만 열리고, 앱 실행 때마다 새로 만든 암호표(Bearer, 상수시간 비교)를 가진 상대만 통과. Origin 헤더가 있거나 Host가 다르면 403, 암호가 다르면 401 | 같은 PC에서 같은 계정으로 도는 악성 프로그램은 이 길을 쓰지 않고 개인 데이터 파일을 직접 읽을 수 있습니다(앱이 막을 수 있는 범위가 아닙니다) | `app/main/opencode/mcpServer.js`, `app/main/opencode/server.js`, `specs/network.json` |

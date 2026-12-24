@@ -238,6 +238,40 @@ API 문서에서 네 가지만 찾으면 됩니다.
 - 응답에서 특정 필드만 꺼낼 때 `pick`(예: `"items"`, `"data.list"`), 쓰기 성공 확인은 `confirm`(예: `"id"`)을 씁니다. 응답의 `Content-Type`에 `charset=euc-kr` 등이 있으면 자동으로 맞춰 읽고, 모르는 문자셋은 UTF-8로 읽습니다.
 - 요청은 `baseUrl`의 출처와 경로 안에서만 나가며 리다이렉트는 따르지 않습니다.
 
+## 자동으로 가져오기 (메일 · 일정 · 메신저)
+
+읽기 도구가 하나 되면, 그 도구를 정해진 간격으로 불러 CE몽의 자료로 넣을 수 있습니다. `connections.json`의 `sync` 목록에 적습니다. 코드는 고치지 않습니다.
+
+```json
+"sync": [
+  { "id": "mail", "label": "받은 메일", "kind": "mail", "from": "api_mail_list", "everyMin": 10,
+    "args": { "since": "{since}" }, "items": "data.messages",
+    "map": { "id": "mailId", "title": "subject", "from": "sender.name", "at": "receivedAt" },
+    "detail": { "from": "api_mail_get", "args": { "mailId": "{id}" }, "map": { "text": "body" } } },
+  { "id": "calendar", "label": "내 일정", "kind": "event", "from": "api_calendar_list", "everyMin": 30,
+    "args": { "start": "{today}", "end": "{nextweek}" }, "items": "events",
+    "map": { "id": "id", "title": "subject", "start": "startAt", "end": "endAt", "place": "room", "people": "attendees" } }
+]
+```
+
+| 칸 | 뜻 |
+|---|---|
+| `kind` | `mail` 메일, `event` 일정, `chat` 메신저, `text` 그 밖의 글 |
+| `from` | 부를 읽기 도구. `api_연결id_도구`, `mcp_연결id_도구`, `db_연결id_조회` |
+| `args` | 도구에 넘길 값. `{since}` 지난번 가져온 시각, `{now}` `{today}` `{tomorrow}` `{nextweek}`, `detail`에서는 `{id}` |
+| `items` | 결과에서 목록이 있는 자리. 맨 위가 목록이면 적지 않음 |
+| `map` | CE몽의 칸 이름 → 결과의 자리. `id`는 꼭 필요하고, 메일·메신저는 `text`(본문), 일정은 `title`과 `start`도 필요 |
+| `detail` | 목록에 본문이 없을 때 한 건씩 읽을 도구 |
+| `everyMin` `limit` `firstDays` | 간격(분, 3~1440, 기본 10), 한 번에 몇 건(기본 20), 처음에 며칠 전부터(기본 1) |
+
+맞추는 순서:
+
+1. `work.cmd try api_mail_list` → 결과의 **모양만** 보여줍니다(내용은 나오지 않음). 이것을 보고 `items`와 `map`을 적습니다. 값이 필요한 도구는 `work.cmd try api_mail_list "limit=1"`처럼 부릅니다. CE몽이 켜져 있으면 먼저 끕니다.
+2. `work.cmd try sync:mail` → 칸마다 몇 건이 채워지는지 봅니다. 저장하지 않습니다.
+3. 설정 → 사내 연결 → **자동으로 가져오기**에서 사용자가 켭니다. 기본은 꺼짐입니다.
+
+같은 것은 한 번만 들어오고, 오류가 나면 다음 간격에 이어서 읽습니다. 메신저(`chat`)는 `policy.json`에 `"locked": { "sync": { "chat": true } }`가 있어야 켤 수 있습니다. 허락받은 방만 읽도록 도구의 `query`에 방 번호를 고정하세요.
+
 ## 필드 한눈에 보기 (`schema.js` 기준)
 
 | 필드 | 대상 | 설명 |
@@ -316,6 +350,10 @@ API 문서에서 네 가지만 찾으면 됩니다.
 ## 코딩 에이전트에게 시키기
 
 API 문서를 위 JSON으로 바꾸는 일은 코딩 에이전트가 잘합니다. 프롬프트 예시:
+
+> /connect C04
+
+카드에 없는 시스템이면 이렇게 말합니다.
 
 > docs/INTEGRATIONS.md를 읽고, 아래 API 문서를 connections.json 항목으로 바꿔 줘. 문서에 없는 값은 지어내지 말고 나한테 물어봐.
 

@@ -5,11 +5,49 @@
   "properties": {
     "schema": {"const": 1, "default": 1},
     "api": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/api"}}, {"type": "null"}]},
-    "mcp": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]}
+    "mcp": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]},
+    "sync": {"type": "array", "items": {"$ref": "#/$defs/sync"}}
   },
   "if": {"not": {"required": ["mcp"], "properties": {"mcp": {"not": {"type": "null"}}}}},
   "then": {"properties": {"mcpServers": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]}}},
   "$defs": {
+    "syncPlace": {"type": "string", "pattern": "^[\\w가-힣-]+(\\.[\\w가-힣-]+)*$"},
+    "syncTool": {"type": "string", "pattern": "^(api|db|mcp)_[A-Za-z0-9_-]{1,120}$"},
+    "syncArgs": {"type": "object", "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}]}},
+    "syncMap": {
+      "type": "object",
+      "propertyNames": {"enum": ["id", "title", "text", "from", "at", "url", "start", "end", "place", "people"]},
+      "additionalProperties": {"$ref": "#/$defs/syncPlace"}
+    },
+    "sync": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"},
+        "label": {"type": "string"},
+        "kind": {"enum": ["mail", "chat", "event", "text"]},
+        "from": {"$ref": "#/$defs/syncTool"},
+        "args": {"$ref": "#/$defs/syncArgs"},
+        "map": {"$ref": "#/$defs/syncMap"},
+        "items": {"$ref": "#/$defs/syncPlace"},
+        "detail": {
+          "type": "object",
+          "properties": {"from": {"$ref": "#/$defs/syncTool"}, "args": {"$ref": "#/$defs/syncArgs"}, "map": {"$ref": "#/$defs/syncMap"}},
+          "required": ["from", "map"],
+          "additionalProperties": false
+        },
+        "everyMin": {"type": "integer", "minimum": 3, "maximum": 1440, "default": 10},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+        "firstDays": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1}
+      },
+      "required": ["id", "kind", "from", "map"],
+      "additionalProperties": false,
+      "x-cemong-fields": {
+        "mail": ["title", "text", "from", "at", "url"],
+        "chat": ["title", "text", "from", "at", "url"],
+        "text": ["title", "text", "from", "at", "url"],
+        "event": ["title", "text", "start", "end", "place", "people", "url"]
+      }
+    },
     "headers": {
       "type": "object",
       "propertyNames": {
@@ -273,6 +311,7 @@
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
     "app/main/integrations/schema.js": "f6825b6970706ef450b30f128a2c7e0b2b90be542cc3d008dcfc7c7d2670923b",
-    "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c"
+    "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
+    "app/main/sync/rules.js": "2298f5208a105efdc4b3f3d1e318079b00e3614d7f83cecd79d8ab9587c4b505"
   }
 }

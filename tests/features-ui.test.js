@@ -5,80 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createMiniDom } = require('./helpers/minidom');
 
 const ROOT = path.resolve(__dirname, '..');
-
-// Electron 없이 렌더러 DOM과 이벤트를 검증하기 위한 최소 DOM 흉내 객체
-function createMiniDom() {
-  class MiniClassList {
-    constructor() { this.set = new Set(); }
-    syncFrom(s) { this.set = new Set(String(s || '').split(/\s+/).filter(Boolean)); }
-    add(...ns) { for (const n of ns) if (n) this.set.add(n); }
-    remove(...ns) { for (const n of ns) this.set.delete(n); }
-    toggle(n, f) { const on = f === undefined ? !this.set.has(n) : Boolean(f); if (on) this.set.add(n); else this.set.delete(n); return on; }
-    contains(n) { return this.set.has(n); }
-    toString() { return [...this.set].join(' '); }
-  }
-  class MiniNode {
-    constructor(tag) {
-      this.tagName = String(tag || 'div').toUpperCase();
-      this.id = ''; this.children = []; this.parentNode = null; this.attrs = new Map();
-      this.dataset = {}; this.listeners = new Map(); this.classList = new MiniClassList();
-      this.disabled = false; this.checked = false; this.value = ''; this._text = ''; this.scrolledIntoView = 0;
-    }
-    get className() { return this.classList.toString(); }
-    set className(v) { this.classList.syncFrom(v); }
-    get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join('') : this._text; }
-    set textContent(v) { this.children = []; this._text = String(v ?? ''); }
-    get childElementCount() { return this.children.length; }
-    setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'id') this.id = String(v); else this.attrs.set(k, String(v)); }
-    getAttribute(k) { return k === 'class' ? this.className : k === 'id' ? this.id : (this.attrs.get(k) ?? null); }
-    appendChild(child) {
-      if (!child) return child;
-      if (child.parentNode) child.parentNode.removeChild(child);
-      child.parentNode = this; this.children.push(child); return child;
-    }
-    removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) { this.children.splice(i, 1); child.parentNode = null; } return child; }
-    replaceChildren(...nodes) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; for (const n of nodes) this.appendChild(n); }
-    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
-    dispatch(type, ev = {}) { const e = Object.assign({ type, target: this, preventDefault() {}, stopPropagation() {} }, ev); for (const fn of (this.listeners.get(type) || []).slice()) fn(e); return e; }
-    click() { if (!this.disabled) this.dispatch('click'); }
-    scrollIntoView() { this.scrolledIntoView += 1; }
-    findAll(pred, acc = []) { for (const c of this.children) { if (pred(c)) acc.push(c); c.findAll(pred, acc); } return acc; }
-    querySelectorAll(sel) { return sel.startsWith('.') ? this.findAll((n) => n.classList.contains(sel.slice(1))) : this.findAll((n) => n.tagName === sel.toUpperCase()); }
-  }
-  const doc = {
-    createElement: (tag) => new MiniNode(tag),
-    createTextNode: (t) => { const n = new MiniNode('#text'); n._text = String(t); return n; }
-  };
-  const ui = {
-    el(tag, attrs, ...children) {
-      const node = doc.createElement(tag);
-      if (attrs) {
-        for (const [k, v] of Object.entries(attrs)) {
-          if (v === null || v === undefined || v === false) continue;
-          if (k === 'className') node.className = v;
-          else if (k === 'text') node.textContent = String(v);
-          else if (k === 'dataset' && typeof v === 'object') Object.assign(node.dataset, v);
-          else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
-          else if (k === 'checked' || k === 'disabled' || k === 'selected' || k === 'readOnly') node[k] = Boolean(v);
-          else if (k === 'value') node.value = String(v);
-          else node.setAttribute(k, v === true ? '' : String(v));
-        }
-      }
-      for (const ch of children.flat()) {
-        if (ch === null || ch === undefined || ch === false) continue;
-        node.appendChild(typeof ch === 'string' || typeof ch === 'number' ? doc.createTextNode(String(ch)) : ch);
-      }
-      return node;
-    },
-    clear: (n) => n && n.replaceChildren(),
-    icon: (name) => ui.el('svg', { 'data-icon': name }),
-    formatTime: () => '오전 9:00',
-    formatShortDate: () => '12/24'
-  };
-  return { doc, ui };
-}
 
 function createMemoryStorage() {
   const map = new Map();
@@ -381,4 +310,33 @@ test('mock-features: 카드 4장, 소식 2개, 기능 6개, 읽지 못한 기능
   await api.features.seen((await api.features.news()).items[0].id);
   assert.equal((await api.features.news()).items[0].seen, true);
   for (const t of timers) clearTimeout(t);
+});
+
+test('설정 자동으로 가져오기: 목록이 없으면 숨고, 하나씩 켜며, 정책이 막은 것은 까닭을 보여 준다', async () => {
+  const { buildSyncCard } = require('../app/renderer/settings/settings-sync');
+  const { ui } = createMiniDom();
+  const wait = () => new Promise((r) => setTimeout(r, 5));
+  const makeCard = (id, title, desc, ...children) => ui.el('section', { id }, ui.el('h2', { text: title }), ...children);
+  const base = { kindLabel: '메일', everyMin: 10, lastAt: '', note: '' };
+  let items = [];
+  const calls = [];
+  const sync = { syncList: async () => ({ ok: true, items, errors: [] }), setSync: async (id, on) => { calls.push([id, on]); if (id === 'bad') return { ok: false, error: '안 돼' }; items = items.map((i) => (i.id === id ? { ...i, enabled: on } : i)); return { ok: true }; } };
+  assert.ok(buildSyncCard({ ui, sync }, makeCard).classList.contains('hidden'));
+
+  items = [{ ...base, id: 'mail', label: '받은 메일', enabled: false, allowed: true }, { ...base, id: 'chat', label: '메신저', enabled: false, allowed: false, note: '메신저는 팀 정책에서 허용해야 켤 수 있어.' }, { ...base, id: 'bad', label: '고장', enabled: false, allowed: true }];
+  const said = [];
+  const card = buildSyncCard({ ui, sync, toast: (m) => said.push(m) }, makeCard);
+  await wait();
+  assert.ok(!card.classList.contains('hidden'));
+  const toggles = () => card.querySelectorAll('.switch-input');
+  assert.deepEqual(toggles().map((x) => x.disabled), [false, true, false]);
+  assert.match(card.textContent, /팀 정책에서 허용/);
+  toggles()[0].checked = true; toggles()[0].dispatch('change');
+  await wait();
+  assert.match(card.textContent, /곧 처음으로/);
+  toggles()[2].checked = true; toggles()[2].dispatch('change');
+  await wait();
+  assert.equal(toggles()[2].checked, false, '실패하면 스위치를 되돌린다');
+  assert.deepEqual(said, ['안 돼']);
+  assert.deepEqual(calls, [['mail', true], ['bad', true]]);
 });

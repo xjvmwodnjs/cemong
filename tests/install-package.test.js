@@ -361,12 +361,18 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
     fs.mkdirSync(path.join(fakeRoot, 'eval', dir), { recursive: true });
     fs.writeFileSync(path.join(fakeRoot, 'eval', dir, 'private.json'), '{}');
   }
+  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', 'work/answers/C01.md', 'work/.snapshot/index.json', '.opencode/agents/worker.md', '.opencode/node_modules/x/y.js']) {
+    fs.mkdirSync(path.dirname(path.join(fakeRoot, file)), { recursive: true });
+    fs.writeFileSync(path.join(fakeRoot, file), '{}');
+  }
   const kit2 = path.join(tmp, 'dist-kit-2');
   buildKit({ root: fakeRoot, runtime: fakeRuntime, outDir: kit2 });
   assert.equal(fs.existsSync(path.join(kit2, 'eval', 'run.js')), true);
   assert.equal(fs.existsSync(path.join(kit2, 'eval.cmd')), true);
   assert.equal(fs.existsSync(path.join(kit2, 'eval', 'results')), false);
   assert.equal(fs.existsSync(path.join(kit2, 'eval', 'cases', 'local')), false);
+  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', '.opencode/agents/worker.md']) assert.ok(fs.existsSync(path.join(kit2, file)), file);
+  for (const file of ['work/answers', 'work/.snapshot', '.opencode/node_modules']) assert.ok(!fs.existsSync(path.join(kit2, file)), `${file}에는 개인 답이나 임시 파일이 있어 넣지 않는다`);
 
   // 6. 자기 폴더 되돌리기 스크립트에 UTF-8 코드페이지와 복원 안전장치가 포함된다.
   const script = buildSelfRollbackScript({

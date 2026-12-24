@@ -7,6 +7,8 @@ const FIELDS = { mail: ['title', 'text', 'from', 'at', 'url'], chat: ['title', '
 const KEYS = ['id', 'label', 'kind', 'from', 'args', 'everyMin', 'items', 'map', 'detail', 'limit', 'firstDays'];
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const PATH = /^[\w가-힣-]+(\.[\w가-힣-]+)*$/;
+// 기본값, 최소, 최대
+const LIMITS = { everyMin: [10, 3, 1440], limit: [20, 1, 100], firstDays: [1, 0, 14] };
 const TOOL = /^(api|db|mcp)_[A-Za-z0-9_-]{1,120}$/;
 
 function readRule(raw) {
@@ -25,12 +27,12 @@ function readRule(raw) {
     for (const k of needed) check(v[k], `${at}.${k}가 필요해.`);
     return v;
   };
-  const number = (v, base, min, max, at) => { check(v === undefined || (Number.isInteger(v) && v >= min && v <= max), `${at}은(는) ${min}~${max} 사이야.`); return v ?? base; };
+  const number = (v, at) => { const [base, min, max] = LIMITS[at]; check(v === undefined || (Number.isInteger(v) && v >= min && v <= max), `${at}은(는) ${min}~${max} 사이야.`); return v ?? base; };
   check(raw.items === undefined || PATH.test(raw.items), "items는 'data.messages'처럼 목록이 있는 자리야.");
   const rule = {
     id: raw.id, label: String(raw.label || raw.id).slice(0, 60), kind: raw.kind, from: raw.from, args: args(raw.args, 'args'), items: raw.items || '',
     map: map(raw.map, 'map', raw.kind === 'event' ? ['id', 'title', 'start'] : ['id']),
-    everyMin: number(raw.everyMin, 10, 3, 1440, 'everyMin'), limit: number(raw.limit, 20, 1, 100, 'limit'), firstDays: number(raw.firstDays, 1, 0, 14, 'firstDays'), detail: null
+    everyMin: number(raw.everyMin, 'everyMin'), limit: number(raw.limit, 'limit'), firstDays: number(raw.firstDays, 'firstDays'), detail: null
   };
   if (raw.detail !== undefined) {
     check(isObject(raw.detail) && TOOL.test(raw.detail.from || ''), 'detail.from에 한 건을 읽는 도구 이름을 적어 줘.');
@@ -57,4 +59,4 @@ function loadRules(files) {
 }
 
 const at = (value, path) => (path ? path.split('.').reduce((v, k) => (v !== null && typeof v === 'object' && Object.hasOwn(v, k) ? v[k] : undefined), value) : value);
-module.exports = { loadRules, readRule, at, KINDS };
+module.exports = { loadRules, readRule, at, KINDS, FIELDS, PATH, TOOL, LIMITS };
