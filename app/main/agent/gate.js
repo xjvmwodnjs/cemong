@@ -1,6 +1,7 @@
 'use strict';
 // 승인 문지기. LLM 바깥에서 코드로만 판단한다. 사람이 본 내용과 실행되는 내용은 같은 (얼린) 인자다.
 const crypto = require('node:crypto');
+const { createKnown } = require('./known');
 const NO_APPROVAL = new Set(['read', 'personal']);
 // 남이 쓴 글(메일 등)을 읽은 뒤에는 기억이나 완료 표시도 물어본다. 글 속 지시가 몰래 바꾸는 것을 막기 위해서다.
 const plain = (tool, args) => ({ title: `${tool.label || tool.name}, 해도 될까?`, body: Object.values(args).join('\n') });
@@ -12,6 +13,7 @@ function deepFreeze(o) {
 
 function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
   const waiting = new Map();
+  const known = createKnown();
   const sessionAllowed = new Set(); // "이번 대화 동안" 허용한 것: session|tool
 
   function finish(id, decision) {
@@ -40,6 +42,9 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
       // 사람이 본 대상(창, 폴더, 저장 위치)을 여기 묶어 둔다. run은 이것과 다르면 멈춰야 한다.
       ctx.approved = deepFreeze(view.bind ?? null);
       if (ctx.signal?.aborted) return false;
+      // 조회만 하는 사내 연결은, 넘기는 값이 사용자의 말이나 그 서버가 준 글에서 온 것이면 묻지 않는다(목록 → 본문처럼 당연한 흐름).
+      if (tool.risk === 'read' && tool.source && known.covers(ctx.session, tool, args)) return true;
+      if (ctx.unattended && !ctx.watched) return false; // 볼 사람이 없는 카드를 띄우고 기다리지 않는다
       const id = crypto.randomUUID();
       return new Promise((resolve) => {
         const onAbort = () => finish(id, 'deny');
@@ -52,10 +57,11 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
         send(card);
       });
     },
+    learn: known.learn,
     respond: finish,
     pending: () => waiting.size,
     cards: () => [...waiting.values()].map((w) => w.card), // 대화창을 닫았다 열어도 다시 보여주려고
-    clearSession(session) { for (const k of sessionAllowed) if (k.startsWith(`${session}|`)) sessionAllowed.delete(k); }
+    clearSession(session) { known.forget(session); for (const k of sessionAllowed) if (session === undefined || k.startsWith(`${session}|`)) sessionAllowed.delete(k); }
   };
 }
 module.exports = { createGate };

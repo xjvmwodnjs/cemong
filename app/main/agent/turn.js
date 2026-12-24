@@ -8,6 +8,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
   let didWork = false;
   let count = 0;
+  if (ctx.asked) gate.learn?.(ctx.session, '', ctx.asked);
 
   async function execute(call) {
     const tool = registry.get(call.name);
@@ -26,6 +27,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {
         report('denied', '안 하기로 했어');
+        if (ctx.unattended && !ctx.watched) return { ok: false, verified: false, denied: true, summary: '사용자가 보고 있지 않아, 읽은 자료에서 뽑은 값으로는 사내 서버에 물을 수 없다. 지금까지 찾은 내용으로 답하고, 이것은 확인하지 못했다고 적을 것.' };
         return { ok: false, verified: false, denied: true, summary: '사용자가 승인 카드에서 안 하겠다고 눌렀다. 오류나 중복이 아니다. 다른 이유를 지어내지 말고, 안 했다고만 짧게 답할 것. 다시 시도하지 말 것.' };
       }
       ctx.signal.throwIfAborted();
@@ -35,6 +37,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const result = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: r.data };
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
       if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
+      if (tool.source && result.data) gate.learn?.(ctx.session, tool.source, typeof result.data === 'string' ? result.data : JSON.stringify(result.data));
       report(!result.ok ? 'failed' : result.verified ? 'done' : 'sent', result.summary);
       return result;
     } catch (e) {

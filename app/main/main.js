@@ -295,7 +295,7 @@ function start() {
       }
     },
     wipeData() {
-      agent.stop();
+      agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
       store.wipe();
       bubble.reset();

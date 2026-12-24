@@ -42,7 +42,7 @@ function registerIpc(d) {
   // 대화
   on('chat:send', ({ text, session = 'main', feedIds, clip }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
-    if (typeof session !== 'string' || !session.trim() || session.length > 120) return { ok: false, error: '대화 이름을 확인해 줘.' };
+    if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
       Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
       return { ok: false, error: '자료는 열 개까지 붙일 수 있어. 골라서 다시 보내줘.' };

@@ -10,9 +10,11 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
   for (const e of loaded.errors) console.error('[feature]', e.id, e.reason);
 
   // 스스로 찾아보기. 대화창의 대화와 섞이지 않게 따로 열고, 끝나면 흔적을 지운다. 사용자가 말을 걸면 물러났다가 나중에 다시 한다.
-  async function look({ ask, feature, signal }) {
+  // watched: 사람이 버튼을 눌러 시작한 것. 바꾸는 일은 똑같이 못 하지만, 승인이 필요한 조회는 물어볼 수 있다.
+  async function look({ ask, feature, signal, watched = false }) {
     const session = `feature:${feature}`;
-    const entry = agent.launch({ text: ask, session, unattended: true, send() {} });
+    if (!agent.busy()) gate.clearSession(session); // 도는 중이면 아래에서 거절되고, 앞의 것이 쓰던 근거는 남겨 둔다
+    const entry = agent.launch({ text: ask, session, unattended: true, watched, send() {} });
     if (!entry.ok) return { ok: false, code: 'busy', error: entry.error };
     const halt = () => agent.stopBackground(entry);
     signal?.addEventListener('abort', halt, { once: true });
@@ -20,6 +22,7 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
     signal?.removeEventListener('abort', halt);
     store.chat.clear(session);
     agent.forget(session);
+    gate.clearSession(session);
     if (r.stopped) return { ok: false, code: 'busy', error: '대화하는 동안 잠깐 멈췄어.' };
     return r.ok && r.content ? { ok: true, text: r.content } : { ok: false, code: 'failed', error: r.error || '답을 못 만들었어.' };
   }

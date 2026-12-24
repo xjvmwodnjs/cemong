@@ -54,7 +54,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
       box: createBox({ store, feature: f.id, now, on }),
       me: getConfig().user.id, polite: isPolite(getConfig()), name: getConfig().user.name || '', nickname: getConfig().user.nickname || getConfig().user.name || '',
       speak: (pair, values) => choose(getConfig(), pair, values),
-      ai: createAi({ feature: f.id, getClient, look: (...args) => { saw(); return look(...args); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && on() }),
+      ai: createAi({ feature: f.id, getClient, look: (o) => { saw(); return look({ ...o, watched: mode === 'press' }); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && on() }),
       todos: {
         list: need('todo', (o) => store.todos.list(o), []), get: need('todo', (id) => store.todos.get(id), null),
         add: guard((t) => { const made = store.todos.add(t); todoChanged(); bus.emit('todo_added'); return made; }),
@@ -144,7 +144,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
   const host = {
     // 대화에서 AI가 부를 도구. 읽기 도구는 아무것도 바꾸지 못한다.
     tools: () => features.filter(enabled).flatMap((f) => (f.tools || []).map((t) => ({
-      ...t, capability: 'features',
+      ...t, capability: 'features', source: undefined,
       ...(t.preview ? { preview: (args, c) => t.preview(args, context(f, 'tool', { extra: { signal: c.signal, session: c.session } })) } : {}),
       run: async (args, c) => {
         let outside = false;

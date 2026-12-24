@@ -14,11 +14,12 @@ function snippet(text, query, size = 700) {
 module.exports = [
   {
     name: 'feed_search', label: '먹은 자료 찾기', risk: 'read', pose: 'search', capability: 'feed',
-    description: '사용자가 먹인 자료와 자동으로 들어온 메일·문서·대화 글에서 찾는다. 받은 메일을 물으면 이것을 먼저 쓴다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료 목록을 준다.',
+    description: '사용자가 먹인 자료와 자동으로 들어온 메일·문서·대화 글에서 찾는다. 받은 메일을 물으면 이것을 먼저 쓴다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료를 앞부분만 준다.',
     parameters: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } } },
     async run(args, { store }) {
-      const limit = Math.min(10, Math.max(1, args.limit || 5));
       const words = String(args.query || '').split(/\s+/).filter(Boolean).slice(0, 5);
+      // 최근 것을 훑어볼 때는 짧게 많이, 찾을 때는 길게 조금.
+      const limit = words.length ? Math.min(10, Math.max(1, args.limit || 5)) : Math.min(20, Math.max(1, args.limit || 12));
       const found = new Map();
       for (const q of [words.join(' '), ...(words.length > 1 ? words : [])]) {
         for (const f of store.feeds.list({ limit, query: q })) if (found.size < limit) found.set(f.id, f);
@@ -27,7 +28,7 @@ module.exports = [
       return {
         ok: true, verified: true,
         summary: items.length ? `자료 ${items.length}개를 찾았어: ${items.slice(0, 3).map((f) => f.title).join(', ')}` : '맞는 자료가 없어.',
-        data: items.map((f) => wrap(f, snippet(store.feeds.get(f.id).text, args.query || ''))).join('\n')
+        data: !items.length && words.length ? '이 낱말이 든 자료는 없다. 검색어를 비우고 한 번 더 부르면 최근 자료를 볼 수 있다. 그래도 없으면 못 찾았다고 말할 것.' : items.map((f) => wrap(f, snippet(store.feeds.get(f.id).text, args.query || '', words.length ? 700 : 300))).join('\n')
       };
     }
   },

@@ -252,7 +252,7 @@ function createIntegrations({
     };
     return {
       name, label, description: tool.description, risk: tool.risk, capability: 'connections', parameters: tool.parameters,
-      confirmAfterReading: true,
+      confirmAfterReading: true, source: `${e.id}:${e.fingerprint}`, // 주소가 바뀌면 다른 서버로 친다
       preview: (args) => ({ title: label + ', 실행할까?', body: [e.target, '도구 ' + tool.name, JSON.stringify(args, null, 2)].join('\n'), bind }),
       async run(args, ctx) {
         const life = state.life;

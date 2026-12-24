@@ -22,7 +22,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
 | 직접 API(예비 연결) | `engine.kind`가 `api`일 때 | 정책이 정한 사내 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/netGuard.js`, `app/main/main.js` |
-| 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번(읽기 도구는 읽은 뒤 확인) | `app/main/integrations/index.js`, `specs/tools.json` |
+| 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번. 조회 도구는 남이 쓴 글을 읽은 뒤에, 넘기는 값이 사용자의 말이나 그 서버가 준 글이 아닐 때만 | `app/main/integrations/index.js`, `specs/tools.json` |
 | 자동 가져오기(메일·일정·메신저) | 사용자가 항목을 하나씩 켰을 때 정해진 간격으로 | 연결에 적힌 사내 서버 → 내 PC | 켤 때 한 번. 메신저는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있음 | `app/main/sync/index.js`, `tests/sync.test.js` |
 | 비서 기능의 AI 호출 | 켜 둔 기능의 때가 됐을 때(하루 상한 있음) | 내 PC의 OpenCode → 허용된 사내 AI | 없음. 읽기 도구만 쓰고 아무것도 바꾸지 못함 | `app/main/features/host.js`, `tests/features.test.js` |
 | 회사 계정 로그인(OAuth) | 사용자가 로그인 단추를 눌렀을 때 | 기본 브라우저 → 허용된 인증 서버(원격 MCP·REST API) | 단추 클릭, 다른 주소면 주소 동의 추가 | `app/main/integrations/login.js`, `app/main/integrations/oauth.js` |
@@ -65,12 +65,13 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | external | 항상 매번 | 2 | 팀 지식 공유, 팀 이슈 공유 |
 | control | 항상 매번 | 1 | PC 도와주기(클릭·입력·앱 열기) |
 
-동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 읽은 뒤 확인, write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
+동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
 
 승인 장치의 작동 원칙(`app/main/agent/gate.js`):
 
 - 승인 카드에 실제 실행될 인자를 그대로 보여 줍니다. 카드에 보인 인자는 얼려서(freeze) 실행에 쓰입니다.
 - 10분 동안 답이 없으면 안 하는 쪽으로 닫고, 대화를 멈추면 승인도 취소됩니다.
+- 예약처럼 볼 사람이 없는 대화에서는 승인 카드를 띄우지 않고 그 자리에서 거절합니다.
 - "이번 대화 동안" 허용은 sensitive 분류에서만 가능하고, 화면이 잘못 보내는 값으로는 위험한 일을 통째로 허용할 수 없습니다.
 - 도구는 기능(capabilities) 단위로 끌 수 있고, 클립보드·창·파일·PC 조작은 기본 꺼짐입니다(`specs/policy.schema.json`).
 - PC 조작은 `off`가 기본이며 안내-only·앱 열기까지·직접 조작의 단계 모드가 있고, 입력 직전에 승인한 창인지 다시 확인합니다(`app/main/computer/index.js`, `app/main/computer/modes.js`).
