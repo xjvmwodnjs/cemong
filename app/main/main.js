@@ -50,6 +50,7 @@ const SMOKE = process.argv.includes('--smoke');
 const DOCTOR = process.argv.includes('--doctor');
 const INSTALL = process.argv.includes('--install');
 const ROLLBACK = process.argv.includes('--rollback');
+const TRY = process.argv.find((a) => a.startsWith('--try='));
 const POLICY_BLOCKED = '정책 파일(policy.json)에 오류가 있어서 AI를 꺼 뒀어. 파일을 고치거나 지운 뒤 CE몽을 다시 켜줘.';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -96,7 +97,7 @@ else if (DOCTOR) app.whenReady().then(() => require('./demo').runDoctor({ app, s
   try { fs.rmSync(doctorTempDir, { recursive: true, force: true }); } catch {}
   app.exit(1);
 });
-else if (!app.requestSingleInstanceLock()) app.quit();
+else if (!app.requestSingleInstanceLock()) { if (TRY) { console.log('CE몽이 켜져 있어. 트레이에서 끈 뒤 다시 해 줘.'); app.exit(1); } else app.quit(); }
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
 
 function start() {
@@ -361,7 +362,7 @@ function start() {
   const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
   let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
-  if (!SMOKE) {
+  if (!SMOKE && !TRY) {
     scheduler.start();
     setTimeout(checkUpdate, 20000);
     setTimeout(() => features.emit('app_start'), 15000);
@@ -394,5 +395,6 @@ function start() {
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY.slice(6) });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }

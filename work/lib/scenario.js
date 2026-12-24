@@ -28,7 +28,8 @@ function createWorld(features, given = {}) {
   const answers = [...listOf(given.ai)];
   const bus = createBus();
   let host = null;
-  const store = openStore(':memory:', { now, onTodoDone: (todo) => host?.emit('todo_done', { todo }) });
+  let begun = false; // 처음 상황을 채우는 동안에는 사건이 일어난 것으로 치지 않는다.
+  const store = openStore(':memory:', { now, onTodoDone: (todo) => { if (begun) host.emit('todo_done', { todo }); } });
   const memory = createMemory({ store, now });
   let approve = true;
   const gate = createGate({ bus, send: (e) => { if (e.type === 'approval') { log.approvals.push(e); gate.respond(e.id, approve ? 'once' : 'deny'); } } });
@@ -58,6 +59,7 @@ function createWorld(features, given = {}) {
   for (const f of given.feeds || []) addFeed(f);
   for (const t of given.todos || []) addTodo(t);
   for (const m of given.memories || []) memory.save(m);
+  begun = true;
   return { config, store, host, log, registry, gate, bus, memory, now, addFeed, addTodo, answers,
     set clock(d) { clock = d; }, get clock() { return clock; }, set approve(v) { approve = v; },
     close: () => { host.close(); store.close(); } };

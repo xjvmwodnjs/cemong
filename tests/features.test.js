@@ -38,6 +38,20 @@ test('AI는 ai: true인 규칙과 버튼에서만, 하루 상한까지만 부른
   assert.deepEqual(seen.map((r) => r.code || r.text), ['not_allowed', '하나', 'budget']);
 });
 
+test('사건 바로 뒤에 겹친 시각 규칙도 빠뜨리지 않고, 카드 없는 알림의 버튼은 소식에서도 눌린다', async (t) => {
+  const ran = [];
+  const w = world(t, [feature({ rules: [
+    { id: 'a', when: { event: 'app_start' }, run: () => { ran.push('a'); } },
+    { id: 'b', when: { every: 5 }, run: () => { ran.push('b'); return { text: '할까?', buttons: [{ id: 'go', label: '응' }] }; } }
+  ], actions: { go: () => ({ text: '했어' }) } })]);
+  w.host.emit('came_back');
+  w.host.emit('app_start');
+  w.host.tick();
+  await w.host.idle();
+  assert.deepEqual(ran, ['a', 'b']);
+  assert.deepEqual(w.host.news()[0].card.buttons.map((b) => b.id), ['go']);
+});
+
 test('방해 금지 중에는 말하지 않고 소식으로 남기며, 한 기능의 고장은 다른 기능을 막지 않는다', async (t) => {
   const lines = quiet(t);
   const bad = checkFeature({ id: 'bad', label: '고장', about: 'x', on: true, needs: [], rules: [{ id: 'r', when: { event: 'app_start' }, run() { throw new Error('펑'); } }] }, 'bad');

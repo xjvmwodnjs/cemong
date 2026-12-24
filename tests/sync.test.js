@@ -96,3 +96,18 @@ test('잘못 적은 수집은 어디가 틀렸는지 알려 준다', async (t) =
   assert.deepEqual(s.sync.list().errors.map((e) => e.id), ['bad']);
   assert.match((await s.sync.poll()).errors[0], /목록을 못 찾았어/);
 });
+
+test('미리보기는 저장하지 않고 어느 칸이 비었는지 알려 준다', async (t) => {
+  const s = setup(t, [MAIL, { ...MAIL, id: 'wrong', map: { ...MAIL.map, id: 'no' } }, { ...MAIL, id: 'place', items: 'data.list' }], { on: [], read: (name, args) => (name === 'api_mail_list' ? mails(3) : { ok: true, value: { body: `본문 ${args.mailId}` } }) });
+  const good = await s.sync.preview('inbox');
+  assert.equal(good.ok, true);
+  assert.equal(good.total, 3);
+  assert.ok(good.fields.every((f) => f.filled === 1), '본문은 한 건만 열어 본다');
+  assert.match(s.calls[0].args.since, /^2026-12-23T/, '아직 켜지 않았어도 처음 읽을 때의 시각을 넣는다');
+  assert.equal(s.store.feeds.list({}).length, 0);
+  const wrong = await s.sync.preview('wrong');
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.looked, 0);
+  assert.match((await s.sync.preview('place')).error, /data\.list/);
+  assert.match((await s.sync.preview('none')).error, /inbox/);
+});

@@ -1,0 +1,21 @@
+{
+ "kind": "connect",
+ "needs": [],
+ "id": "C10",
+ "title": "메일 파일 형식 맞추기",
+ "size": "M",
+ "order": 110,
+ "human": ["메일 앱에서 저장한 메일 파일의 확장자는?","내용을 지운 예시 파일은 어디 있어? (이름, 주소, 본문을 바꾼 것)"],
+ "why": "메일 API가 없어도 메일을 끌어다 놓거나 폴더에 저장하면 읽을 수 있어야 한다.",
+ "result": "회사 메일 파일을 끌어다 놓으면 제목, 보낸 사람, 본문이 맞게 나온다.",
+ "files": ["policy.json","app/main/ingest/**","tests/mime.test.js","tests/fixtures/**"],
+ "read": ["app/main/ingest/mime.js","tests/mime.test.js"],
+ "steps": [
+  "policy.json의 defaults.mail.extensions에 확장자를 더하고, 예시 파일을 사람에게 끌어다 놓아 보게 한다. 잘 나오면 여기서 끝이다.",
+  "안 나오면 그 모양을 지어낸 내용으로 줄여 tests/mime.test.js에 먼저 시험을 만든다.",
+  "ingest/mime.js에서 못 읽는 부분만 고친다."
+ ],
+ "commands": [{"name":"확장자를 적었나","args":["work/lib/expect.js","policy","defaults.mail.extensions"]}],
+ "rules": ["예시 파일의 진짜 내용을 시험에 넣지 않는다.","원본 파일은 고치거나 옮기지 않는다."],
+ "verify": ["진짜 메일 파일 세 개로 제목, 보낸 사람, 본문, 첨부 이름을 본다."]
+}

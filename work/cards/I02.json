@@ -1,0 +1,24 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I02",
+ "title": "바로 답하는 말 늘리기",
+ "size": "S",
+ "order": 202,
+ "human": ["AI를 기다리지 않고 바로 답했으면 하는 짧은 말 10개는? (예: \"내일 할 일\", \"이번 주 회의\")"],
+ "why": "AI를 부르지 않고 답하면 1초도 안 걸린다. 자주 하는 말일수록 차이가 크다.",
+ "result": "정해 둔 짧은 말에는 바로 답하고, 조금이라도 다른 뜻이 섞이면 AI에게 넘긴다.",
+ "files": ["app/main/agent/instant.js","app/main/agent/instant/**","tests/instant.test.js"],
+ "read": ["app/main/agent/instant.js","tests/instant.test.js"],
+ "steps": [
+  "말마다 \"바로 답해야 하는 말\" 3개와 \"AI에게 넘겨야 하는 비슷한 말\" 3개를 tests/instant.test.js에 적는다.",
+  "지금 있는 규칙과 같은 모양으로 더한다."
+ ],
+ "commands": [{"name":"바로 답하기 시험","args":["--test","tests/instant.test.js"]}],
+ "rules": [
+  "바라는 동작을 시험으로 먼저 적고, 그 시험이 실패하는 것을 본 뒤 코드를 고친다.",
+  "헷갈리면 넘긴다. 틀린 답을 빨리 하는 것이 가장 나쁘다.",
+  "무엇을 지우거나 밖으로 보내는 말은 바로 처리하지 않는다."
+ ],
+ "verify": ["말투를 바꿔 가며 다섯 번씩 물어본다."]
+}

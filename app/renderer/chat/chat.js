@@ -61,26 +61,22 @@
     requestAnimationFrame(() => { chatScroll.scrollTop = chatScroll.scrollHeight; });
   }
 
-  function closeTodayDrawer() {
-    todayDrawer.classList.add('hidden');
-    btnToggleToday.classList.remove('is-active');
-    btnToggleToday.setAttribute('aria-pressed', 'false');
+  function setTodayDrawer(open) {
+    todayDrawer.classList.toggle('hidden', !open);
+    btnToggleToday.classList.toggle('is-active', open);
+    btnToggleToday.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (open) { todayCtrl.refresh(); featuresCtrl.refresh(); }
   }
-
+  const closeTodayDrawer = () => setTodayDrawer(false);
+  function openTodayDrawer(toggle) {
+    switchTab('chat');
+    if (messageList.childElementCount === 0) { chatScroll.scrollTop = 0; todayCtrl.refresh(); featuresCtrl.refresh(); return; }
+    setTodayDrawer(toggle ? todayDrawer.classList.contains('hidden') : true);
+  }
   function syncEmptyState() {
     const empty = messageList.childElementCount === 0;
     emptyState.classList.toggle('hidden', !empty);
-    if (empty) closeTodayDrawer();
-  }
-
-  function toggleTodayDrawer() {
-    switchTab('chat');
-    if (messageList.childElementCount === 0) { chatScroll.scrollTop = 0; todayCtrl.refresh(); return; }
-    const opening = todayDrawer.classList.contains('hidden');
-    todayDrawer.classList.toggle('hidden', !opening);
-    btnToggleToday.classList.toggle('is-active', opening);
-    btnToggleToday.setAttribute('aria-pressed', opening ? 'true' : 'false');
-    if (opening) todayCtrl.refresh();
+    if (empty) { closeTodayDrawer(); featuresCtrl.refresh(); }
   }
 
   function syncComposerButtons() {
@@ -137,11 +133,17 @@
   }
 
   const todayCtrl = window.CEmongChatToday.createTodayController({
-    api: api, ui: ui, emptySlot: emptyTodaySlot, drawerSlot: todayDrawer,
+    api: api, ui: ui, emptySlot: emptyTodaySlot, drawerSlot: $('drawerTodaySlot'),
     onCare: syncMascotStage, onCloseDrawer: closeTodayDrawer,
     onOpenTodos: () => { closeTodayDrawer(); switchTab('todos'); },
     onTodosChanged: () => tabsCtrl.refreshTodos(),
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
+  });
+
+  const featuresCtrl = window.CEmongChatFeatures.createFeaturesController({
+    api: api, ui: ui, card: window.CEmongCard, emptySlot: $('emptyFeaturesSlot'), drawerSlot: $('drawerFeaturesSlot'),
+    todayBtn: btnToggleToday, isEmptyVisible: () => !emptyState.classList.contains('hidden'),
+    isDrawerOpen: () => !todayDrawer.classList.contains('hidden'), onOpenDrawer: () => openTodayDrawer(false)
   });
 
   const helpCtrl = window.CEmongChatHelp.createHelpController({
@@ -328,7 +330,7 @@
     });
   });
 
-  btnToggleToday.addEventListener('click', toggleTodayDrawer);
+  btnToggleToday.addEventListener('click', () => openTodayDrawer(true));
   btnHelp.addEventListener('click', () => helpCtrl.toggle());
   $('btnOpenTeam').addEventListener('click', () => api && api.app && api.app.open('team'));
   $('btnOpenSettings').addEventListener('click', () => api && api.app && api.app.open('settings'));
@@ -356,7 +358,7 @@
     userScrolledUp = (chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight) > NEAR_BOTTOM_PX;
     if (!userScrolledUp) btnNewReply.classList.add('hidden');
   });
-  window.addEventListener('focus', () => { prepareBrain(); todayCtrl.refresh(); });
+  window.addEventListener('focus', () => { prepareBrain(); todayCtrl.refresh(); featuresCtrl.refresh(); });
 
   if (api && api.on) {
     api.on('pet:state', (p) => { if (p && p.state) { miniPet.setState(p.state); if (!isStreaming) petStatusText.textContent = formatPetStatus(p.state); } });
@@ -387,6 +389,7 @@
   loadSettingsAndPack().catch(() => {});
   loadHistory();
   todayCtrl.refresh();
+  featuresCtrl.refresh();
   syncEmptyState();
   syncComposerButtons();
 })();

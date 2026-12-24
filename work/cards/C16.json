@@ -1,0 +1,26 @@
+{
+ "kind": "connect",
+ "needs": ["C01","C02","C03"],
+ "id": "C16",
+ "title": "배포본 만들기",
+ "size": "M",
+ "order": 116,
+ "human": [
+  "실행 파일에 회사 서명을 하는 방법은? (없으면 \"없음\")",
+  "보안 담당이 docs/SECURITY.md를 보고 낸 답은? (누가, 언제)",
+  "먼저 써 볼 사람 2~3명은?"
+ ],
+ "why": "개발 폴더가 아니라 설치할 수 있는 묶음으로 나눠야 업데이트와 되돌리기가 된다.",
+ "result": "받은 사람은 install.cmd 하나로 설치하고, 문제가 있으면 rollback.cmd로 되돌린다.",
+ "files": ["policy.json","connections.json"],
+ "read": ["docs/DEPLOY.md","docs/LANDING.md 2절"],
+ "steps": [
+  "landing.cmd --ai 를 돌려 막힌 곳이 없는지 본다.",
+  "사람에게 부탁한다: landing-report.md의 \"사람이 확인할 일\"에 이름과 날짜를 적는다.",
+  "서명 방법이 있으면 docs/DEPLOY.md 2절대로 CEMONG_SIGN_CMD를 정하고 build.cmd를 돌린다.",
+  "dist의 묶음을 다른 PC에서 설치하고, 지우고, 되돌려 본다."
+ ],
+ "commands": [{"name":"전체 점검","args":["scripts/landing.js","--only=files,opencode,team,links"]}],
+ "rules": ["확인하지 않은 것을 확인했다고 적지 않는다.","사람이 말하기 전에는 배포 폴더에 올리지 않는다."],
+ "verify": ["새 PC에서 5분 안에 첫 대화까지 간다."]
+}
