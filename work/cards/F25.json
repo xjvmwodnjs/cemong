@@ -1,0 +1,63 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F25",
+ "title": "처음 온 사람 길잡이",
+ "feature": "welcome",
+ "size": "S",
+ "order": 25,
+ "why": "처음 켜면 무엇을 할 수 있는지 몰라 한두 번 쓰고 끈다.",
+ "result": "처음 일주일 동안 해볼 만한 것 다섯 가지가 카드로 보이고, 해 본 것은 체크된다. 다 하면 사라진다.",
+ "make": {
+  "about": "처음 일주일 동안 CE몽과 친해지는 다섯 가지를 알려줘.",
+  "on": true,
+  "needs": [],
+  "box": {"state":"{ id: \"me\", start: 처음 본 날(YYYY-MM-DD), done: 직접 체크한 id 목록, closed: true/false }"},
+  "rules": [
+   {"id":"begin","when":{"event":"app_start"},"does":"상자 state에 \"me\"가 없으면 start를 오늘로 적는다. 언제나 null(말하지 않는다)."}
+  ],
+  "cards": [
+   {"id":"steps","order":5,"does":"state가 없거나, closed이거나, 시작한 지 7일이 지났거나, 다섯 가지를 모두 했으면 null. 아니면 다섯 가지 목록. 한 것은 tone good, 안 한 것에는 버튼 하나. 카드 버튼에 그만 볼래(close). text에 몇 가지 했는지."}
+  ],
+  "actions": {"check":"value로 받은 id를 done에 더하고(같은 것은 한 번만) 남은 목록을 card로 돌려준다. 다 했으면 축하하는 text만.","close":"closed를 true로 적고 언제든 물어보라고 text로 말한다."}
+ },
+ "rules": [
+  "다섯 가지: todo(할 일 하나 적기: 할 일이 하나라도 있으면 한 것), feed(메일이나 글 먹이기: 자료가 하나라도 있으면 한 것), ask(물어보기: 버튼은 ask로 \"나 뭐부터 하면 좋을까?\"), routine(예약 맡기기: 버튼은 ask로 \"평일 아침 9시마다 오늘 할 일 알려줘\"), pat(쓰다듬어 주기: 버튼 check).",
+  "ask와 routine은 버튼을 눌러도 했는지 알 수 없으므로 항목에 해봤어(check) 버튼도 함께 둔다. 항목마다 버튼은 두 개까지.",
+  "재촉하지 않는다. 말풍선을 띄우지 않는다."
+ ],
+ "tests": [
+  { "name": "처음 켜면 다섯 가지가 보이고 이미 한 것은 체크되어 있다",
+   "given": {"now":"2026-12-24T09:00","todos":[{"title":"회신"}]},
+   "do": [
+    {"card":"steps","expect":{"card":false}},
+    {"event":"app_start","expect":{"silent":true}},
+    {"card":"steps","expect":{"items":5,"text":"1"}}
+   ] },
+  { "name": "직접 체크하고, 두 번 눌러도 한 번만 센다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"event":"app_start"},
+    {"card":"steps"},
+    {"press":"check","item":"쓰다듬","expect":{"ok":true,"card":true,"text":"1"}},
+    {"card":"steps","expect":{"items":5,"text":"1"}}
+   ] },
+  { "name": "7일이 지나면 조용히 사라진다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"event":"app_start"},
+    {"at":"2027-01-01T09:00","expect":{"silent":true}},
+    {"event":"app_start"},
+    {"card":"steps","expect":{"card":false}}
+   ] },
+  { "name": "그만 본다고 하면 다시 나오지 않는다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"event":"app_start"},
+    {"card":"steps"},
+    {"press":"close","expect":{"ok":true}},
+    {"event":"app_start"},
+    {"card":"steps","expect":{"card":false}}
+   ] }
+ ]
+}
