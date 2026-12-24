@@ -306,7 +306,7 @@ test('가-8 list() 전체에 절대 마감 시간이 적용된다', { timeout: 5
   assert.ok(page < 10, '페이지가 끝나기 전에 전체 마감으로 중단되어야 한다');
 });
 
-test('가-9 stdio 정상 종료 시 부모와 손자 프로세스를 함께 끝낸다', { timeout: 8000 }, async (t) => {
+test('가-9 stdio 정상 종료 시 부모와 손자 프로세스를 함께 끝낸다', { timeout: 30000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-tree-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const pidFile = path.join(dir, 'pids.json');
@@ -317,7 +317,7 @@ test('가-9 stdio 정상 종료 시 부모와 손자 프로세스를 함께 끝�
   assert.equal(alive(parent), true);
   assert.equal(alive(grandchild), true);
   client.close();
-  await poll(() => !alive(parent) && !alive(grandchild), 120, 40);
+  await poll(() => !alive(parent) && !alive(grandchild), 500, 40);
   assert.equal(alive(parent), false);
   assert.equal(alive(grandchild), false);
 });

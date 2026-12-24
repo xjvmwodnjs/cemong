@@ -7,6 +7,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { createMiniDom } = require('./helpers/minidom');
 
+// 바쁜 PC에서도 맞게, 정한 시간 대신 화면이 바뀔 때까지 기다린다.
+const until = async (check) => { for (let i = 0; i < 400 && !check(); i += 1) await new Promise((r) => setTimeout(r, 10)); };
+
 const ROOT = path.resolve(__dirname, '..');
 
 function createMemoryStorage() {
@@ -198,12 +201,12 @@ test('대화창 기능: 버튼 결과를 보는 동안에는 목록이 새로고
   const featMod = require('../app/renderer/chat/chat-features');
   const { ui, doc } = createMiniDom();
   const emptySlot = doc.createElement('div');
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const shows = (rx, yes = true) => until(() => rx.test(emptySlot.textContent) === yes);
   let items = [{ feature: 'f1', order: 1, title: '회의록', buttons: [{ id: 'make', label: '정리' }, { id: 'note', label: '추가' }] }];
   let finish = null;
   const press = (p) => p.button === 'note' ? Promise.resolve({ ok: true, text: '추가했어' }) : new Promise((r) => { finish = r; });
   const api = { features: { cards: async () => ({ ok: true, items }), news: async () => ({ ok: true, items: [] }), press } };
-  const ctrl = featMod.createFeaturesController({ api, ui, card: cardMod, storage: createMemoryStorage(), debounceMs: 5, noteMs: 40, emptySlot, isEmptyVisible: () => true, isDrawerOpen: () => false });
+  const ctrl = featMod.createFeaturesController({ api, ui, card: cardMod, storage: createMemoryStorage(), debounceMs: 5, noteMs: 400, emptySlot, isEmptyVisible: () => true, isDrawerOpen: () => false });
   await ctrl.refresh();
   const btns = () => emptySlot.querySelectorAll('.fcard-btn');
 
@@ -212,20 +215,20 @@ test('대화창 기능: 버튼 결과를 보는 동안에는 목록이 새로고
   await ctrl.refresh();
   assert.match(emptySlot.textContent, /하는 중/, '기다리는 카드는 목록에서 빠져도 남는다');
   finish({ ok: true, card: { title: '회의록 초안', text: '결정한 것' } });
-  await wait(15);
+  await shows(/결정한 것/);
   await ctrl.refresh();
   assert.match(emptySlot.textContent, /결정한 것/);
 
   items = [{ feature: 'f1', order: 1, title: '회의록', buttons: [{ id: 'make', label: '정리' }, { id: 'note', label: '추가' }] }];
   emptySlot.querySelectorAll('.fcard-back-btn')[0].click();
-  await wait(15);
+  await until(() => btns().length === 2);
   assert.doesNotMatch(emptySlot.textContent, /결정한 것/, '닫으면 원래 카드로 돌아간다');
 
   btns()[1].click();
-  await wait(10);
+  await shows(/추가했어/);
   await ctrl.refresh();
   assert.match(emptySlot.textContent, /추가했어/, '한 줄 안내는 읽을 동안 남는다');
-  await wait(60);
+  await shows(/추가했어/, false);
   assert.doesNotMatch(emptySlot.textContent, /추가했어/);
   ctrl.destroy();
 });

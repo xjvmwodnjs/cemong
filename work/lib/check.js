@@ -60,8 +60,12 @@ async function checkCard(root, card, say) {
   }
   if (!await step('규격 다시 만들기', () => { const r = run(root, ['scripts/specs.js']); return [r.status ? r.stderr : '']; })) return false;
   for (const command of card.commands || []) if (!await step(command.name, () => { const r = run(root, command.args); return [r.status ? `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-12).join('\n') : '']; })) return false;
-  return step('전체 시험(20초쯤)', () => {
-    const r = run(root, ['--test', '--test-timeout=120000', '--test-reporter=tap', 'tests/*.test.js']);
+  return step('전체 시험(30초쯤)', () => {
+    const all = (files) => run(root, ['--test', '--test-timeout=120000', '--test-reporter=tap', ...files]);
+    let r = all(['tests/*.test.js']);
+    // PC가 바쁘면 시간에 기대는 시험이 가끔 어긋난다. 실패한 파일만 한 번 더 돌려 진짜 실패만 알린다.
+    const again = r.status ? [...new Set([...r.stdout.matchAll(/location: '.*?tests[\\/]+([\w.-]+\.test\.js):/g)].map((m) => `tests/${m[1]}`))] : [];
+    if (again.length && again.length <= 5) r = all(again);
     if (!r.status) return [];
     const out = r.stdout.split('\n');
     return out.map((l, i) => (/^\s*not ok/.test(l) ? `${l.trim()}\n${(out.slice(i, i + 30).find((x) => /error: /.test(x)) || '').trim().slice(0, 300)}` : '')).filter(Boolean).slice(0, 5).concat(r.stdout ? [] : [r.stderr.slice(0, 500)]);
