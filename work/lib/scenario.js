@@ -19,7 +19,7 @@ const buttonsOf = (card) => (card ? [...card.buttons, ...card.items.flatMap((i) 
 function createWorld(features, given = {}) {
   let clock = new Date(given.now || '2026-12-24T10:00');
   const now = () => new Date(clock);
-  const config = mergeValid(DEFAULTS, { ...given.config, features: { on: features.map((f) => f.id), ...given.config?.features } });
+  const config = mergeValid(structuredClone(DEFAULTS), { ...given.config, features: { on: features.map((f) => f.id), ...given.config?.features } });
   config.user.id = config.user.id || 'tester';
   config.proactive.maxPerHour = given.config?.proactive?.maxPerHour ?? 20;
   const getConfig = () => config;
