@@ -76,7 +76,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     const names = Object.keys(f.actions || {});
     const text = String(raw.text || '').trim().slice(0, 120);
     if (!text) throw new Error('알림에는 text가 필요해.');
-    const card = checkCard(raw.card || { title: f.label, text }, names);
+    const card = checkCard(raw.card || { title: f.label, text, buttons: raw.buttons }, names);
     const direct = checkCard({ title: f.label, buttons: raw.buttons }, names).buttons;
     const d = now();
     const item = inbox.put({ feature: f.id, label: f.label, text, card, at: d.toISOString(), seen: false });
@@ -109,12 +109,13 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
   }
   // 한 번에 하나씩. AI를 쓰는 규칙은 사용자의 대화가 끝날 때까지 기다린다.
   function drain() {
-    draining ||= (async () => {
+    if (!draining && queue.length) draining = (async () => {
       const wait = [];
       while (queue.length && !closed) { const job = queue.shift(); if (job.rule.ai && isBusy()) wait.push(job); else await runRule(job); }
       queue.push(...wait);
-    })().finally(() => { draining = null; });
-    return draining;
+      // 마지막 일을 마치고 비우기 직전에 들어온 일이 남지 않게 한 번 더 본다.
+    })().finally(() => { draining = null; if (!closed && queue.some((j) => !(j.rule.ai && isBusy()))) return drain(); return null; });
+    return draining || Promise.resolve();
   }
   const each = (kind, fn) => { for (const f of features) if (enabled(f)) for (const rule of f.rules || []) if (rule.when[kind] !== undefined) fn(f, rule); };
   // 팀 전체가 같은 시각에 AI를 부르지 않게 사람마다 0~4분씩 늦춘다.

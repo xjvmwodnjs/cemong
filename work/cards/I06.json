@@ -1,0 +1,25 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I06",
+ "title": "OpenCode에 등록된 MCP 가져오기",
+ "size": "M",
+ "order": 206,
+ "why": "이미 OpenCode에 등록해 둔 사내 MCP를 CE몽에 다시 적는 일을 없앤다.",
+ "result": "OpenCode 설정에서 MCP 정의만 옮겨 온다. 비밀값은 옮기지 않고 비밀 칸을 만들어 준다.",
+ "files": ["app/main/integrations/fromOpencode.js","docs/INTEGRATIONS.md","tests/**"],
+ "read": [
+  "work/accept/I06.test.js",
+  "app/main/integrations/schema.js의 normalize",
+  "docs/INTEGRATIONS.md의 \"OpenCode 설정에 쓰던 MCP 블록 붙여넣기\""
+ ],
+ "steps": [
+  "work/accept/I06.test.js를 읽는다. 이 시험이 바라는 동작의 전부다.",
+  "새 파일 app/main/integrations/fromOpencode.js에 fromOpencode(config) 함수를 만든다. 파일을 읽지 않고 받은 객체만 바꾼다.",
+  "비밀로 보이는 값은 값 대신 이름만 secretHeaders나 secretEnv로 옮긴다. isSecretName을 쓴다.",
+  "화면에 붙이는 일은 하지 않는다. 다음 카드로 한다."
+ ],
+ "commands": [{"name":"합격 시험","args":["--test","work/accept/I06.test.js"]}],
+ "rules": ["비밀값은 결과, 오류 글, 기록 어디에도 남기지 않는다.","OpenCode의 로그인 정보 파일(auth.json)은 읽지 않는다."],
+ "more": ["설정 → 사내 연결에 \"OpenCode에서 가져오기\" 버튼 달기"]
+}

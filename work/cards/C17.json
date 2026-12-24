@@ -1,0 +1,21 @@
+{
+ "kind": "connect",
+ "needs": ["C16"],
+ "id": "C17",
+ "title": "시범 사용 결과 반영",
+ "size": "M",
+ "order": 117,
+ "human": ["자주 쓴 기능과 안 쓴 기능은?","귀찮았던 말풍선이나 동작은?","틀린 답의 예는? (고객 이름 등은 바꿔서)"],
+ "why": "쓰는 사람이 적은 말이 다음에 만들 것을 정하는 가장 좋은 근거다.",
+ "result": "안 쓰는 것은 기본으로 꺼지고, 틀린 답은 시험 문항이 되고, 부탁은 새 카드가 된다.",
+ "files": ["policy.json","work/cards/N*.json","eval/cases/local/**"],
+ "read": ["docs/EVAL.md","docs/FEATURES.md의 \"새 카드 쓰는 법\""],
+ "steps": [
+  "귀찮다고 한 기능은 policy.json의 defaults.features.off에 적는다.",
+  "틀린 답은 docs/EVAL.md대로 eval/cases/local/에 문항으로 만든다.",
+  "새 부탁은 work.cmd new \"이름\"으로 초안을 만들고 왜, 다 되면, 합격 시험까지 채운다."
+ ],
+ "commands": [{"name":"정책 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": ["한 사람의 의견으로 모두의 기본값을 바꾸지 않는다. 두 사람 이상이 말한 것만 바꾼다."],
+ "verify": ["시범에 참여한 사람에게 바뀐 점을 보여준다."]
+}

@@ -31,7 +31,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
   // 도구에 넘길 값의 {since}, {today}, {tomorrow}, {id} 자리를 채운다.
   function fill(args, r, d, item = {}) {
     const day = (n) => dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
-    const words = { since: state(r.id).since, now: d.toISOString(), today: day(0), tomorrow: day(1), nextweek: day(7), id: item.id };
+    const words = { since: state(r.id).since || new Date(+d - r.firstDays * 86400000).toISOString(), now: d.toISOString(), today: day(0), tomorrow: day(1), nextweek: day(7), id: item.id };
     return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\{(since|now|today|tomorrow|nextweek|id)\}/g, (all, w) => (words[w] === undefined ? all : String(words[w]))) : v]));
   }
   const pick = (map, value) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, at(value, p)]).filter(([, v]) => v !== undefined && v !== null));
@@ -70,6 +70,33 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
     return { added, seen: [...seen], more: fresh.length > r.limit };
   }
 
+  // 연결을 맞추는 사람이 보는 시험. 자료로 저장하지 않고, 칸마다 몇 건이 채워졌는지만 센다.
+  async function preview(id, signal) {
+    const { rules, errors } = read();
+    const r = rules.find((x) => x.id === id);
+    if (!r) return { ok: false, error: errors.length ? `sync '${errors[0].id}': ${errors[0].reason}` : `connections.json의 sync에 '${id}'가 없어. 있는 것: ${rules.map((x) => x.id).join(', ') || '없음'}` };
+    if (!allowed(r)) return { ok: false, error: NEED_POLICY };
+    const d = now();
+    const got = await readRaw(r.from, fill(r.args, r, d), { signal });
+    if (!got.ok) return { ok: false, error: got.error };
+    const list = at(got.value, r.items);
+    if (!Array.isArray(list)) return { ok: false, error: `items '${r.items || '(맨 위)'}' 자리에 목록이 없어. work.cmd try ${r.from} 으로 모양을 봐 줘.` };
+    const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
+    let detail = '';
+    if (r.detail && rows[0]) {
+      const one = await readRaw(r.detail.from, fill(r.detail.args, r, d, rows[0]), { signal });
+      if (!one.ok) detail = `한 건을 읽지 못했어: ${one.error}`;
+      else rows.splice(0, rows.length, { ...rows[0], ...pick(r.detail.map, one.value) });
+    }
+    if (list.length && !rows.length) return { ok: false, label: r.label, total: list.length, looked: 0, fields: [], error: `map.id '${r.map.id}' 칸이 결과에 없어.` };
+    const times = r.kind === 'event' ? ['start', 'end'] : ['at'];
+    const good = (k, v) => (times.includes(k) ? Boolean(toIso(v)) : Boolean(plain(v).trim()));
+    const fields = [...new Set([...Object.keys(r.map), ...Object.keys(r.detail?.map || {})])].map((k) => ({ name: k, filled: rows.filter((v) => good(k, v[k])).length }));
+    const must = r.kind === 'event' ? ['id', 'title', 'start'] : ['id', 'text'];
+    const bad = fields.filter((f) => must.includes(f.name) && rows.length && !f.filled).map((f) => f.name);
+    return { ok: !detail && !bad.length, label: r.label, total: list.length, looked: rows.length, fields, error: detail || (bad.length ? `꼭 필요한 칸이 비어 있어: ${bad.join(', ')}` : '') };
+  }
+
   async function poll({ signal, only } = {}) {
     const d = now();
     const result = { added: [], errors: [] };
@@ -92,7 +119,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
   }
 
   return {
-    poll, due: (d) => due(d).length > 0, calendar,
+    poll, preview, due: (d) => due(d).length > 0, calendar,
     reload() { loaded = null; },
     list: () => ({
       items: read().rules.map((r) => { const s = state(r.id); return { id: r.id, label: r.label, kind: r.kind, kindLabel: KINDS[r.kind], everyMin: r.everyMin, from: r.from, enabled: enabled(r), allowed: allowed(r), note: allowed(r) ? s.error : NEED_POLICY, lastAt: s.last ? new Date(s.last).toISOString() : '' }; }),

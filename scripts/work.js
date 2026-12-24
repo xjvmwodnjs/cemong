@@ -6,26 +6,33 @@ const { ROOT, DIR, KINDS, readCards, readState, writeState, waitingFor } = requi
 const { checkCard, filesOf } = require('../work/lib/check');
 const { buildSkeleton } = require('../work/lib/skeleton');
 const snapshot = require('../work/lib/snapshot');
+const { tryConnection } = require('../work/lib/try');
+const answers = require('../work/lib/answers');
 
 const say = (text = '') => console.log(text);
 const SIZE = { S: '작음', M: '보통', L: '큼' };
 const HELP = ['작업 카드 도구', '  work.cmd list            카드 목록과 상태', '  work.cmd next            다음 카드를 골라 시작', '  work.cmd start F05       카드 하나를 시작(뼈대 파일이 생긴다)',
   '  work.cmd show F05        카드 내용 다시 보기', '  work.cmd check           다 됐는지 확인', '  work.cmd done            확인을 지난 카드를 끝냄', '  work.cmd undo [파일]     시작할 때로 되돌리기',
-  '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기'];
+  '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기(답을 적을 파일도 만든다)',
+  '  work.cmd try 도구 [값]   사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기'];
 const need = (text) => { say(text); process.exitCode = 1; };
 
 function statusOf(c, state) {
   if (state.done[c.id]) return '끝남';
   if (state.current === c.id) return '하는 중';
   if (waitingFor(c, state).length) return `기다림(${waitingFor(c, state).join(', ')} 먼저)`;
-  return c.human?.length ? '사람이 줄 것 있음' : '바로 시작 가능';
+  return c.human?.length && answers.missing(c, ROOT).length ? '사람이 줄 것 있음' : '바로 시작 가능';
 }
 
 function show(c) {
   const list = (title, items) => { if (items?.length) { say(); say(title); items.forEach((x, i) => say(`  ${i + 1}. ${x}`)); } };
   say(`${'='.repeat(60)}\n${c.id}  ${c.title}  (${KINDS[c.kind]}, ${SIZE[c.size] || '보통'})\n${'='.repeat(60)}`);
   say(`왜: ${c.why}\n다 되면: ${c.result}`);
-  list('사람에게 먼저 받을 것 (한 번에 물어보고, 답을 받기 전에는 짐작해서 쓰지 않는다)', c.human);
+  if (c.human?.length) {
+    const wait = answers.missing(c, ROOT);
+    list(`사람에게 먼저 받을 것 (적는 곳: work/answers/${c.id}.md)`, answers.read(c, ROOT).map((x) => `${x.q}${x.a ? `\n     답: ${x.a.replace(/\n/g, '\n         ')}` : ''}`));
+    if (wait.length) say('\n  ※ 답이 비어 있는 것부터 사람에게 한 번에 물어보고 그 파일에 옮겨 적는다. 짐작해서 채우지 않는다. 비밀번호, 키, 토큰은 받지 않는다(앱 설정의 비밀 칸에 사람이 직접 넣는다).');
+  }
   list('먼저 읽을 것', [...(c.feature ? ['docs/FEATURES.md (기능을 만드는 데 필요한 것은 여기 다 있다)'] : []), ...(c.read || [])]);
   list('고칠 수 있는 파일 (이 밖은 고치지 않는다)', filesOf(c));
   list('순서', c.steps || (c.make ? ['뼈대 파일의 주석이 적은 대로 함수 안을 채운다. 이름, 권한, 때는 바꾸지 않는다.', '아래 합격 시험이 모두 통과할 때까지 고친다.'] : undefined));
@@ -45,7 +52,8 @@ function start(c, state) {
   const wait = waitingFor(c, state);
   if (wait.length) return need(`${wait.join(', ')}를 먼저 끝내야 해.`);
   if (state.current !== c.id) {
-    snapshot.take(ROOT);
+    snapshot.take(ROOT, filesOf(c));
+    answers.form(c, ROOT);
     writeState({ ...state, current: c.id, checked: null });
     const file = path.join(ROOT, 'app', 'features', c.feature || '', 'feature.js');
     if (c.make && !fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, buildSkeleton(c)); say(`뼈대를 만들었어: app/features/${c.feature}/feature.js\n`); }
@@ -103,9 +111,10 @@ const commands = {
   people(cards, state) {
     const mine = cards.filter((c) => c.human?.length && !state.done[c.id]);
     if (!mine.length) return say('사람에게 받을 것이 없어!');
-    for (const c of mine) { say(`${c.id} ${c.title}`); c.human.forEach((h) => say(`  - ${h}`)); say(); }
-    say('답을 받으면 work.cmd start (카드 번호) 로 시작해 줘.');
+    for (const c of mine) { answers.form(c, ROOT); say(`${c.id} ${c.title}`); answers.read(c, ROOT).forEach((x) => say(`  ${x.a ? '✔' : '-'} ${x.q}`)); say(); }
+    say('답은 work/answers/(카드 번호).md에 적어 줘. 다 적힌 카드는 work.cmd next가 알아서 시작해.');
   },
+  try: (_cards, _state, _c, name, value) => tryConnection(ROOT, name, value, say, need),
   new(cards, _state, _c, title) {
     if (!title) return need('이름을 함께 적어 줘. 예: work.cmd new "회의실 비면 알려주기"');
     const n = Math.max(0, ...cards.map((c) => (/^N(\d+)$/.exec(c.id) || [])[1] || 0)) + 1;
@@ -119,13 +128,13 @@ const commands = {
   }
 };
 
-async function main([name = 'help', arg]) {
+async function main([name = 'help', arg, value]) {
   if (!Object.hasOwn(commands, name)) { say(HELP.join('\n')); if (name !== 'help') process.exitCode = 1; return; }
   const { cards, errors } = readCards();
   for (const e of errors) say(`읽지 못한 카드 ${e.name}: ${e.reason}`);
   const state = readState();
   const c = ['show', 'start'].includes(name) ? cards.find((x) => x.id.toLowerCase() === String(arg || state.current || '').toLowerCase()) : null;
   if (['show', 'start'].includes(name) && !c) { need('그런 카드가 없어. work.cmd list 로 번호를 봐 줘.'); return; }
-  await commands[name](cards, state, c, arg);
+  await commands[name](cards, state, c, arg, value);
 }
 main(process.argv.slice(2)).catch((e) => { console.error(e); process.exitCode = 1; });

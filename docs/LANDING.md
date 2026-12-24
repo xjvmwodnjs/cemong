@@ -71,31 +71,20 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 
 ## 5. 코딩 에이전트에게 넘기기
 
-이 폴더를 사내 OpenCode로 열고 하나씩 그대로 붙여 넣습니다. 에이전트는 이 폴더의 `AGENTS.md`를 자동으로 읽습니다.
+이 폴더를 사내 OpenCode로 열면 `AGENTS.md`와 `.opencode` 폴더를 자동으로 읽습니다. 아래 말로 시작합니다. 자세한 것은 `docs/WORKER.md`에 있습니다.
 
-**1. 상태 파악**
+| 하고 싶은 것 | 입력 |
+|---|---|
+| 지금 상태 보기 | `/cards` |
+| 나만 아는 값 알려주기 | `/answers` |
+| 다음 일 맡기기 | `/next` |
+| 사내 시스템 연결 | `/connect C04` |
+| 새로 만들고 싶은 것 | `/idea (하고 싶은 것)` |
+| 바뀐 것 검토 (새 대화에서) | `/inspect` |
 
-> AGENTS.md와 landing-report.md를 읽고, 지금 되는 것과 막힌 것을 다섯 줄로 정리해 줘. 아직 고치지는 마.
-
-**2. 막힌 곳 풀기**
+점검에서 막힌 것이 있으면 이렇게 말합니다.
 
 > landing-report.md의 첫 번째 "막힘"만 해결해 줘. 원인을 먼저 설명하고, 설정으로 풀리는지부터 봐. 코드를 고쳐야 하면 시험을 먼저 만들어. 끝나면 landing.cmd --only=(관문 이름)과 test.cmd 결과를 그대로 보여줘.
-
-**3. 사내 시스템 연결**
-
-> docs/INTEGRATIONS.md와 specs/connections.schema.json을 읽고, 아래 API 문서를 connections.json 항목 하나로 바꿔 줘. 문서에 없는 값은 지어내지 말고 나한테 물어봐. 조회만 넣고 쓰기는 넣지 마.
-
-**4. 메일 형식 맞추기**
-
-> docs/BACKLOG.md의 2번 카드를 진행해 줘. 예시 메일 파일이 안 읽히면 그 모양을 시험으로 먼저 만들어 줘.
-
-**5. 우리 팀 업무 묶음**
-
-> docs/PACKS.md를 읽고 "(업무 이름)" 묶음을 새로 만들어 줘. app/packs/ 아래에만 추가하고 공통 코드는 고치지 마. test.cmd --packs=(묶음 이름) 결과를 보여줘.
-
-**6. 검토 (반드시 새 대화에서)**
-
-> 방금 바뀐 내용을 처음 보는 검토자로서 봐 줘. 승인 없이 실행되는 경로, 비밀값 노출, 자료 손실, 느슨해진 시험만 찾아 줘. 고치지는 마.
 
 사내 저장소에 올릴 때는 이 폴더에서 `git init`부터 합니다. 실행기, 점검 보고서, 채점 결과, 각자 만든 문항은 `.gitignore`로 빠집니다.
 
@@ -104,4 +93,4 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 - 보안 담당: `docs/SECURITY.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
 - 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`
-- 이어서 개발할 사람: `docs/BACKLOG.md`의 로드맵, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`
+- 이어서 개발할 사람: `docs/WORKER.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

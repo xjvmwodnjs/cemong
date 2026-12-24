@@ -7,6 +7,7 @@ const { loadFeatures } = require('../../app/main/features/load');
 const { runScenario } = require('./scenario');
 const { comparePromise } = require('./skeleton');
 const { changes } = require('./snapshot');
+const { missing } = require('./answers');
 
 const GENERATED = /^specs\/[^/]+\.json$/;
 const toPattern = (glob) => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
@@ -41,6 +42,7 @@ async function checkCard(root, card, say) {
     if (bad.length > 6) say(`    이 밖에 ${bad.length - 6}개`);
     return !bad.length;
   };
+  if (card.human?.length && !await step('사람의 답', () => missing(card, root).map((q) => `아직 답이 없어: ${q}\n사람에게 물어보고 work/answers/${card.id}.md에 옮겨 적어 줘.`))) return false;
   const changed = changes(root);
   if (!changed) { say('시작한 기록이 없어. work.cmd start부터 해 줘.'); return false; }
   const code = changed.filter((c) => c.how !== '지움' && /\.js$/.test(c.file)).map((c) => c.file);

@@ -134,7 +134,21 @@
     return { ok: true, toolCount: item.tools.length };
   }
 
+  // 자동으로 가져오기 예시: 켤 수 있는 것 하나, 팀 정책이 막은 것 하나
+  const syncs = [
+    { id: 'mail', label: '받은 메일', kindLabel: '메일', everyMin: 10, enabled: false, allowed: true, lastAt: '', note: '' },
+    { id: 'chat', label: '메신저 대화', kindLabel: '메신저', everyMin: 10, enabled: false, allowed: false, lastAt: '', note: '메신저는 팀 정책에서 허용해야 켤 수 있어.' },
+  ];
+
   root.cemong.connections = {
+    syncList: async () => ({ ok: true, items: clone(syncs), errors: [] }),
+    setSync: async (id, on) => {
+      const item = syncs.find((s) => s.id === id);
+      if (!item) return { ok: false, error: '그런 수집은 없어.' };
+      if (on && !item.allowed) return { ok: false, error: item.note };
+      item.enabled = Boolean(on);
+      return { ok: true };
+    },
     list: async () => ({ ok: true, items: clone(items), errors: clone(errors), file: FILE }),
     setEnabled: async (id, on) => {
       const r = findBy(id);

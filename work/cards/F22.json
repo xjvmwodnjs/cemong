@@ -1,0 +1,39 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F22",
+ "title": "자료 비교",
+ "feature": "compare",
+ "size": "S",
+ "order": 22,
+ "why": "규격서나 일정표가 새 판으로 오면 무엇이 바뀌었는지 눈으로 찾게 된다.",
+ "result": "\"지난번 일정표랑 뭐가 달라?\"라고 하면 바뀐 줄만 골라 알려준다.",
+ "make": {
+  "about": "자료 두 개에서 바뀐 곳만 골라 줘. \"지난번 일정표랑 뭐가 달라?\"라고 해 봐.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+   {"name":"feed_compare","label":"자료 비교","risk":"read","description":"먹인 자료 두 개에서 달라진 줄을 찾는다(\"지난번 일정표랑 뭐가 달라?\"). 이름을 모르면 feed_search로 먼저 찾는다. newer만 주면 제목이 가장 비슷한 이전 자료와 견준다.","parameters":{"type":"object","required":["newer"],"properties":{"newer":{"type":"string","description":"새 자료의 id 또는 제목"},"older":{"type":"string","description":"옛 자료의 id 또는 제목"}}},"does":"diff.js로 줄 단위 비교. data에 { 새자료, 옛자료, 바뀐줄: [{ 전, 후 }], 더해진줄, 빠진줄 }을 각각 30줄까지(글은 ctx.quote로 감싼 한 덩어리). summary에 바뀐·더해진·빠진 줄 수. 같으면 같다고."}
+  ]
+ },
+ "rules": [
+  "줄 앞뒤 빈칸과 연속한 빈칸은 무시하고 빈 줄은 뺀다.",
+  "빠진 줄과 더해진 줄이 붙어 있고 낱말이 절반 넘게 같으면 \"바뀐 줄\"로 묶는다.",
+  "5000줄까지 1초 안에. 넘으면 앞 5000줄만 견주고 그렇게 말한다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  { "name": "바뀐 줄을 찾는다",
+   "given": {"now":"2026-12-24T10:00","feeds":[{"title":"일정표 1판","text":"시제품 1월 5일\n평가 2월 1일\n양산 6월","at":"2026-12-01T09:00"},{"title":"일정표 2판","text":"시제품 1월 12일\n평가 2월 1일\n고객 방문 3월\n양산  6월","at":"2026-12-20T09:00"},{"title":"식단","text":"김밥","at":"2026-12-21T09:00"}]},
+   "do": [
+    {"tool":"feed_compare","args":{"newer":"일정표 2판","older":"일정표 1판"},"expect":{"ok":true,"text":["시제품 1월 5일","시제품 1월 12일","고객 방문 3월"],"notText":["평가 2월","양산"],"aiCalls":0}},
+    {"tool":"feed_compare","args":{"newer":"일정표 2판"},"expect":{"ok":true,"text":"일정표 1판","notText":"김밥"}}
+   ] },
+  { "name": "같으면 같다고, 없으면 없다고 한다",
+   "given": {"feeds":[{"title":"가 표","text":"하나\n둘","at":"2026-12-01T09:00"},{"title":"나 표","text":" 하나 \n\n둘","at":"2026-12-02T09:00"}]},
+   "do": [
+    {"tool":"feed_compare","args":{"newer":"나 표","older":"가 표"},"expect":{"ok":true,"text":"같"}},
+    {"tool":"feed_compare","args":{"newer":"없는 자료"},"expect":{"ok":false}}
+   ] }
+ ]
+}
