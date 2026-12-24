@@ -231,14 +231,14 @@ test('접속 기록에는 누가 무엇을 했는지만 섞은 번호로 남고,
   await s.add('TEST\\ja', A);
   await s.add('na', A, SIZE);
   await s.ask('ja', 'GET /segments');
-  await s.ask('ja', 'GET /%EB%B9%84%EB%B0%80?token=abc');
+  await s.ask('ja', 'GET /%EB%B9%84%EB%B0%80?token=zqxw');
   const logs = path.join(s.data, 'access');
   let text = '';
   for (let n = 0; n < 50 && text.split('\n').length < 4; n += 1) { await new Promise((r) => { setTimeout(r, 20); }); text = fs.readdirSync(logs).map((f) => fs.readFileSync(path.join(logs, f), 'utf8')).join(''); }
   const rows = text.trim().split('\n').map((l) => l.split('\t'));
   assert.deepEqual(rows.map((r) => r.slice(2).join(' ')), [`POST /segment/append 200 ${A}`, `POST /segment/append 403 ${A}`, 'GET (없는 길) 404']);
   assert.equal(rows[0][1], s.people.mark('test\\JA').slice(0, 12));
-  assert.doesNotMatch(text, /샘플|TEST|abc/);
+  assert.doesNotMatch(text, /샘플|TEST|zqxw/);
   assert.equal(fs.existsSync(path.join(logs, '2020-01.log')), false);
 });
 
