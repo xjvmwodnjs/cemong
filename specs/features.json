@@ -12,6 +12,26 @@
   "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 20000, "value": 2000},
   "features": [
     {
+      "id": "comeback",
+      "label": "돌아왔을 때",
+      "about": "자리를 비웠다 돌아오면 하던 일과 그동안 온 것을 알려줘. 나가기 전에 \"여기까지 했어: …\"라고 말해 둬.",
+      "on": true,
+      "needs": [],
+      "tools": [
+        {
+          "name": "mark_here",
+          "label": "여기까지 표시",
+          "risk": "personal",
+          "confirmAfterReading": true,
+          "description": "사용자가 자리를 비우거나 일을 바꾸기 전에 어디까지 했는지 남긴다(\"여기까지 했어: 3장 표 고치는 중\", \"잠깐 회의 다녀올게, 견적서 보던 중\").",
+          "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "어디까지 했고 다음에 무엇을 할지 한 줄"}}}
+        }
+      ],
+      "rules": [{"id": "back", "when": {"event": "came_back"}, "ai": false}],
+      "cards": [],
+      "actions": ["clear"]
+    },
+    {
       "id": "customer",
       "label": "고객 기억장",
       "about": "고객별로 최근 메일, 할 일, 이슈, 적어 둔 것을 한 번에 모아 줘. \"고객A 요즘 어때?\"라고 물어봐.",
@@ -33,6 +53,34 @@
           "confirmAfterReading": true,
           "description": "고객에 대해 기억해 둘 한 줄을 적는다(\"고객A는 금요일 오후 회의를 싫어해\").",
           "parameters": {"type": "object", "required": ["customer", "text"], "properties": {"customer": {"type": "string"}, "text": {"type": "string", "description": "200자 안쪽 한 줄"}}}
+        }
+      ],
+      "rules": [],
+      "cards": [],
+      "actions": []
+    },
+    {
+      "id": "glossary",
+      "label": "사내 용어 사전",
+      "about": "사내 줄임말을 알려주면 기억해 뒀다가 뜻을 알려줘.",
+      "on": true,
+      "needs": [],
+      "tools": [
+        {
+          "name": "term_save",
+          "label": "용어 적기",
+          "risk": "personal",
+          "confirmAfterReading": true,
+          "description": "사내 용어나 줄임말의 뜻을 적어 둔다(\"STR은 샘플 요청서야, 기억해 둬\"). 용어의 뜻이면 memory_save 대신 이것을 쓴다.",
+          "parameters": {"type": "object", "required": ["term", "meaning"], "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "description": "200자 안쪽 뜻"}}}
+        },
+        {
+          "name": "term_find",
+          "label": "용어 찾기",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "모르는 줄임말이나 사내 용어가 나오면 뜻을 찾는다. text에 문장을 통째로 넣으면 그 안의 아는 용어를 모두 찾아 준다.",
+          "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "용어 하나 또는 문장"}}}
         }
       ],
       "rules": [],
@@ -111,6 +159,64 @@
       "rules": [{"id": "due", "when": {"every": 1}, "ai": true}],
       "cards": [{"id": "routines", "order": 40}],
       "actions": ["run", "toggle", "remove"]
+    },
+    {
+      "id": "tips",
+      "label": "하루 하나 사용법",
+      "about": "평일 점심 뒤에 CE몽 사용법을 하나씩 알려줘. 다 알려주면 스스로 조용해져.",
+      "on": true,
+      "needs": [],
+      "tools": [],
+      "rules": [{"id": "daily", "when": {"at": "13:10", "days": "weekday"}, "ai": false}],
+      "cards": [],
+      "actions": ["stop"]
+    },
+    {
+      "id": "waiting",
+      "label": "답 기다리는 일",
+      "about": "남의 답을 기다리는 일을 적어 두고, 늦어지거나 답이 온 것 같으면 알려줘.",
+      "on": true,
+      "needs": ["feed"],
+      "tools": [
+        {
+          "name": "waiting_add",
+          "label": "기다리는 일 적기",
+          "risk": "personal",
+          "confirmAfterReading": true,
+          "description": "다른 사람의 답이나 자료를 기다리는 일을 적어 둔다(\"고객A한테 메일 보냈는데 금요일까지 답 기다려 줘\"). 내가 할 일이면 todo_add를 쓴다.",
+          "parameters": {
+            "type": "object",
+            "required": ["title", "who"],
+            "properties": {
+              "title": {"type": "string", "description": "무엇을 기다리는지. 예: 샘플 일정 회신"},
+              "who": {"type": "string", "description": "누구의 답인지. 예: 고객A"},
+              "until": {"type": "string", "description": "언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤"}
+            }
+          }
+        },
+        {
+          "name": "waiting_list",
+          "label": "기다리는 일 보기",
+          "risk": "read",
+          "confirmAfterReading": false,
+          "description": "답을 기다리는 일 목록을 본다.",
+          "parameters": {"type": "object", "properties": {}}
+        }
+      ],
+      "rules": [{"id": "late", "when": {"at": "10:00", "days": "weekday"}, "ai": false}, {"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
+      "cards": [{"id": "list", "order": 30}],
+      "actions": ["came", "more", "nudge"]
+    },
+    {
+      "id": "wrapup",
+      "label": "하루 마무리",
+      "about": "퇴근 무렵 오늘 끝낸 일과 남은 일을 보여주고, 남은 일을 내일로 넘겨 줘.",
+      "on": true,
+      "needs": ["todo"],
+      "tools": [],
+      "rules": [],
+      "cards": [{"id": "wrapup", "order": 5}],
+      "actions": ["tomorrow", "done", "allTomorrow"]
     }
   ]
 }
