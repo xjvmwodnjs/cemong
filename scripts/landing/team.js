@@ -5,6 +5,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createTeamStore } = require('../../app/main/team/store');
+const { openStorage } = require('../../app/main/ledger/storage');
+const { checkStorage } = require('../../app/main/ledger/storage/contract');
 const { ok, warn, fail, skip } = require('./checks');
 
 const PEOPLE = 3;
@@ -32,7 +34,8 @@ const other = (dir, who) => new Promise((resolve) => {
 });
 
 async function teamGate({ check, landing }) {
-  const dir = landing.config.get().team.dir;
+  const { team: { dir }, ledger } = landing.config.get();
+  if (ledger.store === 'api') await check('team_ledger', '팀 보관함 저장소', () => skip('사내 API에 두는 설정. 연결을 켠 뒤 CE몽을 끄고 ledger.cmd check로 확인해요'));
   const reach = await check('team_reach', '폴더 열기', async () => {
     if (!dir) return skip('팀 공유 폴더를 아직 정하지 않음');
     const stat = await fsp.stat(dir).catch(() => null);
@@ -69,6 +72,11 @@ async function teamGate({ check, landing }) {
       return list.length === total && edited === total && !status.broken
         ? ok(`이슈 ${total}개 모두 온전함(${Date.now() - started}ms)`)
         : fail(`${total}개 중 ${list.length}개만 보이고 ${status.broken || 0}개가 깨짐`, '이 공유 폴더에서는 팀 기능을 켜지 말고 저장소 담당자에게 확인해요.');
+    }, 120000);
+    if (ledger.store !== 'api') await check('team_ledger', '팀 보관함 저장소', async () => {
+      const started = Date.now();
+      const r = await checkStorage(() => openStorage({ kind: 'folder', dir: area }));
+      return r.ok ? ok(`약속 ${r.steps}가지 모두 지킴(${Date.now() - started}ms)`) : fail(r.problems.slice(0, 2).join(' / '), '이 공유 폴더가 파일 크기를 바로 알려 주는지, 이름 바꾸기를 막지 않는지 저장소 담당자에게 확인해요.');
     }, 120000);
   } finally {
     await fsp.rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});

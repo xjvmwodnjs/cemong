@@ -6,6 +6,8 @@ const { encode, seed, readLines, eraseIn, parseName, segmentName, hash } = requi
 const monthOf = (date, back = 0) => { const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
 const merge = (into, more) => { for (const k of ['projects', 'records']) for (const id of more?.[k] || []) into[k].add(id); return into; };
 
+const MAX_PUSH = 800000; // 한 번에 올리는 바이트. 사내 API가 받는 크기(2MB)보다 넉넉히 작게 둔다
+
 function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date() }) {
   let running = null;
   let last = { ok: null, at: null, error: '' };
@@ -65,7 +67,8 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
         const todo = events.filter((e) => left.has(e.id)).slice(0, 400); // 다시 읽는 사이 이미 올라간 것으로 밝혀진 것은 뺀다
         if (!todo.length) break;
         const lines = [];
-        for (const e of todo) { const made = encode(e, sum); lines.push(made.line); sum = made.sum; }
+        let bulk = 0;
+        for (const e of todo) { const made = encode(e, sum); lines.push(made.line); sum = made.sum; bulk += Buffer.byteLength(made.line); if (bulk > MAX_PUSH) break; } // 남은 것은 다음 바퀴에
         // 쓰다 끊긴 반쪽 줄이 있으면 줄을 바꾸고 시작한다. 반쪽 줄은 읽을 때 건너뛴다.
         const bytes = Buffer.from((seg && seg.used < size ? '\n' : '') + lines.join(''));
         const r = await storage.append(name, bytes, size);

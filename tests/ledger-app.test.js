@@ -299,7 +299,7 @@ async function apiSide(t, { token = 'test-token', ...more } = {}) {
 test('사내 API 저장소가 연결 설정만으로 약속을 모두 지킨다', async (t) => {
   const { integrations, server } = await apiSide(t, { perPage: 2 });
   const open = () => openStorage({ kind: 'api', call: (n, a) => integrations.ledger.call(n, a), where: '흉내' });
-  assert.deepEqual(await checkStorage(open), { ok: true, problems: [] });
+  assert.deepEqual(await checkStorage(open), { ok: true, problems: [], steps: 14 });
   assert.ok(server.calls.filter((c) => c === 'GET /segments').length > 5);
 });
 

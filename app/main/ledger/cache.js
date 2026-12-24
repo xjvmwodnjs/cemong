@@ -196,6 +196,7 @@ function openCache(file) {
     waitingCount: () => sql('SELECT COUNT(*) AS n FROM ev WHERE wait = 1').get().n,
     sent(ids) { tx(() => { for (const id of ids) sql('UPDATE ev SET wait = 0 WHERE id = ?').run(id); }); },
     wipes: () => sql('SELECT * FROM wipe').all(), wiped(ids) { tx(() => { for (const id of ids) sql('DELETE FROM wipe WHERE id = ?').run(id); }); },
+    texts: () => sql('SELECT * FROM ev WHERE data IS NOT NULL ORDER BY clock').iterate(), read: unpackEvent, // 관리자 도구가 쌓인 글을 하나씩 다시 볼 때
     mine: (author) => sql('SELECT * FROM ev WHERE author = ? AND data IS NOT NULL ORDER BY clock').all(author).map(unpackEvent),
     picks: { put: (p) => sql('INSERT OR REPLACE INTO pick VALUES (?,?,?,?,?)').run(p.id, p.feedId, p.state, JSON.stringify(p.data), p.createdAt),
       list: (state) => sql('SELECT * FROM pick WHERE state = ? ORDER BY createdAt DESC').all(state).map((r) => ({ ...r, data: JSON.parse(r.data) })),

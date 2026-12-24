@@ -65,7 +65,7 @@ function ledgerStorageSpec() {
     description: '과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: "ledger")가 정합니다.',
     transport: { encoding: 'JSON, UTF-8', maxRequestBytes: 2 * 1024 * 1024, maxResponseBytes: 2 * 1024 * 1024, auth: ['none', 'bearer', 'header', 'basic', 'oauth', 'windows'] },
     operations,
-    check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소에서 열두 가지를 확인합니다.' },
+    check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다.' },
     alternatives: { folder: base + 'storage/folder.js', template: base + 'storage/_template.js' },
     sources: revisions(base + 'storage/api.js', base + 'storage/contract.js')
   };

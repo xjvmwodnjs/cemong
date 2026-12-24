@@ -60,7 +60,7 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(result.ok, true);
     assert.equal(inspectCalls, 1);
     assert.equal(modelsCalls, 1);
-    assert.equal(result.items.length, 14);
+    assert.equal(result.items.length, 15);
     assert.equal(result.items.some((i) => i.status === 'fail'), false);
 
     const byId = Object.fromEntries(result.items.map((i) => [i.id, i]));

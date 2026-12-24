@@ -109,10 +109,10 @@
       "errors": {}
     }
   },
-  "check": {"command": "ledger.cmd check", "source": "app/main/ledger/storage/contract.js", "note": "빈 저장소에서 열두 가지를 확인합니다."},
+  "check": {"command": "ledger.cmd check", "source": "app/main/ledger/storage/contract.js", "note": "빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다."},
   "alternatives": {"folder": "app/main/ledger/storage/folder.js", "template": "app/main/ledger/storage/_template.js"},
   "sources": {
     "app/main/ledger/storage/api.js": "7e2cfd051cc8b4824e4e6c808ca890793a4b45666aa072ab4ade93b53809a89c",
-    "app/main/ledger/storage/contract.js": "a0eca2c63735ab8c8062536807192c6dee2e63a448c20f67f1583e652a78e7d7"
+    "app/main/ledger/storage/contract.js": "75a905cefbaa5b62c9fcc1aa9a4fc2be10308d963d23eb5488fd1ec6b4b23120"
   }
 }

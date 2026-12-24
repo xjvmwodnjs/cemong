@@ -290,7 +290,7 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   fs.writeFileSync(path.join(fakeRoot, '.gitignore'), 'node_modules/\npolicy.json\n');
   for (const f of [
     'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'landing.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd', 'soak.cmd'
   ]) {
     fs.writeFileSync(path.join(fakeRoot, f), `@rem ${f}\r\n`);

@@ -232,7 +232,7 @@ function start() {
     config,
     engine: diagEngine,
     computer, log,
-    isEncryptionAvailable: checkSafeStorage, privacyState: () => store.privacy.state()
+    isEncryptionAvailable: checkSafeStorage, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status()
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features });
@@ -385,6 +385,6 @@ function start() {
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
-  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY });
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, spec: TRY });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, ledger, canShare: packs.tools.has('team_share_issue') });
 }

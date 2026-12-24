@@ -148,13 +148,15 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   const tidy = ({ changes, thankedBy, ...r }) => ({ ...r, mine: r.author === me(), edited: changes.length > 0, thanked: thankedBy.includes(me()) });
   const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };
 
-  async function addProject(input) {
-    const p = prepareProject(input);
-    if (!p.ok) return { ...fail(p.errors.join(' ')), errors: p.errors };
-    const id = newId();
-    follow(id, true); // 내가 만든 과제는 소식을 받는다
-    return { ...(await write([event('project.add', id, p.value)])), id, removed: p.removed };
+  async function addProjects(inputs) {
+    const made = inputs.map((x) => prepareProject(x));
+    const bad = made.find((p) => !p.ok);
+    if (!made.length || bad) return { ...fail(bad ? bad.errors.join(' ') : '만들 과제가 없어.'), errors: bad?.errors };
+    const events = made.map((p) => event('project.add', newId(), p.value));
+    for (const e of events) follow(e.on, true); // 내가 만든 과제는 소식을 받는다
+    return { ...(await write(events)), ids: events.map((e) => e.on), removed: made.reduce((n, p) => n + p.removed, 0) };
   }
+  const addProject = async (input) => { const r = await addProjects([input]); return { ...r, id: r.ids?.[0] }; };
   async function setProject(id, patch) {
     const old = project(id);
     if (!old) return fail('그 과제를 찾지 못했어.');
@@ -269,11 +271,11 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const same = JSON.stringify(cache.meta('info')) === JSON.stringify(next);
     return same ? { ok: true, verified: true, info: next } : fail('저장한 뒤 다시 읽어 보니 달라. 다른 사람이 함께 고치고 있을 수 있어. 다시 해 볼래?');
   }
-  const keeper = createHousekeeping({ cache, me, now, today, wash: (r) => prepareRecord({ ...r, created: r.createdAt }), rewrite: (id, value) => event('record.add', id, value, value.project), root, guard: GUARD });
+  const keeper = createHousekeeping({ cache, me, now, today, wash: (r, partial = false) => prepareRecord({ ...r, created: r.createdAt }, { partial }), washProject: (p) => prepareProject(p, { partial: true }), event, root, guard: GUARD });
 
   return {
     status, sync: run, busy: sync.busy, idle: sync.idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
-    projects, project, open, addProject, setProject, mergeProject, hideProject, prepareProject,
+    projects, project, open, addProject, addProjects, root, setProject, mergeProject, hideProject, prepareProject,
     record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
     search, follow, seen, brief, weekly, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),
     match: (text) => guess.matchProjects(text, projects({ all: true }).filter((p) => p.stage !== 'done')),

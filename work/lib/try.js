@@ -29,20 +29,25 @@ async function tryConnection(root, name, values, say, need) {
   if (!name || !/^(?:sync:[a-z0-9-]+|(?:api|db|mcp)_[\w-]+)$/.test(name)) return need(HOW);
   let args;
   try { args = readArgs(values, root); } catch { return need('값은 limit=1 status=open처럼 빈칸으로 나눠 적거나(빈칸이 든 값은 "word=샘플 일정"), 파일에 적고 "@tmp\\값.json"처럼 알려 줘.'); }
+  return runInApp(root, { name, args }, say);
+}
+
+// 앱을 창 없이 잠깐 켜서 일 하나를 시키고 결과 글을 보여 준다. ledger.cmd도 함께 쓴다.
+async function runInApp(root, spec, say, { limitMs = LIMIT_MS } = {}) {
   // 값은 앱의 명령줄이 아니라 환경 값으로 넘긴다. 앱은 읽자마자 지운다.
-  const env = { ...process.env, CEMONG_TRY: Buffer.from(JSON.stringify({ name, args })).toString('base64url') };
+  const env = { ...process.env, CEMONG_TRY: Buffer.from(JSON.stringify(spec)).toString('base64url') };
   delete env.ELECTRON_RUN_AS_NODE;
   const exe = process.versions.electron ? process.execPath : path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
   let out = '';
   const code = await new Promise((done) => {
     const child = spawn(exe, [root, '--try'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     // 앱이 켠 프로그램까지 함께 정리한다.
-    const timer = setTimeout(() => { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); done('timeout'); }, LIMIT_MS);
+    const timer = setTimeout(() => { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); done('timeout'); }, limitMs);
     child.stdout.setEncoding('utf8').on('data', (t) => { out += t; });
     child.on('error', () => { clearTimeout(timer); done('error'); });
     child.on('close', (c) => { clearTimeout(timer); done(c); });
   });
-  say(out.trim() || (code === 'timeout' ? '1분 30초 안에 끝나지 않아 멈췄어.' : '앱이 켜지지 않았어. run.cmd가 되는지 먼저 봐 줘.'));
+  say(out.trim() || (code === 'timeout' ? `${Math.round(limitMs / 1000)}초 안에 끝나지 않아 멈췄어.` : '앱이 켜지지 않았어. run.cmd가 되는지 먼저 봐 줘.'));
   if (code !== 0) process.exitCode = 1;
 }
-module.exports = { tryConnection, readArgs };
+module.exports = { tryConnection, runInApp, readArgs };

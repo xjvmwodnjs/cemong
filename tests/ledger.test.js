@@ -19,7 +19,7 @@ async function pair(t) {
 
 test('공유 폴더 저장소가 약속을 모두 지킨다', async (t) => {
   const { dir } = makeTeam(t);
-  assert.deepEqual(await checkStorage(() => openStorage({ kind: 'folder', dir })), { ok: true, problems: [] });
+  assert.deepEqual(await checkStorage(() => openStorage({ kind: 'folder', dir })), { ok: true, problems: [], steps: 14 });
 });
 
 test('한 사람이 남긴 기록을 다른 사람이 그대로 보고, 저장소에는 글자 줄만 쌓인다', async (t) => {

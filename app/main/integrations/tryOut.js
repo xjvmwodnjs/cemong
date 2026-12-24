@@ -5,8 +5,9 @@ const { allGone } = require('./transport');
 
 const LIMIT_MS = 60000;
 
-async function look({ integrations, sync, spec }) {
+async function look({ integrations, sync, config, spec }) {
   const { name, args } = JSON.parse(Buffer.from(spec, 'base64url').toString('utf8'));
+  if (name.startsWith('ledger:')) return lookLedger({ integrations, config, name: name.slice(7), args });
   const signal = AbortSignal.timeout(LIMIT_MS);
   if (name.startsWith('sync:')) {
     const r = await sync.preview(name.slice(5), signal);
@@ -19,6 +20,17 @@ async function look({ integrations, sync, spec }) {
   if (!r.ok) return { ok: false, lines: [`막힘: ${r.error}`, ...(/꼭 필요한 값/.test(r.error) ? [`이렇게 불러: work.cmd try ${name} 이름=값 이름=값`] : [])] };
   // pick은 대화에서 AI가 볼 부분만 줄인다. 자동 수집과 기능은 여기 보이는 전체를 받는다.
   return { ok: true, lines: ['결과의 모양 (내용은 보여주지 않아)', ...shape(r.value).map((l) => `  ${l}`), ...(name.startsWith('api_') ? ['자동 수집(sync)의 items, map, page는 이 모양의 맨 위부터 적으면 돼.'] : [])] };
+}
+
+// 과제 장부가 사내 API에 있을 때 ledger.cmd가 부른다. 비밀값은 앱만 열 수 있어 앱 안에서 돈다.
+async function lookLedger({ integrations, config, name, args }) {
+  const { createLedgerAdmin } = require('../ledger/admin');
+  const { openStorage } = require('../ledger/storage');
+  const info = integrations.ledger.info();
+  if (!info) return { ok: false, lines: ['막힘: 과제 장부로 쓰는 연결이 없어. connections.json에 for: "ledger"인 연결을 넣어 줘(보기: connections.example.json의 team_ledger).'] };
+  if (!info.ready) return { ok: false, lines: [`막힘: ${info.error}`] };
+  const storage = openStorage({ kind: 'api', call: (n, a) => integrations.ledger.call(n, a), where: info.label });
+  return createLedgerAdmin({ storage, getConfig: config.get, policy: config.policy }).run(name, args);
 }
 
 async function tryOut({ app, ...rest }) {

@@ -7,7 +7,8 @@ async function checkStorage(open, { prefix = `check-${Date.now().toString(36)}` 
   const s = guarded(await open());
   const a = `${prefix}a/2026-11.jsonl`;
   const b = `${prefix}b/2026-12.jsonl`;
-  const step = async (label, run) => { try { const bad = await run(); if (bad) problems.push(`${label}: ${bad}`); } catch (error) { problems.push(`${label}: ${error.message}`); } };
+  let steps = 0;
+  const step = async (label, run) => { steps += 1; try { const bad = await run(); if (bad) problems.push(`${label}: ${bad}`); } catch (error) { problems.push(`${label}: ${error.message}`); } };
   const find = async (name, from) => (await s.list({ from })).find((x) => x.name === name);
   const one = Buffer.from('{"글":"첫 줄 😀"}\n');
   const two = Buffer.from('{"글":"둘째 줄"}\n');
@@ -47,6 +48,30 @@ async function checkStorage(open, { prefix = `check-${Date.now().toString(36)}` 
     return r2.ok && (await s.read(name, 0)).equals(big) ? '' : '나눠 붙인 큰 파일이 그대로 읽히지 않음';
   });
   await step('팀 설정', async () => { await s.writeInfo('{"schema":1,"name":"확인"}'); return (await s.readInfo()) === '{"schema":1,"name":"확인"}' ? '' : '쓴 설정과 읽은 설정이 다름'; });
-  return { ok: !problems.length, problems };
+  await step('비우기', async () => { // 시험 흔적이 팀 장부에 섞이지 않게 내용을 비운다
+    await s.writeInfo('');
+    for (const x of (await s.list({ from: '' })).filter((f) => f.name.startsWith(prefix) && f.size)) if (!(await s.replace(x.name, Buffer.alloc(0), x.tag)).ok) return '빈 내용으로 바꾸지 못함';
+    return (await s.list({ from: '' })).some((f) => f.name.startsWith(prefix) && f.size) || await s.readInfo() ? '비웠는데 내용이 남음' : '';
+  });
+  return { ok: !problems.length, problems, steps };
 }
-module.exports = { checkStorage };
+
+// 이미 쓰고 있는 저장소는 읽기만 확인한다. 아무것도 적지 않는다.
+async function checkReading(storage) {
+  const problems = [];
+  const s = guarded(storage);
+  const r = await s.check();
+  if (!r?.ok) return { ok: false, problems: [r?.error || '연결되지 않음'], files: 0 };
+  const files = await s.list({ from: '' });
+  if (files.some((f) => !f.tag)) problems.push('목록에 tag가 비어 있는 파일이 있음');
+  const one = files.filter((f) => f.size > 0).sort((a, b) => a.size - b.size)[0];
+  if (one) {
+    const all = await s.read(one.name, 0);
+    if (all.length < one.size) problems.push(`목록의 size(${one.size})보다 적게 읽힘(${all.length}). size는 바이트 수여야 함`);
+    const half = all.indexOf(10) + 1;
+    if (!(await s.read(one.name, half)).subarray(0, all.length - half).equals(all.subarray(half))) problems.push('from 바이트부터 읽은 내용이 다름');
+  }
+  await s.readInfo();
+  return { ok: !problems.length, problems, files: files.length };
+}
+module.exports = { checkStorage, checkReading };

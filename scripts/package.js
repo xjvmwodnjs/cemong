@@ -168,7 +168,7 @@ function buildKit({
 
   const kitFiles = [
     'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'landing.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd'
   ];
   for (const f of kitFiles) {
