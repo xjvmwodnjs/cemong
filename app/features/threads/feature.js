@@ -5,7 +5,7 @@ const when = (f) => f.meta?.date || f.createdAt;
 const ms = (f) => new Date(when(f)).getTime();
 function threads(ctx) {
   const map = new Map();
-  for (const f of ctx.feeds.list({ limit: 200 })) {
+  for (const f of ctx.feeds.list({ limit: 200, brief: true })) {
     if (f.kind !== 'mail') continue;
     const key = subject(f.title);
     if (!map.has(key)) map.set(key, { title: key, mails: [] });

@@ -95,11 +95,11 @@ test('깨진 파일과 큰 파일은 건너뛰고 연결 실패 상태를 표시
 });
 
 // 목록이 파일을 동시에 너무 많이 열거나 확인된 파일을 매번 읽지 않는지 검사한다.
-test('최대 여덟 파일을 동시에 읽고 변경되지 않은 내용은 캐시한다', async (t) => {
+test('최대 열여섯 파일을 동시에 읽고 변경되지 않은 내용은 캐시한다', async (t) => {
   const { folder, store, options } = await fixture(t);
   await fs.mkdir(folder, { recursive: true });
   const timestamp = options.now().toISOString();
-  for (let index = 0; index < 12; index += 1) {
+  for (let index = 0; index < 20; index += 1) {
     const id = 'request-' + index;
     await fs.writeFile(path.join(folder, id + '.json'), JSON.stringify({
       ...issue, id, schema: 1, status: 'open', authorId: author.id,
@@ -126,15 +126,15 @@ test('최대 여덟 파일을 동시에 읽고 변경되지 않은 내용은 캐
     }
   });
   const items = await store.list();
-  assert.equal(items.length, 12);
-  assert.equal(peak, 8);
-  assert.equal(reads, 12);
+  assert.equal(items.length, 20);
+  assert.equal(peak, 16);
+  assert.equal(reads, 20);
   items[0].title = '바꾼 제목';
   assert.equal((await store.list())[0].title, issue.title);
-  assert.equal(reads, 12);
+  assert.equal(reads, 20);
   await fs.appendFile(path.join(folder, 'request-0.json'), ' ');
-  assert.equal((await store.list()).length, 12);
-  assert.equal(reads, 13);
+  assert.equal((await store.list()).length, 20);
+  assert.equal(reads, 21);
 });
 
 // 잠긴 파일의 재시도와 재읽기 불일치가 성공으로 표시되지 않는지 확인한다.

@@ -25,7 +25,7 @@ module.exports = [
       const limit = words.length ? Math.min(10, Math.max(1, args.limit || 5)) : Math.min(20, Math.max(1, args.limit || 12));
       const found = new Map();
       for (const q of [words.join(' '), ...(words.length > 1 ? words : [])]) {
-        for (const f of store.feeds.list({ limit, query: q })) if (found.size < limit) found.set(f.id, f);
+        for (const f of store.feeds.list({ limit, query: q, brief: true })) if (found.size < limit) found.set(f.id, f);
       }
       const items = [...found.values()];
       const nameless = HAS_MASK.test(asked) ? '사람 이름은 저장하지 않아 이름으로는 찾을 수 없다. 과제, 업체, 제목의 낱말로 찾을 것.\n' : '';

@@ -71,7 +71,7 @@ tests/*.test.js      node:test. Electron 없이 도는 것만
 
 ```js
 store.feeds.add({title, source, kind, text, meta}) -> feed   // kind: 'text'|'file'|'mail'|'chat'. text 최대 200,000자
-store.feeds.get(id) / list({limit=50, query}) / remove(id)    // query: 3자 이상 FTS5 trigram, 미만은 LIKE
+store.feeds.get(id) / list({limit=50, query, brief}) / remove(id)    // brief면 본문 앞 300자만. query: 3자 이상 FTS5 trigram, 미만은 LIKE
 store.feeds.hasHash(hash) -> bool                             // meta.hash로 중복 확인
 store.todos.add({title, due, note, customer, feedId}) -> todo // todo: {id,title,note,due,customer,status:'open'|'done',feedId,remindedAt,createdAt,doneAt}
 store.todos.get(id) / list({status}) / update(id, patch) / remove(id) / dueForReminder(nowIso)

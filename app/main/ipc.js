@@ -100,7 +100,7 @@ function registerIpc(d) {
     if (good.length) actions.fed(good); else { bus.emit('feed_leave'); if (errors[0]) say({ event: 'task_failed', text: errors[0], ttlMs: 8000 }); }
     return { ok: good.length > 0, items: good.map((r) => r.feed), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
   });
-  on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50) }) }));
+  on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50), brief: true }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
   on('feed:remove', (id) => { store.feeds.remove(id); ledger.forgetFeed(id); changed('feed'); });
 

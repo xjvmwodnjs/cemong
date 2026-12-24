@@ -6,7 +6,7 @@ const KIND = { mail: '메일', chat: '메신저', text: '글' };
 // 비운 시간(from~now) 동안 새로 들어온 자료와 기한이 지난 할 일을 모은다.
 function collect(ctx, from, now) {
   const inWindow = (iso) => { const at = +new Date(iso); return at >= +from && at <= +now; };
-  const feeds = ctx.feeds.list({ limit: 100 }).filter((f) => inWindow(f.createdAt));
+  const feeds = ctx.feeds.list({ limit: 100, brief: true }).filter((f) => inWindow(f.createdAt));
   const todos = ctx.todos.list({ status: 'open' }).filter((t) => t.due && inWindow(t.due));
   const items = [
     ...feeds.map((f) => ({ text: f.title || '제목 없는 자료', sub: `${ctx.days.time(f.createdAt)}에 온 ${KIND[f.kind] || '글'}` })),

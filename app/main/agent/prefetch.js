@@ -34,14 +34,14 @@ function titleScore(title, question) {
 
 function selectIds(feeds, text, feedIds) {
   if (Array.isArray(feedIds) && feedIds.length) return [...new Set(feedIds.slice(0, MAX_FEEDS).filter((id) => typeof id === 'string' && id))];
-  if (recentReference.test(text)) return feeds.list({ limit: /들을|들에|들의|들은|각각|모두|전부/.test(text) ? 3 : 1 }).map((f) => f.id);
+  if (recentReference.test(text)) return feeds.list({ limit: /들을|들에|들의|들은|각각|모두|전부/.test(text) ? 3 : 1, brief: true }).map((f) => f.id);
   const said = text.slice(0, 4000);
   const question = words(said);
   if (!question.length) return [];
-  const candidates = new Map(feeds.list({ limit: 50 }).map((f) => [f.id, f]));
+  const candidates = new Map(feeds.list({ limit: 50, brief: true }).map((f) => [f.id, f]));
   const searches = [...new Set(question.filter((term) => term.length >= 3 && !generic.has(term)))].slice(0, 6);
   for (const term of [...new Set(said.match(fileNames) || [])].slice(0, 6).concat(searches)) {
-    for (const f of feeds.list({ query: term, limit: 10 })) candidates.set(f.id, f);
+    for (const f of feeds.list({ query: term, limit: 10, brief: true })) candidates.set(f.id, f);
   }
   return [...candidates.values()].map((f) => ({ id: f.id, score: named(f.title, said) ? 200 : titleScore(f.title, question) }))
     .filter((f) => f.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map((f) => f.id);

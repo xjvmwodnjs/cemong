@@ -89,6 +89,7 @@ function storageSpec() {
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
         entry(db + '.checked', '잘 닫은 저장소의 크기, 고친 시각, 마지막 전체 확인 시각. 다음에 켤 때 전체 확인을 건너뛸지 정하는 데만 씀.', 'keep', keeper),
         entry('ledger/*.db 및 SQLite 부속 파일', '과제 장부의 사본과 담을 거리. 저장소마다 파일이 하나이고 저장소에서 다시 받을 수 있음. 팀 저장소에 올린 기록은 지워지지 않음.', 'remove', ledger + 'cache.js', ledger + 'setup.js'),
+        entry('team-copy/issues.json 및 knowledge.json', '팀 폴더에서 읽은 이슈와 지식의 사본. 다음에 켰을 때 바뀐 것만 읽는 데 씀. 팀 폴더 설정을 비워도 지움.', 'remove', 'app/main/team/shelf.js', 'app/main/team/service.js'),
         entry('backups/', '날짜별 SQLite 사본과 백업용 임시 파일.', 'remove', backup, store),
         entry('cemong.broken-*.db 및 SQLite 부속 파일', '손상된 DB와 옆에 있던 파일의 조사용 사본.', 'remove', store),
         entry(db + '.restore-*.tmp', '정상 백업을 복원할 때 잠깐 쓰는 사본.', 'remove', store),

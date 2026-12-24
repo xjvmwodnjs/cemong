@@ -57,6 +57,6 @@
   "else": {"properties": {"closedAt": {"type": "null"}}},
   "x-cemong-sources": {
     "app/main/team/schema.js": "cc9bada401f11cb9b17045005bdbae85acf4ab9457731abe4b4f5771fc70c212",
-    "app/main/team/store.js": "a841cd16c468efe1fc3c33a4b436c46caf56afb3c1fbd044e7cc26743cdbb5de"
+    "app/main/team/store.js": "ba95da97857138e2a8f805dddb7bc0ce656c6db085897c16a821ea1a0e7cee53"
   }
 }

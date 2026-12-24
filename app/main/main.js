@@ -1,5 +1,6 @@
 'use strict';
 // 시작점. 부품을 만들어 서로 연결만 한다. 실제 일은 각 모듈이 한다.
+process.env.UV_THREADPOOL_SIZE ||= '16'; // 팀 폴더가 네트워크 너머에 있어도 여러 파일을 한꺼번에 확인한다. 파일을 처음 만지기 전에 정해야 한다
 const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage, dialog, safeStorage, ipcMain, globalShortcut, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -186,8 +187,9 @@ function start() {
     void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); } }).catch(() => {});
     return result;
   }]));
-  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
-  const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
+  const teamCopy = path.join(data, 'team-copy'); // 팀 폴더에서 읽은 것의 사본. 다음에 켰을 때 바뀐 것만 읽는다
+  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, copyDir: teamCopy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
+  const knowledge = createKnowledgeService({ getConfig, policy: config.policy, copyDir: teamCopy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const border = createOverlay({ BrowserWindow, screen });
   const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
@@ -312,7 +314,7 @@ function start() {
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
       let secretError = null;
       try { secrets.clearAll(); } catch (e) { secretError = e; }
-      integrations.wipe();
+      integrations.wipe(); void teamService.team.drop(); void knowledge.drop();
       opened.cleanArtifacts();
       cleanConfigArtifacts(path.join(data, 'settings.json'));
       log.clearAll();

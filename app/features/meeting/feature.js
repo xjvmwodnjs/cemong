@@ -39,7 +39,7 @@ async function buildPrepCard(ctx, ev) {
 
   let feeds = [];
   try {
-    feeds = ctx.feeds.list({ limit: 50 }) || [];
+    feeds = ctx.feeds.list({ limit: 50, brief: true }) || [];
   } catch {
     feeds = [];
   }

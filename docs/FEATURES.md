@@ -78,7 +78,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 |---|---|
 | `ctx.box('items')` | 이 기능만의 상자(이름은 영문 소문자와 -). `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
 | `ctx.todos.list({status:'open'})` | 안 적으면 전부, `'done'`이면 끝낸 것만. 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
-| `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 곳. 이름이 아니라 업체·부서, 내가 보냈으면 `나`) `meta.mine`(내가 보낸 메일이면 true) `meta.date`(보낸 시각)가 있을 수 있다. `.get(id)` |
+| `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 곳. 이름이 아니라 업체·부서, 내가 보냈으면 `나`) `meta.mine`(내가 보낸 메일이면 true) `meta.date`(보낸 시각)가 있을 수 있다. 제목과 앞부분만 보면 될 때는 `brief: true`를 함께 준다(본문을 앞 300자만 읽어 열 배쯤 빠르다). `.get(id)` |
 | `ctx.events({from, to})` | 가져온 일정, 시작 순서 `{id,title,start,end,place,people,text}`(ISO). 안 적으면 지금부터 24시간 |
 | `ctx.memory.search({query, limit})` `.list({kind})` | 기억 `{id,kind,title,text,createdAt}`. `kind`: `fact` 사실, `preference` 취향, `style` 문체, `skill` 절차, `work` 업무 이력. 버튼·도구에서만 `.save({kind,title,text})` → `{ok,error}` |
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |

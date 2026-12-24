@@ -18,6 +18,12 @@
         "wipe": "remove",
         "sources": ["app/main/ledger/cache.js", "app/main/ledger/setup.js"]
       },
+      {
+        "path": "team-copy/issues.json 및 knowledge.json",
+        "description": "팀 폴더에서 읽은 이슈와 지식의 사본. 다음에 켰을 때 바뀐 것만 읽는 데 씀. 팀 폴더 설정을 비워도 지움.",
+        "wipe": "remove",
+        "sources": ["app/main/team/shelf.js", "app/main/team/service.js"]
+      },
       {"path": "backups/", "description": "날짜별 SQLite 사본과 백업용 임시 파일.", "wipe": "remove", "sources": ["app/main/store/backup.js", "app/main/store/open.js"]},
       {"path": "cemong.broken-*.db 및 SQLite 부속 파일", "description": "손상된 DB와 옆에 있던 파일의 조사용 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
       {"path": "cemong.db.restore-*.tmp", "description": "정상 백업을 복원할 때 잠깐 쓰는 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},

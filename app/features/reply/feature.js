@@ -41,7 +41,7 @@ function needsReply(feed) {
 function buildListCard(ctx) {
   const nowMs = ctx.now().getTime();
   const done = ctx.box('done');
-  const feeds = ctx.feeds.list({ limit: 50 }) || [];
+  const feeds = ctx.feeds.list({ limit: 50, brief: true }) || [];
 
   const picked = feeds
     .filter((f) => {

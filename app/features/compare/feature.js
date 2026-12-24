@@ -97,7 +97,7 @@ module.exports = {
       description: '먹인 자료 두 개에서 달라진 줄을 찾는다("지난번 일정표랑 뭐가 달라?"). 이름을 모르면 feed_search로 먼저 찾는다. newer만 주면 제목이 가장 비슷한 이전 자료와 견준다.',
       parameters: { type: 'object', required: ['newer'], properties: { newer: { type: 'string', description: '새 자료의 id 또는 제목' }, older: { type: 'string', description: '옛 자료의 id 또는 제목' } } },
       async run(args, ctx) {
-        const list = ctx.feeds.list({ limit: 200 }) || [];
+        const list = ctx.feeds.list({ limit: 200, brief: true }) || [];
         const newerFeed = findFeed(args && args.newer, list, ctx);
         if (!newerFeed) {
           return {
@@ -122,7 +122,7 @@ module.exports = {
           };
         }
 
-        const diff = compareTexts(olderFeed.text, newerFeed.text);
+        const diff = compareTexts((ctx.feeds.get(olderFeed.id) || olderFeed).text, (ctx.feeds.get(newerFeed.id) || newerFeed).text);
         const 바뀐줄 = diff.changed.slice(0, LIMIT);
         const 더해진줄 = diff.added.slice(0, LIMIT);
         const 빠진줄 = diff.removed.slice(0, LIMIT);

@@ -1,5 +1,7 @@
 'use strict';
 // 팀 공유의 앞단. 초안 만들기 → 정규화 → 가리기를 한 곳에서 한다. 화면과 대화 도구가 같은 길을 지나게 하려는 것이다.
+const fs = require('node:fs/promises');
+const path = require('node:path');
 const { normalizeIssue } = require('./schema');
 const { redactIssue, privateError } = require('./redact');
 const { createTeamStore } = require('./store');
@@ -18,32 +20,35 @@ function firstJson(text) {
 
 const authorOf = (config) => ({ id: config.user.id, name: aliasOf(config) }); // 팀 폴더에는 실명을 적지 않는다
 
-// 팀 지식(노하우) 저장소. 팀 폴더나 이름이 바뀌면 새로 연결한다.
-function createKnowledgeService({ getConfig, policy = () => ({}) }) {
-  let cached = { key: '', value: null };
-  return () => {
+const REUSE_MS = 2000; // 한 화면을 그리거나 한 번 답하는 동안에는 팀 폴더를 다시 훑지 않는다
+
+// 팀 폴더의 저장소 하나와 잇는다. 폴더나 이름이 바뀌면 새로 잇고, 폴더를 비우면 내 PC에 둔 사본도 지운다.
+function link({ getConfig, copyDir, file, create }) {
+  const copyFile = copyDir ? path.join(copyDir, file) : '';
+  let cached = { key: null, value: null };
+  const drop = async () => { if (cached.value) await cached.value.drop(); else if (copyFile) await fs.rm(copyFile, { force: true }).catch(() => {}); };
+  const current = () => {
     const dir = getConfig().team.dir;
-    if (!dir) return null;
     const author = authorOf(getConfig());
-    const key = JSON.stringify([dir, author]);
-    if (cached.key !== key) cached = { key, value: createKnowledge({ dir, author, redactPatterns: () => policy().redactPatterns || [] }) };
+    const key = dir ? JSON.stringify([dir, author]) : '';
+    if (cached.key !== key) {
+      cached = { key, value: dir ? create({ dir, author, cacheTtlMs: REUSE_MS, copyFile }) : null };
+      if (!dir) void drop();
+    }
     return cached.value;
   };
+  return Object.assign(current, { drop });
 }
 
-function createTeamService({ getConfig, getClient, store, packs, policy = () => ({}), now = () => new Date(), onShared }) {
-  let cached = { key: '', value: null };
+// 팀 지식(노하우) 저장소.
+const createKnowledgeService = ({ getConfig, policy = () => ({}), copyDir }) => link({ getConfig, copyDir, file: 'knowledge.json',
+  create: (o) => createKnowledge({ ...o, redactPatterns: () => policy().redactPatterns || [] }) });
+
+function createTeamService({ getConfig, getClient, store, packs, policy = () => ({}), now = () => new Date(), onShared, copyDir }) {
+  const team = link({ getConfig, copyDir, file: 'issues.json', create: (o) => createTeamStore({ ...o, now }) });
   const author = () => authorOf(getConfig());
   const { customer = '고객', issue = '이슈' } = packs?.terms || {};
   const subject = !packs || packs.ce ? `CE팀 ${issue}` : `팀 ${issue}`;
-
-  function team() {
-    const dir = getConfig().team.dir;
-    if (!dir) return null;
-    const key = JSON.stringify([dir, author()]);
-    if (cached.key !== key) cached = { key, value: createTeamStore({ dir, author: author(), now }) };
-    return cached.value;
-  }
 
   // 순서가 중요하다: 가린 다음 정규화해야 저장되는 글자 수와 미리보기가 똑같다.
   async function prepare(input) {

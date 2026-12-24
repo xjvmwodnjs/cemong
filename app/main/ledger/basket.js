@@ -69,7 +69,7 @@ function createBasket({ cache, ledger, store, getConfig, getClient = () => ({ mo
   async function scan({ days = 30, limit = 200 } = {}) {
     const from = Date.now() - days * 86400000;
     let found = 0;
-    for (const feed of store.feeds.list({ limit })) if (Date.parse(feed.createdAt) >= from && (await offer(store.feeds.get(feed.id) || feed))?.state === 'new') found += 1;
+    for (const feed of store.feeds.list({ limit, brief: true })) if (Date.parse(feed.createdAt) >= from && (await offer(store.feeds.get(feed.id) || feed))?.state === 'new') found += 1;
     return found;
   }
 
