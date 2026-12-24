@@ -6,9 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
   <title>CE몽 대화</title>
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/card.css">
   <link rel="stylesheet" href="chat.css">
   <link rel="stylesheet" href="chat-extras.css">
   <link rel="stylesheet" href="chat-today.css">
+  <link rel="stylesheet" href="chat-features.css">
   <link rel="stylesheet" href="chat-panels.css">
 </head>
 <body>
@@ -51,12 +53,16 @@
     <!-- 탭 1: 대화 -->
     <section id="panelChat" class="tab-panel is-active" role="tabpanel" aria-labelledby="tabChat">
       <!-- 대화가 있을 때 제목줄 버튼으로 다시 여는 오늘 카드 서랍 -->
-      <div id="todayDrawer" class="today-drawer hidden" aria-label="오늘 카드 서랍"></div>
+      <div id="todayDrawer" class="today-drawer hidden" aria-label="오늘 카드 서랍">
+        <div id="drawerTodaySlot"></div>
+        <div id="drawerFeaturesSlot" class="feat-slot hidden"></div>
+      </div>
 
       <div class="chat-stage">
         <div id="chatScroll" class="chat-scroll">
           <div id="emptyState" class="empty-state">
             <div id="emptyTodaySlot"></div>
+            <div id="emptyFeaturesSlot" class="feat-slot hidden"></div>
             <div id="starterList" class="starter-list" aria-label="추천 말"></div>
           </div>
 
@@ -160,10 +166,13 @@
   <script src="../../assets/characters/effects.js"></script>
   <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
+  <script src="../shared/mock-features.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/card.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="markdown.js"></script>
   <script src="chat-today.js"></script>
+  <script src="chat-features.js"></script>
   <script src="chat-help.js"></script>
   <script src="chat-actions.js"></script>
   <script src="chat-attach.js"></script>
