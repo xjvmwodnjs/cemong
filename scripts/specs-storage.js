@@ -11,6 +11,8 @@ const engine = 'app/main/opencode/engine.js';
 const secrets = 'app/main/secrets.js';
 const teamIssues = 'app/main/team/store.js';
 const knowledge = 'app/main/team/knowledge.js';
+const daily = 'app/main/daily.js';
+const ledger = 'app/main/ledger/';
 const personal = (name) => find(main, new RegExp("path\\.join\\((?:data|realDataDir), '(" + name + ")'\\)"));
 
 const tables = {
@@ -55,7 +57,9 @@ function storageSpec() {
   anchors(engine, ["'engine-state.json'", "'opencode'"]);
   anchors(teamIssues, ["'team.json'", "'issues'"]);
   anchors(knowledge, ["'knowledge'"]);
-  anchors(main, ["'releases', 'latest.json'"]);
+  anchors(daily, ["'releases', 'latest.json'"]);
+  anchors(ledger + 'setup.js', ["'ledger'"]);
+  anchors(ledger + 'storage/folder.js', ["'ledger'", "'log'", "'ledger.json'"]);
   const settings = personal('settings.json');
   const db = personal('cemong.db');
   const key = personal('key.bin');
@@ -79,6 +83,7 @@ function storageSpec() {
         entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config),
         entry(db, '업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.', 'clearRows', dbFile),
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
+        entry('ledger/*.db 및 SQLite 부속 파일', '과제 장부의 사본과 담을 거리. 저장소마다 파일이 하나이고 저장소에서 다시 받을 수 있음. 팀 저장소에 올린 기록은 지워지지 않음.', 'remove', ledger + 'cache.js', ledger + 'setup.js'),
         entry('backups/', '날짜별 SQLite 사본과 백업용 임시 파일.', 'remove', store),
         entry('cemong.broken-*.db 및 SQLite 부속 파일', '손상된 DB와 옆에 있던 파일의 조사용 사본.', 'remove', store),
         entry(db + '.restore-*.tmp', '정상 백업을 복원할 때 잠깐 쓰는 사본.', 'remove', store),
@@ -102,8 +107,10 @@ function storageSpec() {
         entry('team.json', '팀 이름과 고객·분류 목록.', 'keep', teamIssues),
         entry('issues/<authorId>/<issueId>.json', '작성자가 공유한 이슈 하나와 변경 기록.', 'keep', teamIssues),
         entry('knowledge/<authorId>/<id>.json', '작성자가 공유한 팀 지식 하나.', 'keep', knowledge),
+        entry('ledger/ledger.json', '과제 장부의 팀 이름, 관리자, 보존 기간.', 'keep', ledger + 'storage/folder.js'),
+        entry('ledger/log/<사람 번호>/<YYYY-MM>.jsonl', '과제와 기록의 변화를 한 줄씩 덧붙인 파일. 형식은 ledger-event.schema.json. 사내 API에 둘 때의 약속은 ledger-storage.json.', 'keep', ledger + 'storage/folder.js', ledger + 'log.js'),
         entry('issues 및 knowledge 아래 .*.tmp', '이슈와 지식 파일 교체에 쓰는 임시 파일.', 'keep', teamIssues, knowledge),
-        entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로.', 'keep', main)
+        entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로.', 'keep', daily)
       ]
     },
     other: [

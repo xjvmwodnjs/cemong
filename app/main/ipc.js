@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
+const { registerLedgerIpc } = require('./ledger/ipc');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -15,7 +16,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -100,7 +101,7 @@ function registerIpc(d) {
   });
   on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50) }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
-  on('feed:remove', (id) => { store.feeds.remove(id); changed('feed'); });
+  on('feed:remove', (id) => { store.feeds.remove(id); ledger.forgetFeed(id); changed('feed'); });
 
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
@@ -159,6 +160,8 @@ function registerIpc(d) {
     return r;
   }));
   on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
+
+  registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, store });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));

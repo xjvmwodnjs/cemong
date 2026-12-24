@@ -11,6 +11,12 @@
       {"path": "settings.json.tmp 및 settings.json.bak.tmp", "description": "설정과 사본을 바꿔 쓰기 위한 임시 파일.", "wipe": "keep", "sources": ["app/main/config.js"]},
       {"path": "cemong.db", "description": "업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.", "wipe": "clearRows", "sources": ["app/main/store/db.js"]},
       {"path": "cemong.db-wal 및 cemong.db-shm", "description": "SQLite가 관리하는 변경 기록과 공유 메모리 파일.", "wipe": "keep", "sources": ["app/main/store/db.js", "app/main/store/open.js"]},
+      {
+        "path": "ledger/*.db 및 SQLite 부속 파일",
+        "description": "과제 장부의 사본과 담을 거리. 저장소마다 파일이 하나이고 저장소에서 다시 받을 수 있음. 팀 저장소에 올린 기록은 지워지지 않음.",
+        "wipe": "remove",
+        "sources": ["app/main/ledger/cache.js", "app/main/ledger/setup.js"]
+      },
       {"path": "backups/", "description": "날짜별 SQLite 사본과 백업용 임시 파일.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
       {"path": "cemong.broken-*.db 및 SQLite 부속 파일", "description": "손상된 DB와 옆에 있던 파일의 조사용 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
       {"path": "cemong.db.restore-*.tmp", "description": "정상 백업을 복원할 때 잠깐 쓰는 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
@@ -130,8 +136,15 @@
       {"path": "team.json", "description": "팀 이름과 고객·분류 목록.", "wipe": "keep", "sources": ["app/main/team/store.js"]},
       {"path": "issues/<authorId>/<issueId>.json", "description": "작성자가 공유한 이슈 하나와 변경 기록.", "wipe": "keep", "sources": ["app/main/team/store.js"]},
       {"path": "knowledge/<authorId>/<id>.json", "description": "작성자가 공유한 팀 지식 하나.", "wipe": "keep", "sources": ["app/main/team/knowledge.js"]},
+      {"path": "ledger/ledger.json", "description": "과제 장부의 팀 이름, 관리자, 보존 기간.", "wipe": "keep", "sources": ["app/main/ledger/storage/folder.js"]},
+      {
+        "path": "ledger/log/<사람 번호>/<YYYY-MM>.jsonl",
+        "description": "과제와 기록의 변화를 한 줄씩 덧붙인 파일. 형식은 ledger-event.schema.json. 사내 API에 둘 때의 약속은 ledger-storage.json.",
+        "wipe": "keep",
+        "sources": ["app/main/ledger/storage/folder.js", "app/main/ledger/log.js"]
+      },
       {"path": "issues 및 knowledge 아래 .*.tmp", "description": "이슈와 지식 파일 교체에 쓰는 임시 파일.", "wipe": "keep", "sources": ["app/main/team/store.js", "app/main/team/knowledge.js"]},
-      {"path": "releases/latest.json", "description": "최신 배포 버전, 변경 안내, 배포 경로.", "wipe": "keep", "sources": ["app/main/main.js"]}
+      {"path": "releases/latest.json", "description": "최신 배포 버전, 변경 안내, 배포 경로.", "wipe": "keep", "sources": ["app/main/daily.js"]}
     ]
   },
   "other": [

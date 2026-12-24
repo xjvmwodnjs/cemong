@@ -201,9 +201,23 @@
         },
         "team": {
           "description": "팀 공유 폴더 설정.",
-          "default": {"dir": ""},
+          "default": {"dir": "", "alias": ""},
           "type": "object",
-          "properties": {"dir": {"description": "팀 이슈, 지식, 출시 정보를 읽고 쓰는 공유 폴더.", "default": "", "type": "string"}}
+          "properties": {
+            "dir": {"description": "팀 이슈, 지식, 과제 장부, 출시 정보를 읽고 쓰는 공유 폴더.", "default": "", "type": "string"},
+            "alias": {"description": "팀에 보이는 이름. 실명 대신 역할이나 별명을 적습니다. 비우면 \"팀원 A1B2\"처럼 번호로 보입니다.", "default": "", "type": "string"}
+          }
+        },
+        "ledger": {
+          "description": "과제 장부(과제별 기록과 추적) 설정.",
+          "default": {"store": "folder", "everyMin": 3, "collect": true, "auto": []},
+          "type": "object",
+          "properties": {
+            "store": {"description": "장부를 둘 곳. folder는 팀 공유 폴더, api는 connections.json의 for: \"ledger\" 연결.", "default": "folder", "type": "string", "enum": ["folder", "api"]},
+            "everyMin": {"description": "장부를 저장소와 맞추는 간격(분).", "default": 3, "type": "number", "x-cemong-appliedRange": {"minimum": 1, "maximum": 1440}},
+            "collect": {"description": "먹인 자료에서 과제에 담을 거리를 찾아 제안할지 정합니다. 고르기 전에는 팀으로 나가지 않습니다.", "default": true, "type": "boolean"},
+            "auto": {"description": "묻지 않고 바로 담을 과제 번호 목록. 글에 과제 이름이 그대로 나온 것만 담습니다. 팀 정책에서 빈 목록으로 잠글 수 있습니다.", "default": [], "type": "array", "items": {"type": "string"}}
+          }
         },
         "computer": {
           "description": "PC 화면 안내와 조작 설정.",
@@ -217,17 +231,18 @@
         },
         "app": {
           "description": "앱 시작과 화면 표시 설정.",
-          "default": {"autostart": false, "firstRunDone": false, "theme": "light"},
+          "default": {"autostart": false, "firstRunDone": false, "theme": "light", "keepDays": 0},
           "type": "object",
           "properties": {
             "autostart": {"description": "Windows에 로그인할 때 앱을 시작할지 정합니다.", "default": false, "type": "boolean"},
             "firstRunDone": {"description": "처음 시작 안내를 마쳤는지 표시합니다.", "default": false, "type": "boolean"},
-            "theme": {"description": "밝게, 어둡게 또는 시스템 테마.", "default": "light", "type": "string", "enum": ["light", "dark", "system"]}
+            "theme": {"description": "밝게, 어둡게 또는 시스템 테마.", "default": "light", "type": "string", "enum": ["light", "dark", "system"]},
+            "keepDays": {"description": "내 PC의 자료, 대화, 끝낸 할 일, 업무 이력을 남겨 두는 날 수. 0이면 지우지 않습니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 3650}}
           }
         }
       }
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "3aefab01120a9b848181801d3674a866011777d2e2f4386bcf4987bd4d63c59d", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "a5ec43db8bbb1dcf28e8897f6a6b0bb63e4a9843884f295475a1afd0c2c90f62", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

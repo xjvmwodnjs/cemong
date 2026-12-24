@@ -136,6 +136,7 @@ function networkSpec() {
   const practicePort = Number(find('scripts/fake-corp.js', /const DEFAULT_PORT = (\d+)/));
   const dev = [
     { service: '가짜 사내 REST·MCP·로그인 서버', host: listen('scripts/fake-corp.js'), port: practicePort, source: 'scripts/fake-corp.js' },
+    { service: '과제 장부 서버 흉내', host: listen('scripts/fake-storage.js'), port: 0, source: 'scripts/fake-storage.js' },
     { service: '착륙 점검용 가짜 AI 서버', host: listen('scripts/landing/fake-ai.js'), port: 0, source: 'scripts/landing/fake-ai.js' },
     { service: '장시간 시험용 AI 및 화면 점검 포트', host: listen('scripts/soak.js'), port: 0, source: 'scripts/soak.js' }
   ];

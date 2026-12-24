@@ -4,11 +4,13 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { secureUrl, oauthConfig } = require('./oauthConfig');
 const { normalizeDb } = require('./db');
+const { validParameters } = require('./parameters');
 
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const identifier = /^[a-zA-Z0-9_-]{1,80}$/;
 const envName = /^[A-Za-z_][A-Za-z_0-9]*$/;
 const risks = ['read', 'write', 'external', 'off'];
+const LEDGER_TOOLS = ['segments', 'read', 'append', 'replace', 'info', 'save_info']; // specs/ledger-storage.json
 const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const method = /^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/;
 const forbiddenTransportHeader = /^(host|set-cookie|content-.*|connection|transfer-encoding|upgrade|accept|origin|referer|proxy-.*|sec-.*|mcp-.*)$/i;
@@ -158,16 +160,6 @@ function apiTools(raw, check) {
   });
 }
 
-// 실행기에서 읽는 JSON Schema 필드의 형식만 제한한다.
-function validParameters(s, depth = 0) {
-  if (!object(s) || depth > 32) return false;
-  if (s.required !== undefined && !(Array.isArray(s.required) && s.required.every((v) => typeof v === 'string'))) return false;
-  if (s.enum !== undefined && !Array.isArray(s.enum)) return false;
-  if (s.properties !== undefined && (!object(s.properties) ||
-    !Object.entries(s.properties).every(([k, v]) => k !== '__proto__' && validParameters(v, depth + 1)))) return false;
-  return s.items === undefined || validParameters(s.items, depth + 1);
-}
-
 // auth, headers, secretHeaders를 합쳐 고정 헤더와 비밀 헤더 슬롯을 분리한다.
 function parseHttpHeaders(raw, auth, imported, check) {
   const headers = {};
@@ -281,7 +273,8 @@ function normalize(raw, kind, source, at, imported) {
   };
   check(object(raw) && id, 'id', '영문, 숫자, 밑줄, 하이픈으로 이름을 넣어줘');
   check(raw.label === undefined || (typeof raw.label === 'string' && raw.label.trim()), 'label', '표시 이름을 확인해 줘');
-  const e = { id, label: raw.label?.trim() || id, kind, source, auth: authConfig(raw.auth, check) };
+  check(raw.for === undefined || (raw.for === 'ledger' && kind === 'api'), 'for', '"ledger"만 쓸 수 있고, api 연결에만 적을 수 있어');
+  const e = { id, label: raw.label?.trim() || id, kind, source, auth: authConfig(raw.auth, check), ...(raw.for ? { purpose: raw.for } : {}) };
   if (raw.timeoutSec !== undefined) {
     check(typeof raw.timeoutSec === 'number' && Number.isFinite(raw.timeoutSec) && raw.timeoutSec >= 1 && raw.timeoutSec <= 300,
       'timeoutSec', '1에서 300 사이의 초 값을 넣어줘');
@@ -305,6 +298,10 @@ function normalize(raw, kind, source, at, imported) {
     e.secretSpecs = h.secretSpecs;
     importedSecrets = h.importedSecrets;
     e.tools = canonicalTools(apiTools(raw.tools, check));
+    if (e.purpose) {
+      const missing = LEDGER_TOOLS.filter((name) => !e.tools.some((t) => t.name === name && t.risk !== 'off'));
+      check(!missing.length, 'tools', '과제 장부 저장소에는 도구가 더 필요해: ' + missing.join(', '));
+    }
     if (e.test) {
       const overlap = e.tools.find((tool) => tool.risk !== 'read' && overlapsTest(e.test, tool.path));
       check(!overlap, 'test', overlap?.name + ' 도구의 경로와 겹쳐. 다른 확인 경로를 넣어줘');

@@ -1,0 +1,136 @@
+{
+  "description": "과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고 자기 파일에만 덧붙입니다.",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["v", "id", "clock", "at", "op", "on", "body", "sum"],
+  "properties": {
+    "v": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])", "description": "사건 번호."},
+    "clock": {"type": "integer", "minimum": 1, "description": "지금까지 본 가장 큰 값 다음 수. 순서를 정하는 데 쓴다."},
+    "at": {"type": "string", "format": "date-time"},
+    "op": {"enum": ["project.add", "project.set", "project.merge", "project.hide", "project.show", "record.add", "record.set", "record.hide", "record.show", "record.thank", "record.erase"]},
+    "on": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])", "description": "바뀐 과제나 기록의 번호."},
+    "in": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])", "description": "기록이 속한 과제 번호."},
+    "by": {"type": "string", "maxLength": 40, "description": "올린 사람이 정한 별명. 실명은 적지 않는다."},
+    "set": {"type": "object", "description": "바뀐 칸과 새 값."},
+    "salt": {"type": "string"},
+    "body": {"type": "string", "pattern": "^[\\da-f]{32}$", "description": "내용의 지문."},
+    "sum": {"type": "string", "pattern": "^[\\da-f]{32}$", "description": "앞줄과 이어지는 표시."},
+    "gone": {"description": "내용을 지운 날. 이때 set, salt, by가 없다.", "type": ["string", "boolean"]}
+  },
+  "additionalProperties": false,
+  "oneOf": [{"required": ["set", "salt"]}, {"required": ["gone"]}],
+  "allOf": [
+    {
+      "if": {"properties": {"op": {"const": "project.add"}}},
+      "then": {
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 60},
+              "aliases": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 8},
+              "customer": {"type": "string", "maxLength": 60},
+              "goal": {"type": "string", "maxLength": 300},
+              "stage": {"enum": ["ready", "doing", "hold", "done"]},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+              "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 8}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"op": {"const": "project.set"}}},
+      "then": {
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 60},
+              "aliases": {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 8},
+              "customer": {"type": "string", "maxLength": 60},
+              "goal": {"type": "string", "maxLength": 300},
+              "stage": {"enum": ["ready", "doing", "hold", "done"]},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+              "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 8}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"op": {"const": "project.merge"}}},
+      "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {"into": {"type": "string"}}}}}
+    },
+    {"if": {"properties": {"op": {"const": "project.hide"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
+    {"if": {"properties": {"op": {"const": "project.show"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
+    {
+      "if": {"properties": {"op": {"const": "record.add"}}},
+      "then": {
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "project": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+              "kind": {"enum": ["progress", "decision", "result", "meeting", "note", "risk", "ask", "milestone"]},
+              "title": {"type": "string", "minLength": 1, "maxLength": 100},
+              "text": {"type": "string", "maxLength": 4000},
+              "day": {"type": "string", "format": "date"},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+              "status": {"enum": ["", "open", "done"]},
+              "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 8},
+              "from": {"enum": ["mail", "chat", "file", "text", "event", "issue", "direct"]},
+              "reply": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+              "mark": {"type": "string", "pattern": "^[\\da-f]{16}$"},
+              "created": {"type": "string", "format": "date-time"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"op": {"const": "record.set"}}},
+      "then": {
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "project": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+              "kind": {"enum": ["progress", "decision", "result", "meeting", "note", "risk", "ask", "milestone"]},
+              "title": {"type": "string", "minLength": 1, "maxLength": 100},
+              "text": {"type": "string", "maxLength": 4000},
+              "day": {"type": "string", "format": "date"},
+              "due": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+              "status": {"enum": ["", "open", "done"]},
+              "tags": {"type": "array", "items": {"type": "string", "maxLength": 20}, "maxItems": 8},
+              "from": {"enum": ["mail", "chat", "file", "text", "event", "issue", "direct"]},
+              "reply": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"},
+              "mark": {"type": "string", "pattern": "^[\\da-f]{16}$"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"op": {"const": "record.hide"}}},
+      "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {"why": {"enum": ["privacy", ""]}}}}}
+    },
+    {"if": {"properties": {"op": {"const": "record.show"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
+    {"if": {"properties": {"op": {"const": "record.thank"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
+    {"if": {"properties": {"op": {"const": "record.erase"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}}
+  ],
+  "$comment": "첨부, 원본 파일, 그림을 담는 칸은 없습니다. 모든 글은 app/main/ledger/service.js에서 개인정보를 뺀 뒤 적힙니다. 지문과 이어짐 표시는 실수나 변조를 알아채는 용도이며 전자 서명이 아닙니다.",
+  "x-cemong-labels": {
+    "stage": {"ready": "준비", "doing": "진행", "hold": "멈춤", "done": "끝"},
+    "kind": {"progress": "진행", "decision": "결정", "result": "결과", "meeting": "회의", "note": "메모", "risk": "위험", "ask": "요청", "milestone": "마일스톤"}
+  },
+  "x-cemong-sources": {
+    "app/main/ledger/schema.js": "a4b9315d41b9556927610a1325398e1f37901007049fe38edab6ce058b9cc787",
+    "app/main/ledger/log.js": "db3ff826b1c7868af9912731291dfeeaa1dd1479c25ed996b9cfa7bf697ec760"
+  }
+}

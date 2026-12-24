@@ -1,0 +1,79 @@
+'use strict';
+// 과제 장부 화면 ↔ 메인. 적는 일은 모두 service.js의 문(개인정보 빼기 → 검사 → 저장 → 다시 읽기)을 지난다.
+const fs = require('node:fs/promises');
+const { KINDS } = require('./schema');
+const { buildExport, FORMATS } = require('./export');
+
+const text = (v, n = 200) => String(v ?? '').slice(0, n);
+const RECORD_KEYS = ['project', 'kind', 'title', 'text', 'day', 'due', 'status', 'tags', 'reply'];
+const PROJECT_KEYS = ['name', 'aliases', 'customer', 'goal', 'stage', 'due', 'tags'];
+const only = (o, keys) => Object.fromEntries(keys.filter((k) => o && typeof o === 'object' && Object.hasOwn(o, k)).map((k) => [k, o[k]]));
+
+function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus }) {
+  // 저장소가 없으면 어떤 요청이든 같은 안내로 답한다.
+  const need = (fn) => async (p, event) => { const l = ledger.get(); return l ? fn(l, p, event) : { ok: false, off: true, error: ledger.status().why }; };
+  const cheer = (r) => { if (r.ok && r.verified && !r.same) bus.emit('action_completed_verified'); return r; };
+
+  on('ledger:status', () => ({ ok: true, ...ledger.status() }));
+  on('ledger:sync', async () => { const r = await ledger.sync(); return { ok: r.ok, error: r.error, ...{ status: ledger.status() } }; });
+  on('ledger:info', need((l) => ({ ok: true, info: l.info(), me: l.me(), manager: l.status().manager })));
+  on('ledger:setInfo', need((l, p) => l.setInfo(only(p, ['name', 'managers', 'keepMonths']))));
+
+  on('ledger:projects', need((l, f) => ({ ok: true, items: l.projects({ query: text(f.query), stage: text(f.stage, 20), follow: f.follow === true, all: f.all === true }), kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])) })));
+  on('ledger:open', need((l, id) => { const view = l.open(String(id)); return view ? { ok: true, ...view } : { ok: false, error: '그 과제를 찾지 못했어.' }; }));
+  on('ledger:search', need((l, f) => ({ ok: true, ...l.search({ ...only(f, ['project', 'kinds', 'status', 'from', 'to', 'sort', 'mine']), query: text(f.query), limit: Math.min(300, Number(f.limit) || 50) }) })));
+  on('ledger:addProject', need(async (l, p) => {
+    const r = cheer(await l.addProject(only(p, PROJECT_KEYS)));
+    if (r.ok) r.found = await ledger.basket()?.scan().catch(() => 0); // 먹여 둔 자료에서 이 과제의 것을 찾아 둔다
+    return r;
+  }));
+  on('ledger:setProject', need((l, { id, patch }) => l.setProject(String(id), only(patch, PROJECT_KEYS)).then(cheer)));
+  on('ledger:mergeProject', need((l, { id, into }) => l.mergeProject(String(id), into ? String(into) : '').then(cheer)));
+  on('ledger:hideProject', need((l, id) => l.hideProject(String(id))));
+  on('ledger:follow', need((l, { id, on: value }) => l.follow(String(id), value === true)));
+  on('ledger:seen', need((l, id) => l.seen(String(id))));
+
+  // 미리보기: 팀에 실제로 저장될 글 그대로와 뺀 곳의 수
+  on('ledger:preview', need((l, p) => { const r = l.prepareRecord(only(p, RECORD_KEYS), { partial: true }); return { ok: r.ok, item: r.value, errors: r.errors, hits: r.hits, removed: r.removed }; }));
+  on('ledger:add', need(async (l, items) => {
+    const list = (Array.isArray(items) ? items : [items]).slice(0, 30).map((x) => only(x, RECORD_KEYS));
+    return cheer(await l.addRecords(list));
+  }));
+  on('ledger:set', need((l, { id, patch }) => l.setRecord(String(id), only(patch, RECORD_KEYS)).then(cheer)));
+  on('ledger:rewrite', need((l, { id, patch }) => l.rewriteRecord(String(id), only(patch, RECORD_KEYS)).then(cheer)));
+  for (const [name, fn] of [['erase', 'eraseRecord'], ['report', 'report'], ['thank', 'thank'], ['showAgain', 'showAgain']]) on(`ledger:${name}`, need((l, id) => l[fn](String(id))));
+
+  // 빠른 창의 "#과제 한 줄"
+  on('ledger:complete', need((l, part) => ({ ok: true, items: l.complete(text(part, 60)) })));
+  const lineOf = (l, line) => {
+    const p = l.parse(text(line, 5000));
+    if (!p) return { ok: false, error: '"#과제 이름 내용"처럼 적어 줘.' };
+    if (!p.project) return { ok: false, error: p.word ? `'${p.word}'에 맞는 과제가 없어. 목록에서 골라 줘.` : '어느 과제인지 골라 줘.', word: p.word };
+    const kind = p.kind === 'milestone' && !p.due ? 'progress' : p.kind;
+    const ready = l.prepareRecord({ project: p.project.id, kind, title: '', text: p.text, due: p.due });
+    return { ok: ready.ok, project: { id: p.project.id, name: p.project.name }, item: ready.value, errors: ready.errors, error: ready.errors[0], removed: ready.removed };
+  };
+  on('ledger:parse', need((l, line) => lineOf(l, line)));
+  on('ledger:addLine', need(async (l, line) => { const p = lineOf(l, line); return p.ok ? { ...cheer(await l.addRecord(p.item)), project: p.project, said: ledger.word('kept', { 제목: p.item.title }) } : p; }));
+
+  on('ledger:basket', need(() => ({ ok: true, items: ledger.basket().list() })));
+  on('ledger:take', need(async (_l, items) => cheer(await ledger.basket().take(items))));
+  on('ledger:skip', need((_l, ids) => ledger.basket().skip(ids)));
+  on('ledger:distill', need((_l, p) => ledger.basket().distill({ text: text(p.text, 30000), feedId: p.feedId ? String(p.feedId) : undefined })));
+
+  on('ledger:brief', need((l, id) => ({ ok: true, markdown: l.brief(String(id)) })));
+  on('ledger:weekly', need((l, p) => ({ ok: true, markdown: l.weekly({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true }) })));
+  on('ledger:export', need(async (l, p, event) => {
+    const format = Object.hasOwn(FORMATS, p.format) ? p.format : 'xlsx';
+    const made = buildExport(l, { format, ids: Array.isArray(p.ids) ? p.ids.map(String) : null });
+    const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: made.name, filters: [{ name: FORMATS[format].label, extensions: [FORMATS[format].ext] }] });
+    if (r.canceled) return { ok: false, canceled: true, error: '내보내기를 그만뒀어.' };
+    await fs.writeFile(r.filePath, made.bytes);
+    const same = made.bytes.equals(await fs.readFile(r.filePath));
+    return same ? { ok: true, verified: true, path: r.filePath, records: made.records } : { ok: false, error: '저장한 파일을 다시 읽어 보니 달라. 저장할 곳을 바꿔서 다시 해 줘.' };
+  }));
+
+  on('ledger:mine', need((l) => ({ ok: true, count: l.mineCount(), alias: l.alias() })));
+  on('ledger:eraseMine', need((l) => l.eraseMine()));
+}
+module.exports = { registerLedgerIpc };

@@ -130,7 +130,7 @@ function connectionsSchema() {
       mcp: mcp(false),
       importedMcp: mcp(true),
       api: object({
-        id, ...common, ...http, baseUrl: address, auth: ref('apiAuth'),
+        id, ...common, for: { const: 'ledger' }, ...http, baseUrl: address, auth: ref('apiAuth'),
         test: { ...text, format: 'cemong-test-path' }, tools: array(ref('apiTool'))
       }, ['id', 'baseUrl', 'tools'], { ...absent('env', 'secretEnv'), ...secureWhenLogin('baseUrl') }),
       db,

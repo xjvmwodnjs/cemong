@@ -20,13 +20,13 @@ const DEFAULTS = {
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
-  team: { dir: '' },
+  team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] },
   computer: { mode: 'off', adapter: 'windows', urlHosts: [] },
-  app: { autostart: false, firstRunDone: false, theme: 'light' }
+  app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0 }
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
-  'engine.kind': ['opencode', 'api'],
+  'engine.kind': ['opencode', 'api'], 'ledger.store': ['folder', 'api'],
   'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS,
   'llm.toolMode': ['auto', 'native', 'text'],
@@ -36,7 +36,7 @@ const ENUMS = {
 const RANGES = {
   'opencode.maxCallsPerMinute': [0, 600], 'opencode.timeoutSec': [30, 1800],
   'llm.temperature': [0, 2], 'llm.maxTokens': [256, 131072], 'llm.timeoutSec': [10, 1800],
-  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440], 'features.aiPerDay': [0, 500]
+  'llm.maxContextChars': [8000, 2000000], 'pet.size': [90, 240], 'proactive.maxPerHour': [0, 20], 'mail.everyMin': [1, 1440], 'features.aiPerDay': [0, 500], 'ledger.everyMin': [1, 1440], 'app.keepDays': [0, 3650]
 };
 const TIMES = new Set(['proactive.morning', 'proactive.evening', 'proactive.quietStart', 'proactive.quietEnd']);
 

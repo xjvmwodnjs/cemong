@@ -135,6 +135,22 @@
           "pick": "items"
         }
       ]
+    },
+    {
+      "id": "team_ledger",
+      "label": "과제 장부 저장소",
+      "for": "ledger",
+      "baseUrl": "https://ledger.example.internal/api/v1",
+      "timeoutSec": 30,
+      "auth": { "type": "windows" },
+      "tools": [
+        {"name": "segments", "description": "파일 목록", "risk": "read", "method": "GET", "path": "/segments", "query": {"from": "{from}", "page": "{page}"}, "parameters": {"type": "object", "properties": {"from": {"type": "string"}, "page": {"type": "string"}}}},
+        {"name": "read", "description": "파일 읽기", "risk": "read", "method": "GET", "path": "/segment", "query": {"name": "{name}", "from": "{from}", "limit": "{limit}"}, "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "from": {"type": "integer"}, "limit": {"type": "integer"}}}},
+        {"name": "append", "description": "파일 끝에 붙이기", "risk": "external", "method": "POST", "path": "/segment/append", "body": {"name": "{name}", "at": "{at}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "at": {"type": "integer"}, "text": {"type": "string"}}}},
+        {"name": "replace", "description": "파일 바꾸기", "risk": "external", "method": "POST", "path": "/segment/replace", "body": {"name": "{name}", "tag": "{tag}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "tag": {"type": "string"}, "text": {"type": "string"}}}},
+        {"name": "info", "description": "팀 설정 읽기", "risk": "read", "method": "GET", "path": "/info", "parameters": {"type": "object", "properties": {}}},
+        {"name": "save_info", "description": "팀 설정 쓰기", "risk": "external", "method": "POST", "path": "/info", "body": {"text": "{text}"}, "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}
+      ]
     }
   ]
 }

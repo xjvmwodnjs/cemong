@@ -41,6 +41,7 @@
   ],
   "developmentOnly": [
     {"service": "가짜 사내 REST·MCP·로그인 서버", "host": "127.0.0.1", "port": 43100, "source": "scripts/fake-corp.js"},
+    {"service": "과제 장부 서버 흉내", "host": "127.0.0.1", "port": 0, "source": "scripts/fake-storage.js"},
     {"service": "착륙 점검용 가짜 AI 서버", "host": "127.0.0.1", "port": 0, "source": "scripts/landing/fake-ai.js"},
     {"service": "장시간 시험용 AI 및 화면 점검 포트", "host": "127.0.0.1", "port": 0, "source": "scripts/soak.js"}
   ],

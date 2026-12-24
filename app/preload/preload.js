@@ -5,7 +5,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -35,6 +35,18 @@ contextBridge.exposeInMainWorld('cemong', {
     status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
+  },
+  ledger: {
+    status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), setInfo: (p) => call('ledger:setInfo', p),
+    projects: (f) => call('ledger:projects', f), open: (id) => call('ledger:open', id), search: (f) => call('ledger:search', f),
+    addProject: (p) => call('ledger:addProject', p), setProject: (id, patch) => call('ledger:setProject', { id, patch }), mergeProject: (id, into) => call('ledger:mergeProject', { id, into }),
+    hideProject: (id) => call('ledger:hideProject', id), follow: (id, on) => call('ledger:follow', { id, on }), seen: (id) => call('ledger:seen', id),
+    preview: (p) => call('ledger:preview', p), add: (items) => call('ledger:add', items), set: (id, patch) => call('ledger:set', { id, patch }), rewrite: (id, patch) => call('ledger:rewrite', { id, patch }),
+    erase: (id) => call('ledger:erase', id), report: (id) => call('ledger:report', id), thank: (id) => call('ledger:thank', id), showAgain: (id) => call('ledger:showAgain', id),
+    complete: (part) => call('ledger:complete', part), parse: (line) => call('ledger:parse', line), addLine: (line) => call('ledger:addLine', line),
+    basket: () => call('ledger:basket'), take: (items) => call('ledger:take', items), skip: (ids) => call('ledger:skip', ids), distill: (p) => call('ledger:distill', p),
+    brief: (id) => call('ledger:brief', id), weekly: (p) => call('ledger:weekly', p), exportFile: (p) => call('ledger:export', p),
+    mine: () => call('ledger:mine'), eraseMine: () => call('ledger:eraseMine')
   },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),

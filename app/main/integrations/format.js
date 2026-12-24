@@ -180,6 +180,7 @@ function formatListItem(state, { enabled, secrets, keys, login }) {
     id: e.id,
     label: mask(e.label, keys),
     kind: e.kind,
+    ...(e.purpose ? { purpose: e.purpose } : {}),
     authType: e.auth?.type || 'none',
     source: e.source,
     target: mask(e.target, keys),

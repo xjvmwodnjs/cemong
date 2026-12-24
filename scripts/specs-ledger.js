@@ -1,0 +1,73 @@
+'use strict';
+// 과제 장부의 두 규격: 저장소에 적히는 사건 한 줄(ledger-event)과, 사내 API가 지켜야 할 약속(ledger-storage).
+const { STAGES, KINDS, SOURCES, LIMITS, OPS } = require('../app/main/ledger/schema');
+const { VERSION } = require('../app/main/ledger/log');
+const { PAGE } = require('../app/main/ledger/storage/api');
+const { find, revisions } = require('./specs-source');
+
+const base = 'app/main/ledger/';
+const text = (maxLength, minLength) => ({ type: 'string', ...(minLength ? { minLength } : {}), maxLength });
+const date = { type: 'string', format: 'date' };
+const orNull = (s) => ({ anyOf: [s, { type: 'null' }] });
+const list = (items, maxItems) => ({ type: 'array', items, maxItems });
+const kst = { type: 'string', format: 'date-time' };
+
+function ledgerEventSchema() {
+  const id = { type: 'string', pattern: find('app/main/team/schema.js', /&& \/(.+)\/\.test\(value\);/) };
+  const print = { type: 'string', pattern: '^[\\da-f]{32}$' };
+  const project = { name: text(LIMITS.name, 1), aliases: list(text(LIMITS.alias), LIMITS.aliases), customer: text(LIMITS.customer), goal: text(LIMITS.goal), stage: { enum: Object.keys(STAGES) }, due: orNull(date), tags: list(text(LIMITS.tag), LIMITS.tags) };
+  const record = { project: id, kind: { enum: Object.keys(KINDS) }, title: text(LIMITS.title, 1), text: text(LIMITS.text), day: date, due: orNull(date), status: { enum: ['', 'open', 'done'] }, tags: list(text(LIMITS.tag), LIMITS.tags),
+    from: { enum: SOURCES }, reply: id, mark: { type: 'string', pattern: '^[\\da-f]{16}$' }, created: kst };
+  const other = { into: { type: 'string' }, why: { enum: ['privacy', ''] } };
+  const all = { ...project, ...record, ...other };
+  return {
+    description: '과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고 자기 파일에만 덧붙입니다.',
+    type: 'object',
+    required: ['v', 'id', 'clock', 'at', 'op', 'on', 'body', 'sum'],
+    properties: {
+      v: { const: VERSION }, id: { ...id, description: '사건 번호.' }, clock: { type: 'integer', minimum: 1, description: '지금까지 본 가장 큰 값 다음 수. 순서를 정하는 데 쓴다.' }, at: kst,
+      op: { enum: Object.keys(OPS) }, on: { ...id, description: '바뀐 과제나 기록의 번호.' }, in: { ...id, description: '기록이 속한 과제 번호.' },
+      by: { ...text(40), description: '올린 사람이 정한 별명. 실명은 적지 않는다.' }, set: { type: 'object', description: '바뀐 칸과 새 값.' }, salt: { type: 'string' },
+      body: { ...print, description: '내용의 지문.' }, sum: { ...print, description: '앞줄과 이어지는 표시.' }, gone: { description: '내용을 지운 날. 이때 set, salt, by가 없다.', type: ['string', 'boolean'] }
+    },
+    additionalProperties: false,
+    oneOf: [{ required: ['set', 'salt'] }, { required: ['gone'] }],
+    allOf: Object.entries(OPS).map(([op, fields]) => ({ if: { properties: { op: { const: op } } }, then: { properties: { set: { type: 'object', additionalProperties: false, properties: Object.fromEntries(fields.map((k) => [k, all[k]])) } } } })),
+    $comment: '첨부, 원본 파일, 그림을 담는 칸은 없습니다. 모든 글은 app/main/ledger/service.js에서 개인정보를 뺀 뒤 적힙니다. 지문과 이어짐 표시는 실수나 변조를 알아채는 용도이며 전자 서명이 아닙니다.',
+    'x-cemong-labels': { stage: STAGES, kind: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])) },
+    'x-cemong-sources': revisions(base + 'schema.js', base + 'log.js')
+  };
+}
+
+function ledgerStorageSpec() {
+  const names = find('app/main/integrations/schema.js', /const LEDGER_TOOLS = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1));
+  const name = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}/\\d{4}-(?:0[1-9]|1[0-2])\\.jsonl$', description: '파일 이름. <사람 번호>/<YYYY-MM>.jsonl' };
+  const size = { type: 'integer', minimum: 0, description: '파일 전체의 바이트 수(UTF-8). 글자 수가 아님' };
+  const tag = { type: 'string', minLength: 1, description: '내용이 바뀌면 반드시 달라지는 글(번호나 지문)' };
+  const op = (description, args, required, response, rules, errors = {}) => ({ description, arguments: { type: 'object', properties: args, required }, response: { type: 'object', ...response }, rules, errors });
+  const changed = { properties: { size, tag }, required: ['size', 'tag'] };
+  const operations = {
+    segments: op('파일 목록', { from: { type: 'string', pattern: '^\\d{4}-\\d{2}$', description: '이 달부터의 파일만' }, page: { type: 'string', description: '앞 응답의 next' } }, ['from'],
+      { properties: { items: { type: 'array', items: { type: 'object', properties: { name, size, tag }, required: ['name', 'size', 'tag'] } }, next: { type: 'string', description: '다음 쪽이 있을 때만' } }, required: ['items'] },
+      ['모든 사람의 파일을 돌려준다.', '파일이 없으면 items는 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
+    read: op('파일을 from 바이트부터 읽기', { name, from: size, limit: { type: 'integer', minimum: 1, maximum: PAGE } }, ['name', 'from', 'limit'],
+      { properties: { text: { type: 'string' }, size }, required: ['text', 'size'] },
+      ['text는 limit 바이트를 넘지 않는다.', '글자(UTF-8) 가운데서 자르지 않는다. 잘릴 것 같으면 그 글자 앞에서 멈춘다.', 'size는 자른 길이가 아니라 파일 전체의 바이트 수다.'], { 404: '없는 파일' }),
+    append: op('파일 끝에 붙이기', { name, at: size, text: { type: 'string' } }, ['name', 'at', 'text'], changed,
+      ['지금 크기가 at과 같을 때만 붙인다. 확인과 붙이기는 한 번에(잠금이나 조건부 쓰기) 한다.', '없는 파일이면 at이 0일 때 새로 만든다.', '요청한 사람의 번호와 파일 이름의 번호가 같은지 서버가 확인하기를 권한다.'], { 409: '크기가 다름. 아무것도 바꾸지 않는다.' }),
+    replace: op('파일을 통째로 바꾸기(내용 지우기에만 씀)', { name, tag, text: { type: 'string' } }, ['name', 'tag', 'text'], changed,
+      ['지금 tag가 요청과 같을 때만 바꾼다.', '예전 내용을 서버의 휴지통이나 이력에 남기지 않기를 권한다. 개인정보를 거두는 데 쓰기 때문이다.'], { 409: 'tag가 다름. 아무것도 바꾸지 않는다.' }),
+    info: op('팀 설정 읽기', {}, [], { properties: { text: { type: 'string', description: '저장한 글 그대로. 아직 없으면 빈 글' } }, required: ['text'] }, []),
+    save_info: op('팀 설정 쓰기', { text: { type: 'string', maxLength: 65536 } }, ['text'], {}, ['성공하면 2xx만 돌려주면 된다.'])
+  };
+  if (Object.keys(operations).join() !== names.join()) throw new Error('scripts/specs-ledger.js의 여섯 가지 일과 app/main/integrations/schema.js의 LEDGER_TOOLS가 달라.');
+  return {
+    description: '과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: "ledger")가 정합니다.',
+    transport: { encoding: 'JSON, UTF-8', maxRequestBytes: 2 * 1024 * 1024, maxResponseBytes: 2 * 1024 * 1024, auth: ['none', 'bearer', 'header', 'basic', 'oauth', 'windows'] },
+    operations,
+    check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소에서 열두 가지를 확인합니다.' },
+    alternatives: { folder: base + 'storage/folder.js', template: base + 'storage/_template.js' },
+    sources: revisions(base + 'storage/api.js', base + 'storage/contract.js')
+  };
+}
+module.exports = { ledgerEventSchema, ledgerStorageSpec };

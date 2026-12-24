@@ -127,7 +127,7 @@ function bridgeSpec() {
 
   const senders = new Map();
   for (const main of mainScripts()) {
-    for (const event of captures(source(main), /(?:windows|webContents)\.send\(\s*['"]([^'"]+)['"]/g)) {
+    for (const event of captures(source(main), /(?:(?:windows|webContents)\.send\(|openWith\('\w+',)\s*['"]([^'"]+)['"]/g)) {
       if (!senders.has(event)) senders.set(event, []);
       senders.get(event).push(main);
     }

@@ -146,6 +146,6 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
     })().finally(() => { running = null; });
     return running;
   }
-  return { run, state: () => ({ ...last, at: last.at || cache.meta('syncedAt') }), busy: () => Boolean(running) };
+  return { run, state: () => ({ ...last, at: last.at || cache.meta('syncedAt') }), busy: () => Boolean(running), idle: () => Promise.resolve(again || running) };
 }
 module.exports = { createLedgerSync, monthOf };

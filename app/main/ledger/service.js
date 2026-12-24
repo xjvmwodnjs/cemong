@@ -1,6 +1,7 @@
 'use strict';
 // 과제 장부의 문. 화면, 대화 도구, 기능이 모두 여기로만 적는다. 적는 글은 전부 개인정보를 뺀 뒤 검사하고, 적은 뒤 다시 읽어 확인한다.
 const { redact, privateError } = require('../team/redact');
+const { aliasOf } = require('../team/alias');
 const { VERSION: GUARD } = require('../store/guard');
 const { normalizeProject, normalizeRecord, newId, KINDS, STAGES } = require('./schema');
 const { newSalt, bodyOf, segmentName } = require('./log');
@@ -9,19 +10,9 @@ const { createHousekeeping } = require('./keep');
 const track = require('./track');
 const guess = require('./guess');
 
-const NO_STORE = '팀 저장소가 아직 연결 안 됐어. 설정의 팀 폴더부터 골라 줘.';
+const NO_STORE = '팀 저장소가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
 const fail = (error) => ({ ok: false, verified: false, error });
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// 팀에 보이는 이름. 실명 대신 스스로 정한 역할이나 별명이고, 정하지 않았으면 번호로만 구분한다.
-function aliasOf(config) {
-  const alias = String(config.team?.alias || '').trim();
-  const real = String(config.user?.name || '').trim();
-  const code = `팀원 ${String(config.user?.id || '0000').slice(-4).toUpperCase()}`;
-  if (!alias || (real.length >= 2 && alias.includes(real))) return code;
-  const { text } = redact(alias, { me: real });
-  return /\[[^\]]+\]/.test(text) ? code : alias.slice(0, 20);
-}
 
 function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, now = () => new Date(), onChange = () => {}, onLetters = () => {}, waitMs = 6000 }) {
   const me = () => getConfig().user.id;
@@ -145,9 +136,9 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const p = project(id);
     if (!p) return null;
     const ids = family(p.id);
-    const { items, total } = cache.records({ projects: ids, limit: 2000 });
+    const { items, total } = cache.records({ projects: ids, limit: Math.max(2000, limit) });
     const card = projects({ all: true }).find((x) => x.id === p.id);
-    return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items) };
+    return { project: { ...card, changes: undefined }, signal: card.signal, records: items.slice(0, limit).map(tidy), total, steps: track.milestones(items, today()), history: track.history(p, items, Math.max(200, limit)) };
   }
   const tidy = ({ changes, thankedBy, ...r }) => ({ ...r, mine: r.author === me(), edited: changes.length > 0, thanked: thankedBy.includes(me()) });
   const deep = (id, { card = cards().find((x) => x.id === project(id)?.id), period } = {}) => { const { items } = cache.records({ projects: family(card.id), limit: 2000, period }); return { project: project(id), signal: card.signal, records: items, steps: track.milestones(items, today()) }; };
@@ -255,13 +246,31 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const info = cache.meta('info') || {};
     return { on: Boolean(storage), kind: storage?.id || '', where: storage?.where || '', name: info.name || '', ok: s.ok, at: s.at, error: s.error, waiting: cache.waitingCount(), erasing: cache.wipes().length, broken: h.broken, newer: h.newer, cut: h.cut, records: h.records, bytes: h.bytes, alias: aliasOf(getConfig()), manager: boss(), keepMonths: info.keepMonths || 0 };
   }
+  // 팀 전체 설정(이름, 관리자, 보존 기간). 아직 관리자가 없으면 처음 정하는 사람이 관리자가 된다.
+  async function setInfo(patch) {
+    const storage = getStorage();
+    if (!storage) return fail(NO_STORE);
+    await run();
+    const old = cache.meta('info') || { name: '', managers: [], keepMonths: 0 };
+    if (old.managers.length && !boss()) return fail('팀 설정은 관리자만 바꿀 수 있어.');
+    const managers = Array.isArray(patch.managers) ? [...new Set(patch.managers.map((v) => String(v).trim()).filter((v) => /^[A-Za-z0-9_-]{4,64}$/.test(v)))].slice(0, 50) : old.managers;
+    const months = patch.keepMonths === undefined ? old.keepMonths : Math.trunc(Number(patch.keepMonths));
+    if (!Number.isInteger(months) || months < 0 || months > 240) return fail('보존 기간은 0~240개월 사이로 적어 줘. 0이면 지우지 않아.');
+    const next = { schema: 1, name: patch.name === undefined ? old.name : wash(String(patch.name), new Map()).slice(0, 60).trim(), managers: managers.length ? managers : [me()], keepMonths: months };
+    try {
+      await storage.writeInfo(`${JSON.stringify(next, null, 2)}\n`);
+      await run();
+    } catch (error) { return fail(error.message); }
+    const same = JSON.stringify(cache.meta('info')) === JSON.stringify(next);
+    return same ? { ok: true, verified: true, info: next } : fail('저장한 뒤 다시 읽어 보니 달라. 다른 사람이 함께 고치고 있을 수 있어. 다시 해 볼래?');
+  }
   const keeper = createHousekeeping({ cache, me, now, today, wash: (r) => prepareRecord({ ...r, created: r.createdAt }), rewrite: (id, value) => event('record.add', id, value, value.project), root, guard: GUARD });
 
   return {
-    status, sync: run, busy: sync.busy, me, alias: () => aliasOf(getConfig()), today,
+    status, sync: run, busy: sync.busy, idle: sync.idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
     projects, project, open, addProject, setProject, mergeProject, hideProject, prepareProject,
     record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
-    search, follow, seen, brief, weekly, deep,
+    search, follow, seen, brief, weekly, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),
     match: (text) => guess.matchProjects(text, projects({ all: true }).filter((p) => p.stage !== 'done')),
     complete: (part) => guess.completeProjects(part, projects({ all: true })).map(({ id, name, customer, stage }) => ({ id, name, customer, stage })),
     parse: (line) => guess.parseLine(line, projects({ all: true }), today()),

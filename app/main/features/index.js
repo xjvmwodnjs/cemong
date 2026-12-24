@@ -41,11 +41,7 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
       knowledge: async (query) => { const k = await knowledge?.(); const r = k ? await k.list({ query }) : []; return Array.isArray(r) ? r : r.items || []; }
     },
     isBusy: () => agent.busy(),
-    show: (id) => {
-      const w = windows.openPage('chat');
-      const go = () => windows.send('features:show', { id });
-      if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(go, 200)); else go();
-    }
+    show: (id) => windows.openWith('chat', 'features:show', { id })
   });
 }
 module.exports = { createFeatures };

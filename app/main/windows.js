@@ -140,6 +140,13 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     return win;
   }
 
+  // 창을 열고, 화면이 다 뜬 뒤에 무엇을 보여 줄지 알려 준다.
+  function openWith(name, channel, payload) {
+    const win = openPage(name);
+    const go = () => { if (!win.isDestroyed()) win.webContents.send(channel, payload); };
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 200)); else go();
+  }
+
   function positionQuick(win) {
     const visible = pet && !pet.isDestroyed() && pet.isVisible();
     const at = visible ? current() : screen.getCursorScreenPoint();
@@ -187,7 +194,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   }
 
   return {
-    createPet, openPage, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
+    createPet, openPage, openWith, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
     resizeQuick(height) {
       const win = open.get('quick');

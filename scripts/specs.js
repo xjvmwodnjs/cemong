@@ -8,6 +8,7 @@ const { connectionsSchema } = require('./specs-connections');
 const { issueSchema, packSchema, evalSchema } = require('./specs-records');
 const { toolsSpec, featuresSpec, bridgeSpec, eventsSpec, sbom } = require('./specs-runtime');
 const { storageSpec } = require('./specs-storage');
+const { ledgerEventSchema, ledgerStorageSpec } = require('./specs-ledger');
 const { opencodeSpec, networkSpec } = require('./specs-network');
 
 const directory = path.join(root, 'specs');
@@ -17,6 +18,8 @@ const builders = {
   'policy.schema.json': policySchema,
   'connections.schema.json': connectionsSchema,
   'team-issue.schema.json': issueSchema,
+  'ledger-event.schema.json': ledgerEventSchema,
+  'ledger-storage.json': ledgerStorageSpec,
   'pack.schema.json': packSchema,
   'eval-case.schema.json': evalSchema,
   'tools.json': toolsSpec,

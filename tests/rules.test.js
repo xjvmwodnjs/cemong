@@ -32,6 +32,7 @@ const electronFiles = new Set([
 // 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.
 const urlExceptions = {
   'app/main/demo.js': ['example.com'],
+  'app/main/ledger/xlsx.js': ['schemas.openxmlformats.org'],
   'app/renderer/chat/chat-today.js': ['www.w3.org'],
   'app/renderer/shared/ui.js': ['www.w3.org'],
   'scripts/specs.js': ['json-schema.org'],
@@ -45,6 +46,7 @@ const urlExceptions = {
   'tests/opencode.test.js': ['10.0.0.1'],
   'specs/connections.schema.json': ['json-schema.org'],
   'specs/eval-case.schema.json': ['json-schema.org'],
+  'specs/ledger-event.schema.json': ['json-schema.org'],
   'specs/pack.schema.json': ['json-schema.org'],
   'specs/policy.schema.json': ['json-schema.org'],
   'specs/team-issue.schema.json': ['json-schema.org']
@@ -119,8 +121,8 @@ test('자료는 feeder로만 넣고, 저장 파일은 저장소만 열고, 방�
   const app = jsFiles.filter((file) => /^(?:app|work\/lib)\//.test(file) && !file.startsWith('app/renderer/'));
   const only = (pattern, allowed) => app.filter((file) => !allowed.includes(file) && pattern.test(codeOnly(source(file))));
   show(only(/\bfeeds\.add\(/, ['app/main/ingest/feed.js', 'work/lib/scenario.js']), '자료는 feeder.addText나 feeder.addFile로 넣어 줘. 그래야 개인정보를 빼고 사적인 자료를 거른다.');
-  // install은 버전만, dbWorker는 연결한 사내 자료만 읽기 전용으로 연다.
-  show(only(/node:sqlite/, ['app/main/store/db.js', 'app/main/store/open.js', 'app/main/install.js', 'app/main/integrations/dbWorker.js']), '저장 파일은 store를 통해서만 써 줘. 직접 열면 개인정보가 그대로 남는다.');
+  // install은 버전만, dbWorker는 연결한 사내 자료만 읽기 전용으로 연다. ledger/cache는 팀 장부의 사본이라 팀용 문(ledger/service.js)이 이미 개인정보를 뺀 글만 들어간다.
+  show(only(/node:sqlite/, ['app/main/store/db.js', 'app/main/store/open.js', 'app/main/install.js', 'app/main/integrations/dbWorker.js', 'app/main/ledger/cache.js']), '저장 파일은 store를 통해서만 써 줘. 직접 열면 개인정보가 그대로 남는다.');
   const { DEFAULTS } = require('../app/main/config');
   assert.doesNotMatch(JSON.stringify(Object.keys(DEFAULTS)), /privacy|redact/i, '개인정보 방어선을 끄거나 느슨하게 하는 설정은 만들지 않는다.');
 });

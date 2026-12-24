@@ -45,6 +45,8 @@ const { createTray } = require('./tray');
 const { registerIpc } = require('./ipc');
 const { createCareServices, createChatService } = require('./care/services');
 const { createShortcuts } = require('./shortcuts');
+const { createDaily } = require('./daily');
+const { createLedgerApp } = require('./ledger/setup');
 
 const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
@@ -180,7 +182,7 @@ function start() {
   const rawFeeder = createFeeder({ store, bus, getConfig });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
-    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); } }).catch(() => {});
+    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); } }).catch(() => {});
     return result;
   }]));
   const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
@@ -205,17 +207,18 @@ function start() {
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
+  const ledger = createLedgerApp({ dir: data, store, getConfig, policy: config.policy, integrations, bus, notify, getClient, emit: (name, payload) => features.emit(name, payload) });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint });
-  const baseCtx = { store, vault, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const baseCtx = { store, vault, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
-  const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows,
+  const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
   const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
@@ -233,11 +236,8 @@ function start() {
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features });
-  function ask(text, feeds) {
-    const w = windows.openPage('chat');
-    const go = () => { windows.send('chat:prefill', { text, autoSend: true, feeds }); };
-    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', () => setTimeout(go, 150)); else go();
-  }
+  const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
+  const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => bus.emit('data', { kind: 'all' }) });
   const actions = {
     pushPet, chatEvent, isMock,
     quickOpen: windows.openQuick,
@@ -245,6 +245,7 @@ function start() {
     toggleFocus: () => { if (focus.get().active) focus.stop(); else focus.start({ minutes: 25 }); },
     chat: () => { hush(); windows.openPage('chat'); },
     team: () => windows.openPage('team'),
+    showLedger: (at) => windows.openWith('team', 'ledger:show', at),
     settings: () => windows.openPage('settings'),
     menu: () => tray.popup(windows.pet()),
     resetPet: () => { actions.setPet({ visible: true }); windows.resetPet(); },
@@ -283,6 +284,7 @@ function start() {
       else if (kind === 'ask_feed') { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); }
       else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
       else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); }
+      else if (kind === 'open_record') actions.showLedger({ record: value });
       else if (kind === 'feat') void features.bubble(value);
       else if (kind === 'feat_show') features.open(value);
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
@@ -301,7 +303,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe(); vault.clear();
+      store.wipe(); vault.clear(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
@@ -329,11 +331,11 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
-  if (DEMO) require('./demo').seed({ store, feeder, config, teamService, dir: data });
+  if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
 
   windows.pet().webContents.once('did-finish-load', () => {
     const cfgNotice = config.status().settingsNotice;
@@ -363,7 +365,7 @@ function start() {
   let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
   if (!SMOKE && !TRY) {
     scheduler.start();
-    setTimeout(checkUpdate, 20000);
+    daily.start(); ledger.start();
     setTimeout(() => features.emit('app_start'), 15000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); }, 3000);
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
@@ -373,27 +375,16 @@ function start() {
   function prewarmWhenIdle() {
     if (agent.busy()) prepareTimer = setTimeout(prewarmWhenIdle, 1000); else windows.prewarmQuick();
   }
-  function checkUpdate() {
-    try {
-      const latest = JSON.parse(fs.readFileSync(path.join(getConfig().team.dir, 'releases', 'latest.json'), 'utf8'));
-      const num = (v) => String(v).split('.').map(Number).reduce((n, x) => n * 1000 + (x || 0), 0);
-      if (num(latest.version) > num(app.getVersion())) {
-        const note = String(latest.notes || '').trim().slice(0, 40);
-        const guide = `새 버전 ${latest.version} 나왔어! 폴더의 install.cmd로 업데이트해 줘(문제 생기면 rollback.cmd로 되돌릴 수 있어).`;
-        if (!focus.active() && !getConfig().pet.dnd) notify({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
-      }
-    } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }
-  }
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
-    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); bubble.close();
+    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
   if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY });
-  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
+  if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, ledger, canShare: packs.tools.has('team_share_issue') });
 }

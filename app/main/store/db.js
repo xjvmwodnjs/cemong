@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { expire } = require('./retention');
 const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
 const { scrub, compact } = require('./scrub');
 
@@ -386,6 +387,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
       transaction(db, () => db.exec('DELETE FROM feeds; DELETE FROM todos; DELETE FROM memories; DELETE FROM chat; DELETE FROM kv;'));
       guard.reset(); tally(true);
     },
+    expire: (days) => transaction(db, () => expire(run, now(), days)),
     // 종료 전에 SQLite 핸들을 돌려준다.
     close() {
       db.close();

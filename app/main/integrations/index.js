@@ -4,6 +4,7 @@ const path = require('node:path');
 const { loadConnections, hash } = require('./schema');
 const { createDbClient } = require('./db');
 const { createRawReader } = require('./rawRead');
+const { createLedgerCaller } = require('./ledgerCall');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
 const { createLogin, isOauth } = require('./login');
@@ -302,7 +303,7 @@ function createIntegrations({
     let overflow = 0;
     for (const state of [...states.values()].sort((a, b) => a.entry.id.localeCompare(b.entry.id, 'en'))) {
       const e = state.entry;
-      if (!ready(e)) continue;
+      if (e.purpose || !ready(e)) continue; // 과제 장부 저장소는 AI와 기능에게 보이지 않는다
       if (discover && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
       for (const tool of state.list) {
         if (tool.risk === 'off') continue;
@@ -317,6 +318,7 @@ function createIntegrations({
     try { return await fn(); } catch (e) { return failure(friendly(e)); }
   }
 
+  const ledger = createLedgerCaller({ states: () => states, enabled, ready, build });
   const readRaw = createRawReader({ states: () => states, tools: () => exposure().tools, enabled, ready, refresh });
   load();
   return {
@@ -463,7 +465,7 @@ function createIntegrations({
     }),
     sync,
     // 자동 수집용: 켜져 있고 준비된 읽기 도구만 감싸지 않은 원본 값을 돌려준다.
-    readRaw: (...a) => action(() => readRaw(...a)),
+    readRaw: (...a) => action(() => readRaw(...a)), ledger,
     wipe() {
       login.reset();
       for (const state of states.values()) {

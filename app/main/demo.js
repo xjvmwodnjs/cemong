@@ -15,11 +15,11 @@ function cleanOld(current) {
   }
 }
 
-async function seed({ store, feeder, config, teamService, dir }) {
+async function seed({ store, feeder, config, teamService, ledger, dir }) {
   const teamDir = path.join(dir, 'team');
   fs.mkdirSync(path.join(teamDir, 'issues'), { recursive: true });
   fs.writeFileSync(path.join(teamDir, 'team.json'), JSON.stringify({ name: '연습 팀', schema: 1, customers: ['고객A', '고객B', '고객C'], categories: ['기술문의', '일정', '품질', '요청', '기타'] }));
-  config.set({ user: { name: '연습이', nickname: '연습이' }, team: { dir: teamDir }, app: { firstRunDone: true }, capabilities: { clipboard: true } });
+  config.set({ user: { name: '연습이', nickname: '연습이' }, team: { dir: teamDir, alias: '연습 담당' }, app: { firstRunDone: true }, capabilities: { clipboard: true } });
   store.todos.add({ title: '고객A 질문에 답장 초안 쓰기', due: new Date(Date.now() + 7200000).toISOString(), note: '', customer: '고객A' });
   store.todos.add({ title: '주간 미팅 자료 정리', due: null, note: '', customer: '' });
   await feeder.addText({ title: '고객A 일정 문의', source: '연습', kind: 'mail', text: '안녕하세요. 샘플 일정이 다음 주에서 바뀌었는지 확인 부탁드립니다. 금요일까지 회신 주시면 감사하겠습니다.' });
@@ -33,6 +33,7 @@ async function seed({ store, feeder, config, teamService, dir }) {
     const p = await teamService.prepare({ title, customer, category, severity, status, due, nextAction, project: '연습 과제', summary: `${title} 건. 연습용 가상 내용이다.` });
     if (p.ok) await teamService.team().share(p.issue); else console.error('[demo]', p.errors);
   }
+  await require('./ledger/demo').seedLedger({ dir: teamDir, ledger });
 }
 
 // 화면과 IPC가 실제로 이어져야 실행 점검을 통과한다.
