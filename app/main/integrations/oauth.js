@@ -187,9 +187,10 @@ async function listenOnce({ state, issuer, requireIss, redirectHost = '127.0.0.1
       if (req.method !== 'GET' || url.pathname !== '/callback') { res.writeHead(404, { Connection: 'close' }).end(); return; }
       if (done) { page(res, 410, '이미 끝난 로그인이야. CE몽에서 다시 해 줘.'); return; }
       const q = url.searchParams;
+      // 우리가 시작한 로그인의 답이 아니다. 이 요청만 돌려보내고 진짜 답을 계속 기다린다.
+      if (!equalSecret(q.get('state'), state)) { page(res, 400, MSG.badState); return; }
       let error = '';
-      if (!equalSecret(q.get('state'), state)) error = MSG.badState;
-      else if (q.get('error')) error = q.get('error') === 'access_denied' ? MSG.cancelled : MSG.notDone;
+      if (q.get('error')) error = q.get('error') === 'access_denied' ? MSG.cancelled : MSG.notDone;
       else if (q.has('iss') ? !sameIssuer(q.get('iss'), issuer) : requireIss) error = MSG.badMetadata;
       else if (!printable(q.get('code'), 4096)) error = MSG.notDone;
       // 새 연결을 바로 막고, 브라우저가 안내 문구를 다 받은 뒤에 결과를 넘긴다.

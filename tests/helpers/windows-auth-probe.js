@@ -3,6 +3,7 @@
 // 토큰 원문은 절대 출력하지 않고 앞 12자만 기록한다.
 const http = require('node:http');
 const { app, session } = require('electron');
+const { createWindowsSessions } = require('../../app/main/integrations/windowsSessions');
 
 function previewAuth(header) {
   if (!header) return '(none)';
@@ -12,7 +13,9 @@ function previewAuth(header) {
 
 async function runProbe() {
   const seen = new Map();
-  const server = http.createServer((req, res) => {
+  const cookies = [];
+  const handler = (req, res) => {
+    if (req.url === '/cookie') { cookies.push(req.headers.cookie || ''); res.writeHead(200, { 'Set-Cookie': 'login=kept; Path=/', 'Content-Length': '0' }); res.end(); return; }
     const key = req.url;
     const auth = req.headers.authorization || '';
     if (!seen.has(key)) seen.set(key, []);
@@ -25,17 +28,18 @@ async function runProbe() {
     }
     res.writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' });
     res.end('ok');
+  };
+  const listen = () => new Promise((resolve, reject) => {
+    const s = http.createServer(handler);
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => { s.off('error', reject); resolve(s); });
   });
-
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve(); });
-  });
+  const [server, other] = [await listen(), await listen()];
   const port = server.address().port;
 
-  // 비저장 전용 세션(persist: 없음)으로 테스트한다.
-  const ses = session.fromPartition('cemong-windows-auth');
-  ses.allowNTLMCredentialsForDomains('127.0.0.1');
+  // 앱과 같은 코드로 주소마다 따로인 비저장 세션을 만든다.
+  const ses = createWindowsSessions({ session, allowed: () => true });
+  ses.setHosts(['127.0.0.1']);
 
   async function hit(label, url, credentials = 'include') {
     const res = await ses.fetch(url, { method: 'GET', credentials, redirect: 'error' });
@@ -54,8 +58,14 @@ async function runProbe() {
     results.push(await hit('disallowed-localhost-negotiate', `http://localhost:${port}/disallowed-negotiate`, 'include'));
     results.push(await hit('omit-127-ntlm', `http://127.0.0.1:${port}/omit-ntlm`, 'omit'));
 
-    ses.allowNTLMCredentialsForDomains('');
-    await ses.clearAuthCache();
+    // 같은 서버라도 포트가 다르면 쿠키가 건너가지 않는다. 같은 주소에서는 이어진다.
+    for (const p of [port, port, other.address().port]) await ses.fetch(`http://127.0.0.1:${p}/cookie`, { credentials: 'include', redirect: 'error' });
+    const okCookies = JSON.stringify(cookies) === JSON.stringify(['', 'login=kept', '']);
+
+    ses.setHosts([]);
+    await new Promise((r) => setTimeout(r, 300));
+    await ses.fetch(`http://127.0.0.1:${port}/cookie`, { credentials: 'include', redirect: 'error' });
+    const okWiped = cookies.at(-1) === '';
     results.push(await hit('cleared-127-ntlm', `http://127.0.0.1:${port}/cleared-ntlm`, 'include'));
 
     for (const r of results) {
@@ -70,16 +80,15 @@ async function runProbe() {
     const okCleared = results[5].auth.length === 0;
 
     console.log(JSON.stringify({
-      okAllowedNtlm, okAllowedNeg, okDisallowedNtlm, okDisallowedNeg, okOmit, okCleared
+      okAllowedNtlm, okAllowedNeg, okDisallowedNtlm, okDisallowedNeg, okOmit, okCleared, okCookies, okWiped
     }));
-    process.exitCode = (okAllowedNtlm && okAllowedNeg && okDisallowedNtlm && okDisallowedNeg && okOmit && okCleared) ? 0 : 1;
+    process.exitCode = (okAllowedNtlm && okAllowedNeg && okDisallowedNtlm && okDisallowedNeg && okOmit && okCleared && okCookies && okWiped) ? 0 : 1;
   } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(() => resolve()));
+    for (const s of [server, other]) { s.closeAllConnections(); await new Promise((resolve) => s.close(() => resolve())); }
   }
 }
 
 app.whenReady()
   .then(runProbe)
   .catch((err) => { console.error('probe error:', err?.message || err); process.exitCode = 1; })
-  .finally(() => app.quit());
+  .finally(() => app.exit(process.exitCode || 0));

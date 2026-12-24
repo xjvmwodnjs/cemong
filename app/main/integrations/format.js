@@ -47,6 +47,10 @@ function resolveSecretTargets(entry, value, name) {
   return { ok: false, error: '어느 비밀값인지 이름을 함께 지정해 줘.' };
 }
 
+// 짧은 비밀은 가릴 수 없어(본문의 흔한 글자까지 지워진다) 처음부터 받지 않는다. 사용자 이름 칸은 비밀이 아니라 괜찮다.
+const USER_NAME = /^(?:uid|login|id|user.*|.*[_-]?user(?:[_-]?name)?|.*_id)$/i;
+const tooShort = (spec, value) => !USER_NAME.test(spec.name) && (spec.kind === 'basic' ? value.slice(value.indexOf(':') + 1) : value).length < 4;
+
 // 4글자 미만 조각은 본문 오탐을 막기 위해 가리지 않는다.
 function secretForms(entry, secretValues) {
   const parts = [];
@@ -200,5 +204,5 @@ function formatListItem(state, { enabled, secrets, keys, login }) {
 
 module.exports = {
   quote, getSlotSecret, secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets,
-  secretForms, mask, toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
+  secretForms, tooShort, mask, toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
 };

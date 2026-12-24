@@ -2,6 +2,15 @@
 // 사내 시스템이 돌려준 값을 "어느 칸에 어떤 것이 들었는지"로만 바꾼다. 연결 설정에는 모양만 있으면 되고, 남의 메일 내용이 기록에 남지 않는다.
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// 칸 이름 자리에 자료가 들어 있는 모양(메일 주소나 번호를 이름으로 쓴 묶음). 이런 이름은 내용이므로 보여주지 않는다.
+const dataKey = (k) => /[@\s]|\d{4,}|^\d+$|[0-9a-f]{8}-[0-9a-f]{4}/i.test(k) || k.length > 40;
+function isTable(value, keys) {
+  if (keys.some(dataKey)) return true;
+  if (keys.length < 3 || !keys.every((k) => isObject(value[k]))) return false;
+  const first = Object.keys(value[keys[0]]).sort().join();
+  return Boolean(first) && keys.every((k) => Object.keys(value[k]).sort().join() === first);
+}
+
 function describe(v) {
   if (v === null || v === undefined) return '비어 있음';
   if (typeof v === 'string') {
@@ -31,7 +40,12 @@ function shape(value, at = '', depth = 0) {
     })];
   }
   if (isObject(value)) {
-    const keys = Object.keys(value).slice(0, 40);
+    const every = Object.keys(value);
+    if (every.length && isTable(value, every)) {
+      const [head, ...rest] = shape(every.slice(0, 5).map((k) => value[k]), '', depth + 1);
+      return [`${name}: 이름마다 하나씩 담긴 묶음 ${every.length}개 (이름은 자료로 보여 가렸어)`, ...(rest.length ? rest : [`  ${head.split(' - ')[1] || '값'}`])];
+    }
+    const keys = every.slice(0, 40);
     return keys.length ? keys.flatMap((k) => shape(value[k], at ? `${at}.${k}` : k, depth + 1)) : [`${name}: 빈 묶음`];
   }
   return [`${name}: ${describe(value)}`];

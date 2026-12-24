@@ -3,6 +3,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { loadConnections, hash } = require('./schema');
 const { createDbClient } = require('./db');
+const { createRawReader } = require('./rawRead');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
 const { createLogin, isOauth } = require('./login');
@@ -12,14 +13,12 @@ const {
   DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
 } = require('./httpApi');
 const {
-  secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets, secretForms,
+  secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets, secretForms, tooShort,
   toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
 } = require('./format');
 
 const MAX_TOOLS = 40;
 const failure = (error) => ({ ok: false, error });
-// MCP 서버는 대개 JSON을 글로 돌려준다.
-const jsonOr = (v) => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
 const changedDefinition = '연결이나 도구 설정이 바뀌었어. 다시 확인해 줘.';
 const movedSecret = '주소가 바뀌어서 비밀값을 다시 넣어 줘';
 const consent = (e) => e.id + ':' + e.fingerprint;
@@ -266,9 +265,12 @@ function createIntegrations({
           signal.throwIfAborted();
           const prevKeys = keysFor(e);
           if (e.kind === 'db') {
-            const rows = await client(state).query(tool.name, args, { signal });
-            if (!ctx.raw) setStatus(state, 'ok');
-            return ctx.raw ? rows : toolResult(e, tool, rows, true, prevKeys);
+            let more = false;
+            const rows = await client(state).query(tool.name, args, { signal, raw: ctx.raw, onMore: () => { more = true; ctx.onMore?.(); } });
+            if (ctx.raw) return rows;
+            setStatus(state, 'ok');
+            const r = toolResult(e, tool, rows, true, prevKeys);
+            return more ? { ...r, summary: r.summary + ' 줄이 더 있는데 앞의 ' + rows.length + '줄만 가져왔어. 전부가 아니라고 알려 줄 것.' } : r;
           }
           if (e.kind === 'api') {
             const r = await authed(state, signal, () => (check(), callApi({ fetch: fetchFor(e), entry: oauthEntry(e), tool, args, secrets: secretsFor(e), signal, timeoutMs: entryCallMs(e) })));
@@ -315,6 +317,7 @@ function createIntegrations({
     try { return await fn(); } catch (e) { return failure(friendly(e)); }
   }
 
+  const readRaw = createRawReader({ states: () => states, tools: () => exposure().tools, enabled, ready, refresh });
   load();
   return {
     allowed(url) { return active && !closed && isOriginAllowed(url, entries, enabled, (e) => login.origin(e)); },
@@ -378,6 +381,7 @@ function createIntegrations({
       if (value && resolved.targets.some((s) => s.kind === 'basic') && !value.includes(':')) {
         return failure('사용자 이름과 비밀번호를 콜론으로 이어서 넣어줘.');
       }
+      if (value && resolved.targets.some((s) => tooShort(s, value))) return failure('비밀값이 네 글자보다 짧으면 답이나 기록에서 가려 줄 수 없어 저장하지 않았어.');
       for (const spec of resolved.targets) {
         const result = secrets.setNamed(id + ':' + spec.name, e.binding, value);
         if (!result.ok) return result;
@@ -459,12 +463,7 @@ function createIntegrations({
     }),
     sync,
     // 자동 수집용: 켜져 있고 준비된 읽기 도구만 감싸지 않은 원본 값을 돌려준다.
-    readRaw: (name, args, { signal } = {}) => action(async () => {
-      const built = exposure().tools.find((t) => t.name === name);
-      if (!built) return failure('그 도구를 찾지 못했어.');
-      if (built.risk !== 'read') return failure('읽기 전용 도구만 쓸 수 있어.');
-      return { ok: true, value: jsonOr(await built.run(args, { raw: true, signal })) };
-    }),
+    readRaw: (...a) => action(() => readRaw(...a)),
     wipe() {
       login.reset();
       for (const state of states.values()) {

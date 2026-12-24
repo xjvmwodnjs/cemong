@@ -57,7 +57,8 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       const before = rows.size;
       for (const v of found) { const id = String(v.id).slice(0, 300); if (!rows.has(id)) rows.set(id, { ...v, id }); }
       const all = [...rows.values()];
-      if (!r.page) return { rows: all, rest: false };
+      // 조회가 정해 둔 줄 수에서 잘렸다는 표시(more)는, 지난번 뒤의 것만 부르는 조회일 때만 "남은 것이 있다"는 뜻이다.
+      if (!r.page) return { rows: all, rest: got.more === true && Object.values(r.args).some((v) => /\{since/.test(v)) };
       const next = r.page.next ? at(got.value, r.page.next) : mark + r.page.step;
       // 다음 표시가 없거나, 새로 나온 것이 없으면 마지막 쪽이다.
       if (next === undefined || next === null || next === '' || next === false || next === mark || rows.size === before) return { rows: all, rest: false };
@@ -94,7 +95,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       }
       seen.add(v.id);
     }
-    if (rest && !fresh.length) throw Object.assign(new Error(`목록이 너무 길어 ${PAGES}쪽까지만 봤어. 조회 기간을 줄이거나 limit을 늘려 줘.`), { added, seen });
+    if (rest && !fresh.length) throw Object.assign(new Error('한 번에 다 읽지 못할 만큼 많아 뒤쪽이 빠졌어. sync에 page를 적거나 조회의 limit을 늘려 줘.'), { added, seen });
     return { added, seen: [...seen], more: rest || fresh.length > r.limit };
   }
 
@@ -112,7 +113,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
     const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
     // 한 번에 20개처럼 꽉 채워 오면 뒤에 더 있을 수 있다. 그런 날 빠지지 않게 미리 알려 준다.
     const full = list.length >= 5 && Object.values(r.args).some((v) => Number(v) === list.length);
-    const note = !r.page && full ? `한 번에 ${list.length}개까지만 오는 것 같아. 더 많은 날 빠지지 않게 page를 적어 줘(docs/INTEGRATIONS.md).`
+    const note = !r.page && (full || got.more) ? `한 번에 ${list.length}개까지만 오는 것 같아. 더 많은 날 빠지지 않게 page를 적어 줘(docs/INTEGRATIONS.md).`
       : r.page?.next && list.length && !at(got.value, r.page.next) ? `page.next '${r.page.next}' 자리가 비어 있어. 마지막 쪽이라 그런 것이면 괜찮아.` : '';
     let detail = '';
     if (r.detail && rows[0]) {

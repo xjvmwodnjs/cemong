@@ -362,7 +362,7 @@
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
     "app/main/integrations/schema.js": "72ebd748a2c172425c243008276dbb143c783eb23065272b8bb97245510ae325",
-    "app/main/integrations/db.js": "45687d8c1b4bbb9b9d2210d4b55e73bdb1b3f51dd9d2e9dfa9bffed968631334",
+    "app/main/integrations/db.js": "81fe1cffe6d41fef6f68c3836a2351f79abd98923a8f719504afd48a1f46bdb3",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
     "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
     "app/main/sync/rules.js": "a723be365d1a71b9ff91a10872518b5954750902134625715674a5e00112a245"

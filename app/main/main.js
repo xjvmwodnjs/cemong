@@ -12,7 +12,7 @@ const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
 const { secureUrl } = require('./integrations/oauthConfig');
-const { formatNtlmDomains } = require('./integrations/windowsAuth');
+const { createWindowsSessions } = require('./integrations/windowsSessions');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -50,7 +50,8 @@ const SMOKE = process.argv.includes('--smoke');
 const DOCTOR = process.argv.includes('--doctor');
 const INSTALL = process.argv.includes('--install');
 const ROLLBACK = process.argv.includes('--rollback');
-const TRY = process.argv.find((a) => a.startsWith('--try='));
+const TRY = process.argv.includes('--try') ? process.env.CEMONG_TRY || 'e30' : ''; // 연결 시험(work.cmd try)
+delete process.env.CEMONG_TRY;
 const POLICY_BLOCKED = '정책 파일(policy.json)에 오류가 있어서 AI를 꺼 뒀어. 파일을 고치거나 지운 뒤 CE몽을 다시 켜줘.';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -184,9 +185,7 @@ function start() {
   const gate = createGate({ bus, send: chatEvent });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
-  // Windows 자동 로그인 전용 비저장 세션(쿠키·인증 캐시가 다음 실행에 남지 않는다).
-  const windowsSession = session.fromPartition('cemong-windows-auth');
-  windowsSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
+  const windowsSessions = createWindowsSessions({ session, allowed: (url) => integrations.allowedWindows(url) });
   const integrations = createIntegrations({
     file: path.join(data, 'connections.json'),
     teamFiles: DEMO ? [] : connectionTeamFiles(),
@@ -196,17 +195,13 @@ function start() {
       return shell.openExternal(url);
     },
     fetch: (url, options) => connectionSession.fetch(url, options),
-    windowsFetch: (url, options) => windowsSession.fetch(url, options),
-    onWindowsHosts: (hosts) => {
-      windowsSession.allowNTLMCredentialsForDomains(formatNtlmDomains(hosts));
-      windowsSession.clearAuthCache?.().catch(() => {});
-    },
+    windowsFetch: windowsSessions.fetch,
+    onWindowsHosts: windowsSessions.setHosts,
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  windowsSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowedWindows(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
@@ -395,6 +390,6 @@ function start() {
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
-  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY.slice(6) });
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }

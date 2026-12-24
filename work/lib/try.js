@@ -1,20 +1,38 @@
 'use strict';
 // work.cmd try: 비밀값은 앱만 열 수 있으므로 앱을 잠깐 켜서 읽기 도구를 한 번 부른다.
+const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
-function tryConnection(root, name, value, say, need) {
-  if (!name || !/^(?:sync:[a-z0-9-]+|(?:api|db|mcp)_[\w-]+)$/.test(name)) return need('도구 이름을 적어 줘. 예: work.cmd try api_mail_list, 값이 있으면 work.cmd try api_mail_list "limit=1", 자동 수집은 work.cmd try sync:mail');
-  let args = {};
-  try {
-    if (value?.trim().startsWith('{')) args = JSON.parse(value);
-    else if (value) args = Object.fromEntries(value.split('&').map((p) => { const [k, ...v] = p.split('='); const text = v.join('='); return [k, /^-?\d+$/.test(text) ? Number(text) : text === 'true' ? true : text === 'false' ? false : text]; }));
-  } catch { return need('값은 "limit=1&status=open"처럼 적어 줘.'); }
-  const env = { ...process.env };
+const LIMIT_MS = 90000;
+const HOW = '도구 이름을 적어 줘. 예: work.cmd try api_mail_list, 값이 있으면 work.cmd try api_mail_list "limit=1", 자동 수집은 work.cmd try sync:mail';
+
+function readArgs(value, root) {
+  if (!value) return {};
+  // 고객 번호처럼 남기면 안 되는 값은 파일로 받는다. 명령줄에 적으면 기록에 남는다.
+  const text = value.startsWith('@') ? fs.readFileSync(path.resolve(root, value.slice(1)), 'utf8').replace(/^\uFEFF/, '').trim() : value.trim();
+  if (text.startsWith('{')) return JSON.parse(text);
+  return Object.fromEntries(text.split('&').map((p) => { const [k, ...v] = p.split('='); const t = v.join('='); return [k, /^-?\d+$/.test(t) ? Number(t) : t === 'true' ? true : t === 'false' ? false : t]; }));
+}
+
+async function tryConnection(root, name, value, say, need) {
+  if (!name || !/^(?:sync:[a-z0-9-]+|(?:api|db|mcp)_[\w-]+)$/.test(name)) return need(HOW);
+  let args;
+  try { args = readArgs(value, root); } catch { return need('값은 "limit=1&status=open"처럼 적거나, 파일에 적고 "@tmp\\값.json"처럼 알려 줘.'); }
+  // 값은 앱의 명령줄이 아니라 환경 값으로 넘긴다. 앱은 읽자마자 지운다.
+  const env = { ...process.env, CEMONG_TRY: Buffer.from(JSON.stringify({ name, args })).toString('base64url') };
   delete env.ELECTRON_RUN_AS_NODE;
   const exe = process.versions.electron ? process.execPath : path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
-  const r = spawnSync(exe, [root, `--try=${Buffer.from(JSON.stringify({ name, args })).toString('base64url')}`], { cwd: root, env, encoding: 'utf8', windowsHide: true, timeout: 90000 });
-  say((r.stdout || '').trim() || '앱이 켜지지 않았어. run.cmd가 되는지 먼저 봐 줘.');
-  if (r.status) process.exitCode = 1;
+  let out = '';
+  const code = await new Promise((done) => {
+    const child = spawn(exe, [root, '--try'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    // 앱이 켠 프로그램까지 함께 정리한다.
+    const timer = setTimeout(() => { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); done('timeout'); }, LIMIT_MS);
+    child.stdout.setEncoding('utf8').on('data', (t) => { out += t; });
+    child.on('error', () => { clearTimeout(timer); done('error'); });
+    child.on('close', (c) => { clearTimeout(timer); done(c); });
+  });
+  say(out.trim() || (code === 'timeout' ? '1분 30초 안에 끝나지 않아 멈췄어.' : '앱이 켜지지 않았어. run.cmd가 되는지 먼저 봐 줘.'));
+  if (code !== 0) process.exitCode = 1;
 }
-module.exports = { tryConnection };
+module.exports = { tryConnection, readArgs };

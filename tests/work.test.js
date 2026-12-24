@@ -114,6 +114,11 @@ test('결과의 모양에는 칸 이름과 종류만 나오고 내용은 나오�
   assert.doesNotMatch(lines, /비밀 제목|고객A|본문/);
   assert.deepEqual(shape([]), ['(맨 위): 목록 0개']);
   assert.deepEqual(shape('글'), ['(맨 위): 글 (1자)']);
+  // 이름 자리에 자료가 든 묶음은 이름도 보여주지 않는다.
+  const table = shape({ byUser: { '고객A 담당': { open: 1, note: '비밀' }, '고객B 담당': { open: 2, note: '비밀' }, 김하늘: { open: 3, note: '비밀' } }, byNo: { 20261224001: '완료' } }).join('\n');
+  assert.match(table, /byUser: 이름마다 하나씩 담긴 묶음 3개/);
+  assert.match(table, /open: 숫자/);
+  assert.doesNotMatch(table, /고객A|김하늘|비밀|20261224001|완료/);
 });
 
 test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난다', async () => {

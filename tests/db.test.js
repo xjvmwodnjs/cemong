@@ -96,8 +96,7 @@ test('db 항목은 환경 변수 경로, 실제 파일, 확장자, CE몽 폴더 
   assert.equal(e.queries[0].params.join(), 'word');
 
   const bad = [
-    [sqliteEntry(path.join(dir, 'tool', 'missing.db')), '파일을 찾지 못했어'],
-    [sqliteEntry(path.join(dir, 'tool')), '폴더가 아니라'],
+    [sqliteEntry(path.join(dir, 'tool')), '.db, .sqlite, .sqlite3'],
     [sqliteEntry('history.db'), '절대 경로를'],
     [sqliteEntry('%TEMP%\\x.db'), '%APPDATA%'],
     [sqliteEntry(dir + '\\tool\\..\\tool\\history.db'), '상위 폴더로'],
@@ -176,7 +175,13 @@ test('odbc 항목은 비밀 키를 문자열에 두지 않고 서버 이름을 �
     [{ ...odbcEntry(), connection: 'Driver={X}\n;Server=db.example.internal' }, '줄바꿈을'],
     [{ ...odbcEntry(), secretConnection: ['Server'] }, '비밀로 넣을 연결 키'],
     [{ ...odbcEntry(), secretConnection: ['UID', 'uid'] }, '같은 키가 이미'],
-    [{ id: 'h', type: 'sqlite', file: temp(t) + '\\없는.db' }, '파일을 찾지 못했어']
+    [{ ...odbcEntry(), connection: 'Server=db.example.internal;Address=other.example.internal' }, '하나만'],
+    [{ ...odbcEntry(), connection: 'Server=db.example.internal;Failover_Partner=other.example.internal' }, 'Failover_Partner'],
+    [{ ...odbcEntry(), connection: 'Server=db.example.internal,other.example.internal' }, '하나만'],
+    [{ ...odbcEntry(), connection: 'Server=db.example.internal{;Address=other.example.internal;}' }, '중괄호'],
+    [{ ...odbcEntry(), connection: 'Server={db.example.internal}};Address=other.example.internal;X={a}' }, '중괄호'],
+    [{ ...odbcEntry(), connection: 'Driver={X};DBQ=(DESCRIPTION=(ADDRESS=(HOST=a)(PORT=1521))(ADDRESS=(HOST=b)))' }, '하나만'],
+    [{ ...odbcEntry(), connection: 'Driver={X};DBQ=C:\\업무\\a.accdb' }, 'sqlite로']
   ]) {
     assert.throws(() => normalizeDb(raw, check), (err) => err.message.includes(word), JSON.stringify(raw.connection || raw.secretConnection));
   }
@@ -284,7 +289,7 @@ test('ODBC: 요청은 표준 입력으로만 가고 비밀·SQL은 명령줄에 
   }
   assert.deepEqual(requests[1], {
     connection: requests[1].connection, sql: 'SELECT TOP 50 no, status FROM orders WHERE customer = ?',
-    values: ['고객A'], limit: 50, timeoutSec: 15
+    values: ['고객A'], limit: 50, timeoutSec: 15, cell: 2000, total: 100000
   });
   const failing = createDbClient({ entry, getSecret: () => '', spawn: mockSpawn(() => ({ ok: false, code: 'connect' }), []), timeoutMs: 5000 });
   t.after(() => failing.close());
@@ -381,6 +386,8 @@ test('실제 DB에서 만나는 것: 아주 큰 정수, 끝없는 결과, 네트
 
   const host = (connection) => normalizeDb({ ...odbcEntry(), connection }, check).host;
   assert.equal(host('Driver={X};Server=tcp:DB.example.internal\\main,1433'), 'db.example.internal');
+  assert.equal(host('Driver={X};DBQ=//DB.example.internal:1521/work'), 'db.example.internal');
+  assert.equal(host('Driver={X};Server={10.0.0.1:5432}'), '10.0.0.1');
   const { isHostAllowed } = require('../app/main/integrations/format');
   const policy = { locked: { connections: { allowedHosts: ['db.example.internal'] } } };
   assert.equal(isHostAllowed({ origin: '', host: 'db.example.internal' }, policy, {}), true);

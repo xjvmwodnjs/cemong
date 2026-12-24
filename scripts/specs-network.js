@@ -103,7 +103,8 @@ const networkRows = [
     'app/main/main.js': ['secureUrl(new URL(url))']
   }],
   ['windows-auth', '켜진 Windows 자동 로그인 연결의 허용 호스트에만 비저장 세션으로 Kerberos/NTLM 요청을 보냅니다.', {
-    'app/main/main.js': ["session.fromPartition('cemong-windows-auth')", 'windowsSession.webRequest.onBeforeRequest', 'allowNTLMCredentialsForDomains'],
+    'app/main/main.js': ['createWindowsSessions({ session'],
+    'app/main/integrations/windowsSessions.js': ['session.fromPartition(`cemong-windows-', 'webRequest.onBeforeRequest', 'allowNTLMCredentialsForDomains'],
     'app/main/integrations/windowsAuth.js': ['formatNtlmDomains'],
     'app/main/integrations/index.js': ['allowedWindows(url)'],
     'app/main/integrations/httpApi.js': ["redirect: 'error'"]

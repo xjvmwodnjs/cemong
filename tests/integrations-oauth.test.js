@@ -380,25 +380,25 @@ test('동적 등록 없음: clientId 없으면 안내 문구, clientId 있으면
   assert.equal(env.log.tokenCalls[0].params.client_id, 'corp-fixed-client');
 });
 
-test('state 위조: 잘못된 state 콜백은 거절하고 토큰 교환을 시도하지 않으며 포트를 닫는다', async (t) => {
+test('state 위조: 잘못된 state 콜백은 돌려보내고, 진짜 답을 기다려 로그인을 마친 뒤 포트를 닫는다', async (t) => {
   const env = await startOauthEnv(t);
-  let callbackPort = 0;
+  let [callbackPort, forged] = [0, 0];
   const { manager } = makeManager(t, {
     entry: { id: 'wiki', url: env.mcpUrl, auth: { type: 'oauth' } },
-    openExternal: env.makeBrowser(({ redirectUri, clientId, challenge, resource, codes, issuer }) => {
+    openExternal: env.makeBrowser(({ redirectUri, state, clientId, challenge, resource, codes, issuer }) => {
       const cb = new URL(redirectUri);
       callbackPort = Number(cb.port);
-      codes.set('forged-code', { clientId, challenge, resource });
-      cb.searchParams.set('code', 'forged-code');
-      cb.searchParams.set('state', 'wrong-forged-state');
-      cb.searchParams.set('iss', issuer);
-      setImmediate(() => { fetch(cb.href).catch(() => {}); });
+      const send = (code, sent) => {
+        codes.set(code, { clientId, challenge, resource });
+        for (const [k, v] of Object.entries({ code, state: sent, iss: issuer })) cb.searchParams.set(k, v);
+        return fetch(cb.href);
+      };
+      setImmediate(async () => { forged = (await send('forged-code', 'wrong-forged-state')).status; await send('real-code', state); });
     })
   });
-  const res = await manager.login('wiki');
-  assert.equal(res.ok, false);
-  assert.equal(res.error, oauth.MSG.badState);
-  assert.equal(env.log.tokenCalls.length, 0);
+  assert.equal((await manager.login('wiki')).ok, true);
+  assert.equal(forged, 400);
+  assert.deepEqual(env.log.tokenCalls.map((c) => c.params.code), ['real-code'], '위조한 답으로는 토큰을 받으러 가지 않는다');
   assert.equal(await canConnect(callbackPort), false);
 });
 

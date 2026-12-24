@@ -1,6 +1,7 @@
 'use strict';
 // 연결을 맞추는 동안 쓰는 점검(work.cmd try). 켜 둔 읽기 도구를 한 번 부르고, 값 대신 모양만 보여준다.
 const { shape } = require('./shape');
+const { allGone } = require('./transport');
 
 const LIMIT_MS = 60000;
 
@@ -20,6 +21,8 @@ async function tryOut({ app, ...rest }) {
   let out;
   try { out = await look(rest); } catch (e) { out = { ok: false, lines: [`막힘: ${e.name === 'TimeoutError' ? '1분 안에 답이 없어.' : e.message}`] }; }
   console.log(out.lines.join('\n'));
+  // app.exit는 정리 과정을 건너뛰므로, 켜 둔 실행형 MCP와 통신을 먼저 닫는다.
+  try { rest.sync.close?.(); rest.integrations.close(); await Promise.race([allGone(), new Promise((r) => setTimeout(r, 3000))]); } catch { /* 끝내는 중이다 */ }
   app.exit(out.ok ? 0 : 1);
 }
 module.exports = { tryOut, look };

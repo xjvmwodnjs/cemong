@@ -21,7 +21,7 @@
     {
       "id": "windows-auth",
       "description": "켜진 Windows 자동 로그인 연결의 허용 호스트에만 비저장 세션으로 Kerberos/NTLM 요청을 보냅니다.",
-      "sources": ["app/main/main.js", "app/main/integrations/windowsAuth.js", "app/main/integrations/index.js", "app/main/integrations/httpApi.js"]
+      "sources": ["app/main/main.js", "app/main/integrations/windowsSessions.js", "app/main/integrations/windowsAuth.js", "app/main/integrations/index.js", "app/main/integrations/httpApi.js"]
     },
     {
       "id": "opencode",

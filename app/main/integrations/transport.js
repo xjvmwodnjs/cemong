@@ -106,8 +106,14 @@ function environment(entry, secretValues) {
 // 정상 종료 경로에서는 부모가 살아 있을 때 taskkill /T로 자식·손자 트리 전체를 먼저 끝낸다.
 // 한계: 네이티브 Windows Job Object는 쓰지 않으므로, CE몽이 정리하기 전에 stdio 부모가 먼저 비정상 종료하면
 // 남은 손자 프로세스까지는 자동으로 회수하지 못한다.
+const dying = new Set();
+// 끝내라고 한 프로그램이 모두 사라질 때까지 기다린다. 앱을 바로 닫는 곳(연결 시험)에서 쓴다.
+const allGone = async () => { while (dying.size) await Promise.all([...dying]); };
 function killTree(child, after) {
-  const finish = () => { try { after?.(); } catch { /* 이미 닫힌 스트림은 무시한다. */ } };
+  let gone;
+  const wait = new Promise((r) => { gone = r; });
+  dying.add(wait);
+  const finish = () => { try { after?.(); } catch { /* 이미 닫힌 스트림은 무시한다. */ } dying.delete(wait); gone(); };
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) { finish(); return; }
   if (process.platform === 'win32') {
     const bin = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
@@ -208,4 +214,4 @@ function startChild(entry, secretValues, receive, fail, { drainTimeoutMs = 15000
   };
 }
 
-module.exports = { disconnected, invalid, uncertainWrite, decode, sleep, readSse, startChild, killTree };
+module.exports = { disconnected, invalid, uncertainWrite, decode, sleep, readSse, startChild, killTree, allGone };
