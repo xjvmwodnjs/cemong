@@ -209,11 +209,12 @@ async function checkWithReal({ check, facts, opencode }) {
     }, 180000);
     await check('real_stop', S, '긴 답 멈추기', async () => {
       const p = b.ask('도구 없이 1부터 300까지 한 줄에 하나씩 모두 써줘.');
-      await until(() => b.events.some((e) => ['delta', 'reasoning'].includes(e.type)), 90000);
+      const started = await until(() => b.events.some((e) => ['delta', 'reasoning'].includes(e.type)), 90000);
       const t = Date.now();
       b.engine.stop();
       const r = await p;
-      return r.stopped ? ok(`${Date.now() - t}ms 만에 멈춤`) : warn('멈추기 전에 답이 끝났어', '다시 돌려 보면 돼요.');
+      if (!started) return warn('답이 시작되지 않아서 재지 못했어', '다시 돌려 보면 돼요.');
+      return r.stopped ? ok(`화면이 ${Date.now() - t}ms 만에 멈춤`) : warn('멈추기 전에 답이 끝났어', '다시 돌려 보면 돼요.');
     }, 180000);
     facts.realCalls = count();
     return true;
