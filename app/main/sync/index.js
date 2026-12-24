@@ -3,6 +3,7 @@
 // 사용자가 하나씩 켠 것만 돈다. 메신저는 팀 정책(locked.sync.chat)이 허용할 때만 켤 수 있다.
 const { loadRules, at, KINDS } = require('./rules');
 const { createCalendar } = require('./calendar');
+const { toIso, fillTimes } = require('./time');
 const { htmlToText } = require('../ingest/mime');
 const { isPrivate, sender } = require('../privacy/intake');
 const { tag } = require('../privacy/clean');
@@ -13,15 +14,6 @@ const PAGES = 30;
 const OVERLAP_MS = 10 * 60000;
 const NEED_POLICY = '메신저는 팀 정책에서 허용해야 켤 수 있어.';
 const plain = (v) => { const s = v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v); return /<(?:html|body|div|p|br|table|span)\b[^>]*>/i.test(s) ? htmlToText(s) : s; };
-const pad = (n) => String(n).padStart(2, '0');
-const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-// 초나 밀리초 숫자로 주는 곳도 있어 함께 받는다. 읽을 수 없으면 비워 둔다.
-function toIso(v) {
-  if (v === undefined || v === null || v === '') return '';
-  const n = typeof v === 'number' || /^\d{10,13}$/.test(v) ? Number(v) : NaN;
-  const d = Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00` : v);
-  return Number.isNaN(+d) ? '' : d.toISOString();
-}
 
 function createSync({ files, store, feeder, getConfig, policy = () => ({}), readRaw, now = () => new Date() }) {
   let loaded = null;
@@ -35,12 +27,10 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
 
   // 도구에 넘길 값의 {since}, {today}, {tomorrow}, {id} 자리를 채운다.
   function fill(args, r, d, item = {}) {
-    const day = (n) => dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
-    const words = { since: state(r.id).since || new Date(+d - r.firstDays * 86400000).toISOString(), now: d.toISOString(), today: day(0), tomorrow: day(1), nextweek: day(7), id: item.id };
-    // 시각을 숫자로 적어 두는 DB와 API가 많다. 칸이 {sinceMs} 하나뿐이면 글자가 아니라 숫자로 넘긴다.
-    for (const w of ['since', 'now']) { words[`${w}Ms`] = +new Date(words[w]); words[`${w}Sec`] = Math.floor(words[`${w}Ms`] / 1000); }
-    const number = (v) => words[/^\{((?:since|now)(?:Ms|Sec))\}$/.exec(v)?.[1]];
-    return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? number(v) ?? v.replace(/\{((?:since|now)(?:Ms|Sec)?|today|tomorrow|nextweek|id)\}/g, (all, w) => (words[w] === undefined ? all : String(words[w]))) : v]));
+    const day = (n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const times = { since: new Date(state(r.id).since || +d - r.firstDays * 86400000), now: d, today: day(0), tomorrow: day(1), nextweek: day(7) };
+    const text = (v) => { const out = fillTimes(v, times); return typeof out === 'string' && item.id !== undefined ? out.replaceAll('{id}', () => String(item.id)) : out; };
+    return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? text(v) : v]));
   }
   const pick = (map, value) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, at(value, p)]).filter(([, v]) => v !== undefined && v !== null));
 
