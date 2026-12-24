@@ -25,7 +25,8 @@ const electronFiles = new Set([
   'app/main/main.js', 'app/main/windows.js', 'app/main/tray.js',
   'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
   'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
-  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js'
+  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js',
+  'tests/helpers/windows-auth-probe.js'
 ]);
 
 // 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.
@@ -79,7 +80,7 @@ const coverage = {
 
 // 팀 저장소 시험은 실제 소스와 같은 폴더에 잠깐 가짜 공유 폴더를 만든다.
 // 전달받은 키트에는 git이 없을 수 있다. 그때는 만들어진 것과 각자 채우는 파일을 뺀 폴더를 훑는다.
-const generated = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local)\/|^(?:policy|connections)\.json$|^landing-report\.|^tests\/\.team-/;
+const generated = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers)\/|^(?:policy|connections)\.json$|^landing-report\.|^tests\/\.team-/;
 function repoList() {
   const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (git.status === 0 && git.stdout && fs.existsSync(path.join(root, '.git'))) return git.stdout.split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));

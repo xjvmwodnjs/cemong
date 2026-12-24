@@ -6,11 +6,163 @@
     "schema": {"const": 1, "default": 1},
     "api": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/api"}}, {"type": "null"}]},
     "db": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/db"}}, {"type": "null"}]},
-    "mcp": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]}
+    "mcp": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]},
+    "sync": {"type": "array", "items": {"$ref": "#/$defs/sync"}}
   },
   "if": {"not": {"required": ["mcp"], "properties": {"mcp": {"not": {"type": "null"}}}}},
   "then": {"properties": {"mcpServers": {"anyOf": [{"$ref": "#/$defs/mcpList"}, {"type": "null"}]}}},
   "$defs": {
+    "syncPlace": {"type": "string", "pattern": "^[\\w가-힣-]+(\\.[\\w가-힣-]+)*$"},
+    "syncTool": {"type": "string", "pattern": "^(api|db|mcp)_[A-Za-z0-9_-]{1,120}$"},
+    "syncArgs": {"type": "object", "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}]}},
+    "syncMap": {
+      "type": "object",
+      "propertyNames": {"enum": ["id", "title", "text", "from", "at", "url", "start", "end", "place", "people"]},
+      "additionalProperties": {"$ref": "#/$defs/syncPlace"}
+    },
+    "sync": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"},
+        "label": {"type": "string"},
+        "kind": {"enum": ["mail", "chat", "event", "text"]},
+        "from": {"$ref": "#/$defs/syncTool"},
+        "args": {"$ref": "#/$defs/syncArgs"},
+        "map": {"$ref": "#/$defs/syncMap"},
+        "items": {"$ref": "#/$defs/syncPlace"},
+        "detail": {
+          "type": "object",
+          "properties": {"from": {"$ref": "#/$defs/syncTool"}, "args": {"$ref": "#/$defs/syncArgs"}, "map": {"$ref": "#/$defs/syncMap"}},
+          "required": ["from", "map"],
+          "additionalProperties": false
+        },
+        "everyMin": {"type": "integer", "minimum": 3, "maximum": 1440, "default": 10},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+        "firstDays": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1}
+      },
+      "required": ["id", "kind", "from", "map"],
+      "additionalProperties": false,
+      "x-cemong-fields": {
+        "mail": ["title", "text", "from", "at", "url"],
+        "chat": ["title", "text", "from", "at", "url"],
+        "text": ["title", "text", "from", "at", "url"],
+        "event": ["title", "text", "start", "end", "place", "people", "url"]
+      }
+    },
+    "headers": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+        "not": {
+          "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+        }
+      },
+      "additionalProperties": {"type": "string", "pattern": "^[^\\r\\n\\u0000]*$"}
+    },
+    "secretHeaders": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+        "not": {
+          "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+        }
+      }
+    },
+    "envMap": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
+        "not": {
+          "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
+        }
+      },
+      "additionalProperties": {"type": "string", "pattern": "^[^\\u0000]*$"}
+    },
+    "secretEnv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
+        "not": {
+          "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
+        }
+      }
+    },
+    "stdioAuth": {"anyOf": [{"type": "object", "properties": {"type": {"enum": ["none"]}, "header": true}, "required": ["type"], "additionalProperties": false}]},
+    "mcpAuth": {
+      "anyOf": [
+        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "header"},
+            "header": {
+              "type": "string",
+              "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+              "not": {
+                "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+              }
+            }
+          },
+          "required": ["type", "header"],
+          "additionalProperties": false
+        },
+        {"type": "object", "properties": {"type": {"const": "windows"}}, "required": ["type"], "additionalProperties": false},
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "oauth"},
+            "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
+            "scopes": {"type": "array", "items": {"type": "string", "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$"}, "maxItems": 30},
+            "authServer": {"type": "string", "format": "cemong-https-or-loopback"},
+            "pkce": {"const": "assume"},
+            "resource": {"const": false},
+            "redirectHost": {"enum": ["127.0.0.1", "localhost"]}
+          },
+          "required": ["type"],
+          "additionalProperties": false,
+          "allOf": [{"if": {"required": ["pkce"]}, "then": {"required": ["authServer"]}}, {"if": {"required": ["resource"]}, "then": {"required": ["authServer"]}}]
+        }
+      ]
+    },
+    "apiAuth": {
+      "anyOf": [
+        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "header"},
+            "header": {
+              "type": "string",
+              "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+              "not": {
+                "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+              }
+            }
+          },
+          "required": ["type", "header"],
+          "additionalProperties": false
+        },
+        {"type": "object", "properties": {"type": {"const": "windows"}}, "required": ["type"], "additionalProperties": false},
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "oauth"},
+            "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
+            "scopes": {"type": "array", "items": {"type": "string", "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$"}, "maxItems": 30, "minItems": 1},
+            "authServer": {"type": "string", "format": "cemong-https-or-loopback"},
+            "pkce": {"const": "assume"},
+            "resource": {"const": false},
+            "redirectHost": {"enum": ["127.0.0.1", "localhost"]}
+          },
+          "required": ["type", "authServer", "clientId", "scopes"],
+          "additionalProperties": false
+        }
+      ]
+    },
     "mcpList": {
       "anyOf": [
         {"type": "array", "items": {"$ref": "#/$defs/mcp"}},
@@ -25,64 +177,15 @@
             "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
             "label": {"type": "string", "pattern": "\\S"},
             "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-            "headers": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                "not": {
-                  "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                }
-              },
-              "additionalProperties": {"type": "string", "pattern": "^[^\\r\\n\\u0000]*$"}
-            },
-            "secretHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                "not": {
-                  "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                }
-              }
-            },
+            "headers": {"$ref": "#/$defs/headers"},
+            "secretHeaders": {"$ref": "#/$defs/secretHeaders"},
             "url": {"type": "string", "format": "cemong-http-address"},
-            "auth": {
-              "anyOf": [
-                {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {"const": "header"},
-                    "header": {
-                      "type": "string",
-                      "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                      "not": {
-                        "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                      }
-                    }
-                  },
-                  "required": ["type", "header"],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {"const": "oauth"},
-                    "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
-                    "scopes": {"type": "array", "items": {"type": "string", "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$"}, "maxItems": 30},
-                    "authServer": {"type": "string", "format": "cemong-https-or-loopback"}
-                  },
-                  "required": ["type"],
-                  "additionalProperties": false
-                }
-              ]
-            },
+            "auth": {"$ref": "#/$defs/mcpAuth"},
             "tools": {"anyOf": [{"type": "object", "additionalProperties": {"enum": ["read", "write", "external", "off"]}}, {"type": "null"}]}
           },
           "required": ["id", "url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"const": "oauth"}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -91,33 +194,9 @@
             "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
             "label": {"type": "string", "pattern": "\\S"},
             "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-            "env": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
-                    "not": {
-                      "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
-                    }
-                  },
-                  "additionalProperties": {"type": "string", "pattern": "^[^\\u0000]*$"}
-                },
-                {"type": "null"}
-              ]
-            },
-            "secretEnv": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
-                "not": {
-                  "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
-                }
-              }
-            },
-            "auth": {"anyOf": [{"type": "object", "properties": {"type": {"enum": ["none"]}, "header": true}, "required": ["type"], "additionalProperties": false}]},
+            "env": {"anyOf": [{"$ref": "#/$defs/envMap"}, {"type": "null"}]},
+            "secretEnv": {"$ref": "#/$defs/secretEnv"},
+            "auth": {"$ref": "#/$defs/stdioAuth"},
             "tools": {"anyOf": [{"type": "object", "additionalProperties": {"enum": ["read", "write", "external", "off"]}}, {"type": "null"}]},
             "args": {"type": "array", "items": {"type": "string", "pattern": "^[^\\u0000]*$"}},
             "command": {"type": "string", "pattern": "^[^\\u0000]*$", "format": "cemong-command"}
@@ -134,64 +213,15 @@
           "properties": {
             "label": {"type": "string", "pattern": "\\S"},
             "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-            "headers": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string",
-                "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                "not": {
-                  "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                }
-              },
-              "additionalProperties": {"type": "string", "pattern": "^[^\\r\\n\\u0000]*$"}
-            },
-            "secretHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                "not": {
-                  "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                }
-              }
-            },
+            "headers": {"$ref": "#/$defs/headers"},
+            "secretHeaders": {"$ref": "#/$defs/secretHeaders"},
             "url": {"type": "string", "format": "cemong-http-address"},
-            "auth": {
-              "anyOf": [
-                {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {"const": "header"},
-                    "header": {
-                      "type": "string",
-                      "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                      "not": {
-                        "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                      }
-                    }
-                  },
-                  "required": ["type", "header"],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "type": {"const": "oauth"},
-                    "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
-                    "scopes": {"type": "array", "items": {"type": "string", "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$"}, "maxItems": 30},
-                    "authServer": {"type": "string", "format": "cemong-https-or-loopback"}
-                  },
-                  "required": ["type"],
-                  "additionalProperties": false
-                }
-              ]
-            },
+            "auth": {"$ref": "#/$defs/mcpAuth"},
             "tools": {"anyOf": [{"type": "object", "additionalProperties": {"enum": ["read", "write", "external", "off"]}}, {"type": "null"}]}
           },
           "required": ["url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"const": "oauth"}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -199,33 +229,9 @@
           "properties": {
             "label": {"type": "string", "pattern": "\\S"},
             "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-            "env": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
-                    "not": {
-                      "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
-                    }
-                  },
-                  "additionalProperties": {"type": "string", "pattern": "^[^\\u0000]*$"}
-                },
-                {"type": "null"}
-              ]
-            },
-            "secretEnv": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^[A-Za-z_][A-Za-z_0-9]*$",
-                "not": {
-                  "pattern": "^([Pp][Aa][Tt][Hh]|[Pp][Aa][Tt][Hh][Ee][Xx][Tt]|[Cc][Oo][Mm][Ss][Pp][Ee][Cc]|[Ss][Yy][Ss][Tt][Ee][Mm][Rr][Oo][Oo][Tt]|[Ww][Ii][Nn][Dd][Ii][Rr]|[Nn][Oo][Dd][Ee]_[Oo][Pp][Tt][Ii][Oo][Nn][Ss]|[Ee][Ll][Ee][Cc][Tt][Rr][Oo][Nn]_[Rr][Uu][Nn]_[Aa][Ss]_[Nn][Oo][Dd][Ee]|[Ll][Dd]_[Pp][Rr][Ee][Ll][Oo][Aa][Dd]|[Ll][Dd]_[Ll][Ii][Bb][Rr][Aa][Rr][Yy]_[Pp][Aa][Tt][Hh]|[Dd][Yy][Ll][Dd]_.*)$"
-                }
-              }
-            },
-            "auth": {"anyOf": [{"type": "object", "properties": {"type": {"enum": ["none"]}, "header": true}, "required": ["type"], "additionalProperties": false}]},
+            "env": {"anyOf": [{"$ref": "#/$defs/envMap"}, {"type": "null"}]},
+            "secretEnv": {"$ref": "#/$defs/secretEnv"},
+            "auth": {"$ref": "#/$defs/stdioAuth"},
             "tools": {"anyOf": [{"type": "object", "additionalProperties": {"enum": ["read", "write", "external", "off"]}}, {"type": "null"}]},
             "args": {"type": "array", "items": {"type": "string", "pattern": "^[^\\u0000]*$"}},
             "command": {
@@ -251,53 +257,17 @@
         "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
         "label": {"type": "string", "pattern": "\\S"},
         "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-        "headers": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string",
-            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-            "not": {
-              "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-            }
-          },
-          "additionalProperties": {"type": "string", "pattern": "^[^\\r\\n\\u0000]*$"}
-        },
-        "secretHeaders": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-            "not": {
-              "pattern": "^([Hh][Oo][Ss][Tt]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-            }
-          }
-        },
+        "headers": {"$ref": "#/$defs/headers"},
+        "secretHeaders": {"$ref": "#/$defs/secretHeaders"},
         "baseUrl": {"type": "string", "format": "cemong-http-address"},
-        "auth": {
-          "anyOf": [
-            {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
-            {
-              "type": "object",
-              "properties": {
-                "type": {"const": "header"},
-                "header": {
-                  "type": "string",
-                  "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
-                  "not": {
-                    "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
-                  }
-                }
-              },
-              "required": ["type", "header"],
-              "additionalProperties": false
-            }
-          ]
-        },
+        "auth": {"$ref": "#/$defs/apiAuth"},
         "test": {"type": "string", "format": "cemong-test-path"},
         "tools": {"type": "array", "items": {"$ref": "#/$defs/apiTool"}}
       },
       "required": ["id", "baseUrl", "tools"],
-      "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]}
+      "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]},
+      "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
+      "then": {"properties": {"baseUrl": {"type": "string", "format": "cemong-https-or-loopback"}}}
     },
     "db": {
       "type": "object",
@@ -306,7 +276,7 @@
         "label": {"type": "string", "pattern": "\\S"},
         "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
         "type": {"enum": ["sqlite", "odbc"]},
-        "file": {"type": "string", "pattern": "^(?:%[^%]+%|[a-zA-Z]:[\\\\/]|\\\\\\\\)"},
+        "file": {"type": "string", "pattern": "^(?:%[^%]+%|[a-zA-Z]:[\\\\/])"},
         "connection": {
           "type": "string",
           "pattern": "^[^\\u0000]*$",
@@ -380,8 +350,10 @@
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "9929afc0969a29877e0d3d99b42a86a0c50e4c1d7f0bae355d41770b56fc9283",
-    "app/main/integrations/db.js": "826278f631a049f4666b711e36bb1af96cabd2b2b625175b36674491ad814d83",
-    "app/main/integrations/oauthConfig.js": "ab7998f6290715a4e031c58af073b27ed6b56a361d03c516f37a1e39fce968c8"
+    "app/main/integrations/schema.js": "72ebd748a2c172425c243008276dbb143c783eb23065272b8bb97245510ae325",
+    "app/main/integrations/db.js": "45687d8c1b4bbb9b9d2210d4b55e73bdb1b3f51dd9d2e9dfa9bffed968631334",
+    "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
+    "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
+    "app/main/sync/rules.js": "2298f5208a105efdc4b3f3d1e318079b00e3614d7f83cecd79d8ab9587c4b505"
   }
 }

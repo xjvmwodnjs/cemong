@@ -10,6 +10,7 @@
 | `pack.schema.json` | 업무 묶음을 추가할 때 | `app/main/packs.js`, `pack-id.js`, `app/packs/` |
 | `eval-case.schema.json` | 새 품질 문항을 작성할 때 | `scripts/eval-rules.js`, `eval/cases/` |
 | `tools.json` | AI 도구의 인자·권한·승인을 살필 때 | `app/main/agent/tools/`, `agent/gate.js`, `app/packs/`, `integrations/index.js` |
+| `features.json` | 비서 기능이 무엇을 언제 하는지 볼 때 | `app/features/`, 약속은 `app/main/features/load.js`와 `card.js` |
 | `bridge.json` | 화면 API를 추가하거나 채널 이름을 바꿀 때 | `app/preload/preload.js`, `app/main/ipc.js`, 이벤트를 보내는 본체 코드 |
 | `events.json` | 대화 이벤트나 캐릭터 표정을 바꿀 때 | 이벤트를 보내는 코드, `app/main/petState.js`, `app/assets/characters/motion.js` |
 | `storage.json` | 저장 위치, SQLite 스키마 또는 전체 삭제 동작을 바꿀 때 | `app/main/store/`, `app/main/main.js`, `app/main/team/`, 저장 항목 표는 `scripts/specs-storage.js` |

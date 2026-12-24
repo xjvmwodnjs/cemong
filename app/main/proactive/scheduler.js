@@ -3,23 +3,13 @@
 const { createLines } = require('../care/lines');
 const { urgentTodo } = require('../care/today');
 const { askFeeds } = require('./askFeeds');
-const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+const { createLimiter, isQuiet, minutes } = require('./limiter');
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
-// 밤을 넘기는 구간(19:00~08:00)도 처리한다.
-function isQuiet(now, start, end) {
-  const t = now.getHours() * 60 + now.getMinutes();
-  const a = minutes(start);
-  const b = minutes(end);
-  if (a === b) return false;
-  return a < b ? t >= a && t < b : t >= a || t < b;
-}
-
 function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, isFocused = () => false,
-  now = () => new Date(), lines = createLines({ getConfig, now }) }) {
+  now = () => new Date(), lines = createLines({ getConfig, now }), limiter = createLimiter({ getConfig, isBusy, isFocused }), features = null }) {
   let timer = null;
   let firstTick = null;
-  let spoken = []; // 최근 한 시간에 말한 시각
   let lastPoll = 0;
   let polling = null;
   let shownError = '';
@@ -33,6 +23,11 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
   }
 
   async function tick() {
+    await remind();
+    // 기능의 정해진 시각. AI를 기다리는 일이 있어 여기서 끝나기를 기다리지 않는다.
+    features?.tick().catch((e) => console.error('[feature]', e.message));
+  }
+  async function remind() {
     const c = getConfig();
     const d = now();
     await pollMail(c, d);
@@ -49,37 +44,34 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
         return;
       }
     }
-    if (isFocused() || !c.proactive.enabled || isQuiet(d, c.proactive.quietStart, c.proactive.quietEnd)) return;
-    spoken = spoken.filter((t) => d - t < 3600000);
-    if (spoken.length >= c.proactive.maxPerHour) return;
+    if (!limiter.allow(d)) return;
     const weekday = d.getDay() >= 1 && d.getDay() <= 5;
     const open = c.capabilities.todo ? store.todos.list({ status: 'open' }) : [];
     if (weekday && dueOnce('said_morning', c.proactive.morning, d)) {
-      spoken.push(d);
+      limiter.spoke(d);
       const title = urgentTodo(open)?.title;
       say({ event: 'morning', text: lines.greeting({ date: d, title, morning: true }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
     } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
-      spoken.push(d);
+      limiter.spoke(d);
       say({ event: 'greeting', text: lines.greeting({ date: d }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
     } else if (weekday) {
       const job = jobs.find(({ key, at }) => dueOnce(key, at, d));
       if (job) {
-        spoken.push(d);
+        limiter.spoke(d);
         say({ event: 'news', text: job.text, ttlMs: 30000, actions: [] });
       }
     }
   }
 
   async function pollMail(c, d) {
-    if (polling || !c.capabilities.feed || d - lastPoll < c.mail.everyMin * 60000) return;
-    lastPoll = +d;
+    const folders = d - lastPoll >= c.mail.everyMin * 60000;
+    if (polling || !c.capabilities.feed || !(folders || connectors.syncDue?.(d))) return;
+    if (folders) lastPoll = +d;
     polling = new AbortController();
     try {
-      const { added, errors } = await connectors.pollAll({ signal: polling.signal });
+      const { added, errors } = await connectors.pollAll({ signal: polling.signal, folders });
       const error = errors[0] || '';
-      const current = getConfig();
-      const quiet = polling.signal.aborted || current.pet.dnd || !current.proactive.enabled || isBusy() || isFocused() ||
-        isQuiet(now(), current.proactive.quietStart, current.proactive.quietEnd);
+      const quiet = polling.signal.aborted || !limiter.allow(now(), { counted: false });
       if (added.length && !quiet) say({ event: 'news', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [askFeeds(added, '새로 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', '할 일 뽑아줘')] });
       else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });
       shownError = error;

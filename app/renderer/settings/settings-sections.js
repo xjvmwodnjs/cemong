@@ -6,6 +6,8 @@
   const f = root && root.CEmongSettingsFields;
   const oc = root && root.CEmongSettingsOpenCode;
   const conn = root && root.CEmongSettingsConnections;
+  const feat = root && root.CEmongSettingsFeatures;
+  const sync = root && root.CEmongSettingsSync;
   const diag = root && root.CEmongSettingsDiagnose;
 
   const SHORTCUT_OPTIONS = [
@@ -22,6 +24,7 @@
     { id: 'llm', label: '사내 AI' },
     { id: 'connections', label: '사내 연결' },
     { id: 'packs', label: '업무 묶음' },
+    { id: 'features', label: '비서 기능' },
     { id: 'pet', label: '캐릭터' },
     { id: 'proactive', label: '먼저 말 걸기' },
     { id: 'capabilities', label: '볼 수 있는 것' },
@@ -347,7 +350,9 @@
       buildProfile(ctx),
       buildLlm(ctx),
       conn.buildConnectionsCard(ctx, makeCard),
+      sync.buildSyncCard(ctx, makeCard),
       buildPacks(ctx),
+      feat.buildFeaturesCard(ctx, makeCard),
       buildPet(ctx),
       buildProactive(ctx),
       buildCapabilities(ctx),

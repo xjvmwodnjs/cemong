@@ -1,0 +1,62 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F03",
+ "title": "메일에서 할 일 후보",
+ "feature": "mail-todos",
+ "size": "M",
+ "order": 3,
+ "why": "메일을 읽고 할 일을 옮겨 적는 일이 가장 자주 빠진다.",
+ "result": "새 메일이 들어오면 모아서 한 번에 읽고, 내가 해야 할 일만 후보로 보여준다. 버튼을 눌러야 할 일에 들어간다.",
+ "make": {
+  "about": "새로 들어온 메일에서 내가 할 일을 골라 후보로 보여줘. 넣을지는 네가 정해.",
+  "on": true,
+  "needs": ["feed","todo"],
+  "box": {"read":"{ id: 자료id } 이미 살펴본 메일","items":"{ id, feedId, title, due(YYYY-MM-DD 또는 빈 글), from }"},
+  "rules": [
+   {"id":"scan","when":{"every":20},"ai":true,"does":"최근 24시간에 들어온 kind 'mail' 자료 가운데 상자 read에 없는 것을 최신부터 5건까지 고른다. 없으면 null(AI를 부르지 않는다).\nctx.ai.json으로 한 번에 묻는다. materials에는 메일마다 { title, text: 앞 3000자 }, schema는 { tasks: [{ mail: 몇 번째 메일(1부터, integer), title, due }] }.\nask에는 오늘 날짜, 받은 사람이 직접 해야 할 일만, 메일마다 두 개까지, 기한은 메일에 적힌 것만 YYYY-MM-DD로, 없으면 빈 글이라고 적는다.\n실패하면 read에 적지 않고 null(다음에 다시). 성공하면 살펴본 메일을 모두 read에 적고, 후보를 items에 적는다.\n후보가 있으면 알림 { text: 몇 개 찾았는지, card: 아래 list와 같은 카드 }, 없으면 null."}
+  ],
+  "cards": [
+   {"id":"list","order":20,"does":"상자 items가 있으면 후보 목록. 항목마다 제목, sub에 보낸 사람과 기한, 버튼 넣기(add)와 넘기기(skip). 항목이 두 개 이상이면 카드 버튼에 모두 넣기(addAll). 없으면 null."}
+  ],
+  "actions": {"add":"후보 하나를 할 일로 넣고(feedId도 함께) 상자에서 지운다. 남은 목록을 card로, 없으면 text만.","skip":"후보 하나를 지운다. 남은 목록을 card로.","addAll":"후보를 모두 할 일로 넣는다."}
+ },
+ "rules": [
+  "AI가 준 mail 번호가 범위를 벗어나면 그 후보는 버린다.",
+  "기한은 ctx.days.key()로 확인하고 읽을 수 없으면 비운다. 할 일에 넣을 때는 그날 오전 9시(ISO)로 바꾼다.",
+  "이미 열린 할 일에 같은 제목이 있으면 후보로 내지 않는다."
+ ],
+ "tests": [
+  { "name": "메일을 모아 한 번만 묻고 후보를 보여준다",
+   "given": {"now":"2026-12-24T10:00","ai":[{"tasks":[{"mail":1,"title":"샘플 일정 회신","due":"2026-12-26"},{"mail":2,"title":"평가 자료 보내기","due":"언젠가"},{"mail":9,"title":"없는 메일","due":""}]}],"feeds":[{"title":"일정 문의","text":"샘플 일정을 26일까지 알려 주세요.","kind":"mail","meta":{"from":"고객A 담당","date":"2026-12-24T08:00"},"at":"2026-12-24T08:00"},{"title":"자료 요청","text":"평가 자료 부탁드립니다.","kind":"mail","meta":{"from":"고객B 담당","date":"2026-12-24T09:00"},"at":"2026-12-24T09:00"},{"title":"지난 메일","text":"옛날 이야기","kind":"mail","meta":{"from":"고객C","date":"2026-12-20T09:00"},"at":"2026-12-20T09:00"},{"title":"메모","text":"메일 아님","at":"2026-12-24T09:30"}]},
+   "do": [
+    {"wait":"20m","expect":{"spoken":true,"items":2,"aiCalls":1,"aiAsk":["2026-12-24","샘플 일정을 26일까지"],"aiNotAsk":["옛날 이야기","메일 아님"],"buttons":["add","skip","addAll"]}},
+    {"wait":"20m","expect":{"silent":true,"aiCalls":1}},
+    {"card":"list","expect":{"items":2}},
+    {"press":"add","item":"샘플 일정 회신","expect":{"ok":true,"todos":{"open":1,"has":["샘플 일정 회신"]}}},
+    {"card":"list","expect":{"items":1}},
+    {"press":"skip","item":0,"expect":{"todos":{"open":1}}},
+    {"card":"list","expect":{"card":false}}
+   ] },
+  { "name": "AI가 막히면 다음에 같은 메일을 다시 본다",
+   "given": {"now":"2026-12-24T10:00","ai":[{"error":"붐벼"},{"tasks":[{"mail":1,"title":"회신","due":""}]}],"feeds":[{"title":"문의","text":"회신 부탁","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:00"}]},
+   "do": [
+    {"wait":"20m","expect":{"silent":true}},
+    {"wait":"20m","expect":{"spoken":true,"text":"회신"}}
+   ] },
+  { "name": "할 일이 없는 메일은 조용히 넘긴다",
+   "given": {"now":"2026-12-24T10:00","ai":[{"tasks":[]}],"feeds":[{"title":"공지","text":"참고만 하세요","kind":"mail","meta":{"from":"총무","date":"2026-12-24T09:00"},"at":"2026-12-24T09:00"}]},
+   "do": [
+    {"wait":"20m","expect":{"silent":true,"aiCalls":1}},
+    {"wait":"20m","expect":{"silent":true,"aiCalls":1}},
+    {"card":"list","expect":{"card":false}}
+   ] },
+  { "name": "모두 넣고, 이미 있는 할 일은 다시 내지 않는다",
+   "given": {"now":"2026-12-24T10:00","todos":[{"title":"회신"}],"ai":[{"tasks":[{"mail":1,"title":"회신","due":""},{"mail":1,"title":"보고서 쓰기","due":"2026-12-28"},{"mail":1,"title":"자료 받기","due":""}]}],"feeds":[{"title":"여러 가지","text":"회신, 보고서, 자료","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:00"}]},
+   "do": [
+    {"wait":"20m","expect":{"items":2,"notText":"회신 "}},
+    {"press":"addAll","expect":{"ok":true,"todos":{"open":3,"has":["보고서 쓰기","자료 받기"]}}},
+    {"card":"list","expect":{"card":false}}
+   ] }
+ ]
+}

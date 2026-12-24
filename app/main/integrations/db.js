@@ -5,23 +5,24 @@ const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const { spawn: spawnProcess } = require('node:child_process');
 
+const { normalizeQuery, toPlaceholders } = require('./dbSql');
+
 const WORKER = path.join(__dirname, 'dbWorker.js');
 const ODBC_PS1 = path.join(__dirname, 'odbc.ps1');
 const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const SQLITE_EXT = /\.(?:db|sqlite|sqlite3)$/i;
 const ENV_NAME = /^(APPDATA|LOCALAPPDATA|USERPROFILE)$/i;
-const ABSOLUTE = /^(?:[a-zA-Z]:[\\/]|\\\\)/;
-const PLACEHOLDER_START = /^[A-Za-z_]\w*/;
-const PARAM_NAME = /^[A-Za-z_]\w*$/;
+const ABSOLUTE = /^[a-zA-Z]:[\\/]/;
 const CONN_KEY = /^[\w -]{1,64}$/u;
 const CONN_TARGET = /^(?:server|addr|address|dsn)$/i;
 const CONN_STRUCTURAL = /^(?:server|addr|address|dsn|driver|database)$/i;
 // 연결 문자열에 평문으로 두면 안 되는 비밀 키.
 const CONN_SECRET = /^(?:uid|pwd|password|user\s*id|userid|user_id|authentication|auth|token|access\s*token|secret|api[-_]?key)$/i;
-const FORBIDDEN_SQL = /\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|ATTACH|PRAGMA|EXEC|MERGE|INTO|CALL|GRANT|TRUNCATE)\b/i;
+// 다른 파일에서 설정을 읽거나 파일을 쓰게 하는 키.
+const CONN_FILE = /^(?:filedsn|savefile)$/i;
 const QUERY_FAIL = '조회를 마치지 못했어. 파일과 조회문을 확인해 줘.';
 const POWERSHELL_FAIL = 'ODBC 조회를 마치지 못했어. PowerShell과 드라이버를 확인해 줘.';
-const ROW_LIMIT_MAX = 200, CELL_CHARS = 2000, TOTAL_CHARS = 100000;
+const CELL_CHARS = 2000, TOTAL_CHARS = 100000;
 const OUTPUT_LIMIT = 8 * 1024 * 1024, DEFAULT_TIMEOUT_MS = 60000;
 
 // httpApi·schema와 서로 참조하므로 호출 시점에 불러온다.
@@ -29,95 +30,6 @@ let errorType = null;
 function dbError(message) {
   errorType ??= require('./httpApi').ConnectionError;
   return new errorType(message);
-}
-
-// 문자열·주석·인용자 안을 지우고 코드 낱말만 남긴다. SQL 검사와 :이름 추출에 같은 규칙을 쓴다.
-function sqlCode(sql) {
-  let out = '';
-  for (let i = 0; i < sql.length; i += 1) {
-    const ch = sql[i];
-    if (ch === '-' && sql[i + 1] === '-') {
-      while (i < sql.length && sql[i] !== '\n') i += 1;
-      out += ' ';
-    } else if (ch === '/' && sql[i + 1] === '*') {
-      const end = sql.indexOf('*/', i + 2);
-      i = end === -1 ? sql.length : end + 1;
-      out += ' ';
-    } else if (ch === "'" || ch === '"' || ch === '`') {
-      i = quotedEnd(sql, i, ch);
-      out += "''";
-    } else if (ch === '[') {
-      const end = sql.indexOf(']', i + 1);
-      i = end === -1 ? sql.length : end;
-      out += '[]';
-    } else out += ch;
-  }
-  return out;
-}
-
-// 닫는 인용자(끝나지 않으면 끝)의 위치. 겹친 인용자는 피한다.
-function quotedEnd(sql, start, quote) {
-  for (let i = start + 1; i < sql.length; i += 1) {
-    if (sql[i] !== quote) continue;
-    if (sql[i + 1] === quote) { i += 1; continue; }
-    return i;
-  }
-  return sql.length - 1;
-}
-
-// :이름 자리를 문자열·주석 밖에서만 물음표로 바꾼다. 값은 파라미터로만 넘긴다.
-function toPlaceholders(sql) {
-  let out = '';
-  let i = 0;
-  while (i < sql.length) {
-    const ch = sql[i];
-    if (ch === '-' && sql[i + 1] === '-') {
-      while (i < sql.length && sql[i] !== '\n') { out += sql[i]; i += 1; }
-    } else if (ch === '/' && sql[i + 1] === '*') {
-      const end = sql.indexOf('*/', i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
-      out += sql.slice(i, stop); i = stop;
-    } else if (ch === "'" || ch === '"' || ch === '`') {
-      const end = quotedEnd(sql, i, ch);
-      out += sql.slice(i, end + 1); i = end + 1;
-    } else if (ch === '[') {
-      const end = sql.indexOf(']', i + 1);
-      const stop = end === -1 ? sql.length : end + 1;
-      out += sql.slice(i, stop); i = stop;
-    } else if (ch === ':') {
-      const name = PLACEHOLDER_START.exec(sql.slice(i + 1));
-      if (name) { out += '?'; i += 1 + name[0].length; } else { out += ch; i += 1; }
-    } else { out += ch; i += 1; }
-  }
-  return out;
-}
-
-// 주석을 뺀 조회문이 SELECT/WITH 한 문장이고 :이름과 parameters가 서로 맞는지 본다.
-function normalizeQuery(raw, check, field, identifier, validParameters) {
-  check(typeof raw.name === 'string' && identifier.test(raw.name), field + '.name', '도구 이름을 확인해 줘');
-  check(typeof raw.description === 'string' && raw.description.trim(), field + '.description', '설명을 넣어줘');
-  check(typeof raw.sql === 'string' && raw.sql.trim(), field + '.sql', '조회문을 넣어줘');
-  const body = sqlCode(raw.sql).trim();
-  check(/^(?:SELECT|WITH)\b/i.test(body), field + '.sql', '조회문은 SELECT나 WITH로 시작해야 해');
-  check(!FORBIDDEN_SQL.test(body), field + '.sql', '데이터를 바꾸는 낱말이 들어 있어. 읽기 전용 조회만 쓸 수 있어');
-  const tail = body.indexOf(';');
-  check(tail === -1 || !body.slice(tail + 1).trim(), field + '.sql', '조회문은 한 문장이어야 해');
-  check(!/[?$@]/.test(body), field + '.sql', '값 자리는 :이름 형식으로 넣어줘');
-  const params = [...body.matchAll(/:([A-Za-z_]\w*)/g)].map((m) => m[1]);
-  const parameters = raw.parameters === undefined ? { type: 'object', properties: {} } : raw.parameters;
-  check(parameters !== null && typeof parameters === 'object' && parameters.type === 'object' && validParameters(parameters),
-    field + '.parameters', '인자 형식을 확인해 줘');
-  const names = Object.keys(parameters.properties || {});
-  check(names.every((n) => PARAM_NAME.test(n)), field + '.parameters', '인자 이름은 영문으로 넣어줘');
-  const declared = new Set(names);
-  for (const used of params) check(declared.has(used), field + '.sql', '조회문의 :' + used + ' 값을 parameters에 넣어줘');
-  for (const name of names) check(params.includes(name), field + '.parameters', 'parameters의 ' + name + ' 값을 조회문 :이름으로 써줘');
-  for (const key of parameters.required || []) check(declared.has(key), field + '.parameters', 'required의 ' + key + ' 값을 properties에도 넣어줘');
-  if (raw.limit !== undefined) {
-    check(Number.isInteger(raw.limit) && raw.limit >= 1 && raw.limit <= ROW_LIMIT_MAX, field + '.limit',
-      'limit은 1에서 ' + ROW_LIMIT_MAX + ' 사이의 수를 넣어줘');
-  }
-  return { name: raw.name, description: raw.description, sql: raw.sql, parameters, limit: raw.limit ?? 50, params };
 }
 
 // 파일은 정해진 환경 변수만 펼친 뒤 실제 경로(심볼릭 링크 풀린)로 확인하고, CE몽 데이터 폴더는 뺀다.
@@ -130,7 +42,7 @@ function sqliteFile(raw, check) {
     return value;
   });
   check(!expanded.includes('%'), 'file', '경로의 % 기호를 확인해 줘');
-  check(ABSOLUTE.test(expanded), 'file', '절대 경로를 넣어줘');
+  check(ABSOLUTE.test(expanded), 'file', '내 PC 안의 절대 경로를 넣어줘(C:\\로 시작). 네트워크 폴더는 쓸 수 없어');
   check(!expanded.split(/[\\/]/).includes('..'), 'file', '상위 폴더로 올라가는 경로는 쓸 수 없어');
   let stat, real;
   try { stat = fs.statSync(expanded); real = fs.realpathSync(expanded); }
@@ -176,6 +88,7 @@ function odbcEntry(raw, check, isSecretName) {
     check(CONN_KEY.test(key), 'connection', '연결 문자열의 키를 확인해 줘');
     check(!CONN_SECRET.test(key) && !isSecretName(key), 'connection',
       '비밀값(' + key + ')은 연결 문자열에 넣지 말고 secretConnection에 이름만 적어줘');
+    check(!CONN_FILE.test(key), 'connection', key + '는 쓸 수 없어');
     used.add(key.toLowerCase());
   }
   const target = pairs.find(([key]) => CONN_TARGET.test(key));
@@ -190,7 +103,9 @@ function odbcEntry(raw, check, isSecretName) {
     used.add(name.toLowerCase());
     secretSpecs.push({ name, label: name + ' (연결 문자열)', kind: 'db' });
   }
-  return { connection: raw.connection, target: target[1] || '', secretSpecs };
+  // tcp:서버\인스턴스,1433 → 서버. 팀 정책의 허용 주소와 맞춰 볼 이름이다(DSN은 그 이름 그대로).
+  const host = (target[1] || '').replace(/^\{|\}$/g, '').replace(/^[a-z]+:/i, '').split(/[\\,:]/)[0].trim().toLowerCase();
+  return { connection: raw.connection, target: target[1] || '', host, secretSpecs };
 }
 
 // db 항목의 형식을 검사해 실행기가 쓸 값으로 정리한다.
@@ -231,7 +146,7 @@ function shapeCell(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (value instanceof Uint8Array || ArrayBuffer.isView(value)) return '[파일]';
-  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'bigint') return Number.isSafeInteger(Number(value)) ? Number(value) : value.toString();
   return '[파일]';
 }
 
@@ -389,7 +304,7 @@ function createDbClient({ entry, getSecret, spawn = spawnProcess, timeoutMs = DE
       if (!query) throw dbError('그 조회문을 찾지 못했어.');
       const bound = bindValues(query, args);
       const message = entry.type === 'sqlite'
-        ? await runSqlite({ file: entry.file, sql: query.sql, args: bound.named }, signal)
+        ? await runSqlite({ file: entry.file, sql: query.sql, args: bound.named, limit: query.limit }, signal)
         : await runOdbc({ connection: odbcConnection(), sql: query.sqlQ, values: bound.ordered, limit: query.limit, timeoutSec: seconds() }, signal);
       return shapeRows(message.rows, query.limit);
     },

@@ -55,7 +55,8 @@
     shortcut: { enabled: true, quick: 'Control+Alt+M' },
     care: { enabled: true },
     proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
-    capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, connections: true, computer: false },
+    capabilities: { todo: true, memory: true, feed: true, files: true, clipboard: false, window: false, apps: false, team: true, connections: true, computer: false, features: true },
+    features: { off: [], on: [], aiPerDay: 30 },
     packs: { enabled: ['ce'] },
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },
@@ -393,5 +394,5 @@
     emit('pet:state', { state: 'greet', bubble: { text: '왔어?! 오늘도 같이 해보자! 나를 누르면 대화창이 열려.', actions: [{ id: 'open_chat', label: '대화 열기' }, { id: 'open_settings', label: '설정' }], ttlMs: 9000 } });
   }, 140);
 
-  root.CEmongMock = { emit: emit, clone: clone, setClipboard: (t) => { mockClipboard = String(t || ''); } };
+  root.CEmongMock = { emit: emit, clone: clone, getSettings: () => settings, setClipboard: (t) => { mockClipboard = String(t || ''); } };
 })(window);

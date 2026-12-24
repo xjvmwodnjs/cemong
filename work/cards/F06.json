@@ -1,0 +1,51 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F06",
+ "title": "미팅 준비",
+ "feature": "meeting",
+ "size": "M",
+ "order": 6,
+ "why": "회의 직전에 자료를 뒤지는 시간이 아깝다.",
+ "result": "회의 10분 전에 말풍선으로 알려주고, 관련된 메일·할 일·이슈를 한 장에 모아 보여준다.",
+ "make": {
+  "about": "일정이 연결되어 있으면 회의 10분 전에 관련 자료를 모아서 알려줘.",
+  "on": true,
+  "needs": ["feed"],
+  "box": {"told":"{ id: 일정id }"},
+  "rules": [
+   {"id":"soon","when":{"every":1},"does":"시작까지 0~10분 남은 일정 가운데 상자 told에 없는 첫 번째를 고르고 told에 적는다. 알림 { text: 몇 분 뒤 무슨 회의(장소가 있으면 장소도), card: 준비 카드 }. 없으면 null."}
+  ],
+  "cards": [
+   {"id":"today","order":10,"does":"지금부터 오늘 자정까지의 일정 목록. 항목 text는 시각과 제목, sub는 장소, 버튼 준비(prep). 이미 시작한 것은 뺀다. 없으면 null."}
+  ],
+  "actions": {"prep":"value의 일정으로 준비 카드를 돌려준다. 없어진 일정이면 그렇게 말한다."}
+ },
+ "rules": [
+  "준비 카드는 title에 회의 제목, text에 시각·장소·참석자, items에 관련 자료(제목과 날짜), 열린 할 일, 닫히지 않은 이슈를 합쳐 8개까지. 카드 버튼은 물어보기(ask: 이 회의 준비를 도와 달라는 말).",
+  "관련 여부는 회의 제목과 참석자에서 두 글자 이상 낱말을 뽑아(회의, 미팅, 주간, 정기, 보고 같은 흔한 말은 뺀다) 제목이나 고객 이름에 들어 있는지로 정한다. AI를 부르지 않는다.",
+  "아무것도 못 찾으면 items를 비우고 관련 자료가 없다고 note에 적는다.",
+  "규칙과 버튼이 같은 함수로 준비 카드를 만든다."
+ ],
+ "tests": [
+  { "name": "10분 전에 한 번, 관련 자료와 함께",
+   "given": {"now":"2026-12-24T13:00","events":[{"title":"고객A 주간 회의","start":"2026-12-24T14:00","place":"회의실 3"}],"feeds":[{"title":"고객A 일정 변경","text":"한 주 밀립니다","kind":"mail","meta":{"from":"고객A","date":"2026-12-23T09:00"},"at":"2026-12-23T09:00"},{"title":"주간 식단","text":"메뉴","kind":"mail","meta":{"from":"총무","date":"2026-12-23T10:00"},"at":"2026-12-23T10:00"}],"todos":[{"title":"고객A 회신"},{"title":"장보기"}],"issues":[{"id":"1","title":"수율 문의","customer":"고객A","status":"open","severity":"high","summary":"s"}]},
+   "do": [
+    {"wait":"30m","expect":{"silent":true}},
+    {"at":"2026-12-24T13:50","expect":{"spoken":true,"text":["고객A 주간 회의","회의실 3","고객A 일정 변경","고객A 회신","수율 문의"],"notText":["주간 식단","장보기"],"items":3,"aiCalls":0}},
+    {"wait":"1m","expect":{"silent":true}}
+   ] },
+  { "name": "오늘 일정 카드에서 미리 준비한다",
+   "given": {"now":"2026-12-24T09:00","events":[{"title":"지난 회의","start":"2026-12-24T08:00","end":"2026-12-24T09:30"},{"title":"품질 회의","start":"2026-12-24T11:00"},{"title":"내일 회의","start":"2026-12-25T08:00"}]},
+   "do": [
+    {"card":"today","expect":{"items":1,"first":"11:00"}},
+    {"press":"prep","item":0,"expect":{"ok":true,"title":"품질 회의","items":0,"text":"없"}}
+   ] },
+  { "name": "일정이 없으면 조용하다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"wait":"1m","expect":{"silent":true}},
+    {"card":"today","expect":{"card":false}}
+   ] }
+ ]
+}

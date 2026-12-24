@@ -157,8 +157,8 @@ function createNamer() {
 }
 
 function isHostAllowed(entry, policy, preferences) {
-  if (!entry.origin) return true;
-  const url = new URL(entry.origin);
+  if (!entry.origin && !entry.host) return true;
+  const url = entry.origin ? new URL(entry.origin) : { host: entry.host, hostname: entry.host };
   return [policy?.locked?.connections?.allowedHosts ?? policy?.defaults?.connections?.allowedHosts, preferences.allowedHosts]
     .every((hosts) => !Array.isArray(hosts) || !hosts.length ||
       hosts.some((host) => typeof host === 'string' && [url.host, url.hostname].includes(host.trim().toLowerCase())));
@@ -176,6 +176,7 @@ function formatListItem(state, { enabled, secrets, keys, login }) {
     id: e.id,
     label: mask(e.label, keys),
     kind: e.kind,
+    authType: e.auth?.type || 'none',
     source: e.source,
     target: mask(e.target, keys),
     enabled,

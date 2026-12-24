@@ -1,0 +1,70 @@
+'use strict';
+// 카드 하나가 끝났는지 기계로 확인한다. 팀장이 옆에 없어도 여기를 지나면 합칠 수 있다.
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { loadFeatures } = require('../../app/main/features/load');
+const { runScenario } = require('./scenario');
+const { comparePromise } = require('./skeleton');
+const { changes } = require('./snapshot');
+const { missing } = require('./answers');
+
+const GENERATED = /^specs\/[^/]+\.json$/;
+const toPattern = (glob) => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
+const filesOf = (card) => card.files || [`app/features/${card.feature}/**`];
+const allows = (card, file) => GENERATED.test(file) || filesOf(card).some((g) => toPattern(g).test(file));
+const run = (root, args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, maxBuffer: 50 * 1024 * 1024 });
+
+// 기능 코드가 ctx를 거치지 않으면 끄기, 하루 상한, 시계 바꾼 시험이 통하지 않는다.
+const RULES = [
+  [/\brequire\(\s*['"](?!\.\/)[^'"]*['"]\s*\)|\bimport\b[^\n]*\bfrom\b/, "기능은 자기 폴더의 파일(require('./...'))만 불러와. 나머지는 모두 ctx로 받아."],
+  [/\bnew Date\(\s*\)|\bDate\.now\(/, '지금 시각은 ctx.now()로 얻어. 그래야 시계를 옮긴 시험이 맞아.'],
+  [/\bfetch\s*\(|\bprocess\.|\bglobalThis\b|\bset(?:Timeout|Interval)\s*\(/, '통신, 프로세스, 타이머는 쓰지 않아. 사내 연결은 ctx.read, 시각은 rules의 when을 써.'],
+  [/아직 만드는 중이야|\/\/ (?:TODO|할 일\s*\d)/, '뼈대의 안내 글이 남아 있어. 다 만들었으면 지워 줘.']
+];
+function lintFeature(root, feature) {
+  const dir = path.join(root, 'app', 'features', feature);
+  const bad = [];
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (!name.endsWith('.js')) { bad.push(`${name}: 기능 폴더에는 .js 파일만 둬.`); continue; }
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    text.split('\n').forEach((line, i) => { for (const [rx, why] of RULES) if (rx.test(line)) bad.push(`app/features/${feature}/${name}:${i + 1} ${why}`); });
+    if (text.split('\n').length > 400) bad.push(`${name}: 400줄을 넘었어. 파일을 나눠 줘.`);
+  }
+  return bad;
+}
+
+async function checkCard(root, card, say) {
+  const step = async (name, work) => {
+    const bad = (await work()).filter(Boolean);
+    say(`${bad.length ? '[고칠 것]' : '[통과]  '} ${name}`);
+    for (const b of bad.slice(0, 6)) say(`    ${b.replace(/\n/g, '\n    ')}`);
+    if (bad.length > 6) say(`    이 밖에 ${bad.length - 6}개`);
+    return !bad.length;
+  };
+  if (card.human?.length && !await step('사람의 답', () => missing(card, root).map((q) => `아직 답이 없어: ${q}\n사람에게 물어보고 work/answers/${card.id}.md에 옮겨 적어 줘.`))) return false;
+  const changed = changes(root);
+  if (!changed) { say('시작한 기록이 없어. work.cmd start부터 해 줘.'); return false; }
+  const code = changed.filter((c) => c.how !== '지움' && /\.js$/.test(c.file)).map((c) => c.file);
+  if (!await step('카드에 적힌 파일만 고쳤나', () => (changed.length ? changed.filter((c) => !allows(card, c.file)).map((c) => `${c.file} (${c.how}) 는 이 카드의 파일이 아니야. work.cmd undo ${c.file} 로 되돌려 줘.`) : ['아직 바꾼 파일이 없어.']))) return false;
+  if (!await step('문법', () => code.map((f) => { const r = run(root, ['--check', f]); return r.status ? `${f}\n${r.stderr.split('\n').slice(0, 5).join('\n')}` : ''; }))) return false;
+  if (card.feature) {
+    if (!await step('기능 코드의 규칙', () => lintFeature(root, card.feature))) return false;
+    // 고친 코드를 새로 읽어야 하므로 시험은 매번 새 프로세스(work.cmd)에서 돈다.
+    const { features, errors } = loadFeatures();
+    const mine = features.find((f) => f.id === card.feature);
+    if (!await step('기능의 모양과 카드의 약속', () => (mine ? comparePromise(card, mine) : [errors.find((e) => e.id === card.feature)?.reason || `app/features/${card.feature}/feature.js가 없어.`]))) return false;
+    let good = true;
+    for (const s of card.tests || []) good = await step(`합격 시험: ${s.name}`, async () => (await runScenario([mine], s)).problems) && good;
+    if (!good) return false;
+  }
+  if (!await step('규격 다시 만들기', () => { const r = run(root, ['scripts/specs.js']); return [r.status ? r.stderr : '']; })) return false;
+  for (const command of card.commands || []) if (!await step(command.name, () => { const r = run(root, command.args); return [r.status ? `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-12).join('\n') : '']; })) return false;
+  return step('전체 시험(20초쯤)', () => {
+    const r = run(root, ['--test', '--test-reporter=tap', 'tests/*.test.js']);
+    if (!r.status) return [];
+    const out = r.stdout.split('\n');
+    return out.map((l, i) => (/^\s*not ok/.test(l) ? `${l.trim()}\n${(out.slice(i, i + 30).find((x) => /error: /.test(x)) || '').trim().slice(0, 300)}` : '')).filter(Boolean).slice(0, 5).concat(r.stdout ? [] : [r.stderr.slice(0, 500)]);
+  });
+}
+module.exports = { checkCard, filesOf, allows, lintFeature };

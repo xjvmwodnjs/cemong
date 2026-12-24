@@ -6,7 +6,7 @@ const { root } = require('./specs-source');
 const { policySchema } = require('./specs-policy');
 const { connectionsSchema } = require('./specs-connections');
 const { issueSchema, packSchema, evalSchema } = require('./specs-records');
-const { toolsSpec, bridgeSpec, eventsSpec, sbom } = require('./specs-runtime');
+const { toolsSpec, featuresSpec, bridgeSpec, eventsSpec, sbom } = require('./specs-runtime');
 const { storageSpec } = require('./specs-storage');
 const { opencodeSpec, networkSpec } = require('./specs-network');
 
@@ -20,6 +20,7 @@ const builders = {
   'pack.schema.json': packSchema,
   'eval-case.schema.json': evalSchema,
   'tools.json': toolsSpec,
+  'features.json': featuresSpec,
   'bridge.json': bridgeSpec,
   'events.json': eventsSpec,
   'storage.json': storageSpec,

@@ -10,6 +10,7 @@ const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 const MSG = {
   noMetadata: '이 서버의 로그인 정보를 찾지 못했어. 관리자에게 인증 서버 주소를 물어봐 줘.',
   badMetadata: '인증 서버 정보가 맞지 않아서 멈췄어. 관리자에게 알려 줘.',
+  tenantIssuer: '공용 주소(/common, /organizations) 대신 회사 테넌트 ID가 들어간 인증 서버 주소를 적어 줘.',
   otherServer: '설정한 인증 서버와 이 서버가 알려 준 인증 서버가 달라. 관리자에게 알려 줘.',
   noPkce: '이 인증 서버는 안전한 로그인 방식(PKCE)을 지원하지 않아서 멈췄어. 관리자에게 알려 줘.',
   noClient: '이 인증 서버는 자동 등록을 받지 않아. 관리자에게 clientId를 받아 줘.',
@@ -117,7 +118,7 @@ async function discoverResource(fetch, mcpUrl, signal) {
 }
 
 // 2단계: 인증 서버 메타데이터. OAuth(RFC 8414)와 OIDC 두 경로를 명세 순서대로 본다.
-async function discoverServer(fetch, issuer, signal) {
+async function discoverServer(fetch, issuer, signal, { pkce } = {}) {
   let url;
   try { url = new URL(issuer); } catch { throw fail(MSG.badMetadata); }
   if (!secureUrl(url) || url.username || url.password || url.search || url.hash) throw fail(MSG.insecure);
@@ -130,12 +131,18 @@ async function discoverServer(fetch, issuer, signal) {
     const r = await getJson(fetch, candidate, { signal }).catch(tolerate(signal));
     if (!r?.ok || r.json === undefined) continue;
     const meta = r.json;
-    if (!object(meta) || !sameIssuer(meta.issuer, issuer)) throw fail(MSG.badMetadata);
+    if (!object(meta)) throw fail(MSG.badMetadata);
+    // Entra 여러 테넌트 주소(/common, /organizations)는 {tenantid} 자리표시가 와서 테넌트 주소를 안내한다.
+    if (typeof meta.issuer === 'string' && /\{tenantid\}/i.test(meta.issuer)) throw fail(MSG.tenantIssuer);
+    if (!sameIssuer(meta.issuer, issuer)) throw fail(MSG.badMetadata);
     const authorize = endpoint(meta.authorization_endpoint, url.origin);
     const token = endpoint(meta.token_endpoint, url.origin);
     const register = meta.registration_endpoint == null ? null : endpoint(meta.registration_endpoint, url.origin);
-    // PKCE S256을 밝히지 않은 서버는 쓰지 않는다(명세: 없으면 거절).
-    if (!Array.isArray(meta.code_challenge_methods_supported) || !meta.code_challenge_methods_supported.includes('S256')) throw fail(MSG.noPkce);
+    // PKCE S256을 밝히지 않은 서버는 쓰지 않는다. 단 authServer와 pkce:"assume"이 함께 있을 때만 표기 생략을 허용한다.
+    const methods = meta.code_challenge_methods_supported;
+    if (methods === undefined) {
+      if (pkce !== 'assume') throw fail(MSG.noPkce);
+    } else if (!Array.isArray(methods) || !methods.includes('S256')) throw fail(MSG.noPkce);
     if (Array.isArray(meta.response_types_supported) && !meta.response_types_supported.includes('code')) throw fail(MSG.badMetadata);
     if (Array.isArray(meta.grant_types_supported) && !meta.grant_types_supported.includes('authorization_code')) throw fail(MSG.badMetadata);
     return { issuer: meta.issuer, authorize, token, register, iss: meta.authorization_response_iss_parameter_supported === true };
@@ -152,7 +159,7 @@ function page(res, status, text, after) {
 }
 
 // 127.0.0.1 임의 포트에서 콜백을 한 번만 받는다. 시간이 지나거나 취소되면 포트를 바로 닫는다.
-async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT_MS, signal }) {
+async function listenOnce({ state, issuer, requireIss, redirectHost = '127.0.0.1', timeoutMs = LOGIN_TIMEOUT_MS, signal }) {
   const server = http.createServer();
   const sockets = new Set();
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
@@ -201,7 +208,8 @@ async function listenOnce({ state, issuer, requireIss, timeoutMs = LOGIN_TIMEOUT
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   });
   result.catch(() => {});
-  return { redirectUri: 'http://127.0.0.1:' + port + '/callback', port, result, close };
+  const host = redirectHost === 'localhost' ? 'localhost' : '127.0.0.1';
+  return { redirectUri: 'http://' + host + ':' + port + '/callback', port, result, close };
 }
 
 function readTokens(json, now) {
@@ -246,7 +254,7 @@ async function register(fetch, server, redirectUri, signal) {
 }
 
 // 3단계: 브라우저 로그인 → 콜백 → 토큰 교환. 돌려주는 기록은 암호화 저장소에만 들어간다.
-async function authorize({ fetch, openBrowser, server, resource, clientId, scope, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
+async function authorize({ fetch, openBrowser, server, resource, clientId, scope, redirectHost, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
   const state = random(32);
   async function step(fn) {
     const deadline = new AbortController();
@@ -264,7 +272,7 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
       combined.removeEventListener('abort', clear);
     }
   }
-  const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, timeoutMs, signal });
+  const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, redirectHost, timeoutMs, signal });
   try {
     let client = { clientId, authMethod: 'none' };
     if (!clientId) {
@@ -275,15 +283,16 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
     const url = new URL(server.authorize);
     if (!secureUrl(url)) throw fail(MSG.insecure);
+    const resourceParam = resource ? { resource } : {};
     const params = { response_type: 'code', client_id: client.clientId, redirect_uri: listener.redirectUri,
-      code_challenge: challenge, code_challenge_method: 'S256', state, resource, ...(scope ? { scope } : {}) };
+      code_challenge: challenge, code_challenge_method: 'S256', state, ...resourceParam, ...(scope ? { scope } : {}) };
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     signal?.throwIfAborted();
     await openBrowser(url.href);
     const code = await listener.result;
-    const record = { v: 1, issuer: server.issuer, resource, tokenEndpoint: server.token, ...client };
+    const record = { v: 1, issuer: server.issuer, ...resourceParam, tokenEndpoint: server.token, ...client };
     const r = await step((signal) => tokenCall(fetch, record, {
-      grant_type: 'authorization_code', code, redirect_uri: listener.redirectUri, code_verifier: verifier, resource
+      grant_type: 'authorization_code', code, redirect_uri: listener.redirectUri, code_verifier: verifier, ...resourceParam
     }, signal));
     if (!r.ok) throw fail(MSG.token);
     return { ...record, ...readTokens(r.json, now()) };
@@ -292,7 +301,9 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
 
 // 갱신. 인증 서버가 거절(400/401)하면 다시 로그인해야 하므로 relogin 표시를 붙인다.
 async function refresh({ fetch, record, signal, now = Date.now }) {
-  const r = await tokenCall(fetch, record, { grant_type: 'refresh_token', refresh_token: record.refresh, resource: record.resource }, signal);
+  const r = await tokenCall(fetch, record, {
+    grant_type: 'refresh_token', refresh_token: record.refresh, ...(record.resource ? { resource: record.resource } : {})
+  }, signal);
   if ([400, 401].includes(r.status)) { const e = fail(MSG.expired); e.relogin = true; throw e; }
   if (!r.ok) throw new ConnectionError('인증 서버에 문제가 생겼어. 잠시 뒤에 다시 해줘.', r.status);
   const next = readTokens(r.json, typeof now === 'function' ? now() : now);

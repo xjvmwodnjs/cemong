@@ -73,9 +73,9 @@ stdio 실행 프로그램(`command`) 규칙:
 - stdio에는 `auth`, `headers`, `secretHeaders`를 쓸 수 없으며, 대신 `env`(일반 환경 변수)와 `secretEnv`(비밀 환경 변수)를 씁니다.
 - `PATH`, `COMSPEC`, `SYSTEMROOT`, `WINDIR`, `NODE_OPTIONS`, `ELECTRON_RUN_AS_NODE`, `LD_PRELOAD` 같은 시스템·실행기 환경 변수는 덮어쓸 수 없습니다.
 
-## 회사 계정 로그인(OAuth / SSO) MCP 붙이기
+## 회사 계정 로그인(OAuth / SSO) — 원격 MCP · REST API
 
-MCP 표준 인증(Authorization, 명세 2025-06-18 / 2025-11-25)을 지원하는 원격 MCP 서버는 API 키 대신 회사 계정(OAuth/SSO)으로 로그인할 수 있습니다.
+표준 OAuth 2.1(Authorization Code + PKCE S256)을 지원하는 원격 MCP 서버와 REST API(Microsoft Entra ID, ADFS 등 포함)는 API 키 대신 회사 계정으로 로그인할 수 있습니다.
 
 ```json
 {
@@ -94,24 +94,75 @@ MCP 표준 인증(Authorization, 명세 2025-06-18 / 2025-11-25)을 지원하는
       },
       "tools": { "search": "read", "create_page": "write" }
     }
+  ],
+  "api": [
+    {
+      "id": "entra_api",
+      "label": "사내 Entra API",
+      "baseUrl": "https://entra-api.example.internal/v1",
+      "test": "/health",
+      "auth": {
+        "type": "oauth",
+        "authServer": "https://login.example.internal/tenant-id/v2.0",
+        "clientId": "cemong-api-client",
+        "scopes": ["api.read"],
+        "pkce": "assume",
+        "resource": false,
+        "redirectHost": "localhost"
+      },
+      "tools": [
+        { "name": "list", "description": "항목 조회", "risk": "read", "method": "GET", "path": "/items", "pick": "items" }
+      ]
+    }
   ]
 }
 ```
 
 동작과 보안 규칙:
-- `clientId`, `scopes`, `authServer`는 모두 선택 항목입니다. `clientId`가 없으면 동적 클라이언트 등록(RFC 7591)을 시도하고, 서버가 지원하지 않으면 **"관리자에게 clientId를 받아 줘"**라고 안내합니다. `clientSecret`이나 토큰은 파일에 적지 않습니다.
-- 원격 MCP와 인증 서버는 **`https://`만** 허용됩니다(`http://`는 내 PC 연습 서버 `127.0.0.1`·`localhost`·`[::1]`만 예외).
-- 메타데이터(RFC 9728 보호 자원 → OAuth RFC 8414 / OIDC 인증 서버)로 찾은 인증 서버도 팀 정책의 허용 목록(`connections.allowedHosts`)을 통과해야 합니다. 연결 서버와 인증 서버 주소가 다르면 로그인 전에 인증 주소를 보여 주고 동의를 받습니다.
-- **PKCE(`S256`)는 필수**이며, `state`와 `resource`를 함께 확인합니다. PKCE를 지원하지 않거나 `issuer`·`resource`가 맞지 않는 서버는 로그인을 중단합니다.
-- 로그인은 사용자가 연결 카드의 **로그인** 단추를 눌렀을 때만 시작합니다(저절로 브라우저를 열지 않음). 앱 안에 로그인 창을 띄우지 않고 **Windows 기본 브라우저**만 열며, `127.0.0.1` 임의 포트에서 5분 제한으로 콜백을 한 번만 받고 포트를 닫습니다.
-- 받은 토큰과 동적 등록 `client_secret`은 Windows 암호화 저장소(DPAPI)에 연결 주소와 인증 서버 주소에 묶어 보관합니다. 만료가 가까워지거나 401이 오면 자동으로 한 번만 갱신하고, 갱신이 거절되면 토큰을 지우고 **"다시 로그인해 줘"**라고 안내합니다.
+- **원격 MCP**는 `clientId`, `scopes`, `authServer`가 모두 선택 항목입니다. `clientId`가 없으면 동적 클라이언트 등록(RFC 7591)을 시도하고, 서버가 지원하지 않으면 **"관리자에게 clientId를 받아 줘"**라고 안내합니다.
+- **REST API**는 보호 자원 메타데이터를 찾지 않고 `authServer`, `clientId`, `scopes`(1개 이상)를 모두 직접 적습니다. 토큰 갱신·401 한 번 재시도·쓰기 요청 불확실 안내·재로그인 안내는 MCP와 같은 절차로 동작합니다. `clientSecret`이나 토큰은 파일에 적지 않습니다.
+- **Entra ID · ADFS 호환 옵션**:
+  - `"pkce": "assume"`: Entra 공개 메타데이터처럼 `code_challenge_methods_supported` 항목이 빠져 있을 때만 진행합니다(`authServer`를 직접 적었을 때만 허용). 요청에는 언제나 S256 PKCE를 보내며, 메타데이터에 목록이 있는데 `S256`이 빠져 있으면 여전히 거절합니다.
+  - `"resource": false`: Entra v2처럼 `resource` 인자를 받지 않는 서버에서 인가·교환·갱신 요청의 `resource`를 뺍니다(`authServer`를 직접 적었을 때만 허용).
+  - `"redirectHost": "localhost"`(기본 `127.0.0.1`): 리다이렉트 주소 문자열만 `http://localhost:<포트>/callback`으로 바꾸며, 실제 콜백 수신은 여전히 루프백(`127.0.0.1`)에서만 받습니다.
+  - `/common`, `/organizations` 같은 여러 테넌트 주소는 메타데이터 `issuer`에 `{tenantid}`가 와서 거절됩니다. 회사 테넌트 ID가 들어간 주소를 적어 주세요.
+- 대상 서버와 인증 서버는 **`https://`만** 허용됩니다(`http://`는 내 PC 연습 서버 `127.0.0.1`·`localhost`·`[::1]`만 예외).
+- 인증 서버도 팀 정책의 허용 목록(`connections.allowedHosts`)을 통과해야 하며, 연결 서버와 인증 서버 주소가 다르면 로그인 전에 인증 주소를 보여 주고 동의를 받습니다.
+- 로그인은 사용자가 연결 카드의 **로그인** 단추를 눌렀을 때만 시작합니다(저절로 브라우저를 열지 않음). 앱 안에 로그인 창을 띄우지 않고 **Windows 기본 브라우저**만 열며, 5분 제한으로 콜백을 한 번만 받고 포트를 닫습니다.
+- 받은 토큰과 동적 등록 `client_secret`은 Windows 암호화 저장소(DPAPI)에 연결 주소와 인증 서버 주소에 묶어 보관합니다. `id_token`·`access_token` 안의 이름·메일 같은 개인정보는 읽거나 저장하지 않습니다.
 - 토큰·비밀값은 모델·화면·로그·진단 보고서에 나오지 않으며, 리다이렉트를 따라 다른 주소로 보내지 않습니다.
+
+## Windows 자동 로그인(Kerberos / NTLM) — 원격 MCP · REST API
+
+사내 Active Directory(AD) 환경의 Kerberos / NTLM(Negotiate) 인증을 쓰는 원격 MCP와 REST API는 `"auth": { "type": "windows" }`로 연결할 수 있습니다.
+
+```json
+{
+  "schema": 1,
+  "api": [
+    {
+      "id": "ad_portal",
+      "label": "사내 Windows 자동 로그인 API",
+      "baseUrl": "https://portal.example.internal/api/v1",
+      "test": "/health",
+      "auth": { "type": "windows" },
+      "tools": [
+        { "name": "list", "description": "공지 조회", "risk": "read", "method": "GET", "path": "/notices", "pick": "items" }
+      ]
+    }
+  ]
+}
+```
+
+규칙:
+- 현재 PC의 Windows 로그인 정보로 자동 인증합니다. 아이디·비밀번호를 묻거나 읽거나 저장하지 않습니다.
+- **`https://`만** 허용됩니다(`http://`는 내 PC 시험 주소 `127.0.0.1`·`localhost`·`[::1]`만 예외). stdio 실행 프로그램에는 쓸 수 없습니다.
+- 비저장 전용 세션(`cemong-windows-auth`)에서 동작하며, **켜져 있고 팀 정책을 통과한 windows 연결의 호스트 이름만** NTLM/Negotiate 허용 목록에 올립니다(와일드카드 금지). 연결을 끄거나 설정·정책이 바뀌면 즉시 목록에서 빼고 인증 캐시를 비웁니다. 쿠키는 다음 실행에 남지 않으며 리다이렉트는 따르지 않습니다.
 
 ### 안 되는 것과 대안 (사내 전용 인증)
 
-CE몽은 MCP 표준 OAuth 2.1(Authorization Code + PKCE S256)만 직접 지원합니다. 아래 같은 사내 전용 인증 방식은 CE몽 안에 따로 만들지 않습니다.
+아래 같은 비표준 사내 인증 방식은 CE몽 안에 따로 만들지 않습니다.
 
-- **Kerberos / NTLM / Windows 통합 인증(Negotiate)**
 - **브라우저 쿠키 복사·스크래핑이나 사내 전용 비표준 SAML·폼 로그인**
 - **클라이언트 인증서(.pfx) 기반 상호 TLS(mTLS) 전용 커스텀 프로토콜**
 
@@ -235,6 +286,8 @@ API 문서에서 네 가지만 찾으면 됩니다.
 - `type`은 `sqlite`(내 PC 파일) 또는 `odbc`(사내 서버) 중 하나입니다.
 - **sqlite `file`**: `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` 환경 변수만 펼쳐 쓰는 절대 경로입니다. 심볼릭 링크를 푼 실제 경로가 있어야 하고 확장자는 `.db`·`.sqlite`·`.sqlite3`만 됩니다. CE몽 자신의 데이터 폴더(`%APPDATA%\CEmong`) 안에 있는 파일은 거절합니다.
 - **odbc `connection`**: 연결 문자열입니다. `UID=`, `PWD=`, `Password=`, `User Id=`처럼 비밀이 되는 키를 여기 직접 적으면 오류가 납니다. `secretConnection`에 **이름만** 적어 두면 설정 화면에 비밀값 칸이 따로 생기고, 값은 Windows 암호화 저장소에만 저장됩니다. `Trusted_Connection=Yes`면 Windows 로그인(AD)이 그대로 쓰입니다.
+- 네트워크 폴더(`\\서버\…`)의 파일은 쓸 수 없습니다. 팀 정책에 `connections.allowedHosts`가 있으면 ODBC의 `Server`(또는 `DSN`) 이름도 그 목록에 있어야 켤 수 있습니다.
+- 아주 큰 정수(긴 번호, Windows 시각값)는 글자로 돌려줍니다.
 - **ODBC용 계정은 서버 쪽 읽기 전용 계정을 권장합니다.** CE몽은 정해 둔 조회만 실행하지만, 계정 자체가 쓸 수 있으면 실수를 막을 수 없습니다. 조회 전용 계정을 만들어 쓰세요.
 - **`queries[].sql` 검사**: 주석을 뺀 뒤 `SELECT` 또는 `WITH`로 시작하는 **한 문장**만 허용합니다. 세미콜론 뒤에 내용이 있거나 `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `ATTACH`, `PRAGMA`, `EXEC`, `MERGE`, `INTO`, `CALL`, `GRANT`, `TRUNCATE` 낱말이 코드에 있으면(문자열 안은 제외) 거절합니다. `:이름` 자리와 `parameters`가 서로 일치해야 합니다. 이 검사는 덧문이고, **진짜 방어는 SQLite를 읽기 전용으로 여는 것**입니다. 쓰기 조회를 넣어도 데이터베이스가 열리지 않아 아무 일도 일어나지 않습니다.
 - **결과 크기**: 행은 `limit`(기본 50, 최대 200)까지, 칸 하나는 2,000자, 전체는 100,000자에서 자르고, BLOB 값은 `[파일]` 표식으로 바꿉니다.
@@ -242,13 +295,47 @@ API 문서에서 네 가지만 찾으면 됩니다.
 - ODBC 조회는 Windows PowerShell 5.1의 `System.Data.Odbc`으로 실행하며, 연결 문자열·SQL·값은 **표준 입력 JSON으로만** 전달해 명령줄에 비밀이 남지 않습니다. 없는 드라이버·서버 문제는 "서버에 연결하지 못했어" 안내로만 표시됩니다.
 - 조회마다 데이터베이스를 새로 열어 바로 닫습니다. 그래서 다른 프로그램이 데이터베이스를 쓰는 중에도(WAL 포함) 서로 방해하지 않습니다. 제한 시간은 `timeoutSec`(기본 60초)이며 넘으면 조회를 그 자리에서 멈춥니다.
 
+## 자동으로 가져오기 (메일 · 일정 · 메신저)
+
+읽기 도구가 하나 되면, 그 도구를 정해진 간격으로 불러 CE몽의 자료로 넣을 수 있습니다. `connections.json`의 `sync` 목록에 적습니다. 코드는 고치지 않습니다.
+
+```json
+"sync": [
+  { "id": "mail", "label": "받은 메일", "kind": "mail", "from": "api_mail_list", "everyMin": 10,
+    "args": { "since": "{since}" }, "items": "data.messages",
+    "map": { "id": "mailId", "title": "subject", "from": "sender.name", "at": "receivedAt" },
+    "detail": { "from": "api_mail_get", "args": { "mailId": "{id}" }, "map": { "text": "body" } } },
+  { "id": "calendar", "label": "내 일정", "kind": "event", "from": "api_calendar_list", "everyMin": 30,
+    "args": { "start": "{today}", "end": "{nextweek}" }, "items": "events",
+    "map": { "id": "id", "title": "subject", "start": "startAt", "end": "endAt", "place": "room", "people": "attendees" } }
+]
+```
+
+| 칸 | 뜻 |
+|---|---|
+| `kind` | `mail` 메일, `event` 일정, `chat` 메신저, `text` 그 밖의 글 |
+| `from` | 부를 읽기 도구. `api_연결id_도구`, `mcp_연결id_도구`, `db_연결id_조회` |
+| `args` | 도구에 넘길 값. `{since}` 지난번 가져온 시각, `{now}` `{today}` `{tomorrow}` `{nextweek}`, `detail`에서는 `{id}` |
+| `items` | 결과에서 목록이 있는 자리. 맨 위가 목록이면 적지 않음 |
+| `map` | CE몽의 칸 이름 → 결과의 자리. `id`는 꼭 필요하고, 메일·메신저는 `text`(본문), 일정은 `title`과 `start`도 필요 |
+| `detail` | 목록에 본문이 없을 때 한 건씩 읽을 도구 |
+| `everyMin` `limit` `firstDays` | 간격(분, 3~1440, 기본 10), 한 번에 몇 건(기본 20), 처음에 며칠 전부터(기본 1) |
+
+맞추는 순서:
+
+1. `work.cmd try api_mail_list` → 결과의 **모양만** 보여줍니다(내용은 나오지 않음). 이것을 보고 `items`와 `map`을 적습니다. 값이 필요한 도구는 `work.cmd try api_mail_list "limit=1"`처럼 부릅니다. CE몽이 켜져 있으면 먼저 끕니다.
+2. `work.cmd try sync:mail` → 칸마다 몇 건이 채워지는지 봅니다. 저장하지 않습니다.
+3. 설정 → 사내 연결 → **자동으로 가져오기**에서 사용자가 켭니다. 기본은 꺼짐입니다.
+
+같은 것은 한 번만 들어오고, 오류가 나면 다음 간격에 이어서 읽습니다. 메신저(`chat`)는 `policy.json`에 `"locked": { "sync": { "chat": true } }`가 있어야 켤 수 있습니다. 허락받은 방만 읽도록 도구의 `query`에 방 번호를 고정하세요.
+
 ## 필드 한눈에 보기 (`schema.js` 기준)
 
 | 필드 | 대상 | 설명 |
 |---|---|---|
 | `id` | 공통 (필수) | 영문·숫자·`_`·`-` 1~80자. 파일 전체에서 유일해야 함 |
 | `label` | 공통 | 화면에 보일 이름(생략 시 `id`) |
-| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header" \| "oauth", ... }`. `oauth`는 원격 MCP 전용(`clientId?`, `scopes?`, `authServer?`만 지정, 비밀값 금지). 나머지는 설정 비밀 칸에 입력(`basic`은 `아이디:비밀번호`) |
+| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header" \| "oauth" \| "windows", ... }`. `oauth`는 원격 MCP·REST API 모두 지원(API는 `authServer`·`clientId`·`scopes` 필수, 선택으로 `pkce:"assume"`·`resource:false`·`redirectHost:"localhost"`, 비밀값 금지). `windows`는 현재 Windows 로그인으로 자동 인증(https만). 나머지는 설정 비밀 칸에 입력(`basic`은 `아이디:비밀번호`) |
 | `headers` | API · 원격 MCP | 고정 일반 헤더 객체(예: `{ "X-Client": "cemong" }`). 비밀처럼 보이는 이름(`Authorization`, `Cookie`, `*-Key`, `*-Token`, `*-Secret` 등)은 평문 저장 금지. `"{secret}"`으로 두면 비밀 칸으로 바뀜. 전송 예약 헤더(`Host`, `Content-*`, `Accept`, `Origin`, `Proxy-*`, `Sec-*`, `Mcp-*` 등) 금지 |
 | `secretHeaders` | API · 원격 MCP | 비밀 헤더 이름 배열(예: `["X-Tenant-Key"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
 | `env` | stdio MCP | 고정 일반 환경 변수 객체(예: `{ "LOG_LEVEL": "info" }`). 비밀처럼 보이는 이름은 평문 저장 금지(`"{secret}"` 또는 `secretEnv` 사용) |
@@ -320,6 +407,10 @@ API 문서에서 네 가지만 찾으면 됩니다.
 ## 코딩 에이전트에게 시키기
 
 API 문서를 위 JSON으로 바꾸는 일은 코딩 에이전트가 잘합니다. 프롬프트 예시:
+
+> /connect C04
+
+카드에 없는 시스템이면 이렇게 말합니다.
 
 > docs/INTEGRATIONS.md를 읽고, 아래 API 문서를 connections.json 항목으로 바꿔 줘. 문서에 없는 값은 지어내지 말고 나한테 물어봐.
 

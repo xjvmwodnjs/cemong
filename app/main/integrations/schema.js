@@ -89,8 +89,12 @@ function safeSegment(segment) {
 
 function authConfig(v, check) {
   if (v === undefined) return { type: 'none' };
-  check(object(v) && ['none', 'bearer', 'basic', 'header', 'oauth'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
+  check(object(v) && ['none', 'bearer', 'basic', 'header', 'oauth', 'windows'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
   if (v.type === 'oauth') return oauthConfig(v, check, address);
+  if (v.type === 'windows') {
+    check(Object.keys(v).every((k) => k === 'type'), 'auth', 'windows 인증에는 다른 값을 넣지 않아');
+    return { type: 'windows' };
+  }
   check(Object.keys(v).every((k) => k === 'type' || k === 'header'), 'auth', '인증 값은 설정에서 따로 넣어줘');
   if (v.type !== 'header') return { type: v.type };
   check(typeof v.header === 'string' && headerName.test(v.header) && !forbiddenAuthHeader.test(v.header),
@@ -176,7 +180,7 @@ function parseHttpHeaders(raw, auth, imported, check) {
     used.add(lower);
   };
 
-  if (auth.type === 'oauth') reserve('Authorization', 'auth');
+  if (auth.type === 'oauth' || auth.type === 'windows') reserve('Authorization', 'auth');
   if (auth.type === 'bearer') {
     reserve('Authorization', 'auth');
     secretSpecs.push({ name: 'Authorization', label: 'Authorization (Bearer)', kind: 'bearer' });
@@ -287,8 +291,11 @@ function normalize(raw, kind, source, at, imported) {
   let importedSecrets = [];
   if (kind === 'api') {
     check(raw.env === undefined && raw.secretEnv === undefined, 'env', 'API 연결에는 환경 변수를 쓸 수 없어');
-    check(e.auth.type !== 'oauth', 'auth.type', '회사 계정 로그인(oauth)은 원격 MCP에서만 쓸 수 있어');
     e.baseUrl = address(raw.baseUrl, 'baseUrl', check).href;
+    check(!['oauth', 'windows'].includes(e.auth.type) || secureUrl(new URL(e.baseUrl)), 'baseUrl', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
+    if (e.auth.type === 'oauth') {
+      check(Boolean(e.auth.authServer && e.auth.clientId && e.auth.scopes?.length), 'auth', 'REST API 로그인(oauth)에는 authServer, clientId, scopes를 모두 넣어줘');
+    }
     if (raw.test !== undefined) {
       check(validPath(raw.test, false), 'test', '슬래시로 시작하는 확인 경로를 넣어줘');
       e.test = raw.test;
@@ -311,7 +318,7 @@ function normalize(raw, kind, source, at, imported) {
     if (raw.url !== undefined) {
       check(raw.env === undefined && raw.environment === undefined && raw.secretEnv === undefined, 'env', '원격 MCP에는 환경 변수를 쓸 수 없어');
       e.url = address(raw.url, 'url', check).href;
-      check(e.auth.type !== 'oauth' || secureUrl(new URL(e.url)), 'url', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
+      check(!['oauth', 'windows'].includes(e.auth.type) || secureUrl(new URL(e.url)), 'url', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
       const h = parseHttpHeaders(raw, e.auth, imported, check);
       e.headers = h.headers;
       e.secretSpecs = h.secretSpecs;
@@ -335,15 +342,11 @@ function normalize(raw, kind, source, at, imported) {
     e.tools = tools;
   }
 
-  if (kind !== 'db') {
-    e.origin = e.command ? '' : new URL(e.url || e.baseUrl).origin;
-    if (e.command) e.binding = hash([e.command, e.args]);
-    else {
-      const url = new URL(e.url || e.baseUrl);
-      // 루트 경로의 슬래시는 생략해도 같은 주소다.
-      e.binding = url.origin + (url.pathname === '/' ? '' : url.pathname);
-    }
-    e.target = e.command ? [e.command, ...e.args].map((v) => JSON.stringify(v)).join(' ') : new URL(e.origin).host;
+  if (e.command) Object.assign(e, { origin: '', binding: hash([e.command, e.args]), target: [e.command, ...e.args].map((v) => JSON.stringify(v)).join(' ') });
+  else if (kind !== 'db') {
+    const url = new URL(e.url || e.baseUrl);
+    // 루트 경로의 슬래시는 생략해도 같은 주소다.
+    Object.assign(e, { origin: url.origin, binding: url.origin + (url.pathname === '/' ? '' : url.pathname), target: new URL(url.origin).host });
   }
   e.requiresSecret = e.secretSpecs.length > 0;
   if (importedSecrets.length) e.importedSecrets = importedSecrets;

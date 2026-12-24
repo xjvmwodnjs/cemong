@@ -9,7 +9,9 @@ function Convert-CellValue($value) {
   if ($value -is [byte[]]) { return '[파일]' }
   if ($value -is [bool]) { return [int]$value }
   if ($value -is [DateTime]) { return $value.ToString('yyyy-MM-ddTHH:mm:ss') }
-  return $value
+  if ($value -is [long] -and [Math]::Abs([double]$value) -gt 9007199254740991) { return [string]$value }
+  if ($value -is [string] -or $value -is [decimal] -or $value.GetType().IsPrimitive) { return $value }
+  return [string]$value
 }
 
 # 요청(연결 문자열, SQL, 값, 행 수, 초)은 표준 입력 JSON으로만 받는다. 명령줄에는 비밀과 SQL이 남지 않는다.

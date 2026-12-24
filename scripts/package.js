@@ -161,6 +161,10 @@ function buildKit({
   // 채점 결과와 각자 만든 문항에는 실제 업무 내용이 들어갈 수 있어 키트에 넣지 않는다.
   const evalPrivate = new Set([path.join(evalDir, 'results'), path.join(evalDir, 'cases', 'local')]);
   if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'), (src) => !evalPrivate.has(path.normalize(src)));
+  // 작업 카드와 사내 OpenCode용 일꾼 설정. 사람이 적은 답과 하던 카드의 임시 저장은 넣지 않는다.
+  const workPrivate = new Set(['.snapshot', 'answers'].map((d) => path.join(root, 'work', d)));
+  if (fs.existsSync(path.join(root, 'work'))) copy(path.join(root, 'work'), path.join(out, 'work'), (src) => !workPrivate.has(path.normalize(src)));
+  for (const d of ['agents', 'commands']) if (fs.existsSync(path.join(root, '.opencode', d))) copy(path.join(root, '.opencode', d), path.join(out, '.opencode', d));
 
   const kitFiles = [
     'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
@@ -171,7 +175,7 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }

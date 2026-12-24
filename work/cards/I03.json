@@ -1,0 +1,23 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I03",
+ "title": "친구들 말 늘리기",
+ "size": "S",
+ "order": 203,
+ "why": "같은 말이 자꾸 나오면 금방 질린다. 친구마다 말버릇이 달라야 정이 든다.",
+ "result": "친구마다 인사, 칭찬, 위로가 지금보다 두 개씩 늘어난다.",
+ "files": ["app/main/care/voices.js","app/main/care/lines.js","tests/voices.test.js"],
+ "read": ["docs/CHARACTER.md의 말투 절","app/main/care/voices.js","tests/voices.test.js"],
+ "steps": [
+  "친구마다 성격 설명을 읽고 상황별로 두 문장씩 더한다. 반말과 존댓말을 짝으로 쓴다.",
+  "새 문장끼리, 그리고 다른 친구의 문장과 겹치지 않는지 본다."
+ ],
+ "commands": [{"name":"말투 시험","args":["--test","tests/voices.test.js"]}],
+ "rules": [
+  "1~2문장, 40자 안쪽. 걱정을 부추기거나 재촉하는 말은 쓰지 않는다.",
+  "있던 문장을 지우지 않는다.",
+  "모르는 사실(날씨, 기분)을 아는 척하지 않는다."
+ ],
+ "verify": ["친구를 바꿔 가며 소리 내어 읽어 보고 어색한 것을 뺀다."]
+}

@@ -1,0 +1,47 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F07",
+ "title": "회의록 정리",
+ "feature": "minutes",
+ "size": "M",
+ "order": 7,
+ "why": "회의 메모를 결정, 할 일, 남은 질문으로 나누는 일은 늘 미뤄진다.",
+ "result": "회의 메모를 먹이면 \"정리해 줄까?\" 하고 묻고, 누르면 결정과 할 일로 나눠 준다. 내 할 일은 버튼으로 넣는다.",
+ "make": {
+  "about": "회의 메모를 먹이면 결정된 것, 할 일, 남은 질문으로 정리해 줘.",
+  "on": true,
+  "needs": ["feed","todo"],
+  "box": {"items":"{ id: 자료id, title, decisions, tasks: [{ title, who, due, added }], questions }"},
+  "rules": [
+   {"id":"offer","when":{"event":"feed_added"},"does":"kind가 'text'이거나 파일인 자료(메일 'mail', 메신저 'chat'은 빼고) 가운데 제목이나 앞 300자에 회의록, 회의 메모, 미팅, 참석자, 안건 중 하나가 있으면 정리할지 묻는 알림. buttons: 정리해 줘(tidy, value: 자료 id). AI는 부르지 않는다. 아니면 null."}
+  ],
+  "actions": {"tidy":"ctx.ai.json으로 { decisions: [글], tasks: [{ title, who, due }], questions: [글] }를 받는다. 상자에 적고 정리 카드를 돌려준다. 실패하면 error를 text로.","add":"value는 '자료id:번호'. 그 할 일을 할 일 목록에 넣고 added로 표시한 뒤 카드를 다시 돌려준다. 이미 넣었으면 두 번 넣지 않는다."}
+ },
+ "rules": [
+  "정리 카드: title은 자료 제목, text에 결정된 것과 남은 질문, items는 할 일(sub에 담당과 기한, 넣은 것은 tone good에 버튼 없음), copy에는 회의록 전체(결정 사항, 할 일, 남은 질문)를 업무 문체로.",
+  "기한은 ctx.days.key로 확인하고 읽을 수 없으면 비운다.",
+  "파일 자료의 kind는 자료마다 다를 수 있으니 mail과 chat만 빼는 식으로 고른다."
+ ],
+ "tests": [
+  { "name": "회의 메모만 물어본다",
+   "do": [
+    {"feed":{"title":"점심 메뉴","text":"김밥"},"expect":{"silent":true}},
+    {"feed":{"title":"회의록 공유","text":"참석자 안건","kind":"mail","meta":{"from":"총무","date":"2026-12-24T09:00"},"at":"2026-12-24T09:00"},"expect":{"silent":true}},
+    {"feed":{"title":"주간 회의 메모","text":"참석자: 가, 나\n안건: 일정"},"expect":{"spoken":true,"buttons":["tidy"],"aiCalls":0}}
+   ] },
+  { "name": "정리하고 할 일을 한 번만 넣는다",
+   "given": {"ai":[{"decisions":["샘플은 1월에 보낸다"],"tasks":[{"title":"일정표 보내기","who":"나","due":"2026-12-28"},{"title":"수율 확인","who":"품질팀","due":"곧"}],"questions":["수량은 확인 필요"]}]},
+   "do": [
+    {"feed":{"title":"고객A 미팅 메모","text":"참석자 셋. 샘플은 1월에."},"expect":{"spoken":true}},
+    {"press":"tidy","expect":{"ok":true,"items":2,"text":["샘플은 1월에 보낸다","수량은 확인 필요","12월 28일"],"copy":["결정","일정표 보내기","남은 질문"],"aiAsk":"샘플은 1월에"}},
+    {"press":"add","item":0,"expect":{"ok":true,"todos":{"open":1,"has":["일정표 보내기"]},"items":2}}
+   ] },
+  { "name": "AI가 막히면 알려준다",
+   "given": {"ai":[{"error":"지금은 붐벼."}]},
+   "do": [
+    {"feed":{"title":"회의 메모","text":"안건"}},
+    {"press":"tidy","expect":{"ok":true,"text":"붐벼","card":false}}
+   ] }
+ ]
+}

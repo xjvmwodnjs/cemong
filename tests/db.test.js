@@ -344,6 +344,7 @@ test('연결 관리자: db 도구가 노출되고 readRaw는 원본 값을 돌�
     { ok: true, value: [{ id: 1, title: '한글 이력', updated: '2026-03-01' }] });
   assert.deepEqual(await manager.readRaw('api_calc_lookup', {}), { ok: true, value: { answer: 42 } });
   assert.deepEqual(await manager.readRaw('mcp_wiki_echo', { text: '안녕' }), { ok: true, value: '안녕' });
+  assert.deepEqual((await manager.readRaw('mcp_wiki_echo', { text: '{"items":[1]}' })).value, { items: [1] }, 'JSON 글은 풀어서 돌려준다');
   assert.equal((await manager.readRaw('api_calc_comment', { text: 'x' })).ok, false, '읽기가 아니면 쓸 수 없다');
   assert.equal((await manager.readRaw('db_history_nothing', {})).ok, false);
   // 파일에서 정의를 바꾸면 다시 읽기 전에는 도구를 쓰지 못한다.
@@ -360,4 +361,29 @@ test('연결 관리자: db 도구가 노출되고 readRaw는 원본 값을 돌�
   assert.equal(again.toolCount, 1);
   assert.deepEqual((await manager.readRaw('db_history_recent', { word: '한글 이력' })).value,
     [{ id: 1, title: '한글 이력' }]);
+});
+
+test('실제 DB에서 만나는 것: 아주 큰 정수, 끝없는 결과, 네트워크 폴더, 실행되는 주석, 허용 주소', { timeout: 30000 }, async (t) => {
+  const dir = temp(t);
+  const file = path.join(dir, 'big.db');
+  const db = new DatabaseSync(file);
+  db.exec('CREATE TABLE log(at INTEGER, n INTEGER); INSERT INTO log VALUES(133801234567890123, 7)');
+  db.close();
+  const q = (name, sql, limit) => ({ name, description: '시험', sql, limit });
+  const entry = normalizeDb(sqliteEntry(file, [q('big', 'SELECT at, n FROM log'), q('endless', 'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c', 3)]), check);
+  const client = createDbClient({ entry });
+  assert.deepEqual(await client.query('big', {}), [{ at: '133801234567890123', n: 7 }]);
+  assert.deepEqual(await client.query('endless', {}), [{ x: 1 }, { x: 2 }, { x: 3 }], '필요한 줄만 읽고 멈춘다');
+
+  assert.throws(() => normalizeDb(sqliteEntry('\\\\nas.example.internal\\share\\a.db'), check), /네트워크 폴더/);
+  assert.throws(() => normalizeDb(sqliteEntry(file, [q('x', 'SELECT 1 /*!50000 INTO OUTFILE 1 */')]), check), /실행되는 주석/);
+  assert.throws(() => normalizeDb({ ...odbcEntry(), connection: 'Server=a;SAVEFILE=C:\\x.dsn' }, check), /SAVEFILE는 쓸 수 없어/);
+
+  const host = (connection) => normalizeDb({ ...odbcEntry(), connection }, check).host;
+  assert.equal(host('Driver={X};Server=tcp:DB.example.internal\\main,1433'), 'db.example.internal');
+  const { isHostAllowed } = require('../app/main/integrations/format');
+  const policy = { locked: { connections: { allowedHosts: ['db.example.internal'] } } };
+  assert.equal(isHostAllowed({ origin: '', host: 'db.example.internal' }, policy, {}), true);
+  assert.equal(isHostAllowed({ origin: '', host: 'other.example.internal' }, policy, {}), false);
+  assert.equal(isHostAllowed({ origin: '' }, policy, {}), true, '내 PC의 파일과 실행형 MCP는 주소가 없다');
 });

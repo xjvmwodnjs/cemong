@@ -8,7 +8,10 @@ function runJob(job) {
   let db;
   try {
     db = new DatabaseSync(job.file, { readOnly: true });
-    const rows = db.prepare(job.probe ? 'SELECT 1' : job.sql).all(job.args || {});
+    const query = db.prepare(job.probe ? 'SELECT count(*) FROM sqlite_master' : job.sql);
+    query.setReadBigInts(true); // 시각이나 번호가 아주 큰 정수면 그냥 읽을 때 오류가 난다.
+    const rows = [];
+    for (const row of query.iterate(job.args || {})) if (rows.push(row) >= (job.limit || 1)) break;
     return { ok: true, rows };
   } catch (err) {
     return { ok: false, errcode: err.errcode, errstr: err.errstr, message: String(err.message || err) };

@@ -1,0 +1,53 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F08",
+ "title": "주간 보고 초안",
+ "feature": "weekly",
+ "size": "M",
+ "order": 8,
+ "why": "금요일마다 한 주를 되짚어 보고를 쓰는 데 한 시간이 든다.",
+ "result": "금요일 오후 4시에 이번 주 기록으로 초안을 쓸지 묻고, 누르면 바로 붙여 넣을 수 있는 초안을 만든다.",
+ "make": {
+  "about": "금요일 오후에 이번 주 한 일을 모아 보고 초안을 써 줘. \"주간 보고 써 줘\"라고 해도 돼.",
+  "on": true,
+  "needs": ["todo"],
+  "rules": [
+   {"id":"friday","when":{"at":"16:00","days":[5]},"does":"이번 주(월요일부터 오늘까지) 끝낸 할 일이 하나라도 있으면 초안을 쓸지 묻는 알림. buttons: 써 줘(write). 없으면 null. AI는 부르지 않는다."}
+  ],
+  "tools": [
+   {"name":"weekly_material","label":"한 주 기록 모으기","risk":"read","description":"이번 주에 끝낸 일, 하고 있는 일, 다음 주 기한, 업무 이력, 내 팀 이슈를 모은다(\"주간 보고 써 줘\", \"이번 주 뭐 했지?\"). 이 자료로 보고를 쓴다.","does":"actions.write와 같은 자료를 모아 data에 글로 돌려준다. summary에 끝낸 일이 몇 건인지."}
+  ],
+  "actions": {"write":"자료를 모아 ctx.ai.text(tone work, maxChars 1500)로 초안을 쓴다. 카드 title은 기간, text는 초안, copy도 초안. 실패하면 AI 없이 모은 자료 그대로를 카드로 보여주고 note에 이유를 적는다."}
+ },
+ "rules": [
+  "모을 것: 이번 주 끝낸 할 일(doneAt), 열린 할 일 가운데 다음 주까지 기한인 것, ctx.memory.list({kind:\"work\"}) 가운데 이번 주 것, 내 팀 이슈(authorId가 ctx.me) 가운데 이번 주에 바뀐 것.",
+  "초안의 모양은 \"이번 주 한 일 / 진행 중 / 다음 주 할 일 / 도움이 필요한 것\". 자료에 없는 성과나 수치를 지어내지 말라고 ask에 적는다.",
+  "한 주의 시작은 월요일이다."
+ ],
+ "tests": [
+  { "name": "금요일에 묻고, 누르면 초안을 쓴다",
+   "given": {"now":"2026-12-25T09:00","ai":["이번 주 한 일\n- 일정표 전달"],"todos":[{"title":"일정표 전달","status":"done"},{"title":"평가 준비","due":"2026-12-29T09:00"},{"title":"먼 훗날","due":"2027-03-01T09:00"}],"issues":[{"id":"1","title":"내 이슈","authorId":"tester","status":"open","severity":"mid","summary":"s","updatedAt":"2026-12-23T01:00:00.000Z"},{"id":"2","title":"남의 이슈","authorId":"other","status":"open","severity":"mid","summary":"s","updatedAt":"2026-12-23T01:00:00.000Z"}]},
+   "do": [
+    {"at":"2026-12-25T16:00","expect":{"spoken":true,"buttons":["write"],"aiCalls":0}},
+    {"press":"write","expect":{"ok":true,"copy":"일정표 전달","aiAsk":["일정표 전달","평가 준비","내 이슈"],"aiNotAsk":["남의 이슈","먼 훗날"]}}
+   ] },
+  { "name": "AI가 막혀도 모은 것은 보여준다",
+   "given": {"now":"2026-12-25T09:00","ai":[{"error":"붐벼"}],"todos":[{"title":"일정표 전달","status":"done"}]},
+   "do": [
+    {"at":"2026-12-25T16:00"},
+    {"press":"write","expect":{"ok":true,"copy":"일정표 전달","text":"붐벼"}}
+   ] },
+  { "name": "한 일이 없는 주와 다른 요일에는 조용하다",
+   "given": {"now":"2026-12-24T09:00","todos":[{"title":"아직"}]},
+   "do": [
+    {"at":"2026-12-24T16:00","expect":{"silent":true}},
+    {"at":"2026-12-25T16:00","expect":{"silent":true}}
+   ] },
+  { "name": "대화에서도 자료를 모은다",
+   "given": {"now":"2026-12-24T09:00","todos":[{"title":"일정표 전달","status":"done"}]},
+   "do": [
+    {"tool":"weekly_material","expect":{"ok":true,"text":"일정표 전달","aiCalls":0}}
+   ] }
+ ]
+}

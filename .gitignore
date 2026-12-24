@@ -11,3 +11,5 @@ connections.json
 /eval/results/
 /landing-report.*
 /policy.new.json
+work/.snapshot/
+work/answers/

@@ -15,7 +15,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -106,7 +106,7 @@ function registerIpc(d) {
     if (!title) return { ok: false, error: '할 일을 한마디로 적어줘!' };
     const t = store.todos.add({ title, due: p.due ? toDue(p.due) : null, note: String(p.note || ''), customer: String(p.customer || ''), feedId: p.feedId || null });
     changed('todo');
-    bus.emit('todo_added'); // 직접 넣었을 때도 끄덕임. 집중·방해 금지 중에는 petState가 알아서 뺀다.
+    bus.emit('todo_added', t); // 직접 넣었을 때도 끄덕임. 집중·방해 금지 중에는 petState가 알아서 뺀다.
     return { ok: true, item: t };
   });
   on('todo:update', ({ id, patch }) => {
@@ -157,13 +157,35 @@ function registerIpc(d) {
   }));
   on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
 
+  // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
+  on('features:list', () => ({ ok: true, ...features.list() }));
+  on('features:setEnabled', ({ id, value }) => {
+    const patch = features.choose(String(id), value);
+    if (!patch) return { ok: false, error: '그런 기능은 없어.' };
+    actions.applySettings(patch);
+    changed('features');
+    return { ok: true, ...features.list() };
+  });
+  on('features:cards', async () => ({ ok: true, items: await features.cards() }));
+  on('features:news', () => ({ ok: true, items: features.news() }));
+  on('features:press', (p) => features.press({ feature: String(p.feature || ''), button: String(p.button || ''), value: String(p.value ?? '').slice(0, 4000), news: p.news ? String(p.news) : undefined }));
+  on('features:seen', (id) => features.seen(String(id)));
+
   // 연결 동의와 키, 회사 계정 로그인은 전용 통로에서만 처리한다.
   on('connections:list', () => integrations.list());
   on('connections:setEnabled', ({ id, value }) => integrations.setEnabled(id, value));
   on('connections:setSecret', ({ id, value, name }) => integrations.setSecret(id, value, name));
   on('connections:test', (id) => integrations.test(id));
   on('connections:openFile', () => integrations.openFile());
-  on('connections:reload', () => integrations.reload());
+  on('connections:reload', () => { sync.reload(); return integrations.reload(); });
+  // 자동 수집: 무엇을 가져올지는 connections.json의 sync가, 켤지는 사용자가 정한다.
+  on('connections:syncList', () => ({ ok: true, ...sync.list() }));
+  on('connections:setSync', ({ id, value }) => {
+    const r = sync.choose(String(id), value);
+    if (!r.ok) return r;
+    actions.applySettings(r.patch);
+    return { ok: true, ...sync.list() };
+  });
   on('connections:login', (p) => {
     const id = typeof p === 'string' ? p : p?.id;
     const confirm = typeof p === 'object' && p ? p.confirm : undefined;

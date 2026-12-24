@@ -12,6 +12,7 @@ const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
 const { secureUrl } = require('./integrations/oauthConfig');
+const { formatNtlmDomains } = require('./integrations/windowsAuth');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -26,6 +27,7 @@ const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
+const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
@@ -33,6 +35,8 @@ const { describeAction } = require('./computer/modes');
 const { createTeamService, createKnowledgeService } = require('./team/service');
 const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
+const { createLimiter } = require('./proactive/limiter');
+const { createFeatures } = require('./features');
 const { askFeeds, splitAsk } = require('./proactive/askFeeds');
 const { createBubble } = require('./bubble');
 const { createWindows } = require('./windows');
@@ -46,6 +50,7 @@ const SMOKE = process.argv.includes('--smoke');
 const DOCTOR = process.argv.includes('--doctor');
 const INSTALL = process.argv.includes('--install');
 const ROLLBACK = process.argv.includes('--rollback');
+const TRY = process.argv.find((a) => a.startsWith('--try='));
 const POLICY_BLOCKED = '정책 파일(policy.json)에 오류가 있어서 AI를 꺼 뒀어. 파일을 고치거나 지운 뒤 CE몽을 다시 켜줘.';
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -92,7 +97,7 @@ else if (DOCTOR) app.whenReady().then(() => require('./demo').runDoctor({ app, s
   try { fs.rmSync(doctorTempDir, { recursive: true, force: true }); } catch {}
   app.exit(1);
 });
-else if (!app.requestSingleInstanceLock()) app.quit();
+else if (!app.requestSingleInstanceLock()) { if (TRY) { console.log('CE몽이 켜져 있어. 트레이에서 끈 뒤 다시 해 줘.'); app.exit(1); } else app.quit(); }
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
 
 function start() {
@@ -116,6 +121,7 @@ function start() {
       logWork(`할 일 완료: ${t.title}`, `todo:${t.id}`);
       if (!agent.busy() && !getConfig().pet.dnd) notify({ text: lines.todo(), ttlMs: 4000 });
       care.award('todo', t.id);
+      features.emit('todo_done', { todo: t });
     },
     log,
     autoBackup: !DEMO
@@ -154,7 +160,7 @@ function start() {
 
   const { say, hush, notify } = bubble;
   sayRef.fn = say;
-  const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify });
+  const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify, onFocusDone: (item) => features.emit('focus_done', { minutes: item.minutes }) });
   const looking = (name) => { const w = windows.get(name); return Boolean(w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused())); };
   function chatEvent(e) {
     windows.send('chat:event', e);
@@ -168,17 +174,19 @@ function start() {
   const rawFeeder = createFeeder({ store, bus, getConfig });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
-    if (result.ok && !result.duplicate) care.award('feed');
+    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); } }).catch(() => {});
     return result;
   }]));
-  const connectors = createConnectors({ store, feeder, getConfig });
-  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`) });
+  const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
+  // Windows 자동 로그인 전용 비저장 세션(쿠키·인증 캐시가 다음 실행에 남지 않는다).
+  const windowsSession = session.fromPartition('cemong-windows-auth');
+  windowsSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
   const integrations = createIntegrations({
     file: path.join(data, 'connections.json'),
     teamFiles: DEMO ? [] : connectionTeamFiles(),
@@ -188,16 +196,27 @@ function start() {
       return shell.openExternal(url);
     },
     fetch: (url, options) => connectionSession.fetch(url, options),
+    windowsFetch: (url, options) => windowsSession.fetch(url, options),
+    onWindowsHosts: (hosts) => {
+      windowsSession.allowNTLMCredentialsForDomains(formatNtlmDomains(hosts));
+      windowsSession.clearAuthCache?.().catch(() => {});
+    },
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
+  const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
+  const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, tools: packs.tools, integrations });
+  windowsSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowedWindows(d.url) }));
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, onTalk: () => care.visit() });
+  const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
+  const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows,
+    agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
   const shortcuts = createShortcuts({ globalShortcut, toggle: () => windows.toggleQuick('shortcut') });
   const diagEngine = DEMO
     ? { inspect: async () => ({ ok: true, version: '2.0.0-demo', exe: 'demo' }), models: async () => ({ ok: true, items: ['demo/mock'] }) }
@@ -214,7 +233,7 @@ function start() {
     isEncryptionAvailable: checkSafeStorage
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
-    isBusy: agent.busy, isFocused: focus.active });
+    isBusy: agent.busy, isFocused: focus.active, limiter, features });
   function ask(text, feeds) {
     const w = windows.openPage('chat');
     const go = () => { windows.send('chat:prefill', { text, autoSend: true, feeds }); };
@@ -265,6 +284,8 @@ function start() {
       else if (kind === 'ask_feed') { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); }
       else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
       else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); }
+      else if (kind === 'feat') void features.bubble(value);
+      else if (kind === 'feat_show') features.open(value);
       else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
     },
     openCode,
@@ -306,9 +327,10 @@ function start() {
   };
   bus.on('data', (p) => windows.send('data:changed', p));
   bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });
+  bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync });
   windows.createPet();
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
@@ -335,12 +357,15 @@ function start() {
     care.visit();
   });
   powerMonitor.on('resume', focus.resume);
-  let backupTimer = null;
-  let warmTimer = null;
-  let prepareTimer = null;
-  if (!SMOKE) {
+  let away = 0;
+  const leave = () => { away = Date.now(); };
+  const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
+  powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
+  let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
+  if (!SMOKE && !TRY) {
     scheduler.start();
     setTimeout(checkUpdate, 20000);
+    setTimeout(() => features.emit('app_start'), 15000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); }, 3000);
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
     if (!DEMO) backupTimer = setInterval(() => opened.backup(), 6 * 3600000);
@@ -365,10 +390,11 @@ function start() {
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
     clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); bubble.close();
-    powerMonitor.removeListener('resume', focus.resume);
+    powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, spec: TRY.slice(6) });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, canShare: packs.tools.has('team_share_issue') });
 }
