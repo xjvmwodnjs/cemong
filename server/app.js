@@ -67,6 +67,7 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
   // 누가(섞은 값의 앞부분) 언제 무엇을 했는지만. 기록의 글과 로그인 이름은 적지 않는다.
   const logs = path.join(config.dataDir, 'access');
   let logMonth = '';
+  let noting = Promise.resolve(); // 온 차례대로 적고, 끌 때는 다 적힌 뒤에 끈다
   function note(req, route, who, status, name) {
     if (config.accessLog === false || (req.method !== 'POST' && status < 400)) return; // 읽기는 너무 잦아 실패만 남긴다
     const at = now().toISOString();
@@ -75,7 +76,8 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
       const oldest = new Date(Date.UTC(Number(at.slice(0, 4)), Number(at.slice(5, 7)) - 1 - LOG_MONTHS, 1)).toISOString().slice(0, 7);
       try { fs.mkdirSync(logs, { recursive: true }); for (const f of fs.readdirSync(logs)) if (/^\d{4}-\d{2}\.log$/.test(f) && f.slice(0, 7) < oldest) fs.rmSync(path.join(logs, f)); } catch { /* 다음 달에 다시 */ }
     }
-    fs.appendFile(path.join(logs, `${logMonth}.log`), `${[at, (who || '-').slice(0, 12), route, status, name].join('\t')}\n`, () => {});
+    const [file, line] = [path.join(logs, `${logMonth}.log`), `${[at, (who || '-').slice(0, 12), route, status, name].join('\t')}\n`];
+    noting = noting.then(() => fs.promises.appendFile(file, line)).catch(() => {});
   }
 
   async function body(req, limit) {
@@ -130,7 +132,7 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
   return {
     server,
     listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(config.port, config.host, () => resolve(server.address().port)); }),
-    close: () => new Promise((resolve) => { server.close(resolve); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); })
+    close: async () => { await new Promise((resolve) => { server.close(resolve); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 3000).unref(); }); await noting; }
   };
 }
 module.exports = { createApp };

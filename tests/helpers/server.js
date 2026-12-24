@@ -14,9 +14,10 @@ const B = 'u0b2/2026-12.jsonl';
 const LINE = '{"글":"샘플 출하 😀"}\n';
 const SIZE = Buffer.byteLength(LINE);
 
+const closers = new WeakMap(); // 켜 둔 서버를 끈 다음에 폴더를 지운다. 지우기가 먼저면 쓰는 중인 파일에 막힌다
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-server-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  t.after(async () => { for (const close of closers.get(t) || []) await close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   return dir;
 }
 async function server(t, raw = {}, dir = tempDir(t)) {
@@ -24,7 +25,7 @@ async function server(t, raw = {}, dir = tempDir(t)) {
   const s = await start(config, { say: () => {} });
   let open = true;
   const close = async () => { if (open) { open = false; await s.close(); } };
-  t.after(close);
+  closers.set(t, [...(closers.get(t) || []), close]);
   const url = `http://127.0.0.1:${s.port}`;
   // 요청 하나. 로그인 이름은 프록시가 넣는 헤더로 흉내 낸다
   const ask = async (login, route, body, headers = {}) => {
