@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const SKIP = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new)\.json$|^landing-report\.|^tests\/\.team-|^work\/state\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
+const SKIP = /^TEAM-[A-Z]+\.md$|^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new)\.json$|^landing-report\.|^tests\/\.team-|^work\/state\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
 const BIG = 1000000;
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // 줄 끝만 바뀐 것은 바뀐 것으로 보지 않는다. 편집기마다 줄 끝이 다르다.
