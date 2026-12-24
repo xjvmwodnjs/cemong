@@ -5,7 +5,7 @@ const caption = document.getElementById('caption');
 const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
 
 // 가장자리 근처에서도 고리와 안내문이 주 화면에 남도록 배치한다.
-window.renderGuide = ({ box, text }) => {
+window.renderGuide = ({ box, text, frame = false }) => {
   const width = document.documentElement.clientWidth;
   const height = document.documentElement.clientHeight;
   const [x1, y1, x2, y2] = box.map((n, i) => n * ((i % 2 ? height : width) - 1) / 1000);
@@ -14,6 +14,7 @@ window.renderGuide = ({ box, text }) => {
   const left = clamp((x1 + x2 - w) / 2, 6, width - w - 6);
   const top = clamp((y1 + y2 - h) / 2, 8, height - h - 8);
   Object.assign(ring.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+  ring.classList.toggle('frame', frame);
   ring.hidden = false;
   caption.textContent = text;
   caption.hidden = false;

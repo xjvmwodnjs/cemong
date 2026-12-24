@@ -30,6 +30,7 @@ const { createFeeder } = require('./ingest/feed');
 const { createConnectors } = require('./connectors');
 const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
+const { createScreenTasks } = require('./computer/task');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
 const { describeAction } = require('./computer/modes');
@@ -44,7 +45,7 @@ const { createWindows } = require('./windows');
 const { createTray } = require('./tray');
 const { registerIpc } = require('./ipc');
 const { createCareServices, createChatService } = require('./care/services');
-const { createShortcuts } = require('./shortcuts');
+const { createShortcuts, holdEscape } = require('./shortcuts');
 const { createDaily } = require('./daily');
 const { createLedgerApp } = require('./ledger/setup');
 
@@ -188,7 +189,9 @@ function start() {
   const teamService = createTeamService({ getConfig, getClient, store, packs, policy: config.policy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy });
   const overlay = createOverlay({ BrowserWindow, screen });
-  const computer = createComputer({ getConfig, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
+  const border = createOverlay({ BrowserWindow, screen });
+  const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
+  const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
@@ -359,7 +362,7 @@ function start() {
   });
   powerMonitor.on('resume', focus.resume);
   let away = 0;
-  const leave = () => { away = Date.now(); };
+  const leave = () => { away = Date.now(); computer.stop(); }; // 보는 사람이 없으면 화면을 만지지 않는다
   const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
   let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
@@ -382,7 +385,7 @@ function start() {
     clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
-    scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
+    scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
   if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, spec: TRY });

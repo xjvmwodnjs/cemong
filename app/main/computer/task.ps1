@@ -1,0 +1,100 @@
+﻿# 맡은 창 하나를 돕는 동안 켜져 있는 도우미. 한 줄에 명령 하나를 받고 한 줄로 답한다. 입력이 끊기면 저절로 끝난다.
+# 창을 읽고 조작하는 일은 task.cs가 하고, 접근성 명령이 안 통할 때만 여기서 마우스와 키보드를 쓴다.
+Add-Type -AssemblyName System.Web.Extensions
+Add-Type -ReferencedAssemblies System.Web.Extensions -Path (Join-Path $PSScriptRoot 'task.cs'), (Join-Path $PSScriptRoot 'uia.cs')
+$script:sentAt = [Environment]::TickCount
+
+# 사람이 마우스나 키보드를 쓰는 중이면 손을 뗄 때까지 잠깐 기다린다. 서로 밀치지 않게.
+function Wait-Quiet {
+  for ($n = 0; $n -lt 40; $n++) {
+    if ([CemongTask]::Quiet($script:sentAt) -ge 700) { return $true }
+    Start-Sleep -Milliseconds 150
+  }
+  return $false
+}
+function Send-Task($events) {
+  $ok = [CemongDesktop]::Send($events.ToArray())
+  $script:sentAt = [Environment]::TickCount
+  return $ok
+}
+function New-Events { return ,(New-Object 'System.Collections.Generic.List[CemongDesktop+Input]') }
+function Add-Key($events, [int[]]$codes) {
+  foreach ($vk in $codes) { $events.Add([CemongDesktop]::KeyEvent($vk, 0, [int]($vk -ge 33 -and $vk -le 46))) }
+  for ($i = $codes.Count - 1; $i -ge 0; $i--) { $events.Add([CemongDesktop]::KeyEvent($codes[$i], 0, [int]($codes[$i] -ge 33 -and $codes[$i] -le 46) + 2)) }
+}
+# 입력은 맡은 창이 맨 앞일 때만 보낸다.
+function Enter-Window {
+  if (!(Wait-Quiet)) { return 'busy' }
+  if ([CemongTask]::Front()) { return 'ok' }
+  # Windows는 방금 입력을 보낸 프로그램에게만 창을 앞으로 가져오게 해 준다. 아무 뜻 없는 키를 한 번 보낸다.
+  $events = New-Events; Add-Key $events @(0xE8); [void](Send-Task $events)
+  if ([CemongTask]::Raise()) { return 'ok' }
+  return 'covered'
+}
+
+function Invoke-TaskCommand($c) {
+  switch ($c.op) {
+    'list' { return @{ code = 'ok'; windows = @(foreach ($w in [CemongDesktop]::Windows()) { if (Test-WorkWindow $w $c.selfPid) { $i = Get-WindowInfo $w; $i.floating = [CemongDesktop]::Floating($w); $i } }) } }
+    'bind' { if ([CemongTask]::Bind([IntPtr]::new([long]$c.handle), [bool]$c.browser)) { return @{ code = 'ok' } }; return @{ code = 'gone' } }
+  }
+  if (![CemongTask]::Alive()) { return @{ code = 'gone' } }
+  switch ($c.op) {
+    'look' { return [CemongTask]::Look() }
+    'item' { return @{ code = 'ok'; item = [CemongTask]::Fresh($c.id); around = $(if ($c.around) { [CemongTask]::Around($c.id) } else { '' }) } }
+    'focused' { $item = [CemongTask]::Focused(); return @{ code = 'ok'; item = $item; around = $(if ($item) { [CemongTask]::Around(0) } else { '' }) } }
+    'act' { return @{ code = [CemongTask]::Act($c.id, $c.how) } }
+    'set' { return @{ code = $(if ([CemongTask]::SetText($c.id, $c.text)) { 'ok' } else { 'mouse' }) } }
+    'text' { return @{ code = 'ok'; text = [CemongTask]::ReadText($c.id) } }
+    'choose' {
+      if ($c.front) { $front = Enter-Window; if ($front -ne 'ok') { return @{ code = $front } } }
+      $code = [CemongTask]::Choose($c.id, $c.text); return @{ code = $code; options = @([CemongTask]::options | Select-Object -First 40) }
+    }
+    'scroll' { return @{ code = [CemongTask]::Scroll([int]$c.id, $c.pages) } }
+    'mouse' {
+      $front = Enter-Window
+      if ($front -ne 'ok') { return @{ code = $front } }
+      if (![CemongTask]::Owns($c.x, $c.y)) { return @{ code = 'covered' } }
+      $events = New-Events
+      if (![CemongTask]::Borrow($c.x, $c.y)) { return @{ code = 'refused' } }
+      if ($c.wheel) { $events.Add([CemongDesktop]::MouseEvent(0x800, -120 * $c.wheel)) }
+      for ($n = 0; $n -lt $c.clicks; $n++) { $events.Add([CemongDesktop]::MouseEvent(2, 0)); $events.Add([CemongDesktop]::MouseEvent(4, 0)) }
+      $sent = Send-Task $events
+      Start-Sleep -Milliseconds 80; [CemongTask]::GiveBack()
+      return @{ code = $(if ($sent) { 'ok' } else { 'refused' }) }
+    }
+    'type' { # 줄바꿈은 Shift+Enter로 보낸다. 그냥 Enter는 메신저나 메일에서 보내기가 될 수 있다
+      $front = Enter-Window
+      if ($front -ne 'ok') { return @{ code = $front } }
+      if (![CemongTask]::Focus($c.id)) { return @{ code = 'nofocus' } }
+      $events = New-Events
+      if ($c.clear) { Add-Key $events @(17, 65); Add-Key $events @(46) } elseif ($c.end) { Add-Key $events @(17, 35) }
+      foreach ($unit in $c.text.Replace("`r", '').ToCharArray()) {
+        if ($unit -eq "`n") { Add-Key $events @(16, 13); continue }
+        $events.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 4)); $events.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 6))
+      }
+      return @{ code = $(if (Send-Task $events) { 'ok' } else { 'refused' }) }
+    }
+    'keys' {
+      $front = Enter-Window
+      if ($front -ne 'ok') { return @{ code = $front } }
+      if ($c.id -and ![CemongTask]::Focus($c.id)) { return @{ code = 'nofocus' } }
+      $events = New-Events; Add-Key $events @($c.keys | ForEach-Object { Get-KeyCode $_ })
+      return @{ code = $(if (Send-Task $events) { 'ok' } else { 'refused' }) }
+    }
+  }
+  return @{ code = 'unknown' }
+}
+
+function Start-Task {
+  [Console]::WriteLine('{"code":"ready"}')
+  while ($null -ne ($line = [Console]::ReadLine())) {
+    try { $result = Invoke-TaskCommand ($line | ConvertFrom-Json) }
+    catch {
+      $why = $_.Exception; while ($null -ne $why.InnerException) { $why = $why.InnerException }
+      $result = @{ code = $(if ($why -is [CemongTask+Missing] -or $why.HResult -eq 0x80040201) { 'missing' } else { 'error' }); kind = "$($why.GetType().Name) $('{0:x8}' -f $why.HResult)" }
+    }
+    $out = if ($result -is [CemongTask+Screen]) { [CemongTask]::Json($result) } else { ConvertTo-Json -InputObject $result -Compress -Depth 5 }
+    [Console]::WriteLine($out)
+  }
+  return @{ ok = $true }
+}

@@ -87,7 +87,7 @@
 
   // 7) PC 도와주기 카드
   function buildComputer(ctx, makeCard) {
-    return makeCard('computer', 'PC 도와주기', '기본은 꺼져 있어. 동작을 실행할 때는 매번 실제 내용을 보여주고 승인받아.',
+    return makeCard('computer', 'PC 도와주기', '기본은 꺼져 있어. 부탁하면 어느 창에서 무엇을 할지 카드로 먼저 물어봐. 보내기·결재·삭제 단추와 비밀번호는 늘 직접 해.',
       f.radioCardsField(ctx, {
         path: 'computer.mode',
         label: 'PC 도움 수준',
@@ -95,7 +95,7 @@
           { value: 'off', label: '끔 (기본)', desc: 'PC 창이나 앱을 조작하지 않아.' },
           { value: 'guide', label: '말로 안내만', desc: '어디를 누르면 되는지 말로만 알려줘.' },
           { value: 'background', label: '앱 열기·창 전환', desc: '승인받고 앱을 열거나 창을 전환해.' },
-          { value: 'drive', label: '클릭·입력까지', desc: '동작마다 매번 승인받고 직접 도와줘.', warn: true }
+          { value: 'drive', label: '클릭·입력까지', desc: '맡긴 창 하나에서만 대신 누르고 적어 줘. Esc를 누르면 바로 멈춰.', warn: true }
         ]
       }),
       f.radioCardsField(ctx, {

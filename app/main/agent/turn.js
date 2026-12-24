@@ -46,15 +46,16 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       bus.emit(STARTED[tool.pose] || 'tool_started', { name: tool.name });
       report('running');
       const r = await tool.run(checked.args, ctx);
-      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard'].includes(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
+      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard', 'computer'].includes(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
+      if (r.outside === true || (result.data && (['team', 'window', 'computer'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       if (tool.source && raw.data) gate.learn?.(ctx.session, tool.source, typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
       report(!raw.ok ? 'failed' : raw.verified ? 'done' : 'sent', raw.summary);
       return result;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
+      if (e.friendly) { report('failed', '확인이 필요해'); return { ok: false, verified: false, summary: vault.hide(e.message.slice(0, 500)) }; } // 창 제목이 들어 있을 수 있어 기록에는 남기지 않는다
       console.error('[tool]', tool.name, e);
       report('failed', '하다가 막혔어');
       return { ok: false, verified: false, summary: `실행 중 오류: ${String(e.message).slice(0, 200)}` };

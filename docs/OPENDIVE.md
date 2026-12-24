@@ -10,7 +10,7 @@ OpenDive는 음성·화면을 바탕으로 데스크톱을 조작하는 오픈�
 | B. 사내 OpenDive 포크 | 로컬 파이프를 추가하고 CE몽 어댑터 연결 | 파이프 접근 제한, 승인과 취소, Windows 배포 검증 |
 | C. OpenDive에 CE몽 캐릭터 탑재 | OpenDive가 실행과 UI 흐름을 담당 | 캐릭터 연결, OpenDive의 데이터·네트워크·승인 정책을 사내 기준에 맞게 정비 |
 
-OpenCode와의 관계: AI를 부르는 것은 OpenCode, 화면을 만지는 것은 어댑터입니다. OpenDive를 붙여도 OpenCode에는 지금과 같은 CE몽 도구(`ui_find`, `screen_guide`, `computer_action`)만 보이고, 어댑터만 바뀝니다. OpenDive가 직접 외부 AI를 부르는 경로는 쓰지 않습니다.
+OpenCode와의 관계: AI를 부르는 것은 OpenCode, 화면을 만지는 것은 어댑터입니다. OpenDive를 붙여도 OpenCode에는 지금과 같은 CE몽 도구(`ui_find`, `screen_guide`, `computer_action`)만 보이고, 어댑터만 바뀝니다. 창 하나를 맡아 이어서 하는 `screen_start`·`screen_do`는 Windows 기본 어댑터에서만 됩니다. OpenDive가 직접 외부 AI를 부르는 경로는 쓰지 않습니다.
 
 A로 시작하고, OpenDive 기능이 필요해지면 B로 진행한다.
 

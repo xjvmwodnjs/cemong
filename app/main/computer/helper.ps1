@@ -370,6 +370,7 @@ function Invoke-DesktopCommand($command) {
       return (Find-WindowElements $command)
     }
     'resolve' { return (Resolve-App $command.target) }
+    'task' { . (Join-Path $PSScriptRoot 'task.ps1'); return (Start-Task) }
     'focus' {
       $window = [IntPtr]::new([long]$command.handle)
       if (![CemongDesktop]::IsWindowVisible($window)) { return @{ ok = $false } }

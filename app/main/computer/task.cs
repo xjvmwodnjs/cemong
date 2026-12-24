@@ -1,0 +1,365 @@
+﻿// 맡은 창 하나를 읽고 조작한다. 마우스도 초점도 뺏지 않는 접근성 명령(누르기, 값 넣기, 고르기)을 먼저 쓴다.
+// 무엇을 해도 되는지는 guard.js가 정한다. 여기서는 "맡은 창과 그 창이 띄운 창" 밖으로 나가지 않는 것만 지킨다.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using CemongUia;
+
+public static class CemongTask {
+  delegate bool EnumCallback(IntPtr hwnd, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumCallback cb, IntPtr data);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int mode);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot spot);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr result);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+  [StructLayout(LayoutKind.Sequential)] struct Spot { public int x, y; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size, time; }
+
+  public class Item {
+    public int id; public string name; public string type; public string value; public string state; public string code; public string help;
+    public bool enabled; public bool password; public bool writable; public bool focus; public double[] rect;
+  }
+  public class Screen {
+    public string title; public string site; public string[] windows; public List<Item> items = new List<Item>(); public List<string> text = new List<string>(); public bool more; public double[] rect;
+  }
+
+  const int MaxItems = 160, MaxText = 4000, MaxNodes = 8000;
+  static readonly HashSet<string> Controls = new HashSet<string> { "Button", "SplitButton", "Edit", "ComboBox", "MenuItem", "TabItem", "CheckBox", "Hyperlink", "ListItem", "TreeItem", "RadioButton", "DataItem", "Slider", "Spinner" };
+  // UI Automation이 정한 번호들
+  const int RuntimeId = 30000, Rect_ = 30001, ControlType = 30003, Name = 30005, HasFocus = 30008, IsEnabled = 30010, AutomationId = 30011, HelpText = 30013, IsPassword = 30019, WindowHandle = 30020, IsOffscreen = 30022,
+    CanInvoke = 30031, ValueText = 30045, ValueReadOnly = 30046, ExpandState = 30070, Selected = 30079, ToggleState = 30086, DefaultAction = 30100, AriaRole = 30101;
+  const int InvokeP = 10000, ValueP = 10002, ScrollP = 10004, ExpandP = 10005, SelectP = 10010, TextP = 10014, ToggleP = 10015, LegacyP = 10018;
+  static readonly string[] Types = { "Button", "Calendar", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem", "ProgressBar", "RadioButton", "ScrollBar", "Slider", "Spinner", "StatusBar", "Tab", "TabItem",
+    "Text", "ToolBar", "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton", "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator" };
+  public class Missing : Exception { }
+
+  static readonly IAutomation ui = Open();
+  static readonly ICache tree = Wanted(7), single = Wanted(1); // 7 = 자신과 아래 전부
+  static readonly Dictionary<int, IElement> live = new Dictionary<int, IElement>();
+  static readonly Dictionary<string, int> numbers = new Dictionary<string, int>(); // 다시 읽어도 같은 것은 같은 번호
+  static IAutomation Open() {
+    var a = (IAutomation)new CemongUia.Automation();
+    a.SetAutoSetFocus(0); // 켜 두면 누를 때마다 창을 앞으로 가져오려다 2초씩 기다리고, 보던 창의 초점을 뺏는다
+    a.SetConnectionTimeout(2000); a.SetTransactionTimeout(6000); // 멈춘 프로그램에 붙잡히지 않게
+    return a;
+  }
+  static readonly HashSet<int> done = new HashSet<int>();
+  static IntPtr main; static uint owner; static bool browser; static int next;
+
+  public static bool Bind(IntPtr window, bool isBrowser) {
+    main = window; browser = isBrowser; live.Clear(); numbers.Clear(); next = 0;
+    GetWindowThreadProcessId(window, out owner);
+    return owner != 0 && IsWindowVisible(window);
+  }
+  // 맡은 창이 그대로 있는지. 창 번호가 다른 프로그램에 다시 쓰였으면 아니다.
+  public static bool Alive() {
+    uint pid; GetWindowThreadProcessId(main, out pid);
+    return pid == owner && pid != 0 && IsWindowVisible(main);
+  }
+  static string Title(IntPtr h) { var s = new StringBuilder(1024); GetWindowText(h, s, s.Capacity); return s.ToString(); }
+  static string ClassOf(IntPtr h) { var s = new StringBuilder(128); GetClassName(h, s, s.Capacity); return s.ToString(); }
+  static bool Hidden(IntPtr h) { int v; return DwmGetWindowAttribute(h, 14, out v, 4) == 0 && v != 0; }
+
+  // 맡은 창이거나, 그 창이 띄운 대화상자나 메뉴인지. 같은 프로그램의 다른 창은 아니다.
+  public static bool Mine(IntPtr h) {
+    if (h == IntPtr.Zero) return false;
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    if (pid != owner) return false;
+    if (GetAncestor(h, 3) == main || GetAncestor(h, 2) == main) return true;
+    return ClassOf(GetAncestor(h, 2)) == "#32768"; // Windows의 기본 메뉴는 주인 창을 알려 주지 않는다
+  }
+  static List<IntPtr> Windows() {
+    var list = new List<IntPtr>();
+    EnumWindows(delegate(IntPtr h, IntPtr d) { if (h != main && IsWindowVisible(h) && !Hidden(h) && Mine(h)) list.Add(h); return true; }, IntPtr.Zero);
+    list.Add(main); // 위에 뜬 대화상자부터 읽는다
+    return list;
+  }
+
+  static ICache Wanted(int scope) {
+    var c = ui.CreateCacheRequest(); c.SetTreeScope(scope); c.SetTreeFilter(ui.ControlViewCondition());
+    foreach (var p in new[] { RuntimeId, Rect_, ControlType, Name, HasFocus, IsEnabled, AutomationId, HelpText, IsPassword, IsOffscreen, WindowHandle, CanInvoke, ValueText, ValueReadOnly, ExpandState, Selected, ToggleState, DefaultAction }) c.AddProperty(p);
+    return c;
+  }
+  static string Clip(string s, int max) { s = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim(); return s.Length > max ? s.Substring(0, max) + "…" : s; }
+  static object Cached(IElement e, int p) { return e.GetCachedPropertyValueEx(p, 1); } // 없는 속성이면 기본값 대신 "없음"이 온다
+  static bool Yes(IElement e, int p) { return true.Equals(Cached(e, p)); }
+  static string Str(IElement e, int p, int max) { return Clip(Cached(e, p) as string, max); }
+  static object Now(IElement e, int p) { return e.GetCurrentPropertyValue(p); }
+  static string TypeName(object v) { var n = v is int ? (int)v - 50000 : -1; return n >= 0 && n < Types.Length ? Types[n] : ""; }
+  static double[] Box(IElement e) { var r = Cached(e, Rect_) as double[]; return r == null || r.Length < 4 || !(r[2] > 1 && r[3] > 1) ? null : new[] { r[0], r[1], r[0] + r[2], r[1] + r[3] }; }
+
+  // 글 넣는 칸, 단추처럼 이름만으로 다룰 수 있는 모습으로 간추린다.
+  static Item Describe(IElement e) {
+    var item = new Item { name = Str(e, Name, 160), type = TypeName(Cached(e, ControlType)), enabled = !false.Equals(Cached(e, IsEnabled)), password = Yes(e, IsPassword), focus = Yes(e, HasFocus),
+      code = Str(e, AutomationId, 80), help = Str(e, HelpText, 120), rect = Box(e) };
+    item.writable = false.Equals(Cached(e, ValueReadOnly)) && item.enabled;
+    if (!item.password && (item.type == "Edit" || item.type == "ComboBox" || item.type == "Document" || item.type == "Spinner")) item.value = Str(e, ValueText, 200);
+    var toggle = Cached(e, ToggleState);
+    if (toggle is int) item.state = (int)toggle == 1 ? "on" : "off";
+    else if (Yes(e, Selected)) item.state = "selected";
+    else if (1.Equals(Cached(e, ExpandState))) item.state = "open";
+    return item;
+  }
+
+  public static Screen Look() {
+    var screen = new Screen { title = Title(main) };
+    live.Clear();
+    var titles = new List<string>(); int nodes = 0, chars = 0;
+    done.Clear();
+    foreach (var h in Windows()) {
+      done.Add(h.ToInt32());
+      if (h != main) { var t = Title(h); if (t != "") titles.Add(t); }
+      IElement root;
+      try { root = ui.ElementFromHandleBuildCache(h, tree); } catch (COMException) { if (h == main) throw; continue; } // 읽는 사이에 닫힌 대화상자
+      if (h == main && browser) { root = Page(root, screen.title); if (root == null) continue; screen.site = Cached(root, ValueText) as string ?? ""; }
+      Walk(root, screen, "", "", false, ref nodes, ref chars);
+    }
+    screen.windows = titles.ToArray();
+    Rect r; if (GetWindowRect(main, out r)) screen.rect = new double[] { r.Left, r.Top, r.Right, r.Bottom };
+    return screen;
+  }
+  // 브라우저면 지금 보이는 웹 페이지 안쪽만 본다. 주소창과 탭을 만지면 허락한 화면을 벗어날 수 있다.
+  // 뒤에 있는 탭이나 옆 창(도우미, 개발자 도구)도 문서로 잡힌다. 창 제목과 이름이 같은 것, 화면에 제대로 놓인 것, 큰 것 순으로 고른다.
+  static IElement Page(IElement root, string title) {
+    IElement best = null; double top = -1; int nodes = 0;
+    var line = new Stack<KeyValuePair<IElement, int>>(); line.Push(new KeyValuePair<IElement, int>(root, 0));
+    while (line.Count > 0 && (nodes += 1) < MaxNodes) {
+      var at = line.Pop(); var box = Box(at.Key);
+      if (TypeName(Cached(at.Key, ControlType)) == "Document") {
+        if (box == null || Yes(at.Key, IsOffscreen)) continue;
+        var name = Cached(at.Key, Name) as string ?? "";
+        var score = (name != "" && title.StartsWith(name) ? 2e9 : 0) + (at.Value > 1 ? 1e9 : 0) + (box[2] - box[0]) * (box[3] - box[1]);
+        if (score > top) { top = score; best = at.Key; }
+        continue;
+      }
+      var children = at.Key.GetCachedChildren();
+      for (int n = 0, all = children == null ? 0 : children.Length(); n < all; n += 1) line.Push(new KeyValuePair<IElement, int>(children.GetElement(n), at.Value + 1));
+    }
+    return best;
+  }
+  static void Walk(IElement e, Screen s, string above, string parent, bool open, ref int nodes, ref int chars) {
+    if ((nodes += 1) > MaxNodes) { s.more = true; return; }
+    var own = Cached(e, WindowHandle); if (parent != "" && own is int && done.Contains((int)own)) return; // 대화상자는 주인 창 안에도 들어 있다. 이미 읽었다
+    var type = TypeName(Cached(e, ControlType)); var name = Str(e, Name, 160); var shown = open || !Yes(e, IsOffscreen);
+    if (type == "TitleBar" || type == "ScrollBar" || (type == "Button" && parent == "ComboBox")) return; // 창 닫기, 스크롤 화살표, 펼침 화살표
+    if (shown && Box(e) != null) {
+      var press = !Controls.Contains(type) && (Yes(e, CanInvoke) || Clickable(e, type));
+      if (press && name == "") name = Label(e);
+      var control = Controls.Contains(type) || (type == "Document" && false.Equals(Cached(e, ValueReadOnly))) || (press && name != "");
+      if (control) {
+        if (s.items.Count < MaxItems) { var item = Describe(e); item.id = Number(e); item.name = name; live[item.id] = e; s.items.Add(item); } else s.more = true;
+      } else if (type == "Text" && name != "" && name != above) {
+        if (chars < MaxText) { s.text.Add(name); chars += name.Length; } else s.more = true;
+      }
+    }
+    if (Yes(e, IsPassword)) return; // 암호칸 안쪽은 보지 않는다
+    var children = e.GetCachedChildren(); if (children == null) return;
+    // 펼친 메뉴에서 지금 짚고 있는 항목을 "안 보임"이라고 알려 주는 프로그램이 있다. 형제가 보이면 함께 보이는 것이다.
+    var menu = false;
+    if (type == "MenuItem" || type == "Menu") for (int n = 0, all = children.Length(); n < all && !menu; n += 1) { var x = children.GetElement(n); menu = 50011.Equals(Cached(x, ControlType)) && !Yes(x, IsOffscreen); }
+    for (int n = 0, all = children.Length(); n < all; n += 1) Walk(children.GetElement(n), s, name, type, menu && 50011.Equals(Cached(children.GetElement(n), ControlType)), ref nodes, ref chars);
+  }
+  // 이름은 없고 글만 품은 것의 이름. 글이 길면 단추가 아니라 넓은 자리다.
+  static string Label(IElement e) {
+    var found = new StringBuilder(); Words(e, found);
+    return found.Length > 60 ? "" : Clip(found.ToString(), 60);
+  }
+  static void Words(IElement e, StringBuilder found) {
+    var children = found.Length > 60 ? null : e.GetCachedChildren();
+    for (int n = 0, all = children == null ? 0 : children.Length(); n < all; n += 1) { var x = children.GetElement(n); var name = Str(x, Name, 61); if (name != "") found.Append(found.Length > 0 ? " " : "").Append(name); else Words(x, found); }
+  }
+  // 단추로 만들지 않고 누르면 움직이게만 해 둔 글이나 그림. 사내 웹 화면에 흔하다.
+  static bool Clickable(IElement e, string type) {
+    if (type != "Text" && type != "Group" && type != "Image" && type != "Custom") return false;
+    var how = (Cached(e, DefaultAction) as string ?? "").ToLowerInvariant();
+    return how == "click" || how == "press" || how == "클릭" || how == "누르기";
+  }
+
+  static int Number(IElement e) {
+    var parts = Cached(e, RuntimeId) as int[]; int id; var box = Box(e); // 고유 번호를 안 주는 옛 프로그램은 종류, 이름, 자리로 알아본다
+    var key = parts != null ? string.Join(".", parts) : TypeName(Cached(e, ControlType)) + "|" + Str(e, Name, 160) + "|" + (box == null ? "" : string.Join(",", box)); if (!numbers.TryGetValue(key, out id) || live.ContainsKey(id)) numbers[key] = id = next += 1;
+    return id;
+  }
+  static IElement Get(int id) { IElement e; if (!live.TryGetValue(id, out e)) throw new Missing(); return e; }
+  // 맡은 창 안의 것인가. 브라우저는 안쪽에 따로 떨어진 창을 두기도 해서 위로 끝까지 올라가며 본다.
+  static bool Inside(IElement e) {
+    var walker = ui.RawViewWalker();
+    for (var at = e; at != null; at = walker.GetParentElement(at)) { var h = Now(at, WindowHandle); if (h is int && (int)h != 0 && Mine(new IntPtr((int)h))) return true; }
+    return false;
+  }
+  // 누르기 직전의 모습. 그사이 이름이 "저장"에서 "삭제"로 바뀌었을 수 있다.
+  public static Item Fresh(int id) { var e = Get(id); if (!Inside(e)) throw new Missing(); var item = Describe(e.BuildUpdatedCache(single)); item.id = id; if (item.name == "" && !Controls.Contains(item.type)) item.name = Label(e.BuildUpdatedCache(tree)); return item; }
+  public static Item Focused() {
+    var e = ui.GetFocusedElement();
+    if (e == null || !Inside(e)) return null;
+    e = e.BuildUpdatedCache(single); var item = Describe(e); live.Remove(0); item.id = 0; live[0] = e; // 0은 "지금 골라진 것"
+    return item;
+  }
+  // 단추를 둘러싼 가장 작은 묶음의 글. "확인"이 무엇을 확인하는 단추인지 알아보는 데 쓴다.
+  public static string Around(int id) {
+    var walker = ui.ControlViewWalker(); var at = walker.GetParentElement(Get(id)); var found = ""; var texts = ui.CreatePropertyCondition(ControlType, 50020);
+    for (int up = 0; up < 6 && at != null; up += 1, at = walker.GetParentElement(at)) {
+      var type = TypeName(Now(at, ControlType)); if (type == "Document") break;
+      var words = new StringBuilder(Now(at, Name) as string); var list = at.FindAll(4, texts);
+      for (int n = 0, all = list.Length(); n < all && words.Length <= 600; n += 1) words.Append(' ').Append(Now(list.GetElement(n), Name) as string);
+      if (words.Length > 600) break;
+      found = words.ToString();
+      if (type == "Window" || found.Length > 200 || (Now(at, AriaRole) as string ?? "").EndsWith("dialog")) break;
+    }
+    return Clip(found, 600);
+  }
+
+  // 응답이 늦는 명령(누르면 대화상자가 뜨는 단추 등)은 기다리지 않고 넘어간다.
+  static string Later(Action run) {
+    Exception bad = null;
+    var t = new Thread(delegate() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); run(); } catch (Exception e) { bad = e; } }); t.IsBackground = true; t.Start();
+    t.Join(1500);
+    return bad == null ? "ok" : Marshal.GetHRForException(bad) == unchecked((int)0x80040200) ? "disabled" : "mouse"; // 꺼져 있는 단추
+  }
+  static T Pattern<T>(IElement e, int id) where T : class { return e.GetCurrentPattern(id) as T; }
+
+  // how: click(고르거나 누르기), open(두 번 누르기에 해당), on/off(체크). "mouse"를 돌려주면 마우스가 필요하다.
+  public static string Act(int id, string how) {
+    var e = Get(id);
+    if (false.Equals(Now(e, IsEnabled))) return "disabled";
+    var type = TypeName(Now(e, ControlType)); var toggle = Pattern<IToggle>(e, ToggleP); var select = Pattern<ISelectionItem>(e, SelectP);
+    if (how == "on" || how == "off") {
+      var want = how == "on" ? 1 : 0;
+      if (toggle == null) return select == null || how == "off" ? "mouse" : Later(select.Select);
+      for (int n = 0; n < 2 && toggle.State() != want; n += 1) { // 세 가지 상태인 칸은 두 번 눌러야 할 수 있다
+        var before = toggle.State(); var r = Later(toggle.Toggle); if (r != "ok") return r;
+        for (int w = 0; w < 20 && toggle.State() == before; w += 1) Thread.Sleep(40); // 아직 안 바뀐 것을 또 누르면 도로 풀린다
+      }
+      return toggle.State() == want ? "ok" : "mouse";
+    }
+    if (type == "Edit" || type == "Document") return how == "click" ? Later(e.SetFocus) : "mouse";
+    if (how == "click" && select != null && type != "Button" && type != "MenuItem" && type != "Hyperlink") return Later(select.Select);
+    // 옛 방식 창의 단추는 누르면 뜨는 대화상자가 닫힐 때까지 명령이 돌아오지 않고, 그동안 그 앱을 읽지도 못한다. 누르라는 신호만 보낸다.
+    var own = Now(e, WindowHandle);
+    if (type == "Button" && own is int && (int)own != 0 && ClassOf(new IntPtr((int)own)).ToUpperInvariant().Contains("BUTTON")) return PostMessage(new IntPtr((int)own), 0xF5, IntPtr.Zero, IntPtr.Zero) ? "ok" : "mouse";
+    var invoke = Pattern<IInvoke>(e, InvokeP);
+    if (invoke != null) return Later(invoke.Invoke);
+    if (how == "open") return "mouse";
+    if (toggle != null) return Later(toggle.Toggle);
+    var expand = Pattern<IExpand>(e, ExpandP);
+    if (expand != null) return Later(delegate { if (expand.State() == 1) expand.Collapse(); else expand.Expand(); });
+    var legacy = Clickable(e.BuildUpdatedCache(single), type) ? Pattern<ILegacy>(e, LegacyP) : null;
+    return legacy == null ? "mouse" : Later(legacy.DoDefaultAction);
+  }
+
+  public static string ReadText(int id) {
+    var e = Get(id);
+    if (!false.Equals(Now(e, IsPassword))) return null;
+    var value = Pattern<IValue>(e, ValueP); if (value != null && TypeName(Now(e, ControlType)) != "Document") return value.Value() ?? "";
+    var text = Pattern<IText>(e, TextP); if (text != null) return text.DocumentRange().GetText(20000);
+    return value == null ? null : value.Value() ?? "";
+  }
+  public static bool SetText(int id, string text) {
+    var value = Pattern<IValue>(Get(id), ValueP);
+    return value != null && value.IsReadOnly() == 0 && Later(delegate { value.SetValue(text); }) == "ok";
+  }
+  public static bool Focus(int id) {
+    var e = Get(id);
+    if (Later(e.SetFocus) != "ok") return false;
+    for (int n = 0; n < 10; n += 1) { if (true.Equals(Now(e, HasFocus))) return true; Thread.Sleep(40); }
+    return false;
+  }
+  // 목록 칸에서 하나 고르기. 접힌 채로 안 보이면 펼쳐서 찾는다.
+  // options에는 못 찾았을 때 보여 줄, 고를 수 있는 것들이 담긴다.
+  public static List<string> options = new List<string>();
+  public static string Choose(int id, string option) {
+    options.Clear();
+    var e = Get(id); var own = Now(e, WindowHandle);
+    if (own is int && (int)own != 0 && ClassOf(new IntPtr((int)own)).ToUpperInvariant().Contains("COMBOBOX")) return ChooseClassic(new IntPtr((int)own), option);
+    var expand = Pattern<IExpand>(e, ExpandP); var opened = false;
+    var kinds = ui.CreateOrCondition(ui.CreatePropertyCondition(ControlType, 50007), ui.CreatePropertyCondition(ControlType, 50011));
+    for (int round = 0; round < 8; round += 1) {
+      IElement hit = null; int same = 0; options.Clear();
+      foreach (var h in Windows()) {
+        var list = (h == main ? e : ui.ElementFromHandle(h)).FindAll(4, kinds);
+        for (int n = 0, all = list.Length(); n < all; n += 1) { var x = list.GetElement(n); var name = Clip(Now(x, Name) as string, 160); options.Add(name); if (name == option) { hit = x; same += 1; } }
+        if (hit != null) break;
+      }
+      if (same > 1) { if (opened) Fold(expand); return "many"; }
+      if (hit != null) {
+        var pick = Pattern<ISelectionItem>(hit, SelectP); var press = Pattern<IInvoke>(hit, InvokeP);
+        var r = pick != null ? Later(pick.Select) : press != null ? Later(press.Invoke) : "mouse";
+        if (opened) Fold(expand);
+        return r;
+      }
+      if (!opened || (round == 3 && expand.State() != 1)) { // 웹의 목록은 그 칸에 초점이 있어야 펼쳐진다
+        if (expand == null) return "none";
+        if (opened) Later(e.SetFocus);
+        opened = true; if (Later(expand.Expand) != "ok") return "none";
+      }
+      Thread.Sleep(120);
+    }
+    if (opened) Fold(expand);
+    return "none";
+  }
+  // 옛 방식 창의 목록 칸. 목록을 물어보고, 고르고, 주인 창에 바뀌었다고 알린다.
+  static int Ask(IntPtr h, uint message, int w, StringBuilder l) { IntPtr r; return SendMessageTimeout(h, message, new IntPtr(w), l, 2, 2000, out r) == IntPtr.Zero ? -1 : (int)r.ToInt64(); }
+  static string ChooseClassic(IntPtr h, string option) {
+    int hit = -1, same = 0;
+    for (int n = 0, all = Math.Min(Ask(h, 0x146, 0, null), 2000); n < all; n += 1) {
+      var length = Ask(h, 0x149, n, null); if (length < 0 || length > 4000) continue;
+      var text = new StringBuilder(length + 1); Ask(h, 0x148, n, text);
+      var name = Clip(text.ToString(), 160); options.Add(name); if (name == option) { hit = n; same += 1; }
+    }
+    if (same != 1) return same == 0 ? "none" : "many";
+    if (Ask(h, 0x14E, hit, null) != hit) return "mouse";
+    foreach (var told in new[] { 9, 1 }) PostMessage(GetParent(h), 0x111, new IntPtr((told << 16) | (GetDlgCtrlID(h) & 0xFFFF)), h);
+    return "ok";
+  }
+  static void Fold(IExpand expand) { try { if (expand.State() == 1) Later(expand.Collapse); } catch (COMException) { } }
+  // 아래(+)나 위(-)로 한 화면씩. 더 갈 곳이 없으면 end.
+  public static string Scroll(int id, int pages) {
+    var walker = ui.ControlViewWalker();
+    for (var at = id == 0 ? null : Get(id); at != null; at = walker.GetParentElement(at)) {
+      var s = Pattern<IScroll>(at, ScrollP);
+      if (s == null || s.Scrollable() == 0) continue;
+      var from = s.Percent();
+      for (int n = 0; n < Math.Abs(pages); n += 1) { s.Scroll(2, pages > 0 ? 3 : 0); Thread.Sleep(60); } // 가로는 그대로(2), 세로는 한 화면(3은 아래, 0은 위)
+      return s.Percent() == from ? "end" : "ok";
+    }
+    return "mouse";
+  }
+
+  public static string Json(Screen s) { return new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 8000000 }.Serialize(s); }
+  public static bool Owns(double x, double y) { return Mine(WindowFromPoint(new Spot { x = (int)Math.Round(x), y = (int)Math.Round(y) })); }
+  // 마우스를 잠깐 빌렸다가 있던 자리로 돌려놓는다. 모니터가 여러 대여도 화면 좌표 그대로 쓴다.
+  static Spot before;
+  public static bool Borrow(double x, double y) { GetCursorPos(out before); return SetCursorPos((int)Math.Round(x), (int)Math.Round(y)); }
+  public static void GiveBack() { SetCursorPos(before.x, before.y); }
+  public static bool Front() { return Mine(GetForegroundWindow()); }
+  public static bool Raise() {
+    if (IsIconic(main)) ShowWindow(main, 9);
+    if (!Front()) SetForegroundWindow(main);
+    for (int n = 0; n < 15 && !Front(); n += 1) Thread.Sleep(30);
+    return Front();
+  }
+  // 마지막으로 사람이 마우스나 키보드를 만진 뒤 지난 시간. since는 우리가 마지막으로 보낸 입력의 때.
+  public static int Quiet(int since) {
+    var info = new LastInput(); info.size = (uint)Marshal.SizeOf(typeof(LastInput)); GetLastInputInfo(ref info);
+    return unchecked((int)info.time - since) <= 60 ? 60000 : unchecked(Environment.TickCount - (int)info.time);
+  }
+}

@@ -4,7 +4,8 @@ const { validateAction, checkMode, isAlwaysBlocked, canOpen } = require('./modes
 const stopped = { ok: false, verified: false, summary: 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.' };
 
 // 상위 승인 게이트가 호출할 단일 실행 경계를 만든다.
-function createComputer({ getConfig, adapters }) {
+// tasks: 창 하나를 맡아 여러 단계를 이어 하는 쪽(task.js). 멈추기는 둘을 함께 멈춘다.
+function createComputer({ getConfig, adapters, tasks = null }) {
   let active;
   let stopping;
   let isStopped = false;
@@ -102,6 +103,7 @@ function createComputer({ getConfig, adapters }) {
   // 설정이 바뀌어도 시작한 어댑터에 중단을 전달한다.
   async function stop() {
     isStopped = true;
+    tasks?.stop();
     if (stopping) return stopping;
     if (!active) return;
     const { controller, adapter } = active;
@@ -110,7 +112,7 @@ function createComputer({ getConfig, adapters }) {
     return stopping;
   }
 
-  return { status, listWindows, readActiveWindow, findElements, readWindowImage, perform, stop };
+  return { status, listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
 }
 
 module.exports = { createComputer };

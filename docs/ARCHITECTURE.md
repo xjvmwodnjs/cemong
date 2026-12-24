@@ -43,6 +43,7 @@ app/main/            Electron 메인 프로세스 (Node)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 ocr.ps1 openDiveAdapter.js
+             task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
   overlay.js 화면에 고리와 안내 글 띄우기
 app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
@@ -328,7 +329,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
   ledger:{store:'folder'|'api', everyMin:3, collect:true, auto:[]},   // 저장하는 곳, 맞추는 간격, 담을 거리 찾기, 묻지 않고 담을 과제
-  computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
+  computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[], apps:[], tasks:true},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},
   features:{off:[], on:[], aiPerDay:30},   // 끈 기능, 처음엔 꺼져 있지만 켠 기능, 하루 AI 호출 상한
   sync:{on:[], chat:false},                // 켠 자동 수집, 메신저 허용(정책으로만)
@@ -347,11 +348,31 @@ adapter = { id, async available()->{ok, reason}, async listWindows()->[{handle,t
             async perform(action)->{ok, verified, summary}, async stop() }
 ```
 
-도구 세 가지로 나뉩니다. `ui_find`(승인한 창 하나에서 버튼·입력칸 찾기) → `screen_guide`(그 자리에 고리와 글 띄우기, 클릭하지 않음) → `computer_action`(승인 후 한 동작). `computer_action`의 `expect`에 적은 글자가 **입력 뒤 같은 창에 새로** 나타나야 `verified`입니다. 기본은 Windows 접근성 정보의 이름과 위치만 읽으며, 암호칸 안쪽은 읽지 않습니다.
+한 동작씩 하는 도구는 셋입니다. `ui_find`(승인한 창 하나에서 버튼·입력칸 찾기) → `screen_guide`(그 자리에 고리와 글 띄우기, 클릭하지 않음) → `computer_action`(승인 후 한 동작). `computer_action`의 `expect`에 적은 글자가 **입력 뒤 같은 창에 새로** 나타나야 `verified`입니다. 기본은 Windows 접근성 정보의 이름과 위치만 읽으며, 암호칸 안쪽은 읽지 않습니다.
 
 접근성으로 글자가 안 나오는 창(원격 화면, 그림, 스캔 문서)은 `screen_read` 도구가 승인받은 창 **하나**를 그 순간 **한 번만** 메모리에서 찍어 이 PC의 Windows 내장 OCR(`Windows.Media.Ocr`, `computer/ocr.ps1`)로 글자만 뽑습니다. 그림은 파일·클립보드·로그에 남기지 않고 프로세스가 끝나면 사라지며, 자동·연속 촬영은 없습니다. 한국어 우선, 없으면 사용자 언어입니다. 최소화된 창은 거절하고, 승인할 때 본 창 제목과 번호가 같은지 찍기 직전에 확인합니다. CE몽 자기 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다.
 
 기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다. 입력 직전에 승인한 창이 맨 앞인지, 누를 자리가 그 창인지 다시 확인합니다. 웹 주소는 `computer.urlHosts`에 적힌 사이트만 엽니다. 알려진 제한: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가릴 수 없어 거절합니다.
+
+### 창 하나를 맡아 여러 단계 하기
+
+"이 창에 이렇게 적어 줘"처럼 대신 해 달라는 부탁은 이 길로 합니다. 도구는 둘입니다(`agent/tools/screen.js`).
+
+1. `screen_start` — 어느 창에서 무엇을 어떤 순서로 할지 카드 한 장으로 승인받고, 그 창의 단추·칸·글을 번호와 함께 읽어 옵니다.
+2. `screen_do` — 맡은 동안에는 카드 없이 한 번에 8단계까지 합니다(`click double type add choose check uncheck key scroll wait`). 끝나면 **바뀐 것만** 알려 줍니다.
+
+```
+AI → tools/screen.js → computer/task.js(허락의 범위, 찾기, 확인) → guard.js(해도 되는지)
+                              └ taskHelper.js ⇄ helper.ps1 → task.ps1 + task.cs + uia.cs (한 줄에 명령 하나, 한 줄로 답)
+```
+
+- **허락의 범위**: 창 하나, 이번 대화 한 번, 5분, 40단계. 답이 끝나거나, 멈추기·Esc를 누르거나, 화면이 잠기거나, 창이 닫히거나, 브라우저가 다른 사이트로 넘어가면(`computer.urlHosts`에 있는 사이트는 괜찮음) 바로 끝나고 도우미 프로세스도 끕니다. `gate.js`는 도구의 `granted()`가 `true`일 때만 카드를 건너뛰고, `granted`는 `control` 도구에만 둘 수 있습니다(`registry.js`).
+- **누르지 않는 것**(`guard.js`): 보내기·결재·승인·제출·등록·삭제·결제·공유 같은 마지막 단추, 그런 물음에 답하는 "확인", 이름이 없는 단추, 비밀번호·인증번호 칸, 정해 두지 않은 키, 글 칸에서의 Enter. 그 자리에 "여기는 직접 해 줘!" 고리를 띄우고 멈춥니다. 사내 화면에서 쓰는 다른 말은 `FINAL_KO`에 더합니다.
+- **맡지 않는 창**: 명령창, 시스템 설정, 작업 관리자, 비밀번호 관리 프로그램, CE몽 자신. `computer.apps`와 `computer.urlHosts`를 적어 두면 그 프로그램과 사이트만 맡습니다.
+- **누르는 방법**: 먼저 접근성 명령(누르기, 값 넣기, 고르기)을 씁니다. 마우스가 움직이지 않고 보던 창도 바뀌지 않습니다. 안 통할 때만 그 창을 앞으로 가져와 마우스·키보드를 쓰며, 사람이 입력하는 중이면 손을 뗄 때까지 기다립니다.
+- **확인**: 적은 글과 고른 값은 다시 읽어 비교하고, 누른 뒤에는 화면이 바뀌었는지 봅니다. 확인하지 못한 단계가 있으면 `verified`가 `false`입니다. 200자가 넘는 글이 이미 있는 칸은 덮어쓰지 않습니다.
+- `uia.cs`는 Windows UI Automation(COM)의 선언입니다. 관리형 도구(`System.Windows.Automation`)는 누를 때마다 창을 앞으로 가져오려고 해서(끌 수 없음) 쓰지 않습니다.
+- 알려진 제한: 글자가 접근성으로 안 나오는 창(원격 화면, 그림)에서는 못 합니다. 새로 열린 별도 창은 다시 맡아야 합니다. 오른쪽 단추와 끌기는 `computer_action`으로만 합니다.
 
 ## 12. 비서 기능 틀 `features/`
 

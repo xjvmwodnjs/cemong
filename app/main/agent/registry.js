@@ -15,6 +15,7 @@ function checkTool(t, file) {
   if (!t.capability) fail('capability 없음');
   if (typeof t.run !== 'function') fail('run 없음');
   if (!['read', 'personal'].includes(t.risk) && typeof t.preview !== 'function') fail('승인이 필요한 도구는 preview 필수');
+  if (t.granted !== undefined && (t.risk !== 'control' || typeof t.granted !== 'function')) fail('granted는 창을 맡아 이어 하는 control 도구만');
 }
 
 function loadCommonTools(dir = path.join(__dirname, 'tools')) {

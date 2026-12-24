@@ -61,7 +61,7 @@
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },
     team: { dir: '\\\\share.example.internal\\ce-team' },
-    computer: { mode: 'off', adapter: 'windows' },
+    computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true },
     app: { autostart: false, firstRunDone: params.get('wizard') === '1' ? false : params.get('firstRun') !== '0', theme: 'light' }
   };
 

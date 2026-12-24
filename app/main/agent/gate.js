@@ -33,6 +33,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
   return {
     async ask(tool, args, ctx) {
       deepFreeze(args);
+      // 방금 카드로 맡은 창 안에서 이어 하는 일. 맡은 것이 끝났으면 false라 아래로 내려간다.
+      if (tool.risk === 'control' && !ctx.unattended && tool.granted?.(args, ctx) === true) return true;
       const suspicious = (ctx.tainted === true && tool.confirmAfterReading === true) || (ctx.tainted === true && ctx.opened === true);
       if (NO_APPROVAL.has(tool.risk) && !suspicious) return true;
       const allowSession = tool.risk === 'sensitive' && !tool.askEveryTime;

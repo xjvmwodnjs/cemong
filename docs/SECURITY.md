@@ -31,6 +31,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
 | 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
 | PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
+| 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
 | 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
 
@@ -69,7 +70,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 |---|---|---|---|
 | 남이 보낸 메일·문서 속 지시문(프롬프트 주입) | 메일·창·팀 글을 읽은 요청은 오염(tainted)으로 표시되고, 기억·완료 같은 조용한 변경 도구도 승인을 받습니다 | 읽기 결과는 승인 없이 AI에 전달되므로 답변 내용은 영향을 받을 수 있습니다 | `app/main/agent/turn.js`, `app/main/agent/gate.js`, `tests/approval.test.js` |
 | 사람이 보지 않는 때의 AI 대화(비서 기능) | 도구가 읽기(read)로만 제한되고, 규칙과 카드는 할 일·기억·파일을 바꾸는 함수가 오류를 냅니다. 바꾸는 일은 사람이 누른 버튼에서만 됩니다. 하루 상한(`features.aiPerDay`)이 있고 사람의 대화가 먼저입니다 | 남이 쓴 글에 영향을 받은 요약이 소식으로 보일 수 있습니다 | `app/main/features/host.js`, `app/main/agent/turn.js`, `tests/features.test.js` |
-| AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인. OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
+| AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인(맡은 창 안의 `screen_do`는 맡길 때 한 번). OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
 | 승인한 것과 다른 것이 실행됨 | 카드에 보인 인자를 얼려(freeze) 그대로 실행하고, 미리보기가 묶은 대상(창 번호·실제 경로·연결 지문)이 실행 순간과 다르면 멈춥니다 | 읽기(read) 도구는 이 묶음 검사 대상이 아닙니다 | `app/main/agent/gate.js`, `app/main/integrations/index.js`, `app/main/computer/index.js`, `tests/approval.test.js` |
 | 다른 웹 페이지·프로그램이 로컬 도구 서버 호출 | 서버는 127.0.0.1에만 열리고, 앱 실행 때마다 새로 만든 암호표(Bearer, 상수시간 비교)를 가진 상대만 통과. Origin 헤더가 있거나 Host가 다르면 403, 암호가 다르면 401 | 같은 PC에서 같은 계정으로 도는 악성 프로그램은 이 길을 쓰지 않고 개인 데이터 파일을 직접 읽을 수 있습니다(앱이 막을 수 있는 범위가 아닙니다) | `app/main/opencode/mcpServer.js`, `app/main/opencode/server.js`, `specs/network.json` |
 | 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 모양이 흔치 않은 키를 이름표 없이 적으면 알아보지 못할 수 있습니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `tests/log-mask.test.js` |
@@ -103,6 +104,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - "이번 대화 동안" 허용은 sensitive 분류에서만 가능하고, 화면이 잘못 보내는 값으로는 위험한 일을 통째로 허용할 수 없습니다.
 - 도구는 기능(capabilities) 단위로 끌 수 있고, 클립보드·창·파일·PC 조작은 기본 꺼짐입니다(`specs/policy.schema.json`).
 - PC 조작은 `off`가 기본이며 안내-only·앱 열기까지·직접 조작의 단계 모드가 있고, 입력 직전에 승인한 창인지 다시 확인합니다(`app/main/computer/index.js`, `app/main/computer/modes.js`).
+- 창을 맡은 동안에도 마지막 단추(보내기·결재·승인·제출·등록·삭제·결제·공유 등), 이름 없는 단추, 비밀번호·인증번호 칸, 정해 두지 않은 키는 코드가 막습니다. AI의 판단에 기대지 않습니다(`app/main/computer/guard.js`). 맡은 창의 글에 숨은 지시가 있어도 할 수 있는 일은 그 창 안의 되돌릴 수 있는 조작까지입니다. Esc, 멈추기 단추, 화면 잠금, 5분, 사이트 이동이면 바로 끝납니다. 한 동작마다 승인만 허락하려면 정책에 `locked.computer.tasks: false`를 적습니다.
 
 ## 5. 저장과 삭제
 
@@ -143,7 +145,9 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `engine.kind` | `"opencode"` | 직접 API 연결을 쓰지 못하게(`specs/policy.schema.json`) |
 | `llm.baseUrl` | `https://llm.example.internal/v1` | 직접 연결을 남겨 두는 경우 주소 고정(`app/main/netGuard.js`) |
 | `computer.mode` | `"off"` | PC 조작 잠금(`app/main/computer/index.js`) |
-| `computer.urlHosts` | `["portal.example.internal"]` | PC 도구로 열 주소 한정(`app/main/computer/modes.js`) |
+| `computer.urlHosts` | `["portal.example.internal"]` | PC 도구로 열고 맡을 사이트 한정(`app/main/computer/modes.js`, `app/main/computer/guard.js`) |
+| `computer.apps` | `["excel", "chrome"]` | 맡을 수 있는 프로그램 한정(`app/main/computer/guard.js`) |
+| `computer.tasks` | `false` | 창 맡기를 끄고 한 동작마다 승인(`app/main/computer/task.js`) |
 | `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
 | `connections.allowedHosts` | `["api.example.internal", "mcp.example.internal"]` | 연결·로그인 주소 고정(`app/main/integrations/format.js`) |
 | `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
@@ -165,6 +169,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **과제 기록의 보존 기간과 사본**: 처음 값은 "지우지 않음"입니다. 관리자가 정하고, `ledger.cmd backup`의 사본과 파일 서버의 이전 버전은 언제 지울지 따로 정해야 합니다(`docs/LEDGER.md` 5·7절).
 - **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
 - **OAuth 자동 등록**: 인증 서버가 자동 등록을 받으면 앱이 스스로 등록합니다(PKCE S256 필수). clientId 사전 등록이 필요한 정책이면 연결 파일에 clientId를 적습니다(`app/main/integrations/oauth.js`, `connections.example.json`).
+- **맡은 창의 마지막 단추 판별**: 단추의 이름·도움말·내부 이름에 적힌 말로 가립니다. 이름과 다른 일을 하는 단추(예: "다음"을 누르면 바로 제출되는 화면)는 알아볼 수 없습니다. 그런 화면은 `computer.apps`·`computer.urlHosts`에서 빼거나 `guard.js`에 말을 더해야 합니다.
 - **PC 조작의 알려진 한계**: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가리지 못해 거절합니다. 암호칸 안쪽은 읽지 않습니다(`docs/ARCHITECTURE.md` 11절, `app/main/computer/elements.ps1`). 화면 글자 인식은 승인받은 창 하나를 그 순간 한 번만 메모리에서 찍어 글자만 남기고, 최소화된 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다(`app/main/computer/ocr.ps1`).
 
 ## 8. 보안 담당자 확인 목록

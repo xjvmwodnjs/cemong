@@ -114,6 +114,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       bus.emit('task_failed');
       return { ok: false, error: message };
     } finally {
+      controller.abort(new Error('finished')); // 이번 대화에만 허락받은 것(맡은 창)을 놓는다
       running = null;
     }
   }

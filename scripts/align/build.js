@@ -47,6 +47,7 @@ function wantedPolicy(v, todo) {
     set['locked.computer.mode'] = { 끔: 'off', 보여주기: 'guide', '대신 누르기': ok['대신 누르기'] ? 'drive' : 'guide' }[screen['PC 도와주기']];
   }
   if (screen['도와줄 주소']) add['locked.computer.urlHosts'] = screen['도와줄 주소'];
+  if (screen['도와줄 프로그램']) add['locked.computer.apps'] = screen['도와줄 프로그램'];
   if (v['연결 공통']?.['더 허용할 주소']) add['locked.connections.allowedHosts'] = v['연결 공통']['더 허용할 주소'];
   return { set, add };
 }

@@ -81,6 +81,9 @@ const coverage = {
   project_log: ['tests/project-tools.test.js', '과제 만들기와 기록 남기기'],
   project_update: ['tests/project-tools.test.js', '과제 고치기(project_update)'],
   team_knowledge_share: ['tests/knowledge.test.js', '팀 지식 도구: 미연결 처리'],
+  computer_action: ['tests/approval.test.js', 'PC 조작'],
+  screen_start: ['tests/screen-task.test.js', 'screen_start는 카드 한 장으로 창을 맡고'],
+  screen_do: ['tests/screen-task.test.js', '맡은 동안에만 카드 없이 한다'],
   team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고']
 };
 
@@ -212,7 +215,7 @@ test('승인이 필요한 도구에는 미리보기와 실제 동작 시험을 �
   const { common, packs } = catalogs();
   const errors = [];
   const tools = [...common.values(), ...packs.flatMap((pack) => pack.tools || [])];
-  for (const tool of tools.filter((item) => ['write', 'external', 'sensitive'].includes(item.risk))) {
+  for (const tool of tools.filter((item) => ['write', 'external', 'sensitive', 'control'].includes(item.risk))) {
     if (typeof tool.preview !== 'function') errors.push(tool.name + ' · 승인 전 preview 함수가 필요해.');
     const proof = coverage[tool.name];
     if (!proof || !source(proof[0]).includes(proof[1]) || !source(proof[0]).includes(tool.name)) {

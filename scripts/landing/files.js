@@ -95,7 +95,7 @@ function exportPolicy(cfg, { localAppData = process.env.LOCALAPPDATA || '' } = {
       opencode: { allowedProviders: o.allowedProviders },
       ...(direct ? { llm: { baseUrl: llm.baseUrl } } : {}),
       connections: { allowedHosts: connections.allowedHosts },
-      computer: { mode: computer.mode, urlHosts: computer.urlHosts }
+      computer: { mode: computer.mode, urlHosts: computer.urlHosts, apps: computer.apps, tasks: computer.tasks }
     }
   };
   return { policy, notes };

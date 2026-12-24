@@ -4,13 +4,13 @@ const path = require('node:path');
 const page = path.join(__dirname, '../renderer/overlay/index.html');
 const failed = { ok: false, verified: false };
 
-// 좌표와 글자는 렌더러에 보내기 전에 확인한다.
-function validGuide({ box, text, ms }) {
+// 좌표와 글자는 렌더러에 보내기 전에 확인한다. hold면 hide를 부를 때까지 둔다(맡은 창의 테두리).
+function validGuide({ box, text, ms, hold }) {
   return Array.isArray(box) && box.length === 4 &&
     Array.from(box).every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) &&
     box[0] <= box[2] && box[1] <= box[3] &&
     typeof text === 'string' && Boolean(text.trim()) && [...text].length <= 80 &&
-    Number.isInteger(ms) && ms > 0 && ms <= 6000;
+    (hold === true || (Number.isInteger(ms) && ms > 0 && ms <= 6000));
 }
 
 // 안내 창의 수명과 타이머를 한 곳에서 관리한다.
@@ -34,13 +34,24 @@ function createOverlay({ BrowserWindow, screen }) {
     if (current && !current.isDestroyed()) current.destroy();
   }
 
+  // rect는 화면의 진짜 점 좌표 [왼쪽, 위, 오른쪽, 아래]. 그 창이 있는 모니터를 찾아 그 안의 0~1000으로 바꾼다.
+  function place({ rect, ...options }) {
+    if (!rect) return { ...options, bounds: screen.getPrimaryDisplay().bounds };
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isFinite)) return options;
+    const [x, y, right, bottom] = rect.map(Math.round);
+    const at = screen.screenToDipRect(null, { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) });
+    const { bounds } = screen.getDisplayMatching(at);
+    const part = (v, from, size) => Math.max(0, Math.min(1000, ((v - from) / size) * 1000));
+    return { ...options, bounds, box: [part(at.x, bounds.x, bounds.width), part(at.y, bounds.y, bounds.height), part(at.x + at.width, bounds.x, bounds.width), part(at.y + at.height, bounds.y, bounds.height)] };
+  }
+
   async function show(options) {
-    if (!options || !validGuide(options)) return failed;
+    const guide = options ? place(options) : null;
+    if (!guide || !validGuide(guide)) return failed;
     hide();
     const id = generation;
-    const { box, text, ms } = options;
+    const { box, text, ms, hold, bounds } = guide;
     try {
-      const { bounds } = screen.getPrimaryDisplay();
       if (!window || window.isDestroyed()) {
         const current = new BrowserWindow({
           ...bounds, show: false, frame: false, transparent: true, alwaysOnTop: true,
@@ -62,14 +73,13 @@ function createOverlay({ BrowserWindow, screen }) {
       if (id !== generation || current.isDestroyed()) return failed;
       current.setBounds(bounds);
       const shown = await current.webContents.executeJavaScript(
-        `window.renderGuide(${JSON.stringify({ box: [...box], text })})`
+        `window.renderGuide(${JSON.stringify({ box: [...box], text, ...(hold ? { frame: true } : {}) })})`
       );
       if (id !== generation || current.isDestroyed()) return failed;
       if (shown !== true) return failed;
       current.showInactive();
       if (!current.isVisible()) { hide(); return failed; }
-      timer = setTimeout(hide, ms);
-      timer.unref();
+      if (!hold) { timer = setTimeout(hide, ms); timer.unref(); }
       return { ok: true, verified: true };
     } catch {
       if (id === generation) destroy();

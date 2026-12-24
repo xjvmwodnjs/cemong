@@ -1,0 +1,311 @@
+'use strict';
+// 맡은 창 하나에서 여러 단계를 이어서 한다. 허락은 창 하나, 대화 한 번, 5분, 40단계까지만이다.
+// 단계마다 화면을 다시 읽어 찾고, guard.js에 묻고, 하고, 됐는지 확인한다. 하나라도 어긋나면 거기서 멈추고 지금 화면을 돌려준다.
+const guard = require('./guard');
+const { createTaskHelper } = require('./taskHelper');
+
+const LIMIT = { ms: 5 * 60 * 1000, steps: 40, batch: 8 };
+const DO = ['click', 'double', 'type', 'add', 'choose', 'check', 'uncheck', 'key', 'scroll', 'wait'];
+const SAY = { gone: '맡은 창이 닫혔어.', missing: '그사이 화면이 바뀌어서 그 자리를 찾을 수 없어.', busy: '네가 마우스나 키보드를 쓰고 있어서 기다리다 멈췄어.', covered: '다른 창에 가려져 있어서 누르지 못했어.',
+  refused: 'Windows가 입력을 막았어. 관리자 권한으로 켠 프로그램일 수 있어.', nofocus: '그 칸을 고르지 못했어.', disabled: '지금은 누를 수 없게 꺼져 있어.', none: '목록에 그 이름이 없어.', many: '목록에 같은 이름이 여러 개야.', mouse: '이 자리는 대신 누를 수 없어.' };
+// 사람이 부르는 이름과 실행 파일 이름
+const NICK = { chrome: '크롬', msedge: '엣지 edge', whale: '웨일', excel: '엑셀', winword: '워드 word', powerpnt: '파워포인트 피피티 powerpoint ppt', outlook: '아웃룩', notepad: '메모장', explorer: '탐색기', hwp: '한글', mspaint: '그림판', acrobat: '아크로뱃 pdf' };
+const norm = (v) => guard.plain(v).toLowerCase().replace(/[\s:*…]+/g, '');
+const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
+const stop = (message, extra) => Object.assign(new Error(message), { friendly: true }, extra);
+const signature = (s) => JSON.stringify([s.title, s.site, s.windows, s.text, s.items.map((i) => [i.name, i.type, i.value, i.state, i.enabled])]);
+
+// border: 맡은 창 둘레의 표시. overlay: "여기는 직접 눌러 줘" 고리(일이 끝나도 잠깐 남는다). onEscape(fn): Esc를 누르면 부르고, 푸는 함수를 돌려준다.
+function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay, border, yieldFocus, onEscape = () => () => {}, locked = () => false, selfPid = process.pid, now = Date.now, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  let helper = null;
+  let idle = null;
+  let task = null; // { handle, app, title, browser, site, screen, steps, until, off }
+
+  const settings = () => getConfig()?.computer ?? {};
+  function need() {
+    if (getConfig()?.capabilities?.computer === false) throw stop('PC 도와주기가 꺼져 있어.');
+    if (settings().adapter === 'opendive') throw stop('이 연결로는 창을 맡을 수 없어. 설정에서 Windows를 골라 줘.');
+    if (settings().mode !== 'drive') throw stop('지금은 대신 누르지 않는 설정이야. 어디를 누를지 ui_find와 screen_guide로 짚어 줄 것. 대신 누르려면 사용자가 설정 → PC 도와주기에서 "클릭·입력까지"를 골라야 한다.');
+    if (settings().tasks === false) throw stop('팀 설정이 한 동작씩만 허락해. computer_action을 쓸 것.');
+    if (locked()) throw stop('화면이 잠겨 있어서 아무것도 하지 않았어.');
+  }
+  function tools() {
+    clearTimeout(idle);
+    if (!helper?.alive()) helper = createHelper();
+    return helper;
+  }
+  // 쓰지 않으면 도우미도 끈다.
+  function rest() { clearTimeout(idle); idle = setTimeout(() => { if (!task) { helper?.close(); helper = null; } }, 60000); idle.unref?.(); }
+
+  async function windows() { return ((await tools().ask({ op: 'list', selfPid })).windows ?? []).filter((w) => w.title); }
+  async function pick(name) {
+    const all = await windows();
+    if (!name) {
+      const front = all.find((w) => !w.floating) ?? all[0];
+      if (!front) throw stop('열려 있는 창이 없어.');
+      return front;
+    }
+    const wanted = norm(name);
+    const parts = guard.plain(name).toLowerCase().split(' ').filter((p) => p && !/^(?:창|화면|프로그램|브라우저|앱)$/.test(p));
+    const called = (w) => `${guard.plain(w.title)} ${w.app} ${NICK[String(w.app).toLowerCase()] ?? ''}`.toLowerCase();
+    for (const same of [(w) => w.title === name, (w) => norm(w.title) === wanted, (w) => norm(w.title).includes(wanted) || norm(w.app) === wanted, (w) => parts.length > 0 && parts.every((p) => called(w).includes(p))]) {
+      const found = all.filter(same);
+      if (found.length === 1) return found[0];
+      if (found.length > 1) throw stop(`그 이름에 맞는 창이 ${found.length}개야: ${found.slice(0, 5).map((w) => `${w.title.slice(0, 40)} (${w.app})`).join(' / ')}. 사용자가 말한 것이 분명하면 프로그램 이름까지 넣어 다시 부르고, 아니면 어느 창인지 물어볼 것.`);
+    }
+    throw stop(`그런 창이 없어. 열린 창: ${all.slice(0, 6).map((w) => w.title.slice(0, 40)).join(' / ')}`);
+  }
+
+  async function look() {
+    let s = await tools().ask({ op: 'look' }, 15000);
+    // 브라우저는 누가 읽으려 할 때 비로소 화면 정보를 만든다. 처음에는 비어 있을 수 있다.
+    for (let n = 0; n < 6 && !s.code && !s.items.length && !s.text.length; n += 1) { await pause(300); s = await tools().ask({ op: 'look' }, 15000); }
+    if (s.code) throw stop(SAY[s.code] ?? '창을 읽지 못했어.', { gone: s.code === 'gone' });
+    return s;
+  }
+
+  // 맡기 전에 어느 창인지, 맡아도 되는 창인지 본다. 읽은 것은 승인 카드의 사이트 이름에만 쓴다.
+  async function prepare(name, { signal } = {}) {
+    need();
+    if (task) end();
+    try {
+      const w = await pick(name);
+      const browser = guard.isBrowser(w.app);
+      let site = '';
+      if (browser) {
+        const bound = await tools().ask({ op: 'bind', handle: w.handle, browser });
+        if (bound.code !== 'ok') throw stop(SAY.gone);
+        site = (await look()).site ?? '';
+      }
+      signal?.throwIfAborted();
+      const no = guard.refuseWindow({ title: w.title, app: w.app, site }, settings());
+      if (no) throw stop(no);
+      return { handle: String(w.handle), title: w.title, app: w.app, site: guard.siteOf(site) };
+    } finally { rest(); }
+  }
+
+  let framed = '';
+  function frame() {
+    const place = JSON.stringify(task?.screen?.rect ?? null);
+    if (!task || place === 'null' || place === framed) return; // 창이 그대로면 다시 그리지 않는다. 깜빡인다
+    framed = place;
+    void border?.show({ rect: task.screen.rect, text: 'CE몽이 돕는 중이야 · Esc를 누르면 멈춰', hold: true });
+  }
+  async function begin(bound, { signal } = {}) {
+    need();
+    signal?.throwIfAborted();
+    const browser = guard.isBrowser(bound.app);
+    const w = (await windows()).find((x) => String(x.handle) === bound.handle);
+    if (!w || w.app !== bound.app) throw stop('승인한 창이 없어졌어. 다시 확인해 줘.');
+    if ((await tools().ask({ op: 'bind', handle: w.handle, browser })).code !== 'ok') throw stop(SAY.gone);
+    const screen = await look();
+    if (browser && guard.siteOf(screen.site) !== bound.site) throw stop('승인한 뒤에 다른 사이트로 바뀌어서 멈췄어.');
+    signal?.throwIfAborted();
+    const onAbort = () => end();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => end('맡은 지 5분이 지나서 멈췄어.'), LIMIT.ms); timer.unref?.();
+    task = { ...bound, browser, from: screen.site, screen, shown: screen, steps: 0, until: now() + LIMIT.ms, free: onEscape(() => end('사용자가 Esc를 눌러 멈췄어.')),
+      off() { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); task?.free?.(); } };
+    frame();
+    return screen;
+  }
+  let ended = '';
+  function end(why = '') {
+    if (!task) return;
+    ended = why;
+    task.off(); task = null;
+    border?.hide(); framed = '';
+    helper?.close(); helper = null; // 하던 명령까지 바로 끊는다
+  }
+
+  function check() {
+    if (!task) throw stop(ended || '맡은 창이 없어. screen_start로 먼저 맡을 것.', { over: true });
+    if (locked()) { end('화면이 잠겨서 멈췄어.'); check(); }
+    if (now() > task.until) { end('맡은 지 5분이 지나서 멈췄어.'); check(); }
+  }
+  async function ask(message, timeout) { check(); const r = await tools().ask(message, timeout); check(); return r; }
+  async function see() {
+    check();
+    const s = await look();
+    check();
+    if (task.browser && guard.leftSite(task.from, s.site, settings().urlHosts)) { end('맡은 사이트가 아닌 곳으로 넘어가서 멈췄어.'); check(); }
+    task.screen = s;
+    return s;
+  }
+  // 바뀔 때까지 보다가, 바뀌면 멈춘 모습이 될 때까지 한 번 더 본다.
+  async function settle(before, ms = 2500) {
+    const late = now() + ms;
+    let changed = false;
+    for (let last = before; now() < late;) {
+      await pause(120);
+      const s = signature(await see());
+      if (s === last && changed) break;
+      if (s !== before) changed = true;
+      last = s;
+    }
+    if (changed) frame();
+    return changed;
+  }
+  async function until(test, ms = 2000) {
+    for (const late = now() + ms; ;) { if (await test()) return true; if (now() > late) return false; await pause(100); }
+  }
+
+  const label = (i) => `${i.name || i.code || i.type}`;
+  // 번호는 방금 본 화면의 것만 통한다. 이름은 똑같은 것, 그다음 품은 것 하나일 때만.
+  async function find(target, kinds) {
+    if (target === undefined || target === '') throw stop('무엇에 할지 target에 번호나 이름이 필요해.');
+    const id = /^#?\d+$/.test(String(target).trim()) ? Number(String(target).trim().replace('#', '')) : 0;
+    let many = [];
+    const found = await until(async () => {
+      const all = (task.screen ?? await see()).items;
+      const byId = id && all.find((i) => i.id === id);
+      if (byId) { many = [byId]; return true; }
+      const wanted = norm(target);
+      const fits = (test) => { const hit = all.filter((i) => test(norm(i.name)) || test(norm(i.code))); const right = hit.filter((i) => kinds?.has(i.type)); return right.length ? right : hit; };
+      many = fits((n) => n === wanted); if (!many.length && wanted.length > 1) many = fits((n) => n.includes(wanted));
+      if (many.length) return true;
+      await see();
+      return false;
+    }, 2500);
+    if (!found) throw stop(`화면에 "${String(target).slice(0, 40)}"이(가) 없어.`);
+    if (many.length > 1) throw stop(`"${String(target).slice(0, 40)}"에 맞는 것이 ${many.length}개야. 번호로 고를 것: ${many.slice(0, 6).map((i) => `#${i.id} ${label(i).slice(0, 30)}(${i.type})`).join(', ')}`);
+    const r = await ask({ op: 'item', id: many[0].id, around: true });
+    if (r.code !== 'ok') { await see(); throw stop(SAY[r.code] ?? '그 자리를 읽지 못했어.'); }
+    if (!r.item.name) r.item.name = many[0].name;
+    return { ...r.item, around: r.around };
+  }
+  const allow = (no, item) => { if (no) throw stop(no, { refused: true, rect: item?.rect }); };
+  const done = (code) => { if (code !== 'ok') throw stop(SAY[code] ?? '대신 하지 못했어.', { gone: code === 'gone' }); };
+
+  // 마우스와 키보드는 접근성 명령이 안 통할 때만 쓴다. CE몽 창이 가리고 있으면 잠깐 비킨다.
+  async function byHand(message) {
+    let r = await ask(message, 15000);
+    if (r.code === 'covered' && yieldFocus) {
+      const back = await yieldFocus();
+      try { r = await ask(message, 15000); } finally { back?.(); }
+    }
+    done(r.code);
+  }
+  const middle = (rect) => { if (!rect) throw stop(SAY.missing); return { x: (rect[0] + rect[2]) / 2, y: (rect[1] + rect[3]) / 2 }; };
+
+  async function press(step) {
+    const before = signature(await see());
+    const item = await find(step.target);
+    allow(guard.refusePress(item, item.around), item);
+    const twice = step.do === 'double';
+    const r = await ask({ op: 'act', id: item.id, how: twice ? 'open' : 'click' });
+    if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item.rect), clicks: twice ? 2 : 1, wheel: 0 }); else done(r.code);
+    if (!twice && ['Edit', 'Document'].includes(item.type)) return { ok: true, say: `"${label(item)}" 칸 고르기` };
+    const changed = await settle(before);
+    return { ok: changed, say: `"${label(item)}" ${twice ? '열기' : '누르기'}${changed ? '' : ': 눌렀지만 화면은 그대로야. 새 창이 열렸을 수도 있어(그 창은 screen_start로 다시 맡아야 해)'}` };
+  }
+  async function write(step) {
+    const text = lines(step.text);
+    const item = await find(step.target, new Set(['Edit', 'Document', 'ComboBox', 'Spinner']));
+    allow(guard.refuseWrite(item), item);
+    const read = async () => { const r = await ask({ op: 'text', id: item.id }); return r.code === 'ok' && r.text !== null ? lines(r.text) : null; };
+    const old = await read() ?? '';
+    if (step.do === 'type' && old.length > 200 && old !== text) throw stop(`"${label(item)}" 칸에 이미 긴 글(${old.length}자)이 있어서 덮어쓰지 않았어. 이어 적으려면 add를, 바꿔도 되는지는 사용자에게 먼저 물어볼 것.`);
+    const want = step.do === 'add' && old ? lines(`${old}${/\n/.test(text) || old.includes('\n') ? '\n' : ' '}${text}`) : text;
+    const same = (v) => v !== null && v.replace(/\s+/g, ' ').trim() === want.replace(/\s+/g, ' ').trim();
+    const seen = () => until(async () => same(await read()), 3000);
+    if (!same(old)) {
+      // 서식이 있는 글(문서)은 통째로 바꾸면 서식이 사라져서 뒤에 이어 친다.
+      const quiet = !(step.do === 'add' && old && item.type === 'Document') && (await ask({ op: 'set', id: item.id, text: want })).code === 'ok' && await seen();
+      if (!quiet) {
+        const got = await read() ?? '';
+        if (got !== old) { await see(); return { ok: false, say: `"${label(item)}"에 적었더니 "${got.slice(0, 60)}"로 들어갔어` }; } // 날짜처럼 칸이 모양을 바꾸기도 한다
+        const more = step.do === 'add' && old;
+        try { await byHand({ op: 'type', id: item.id, text: more ? want.slice(old.length) : want, clear: !more, end: Boolean(more) }); } catch (e) { if (!task || !await seen()) throw e; } // 늦게 들어가는 화면도 있다
+        if (!await seen()) { await see(); return { ok: false, say: `"${label(item)}"에 적었지만 제대로 들어갔는지 확인하지 못했어` }; }
+      }
+    }
+    await see();
+    return { ok: true, say: `"${label(item)}"에 ${want.length}자 적기` };
+  }
+  async function choose(step) {
+    const item = await find(step.target, new Set(['ComboBox']));
+    if (item.type !== 'ComboBox') throw stop(`"${label(item)}"은(는) 목록에서 고르는 칸이 아니야. click이나 type을 쓸 것.`);
+    const wanted = guard.plain(step.text);
+    let r = await ask({ op: 'choose', id: item.id, text: wanted }, 15000);
+    if (r.code === 'none' && !r.options?.length) { // 창이 뒤에 있으면 목록을 펼치지 않는 프로그램이 있다
+      r = await ask({ op: 'choose', id: item.id, text: wanted, front: true }, 15000);
+    }
+    if (r.code === 'none' && r.options?.length) throw stop(`"${label(item)}" 목록에 "${wanted.slice(0, 40)}"이(가) 없어. 있는 것: ${r.options.slice(0, 20).join(', ').slice(0, 400)}`);
+    done(r.code);
+    const ok = await until(async () => { const v = (await ask({ op: 'item', id: item.id })).item?.value; return Boolean(v) && norm(v) === norm(wanted); }, 2000);
+    await see();
+    return { ok, say: `"${label(item)}"에서 "${wanted}" 고르기${ok ? '' : ': 골랐지만 확인하지 못했어'}` };
+  }
+  async function tick(step) {
+    const item = await find(step.target, new Set(['CheckBox', 'RadioButton']));
+    allow(guard.refusePress(item, item.around), item);
+    const on = step.do === 'check';
+    const r = await ask({ op: 'act', id: item.id, how: on ? 'on' : 'off' });
+    if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item.rect), clicks: 1, wheel: 0 }); else done(r.code);
+    const ok = await until(async () => { const v = (await ask({ op: 'item', id: item.id })).item?.state; return on ? v === 'on' || v === 'selected' : v !== 'on' && v !== 'selected'; }, 2000);
+    await see();
+    return { ok, say: `"${label(item)}" ${on ? '표시하기' : '표시 지우기'}${ok ? '' : ': 했지만 확인하지 못했어'}` };
+  }
+  async function key(step) {
+    const keys = String(step.text ?? '').toLowerCase().split('+').map((k) => k.trim()).filter(Boolean).map((k) => ({ esc: 'escape', return: 'enter', control: 'ctrl', del: 'delete', pgdn: 'pagedown', pgup: 'pageup' }[k] ?? k));
+    const before = signature(await see());
+    const spot = step.target === undefined ? await ask({ op: 'focused' }) : null;
+    const item = spot ? spot.item : await find(step.target);
+    allow(guard.refuseKeys(keys, item, spot ? spot.around : item.around), item);
+    const message = { op: 'keys', keys, ...(step.target === undefined ? {} : { id: item.id }) };
+    const free = keys.includes('escape') ? task.free : null; // 우리가 보내는 Esc에 스스로 멈추지 않게
+    free?.();
+    try { await byHand(message); } finally { if (free && task) task.free = onEscape(() => end('사용자가 Esc를 눌러 멈췄어.')); }
+    const changed = await settle(before, 1500);
+    return { ok: changed, say: `${keys.join('+')} 키${changed ? '' : ': 눌렀지만 화면은 그대로야'}` };
+  }
+  async function scroll(step) {
+    const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
+    const before = signature(await see());
+    const item = step.target === undefined ? null : await find(step.target);
+    const from = item ?? task.screen.items.find((i) => i.type !== 'Hyperlink') ?? task.screen.items[0];
+    const r = await ask({ op: 'scroll', id: from?.id ?? 0, pages });
+    if (r.code === 'end') return { ok: true, say: `${pages > 0 ? '아래' : '위'}로 더 갈 곳이 없어` };
+    if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item?.rect ?? task.screen.rect), clicks: 0, wheel: pages * 5 }); else done(r.code);
+    const changed = await settle(before, 1500);
+    return { ok: changed, say: `${pages > 0 ? '아래' : '위'}로 넘기기${changed ? '' : ': 화면은 그대로야'}` };
+  }
+  async function wait(step) {
+    const text = norm(step.text ?? '');
+    if (!text) { await settle(signature(await see()), 5000); return { ok: true, say: '잠깐 기다리기' }; }
+    const ok = await until(async () => { const s = await see(); return [...s.text, ...s.items.map((i) => i.name)].some((v) => norm(v).includes(text)); }, 15000);
+    if (!ok) throw stop(`15초를 기다렸지만 "${step.text.slice(0, 40)}"이(가) 나타나지 않았어.`);
+    return { ok, say: `"${step.text}" 나타나길 기다리기` };
+  }
+  const how = { click: press, double: press, type: write, add: write, choose, check: tick, uncheck: tick, key, scroll, wait };
+
+  // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
+  function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
+  // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, over, screen, before }
+  async function run(steps) {
+    const said = [];
+    let verified = true;
+    try {
+      check();
+      if (steps.length > LIMIT.batch) throw stop(`한 번에 ${LIMIT.batch}단계까지만 할 수 있어. 나눠서 할 것.`);
+      if (!steps.length) await see();
+      for (const step of steps) {
+        if ((task.steps += 1) > LIMIT.steps) { end(`${LIMIT.steps}단계를 다 써서 멈췄어.`); check(); }
+        const r = await how[step.do](step);
+        said.push(`${r.say}${r.ok ? ' (확인함)' : ''}`);
+        verified &&= r.ok;
+      }
+      return { ok: true, verified, lines: said, ...view(steps.length === 0) };
+    } catch (e) {
+      if (!e.friendly && task) console.error('[screen]', e.message);
+      const problem = !task ? ended || '사용자가 멈췄어.' : e.friendly ? e.message : '하다가 막혔어. 화면을 다시 확인할 것.';
+      if (e.gone) end(SAY.gone);
+      if (task && e.refused && e.rect) void overlay?.show({ rect: e.rect, text: '여기는 직접 해 줘!', ms: 6000 });
+      return { ok: false, verified, lines: said, problem, refused: Boolean(e.refused), over: !task, ...view() };
+    }
+  }
+
+  return { prepare, begin, run, stop: end, active: () => Boolean(task), state: () => (task ? { title: task.title, app: task.app, site: task.site, steps: task.steps } : null) };
+}
+module.exports = { createScreenTasks, DO, LIMIT };
