@@ -158,6 +158,8 @@ function teamFile(v) {
   return { schema: 1, name: t['팀 이름'] || '우리 팀', customers: t.고객 || [], categories: t['이슈 분류'] || ['기술문의', '일정', '품질', '요청', '기타'] };
 }
 
+const FIRST = { '연결 메일': '메일 읽기', '연결 업무 DB': 'DB 조회' };
+
 function build({ sheet, root, policy, connections, last = {}, again = [] }) {
   const v = sheet.values;
   const ok = v['확인받은 것'] || {};
@@ -171,16 +173,18 @@ function build({ sheet, root, policy, connections, last = {}, again = [] }) {
     if (section.name === '연결 메신저' && !(v['연결 공통']?.['메신저 읽기 허용'] === true && ok['메신저 읽기'])) { todo.push('[연결 메신저] 팀의 허락이 먼저예요. [연결 공통]의 "메신저 읽기 허용"과 [확인받은 것]의 "메신저 읽기"를 채우면 넣어요.'); continue; }
     try {
       const r = linkOf(root, section, own, { writeOk: Boolean(ok[section.write?.ok]) });
-      notes.push(...r.notes.map((n) => `[${section.name}] ${n}`));
+      const fitted = r.entry && last.links?.[idOf(r.entry)]?.fit; // 이미 align.cmd fit으로 맞췄으면 다시 맞추라고 하지 않는다
+      notes.push(...r.notes.filter((n) => !(fitted && n.startsWith('자동으로 가져올 칸은'))).map((n) => `[${section.name}] ${n}`));
       if (r.lack) todo.push(`[${section.name}] 더 필요한 것: ${r.lack}`);
-      else for (const x of [r, ...r.more].filter((y) => y.entry)) {
+      // 팀 연결은 넣는 순간 모두의 앱에서 켜진다. 허락이 먼저인 것은 틀린 칸만 알려 주고, 답을 받기 전에는 넣지 않는다.
+      const first = FIRST[section.name];
+      if (first && !ok[first]) todo.push(`[${section.name}] 허락이 먼저예요. 답을 받아 [확인받은 것]의 "${first}"를 채우면 넣어요.`);
+      else if (!r.lack) for (const x of [r, ...r.more].filter((y) => y.entry)) {
         if (links.some((l) => idOf(l.entry) === idOf(x.entry))) problems.push(`[${section.name}] 영문 이름 "${x.entry.id}"를 다른 연결이 쓰고 있어요.`);
         else links.push({ ...x, wantsSync: x === r && Boolean(section.sync) && own['자동으로 가져오기'] === true });
       }
     } catch (e) { problems.push(`[${section.name}] ${e.message}`); }
   }
-  if (links.some((l) => l.entry.id === 'mail') && !ok['메일 읽기']) todo.push('[확인받은 것]의 "메일 읽기"가 비어 있어요. 답을 받기 전에는 메일 연결을 켜지 않아요.');
-  if (links.some((l) => l.bucket === 'db') && !ok['DB 조회']) todo.push('[확인받은 것]의 "DB 조회"가 비어 있어요. 답을 받기 전에는 DB 연결을 켜지 않아요.');
 
   const linked = mergeLinks(connections, links, last.links, again);
   const wanted = wantedPolicy(v, todo);

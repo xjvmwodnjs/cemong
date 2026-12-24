@@ -35,7 +35,7 @@ function makeRoot(t) {
 const BASE = {
   '사내 AI/모델': 'corp/glm', '사내 AI/1분 횟수': '6회', '팀/팀 이름': '시험 팀', '팀/고객': '고객A, 고객B', '가릴 것/팀에 올릴 때': '과제번호: PJT-0000, @@@-000*',
   '연결 메일/API 문서': 'mail.json', '연결 메일/고정 헤더': 'X-System-Id: cemong', '연결 메일/자동으로 가져오기': '예',
-  '연결 위키/방식': 'confluence', '연결 위키/주소': 'https://wiki.example', '연결 위키/로그인': '키'
+  '연결 위키/방식': 'confluence', '연결 위키/주소': 'https://wiki.example', '연결 위키/로그인': '키', '확인받은 것/메일 읽기': '보안 담당 2027-01-04'
 };
 
 test('빈 맞춤표는 그대로 읽히고, 모든 칸에 설명이 있고, 다시 그려도 같다', () => {
@@ -149,8 +149,13 @@ test('허락이 필요한 것은 답을 적기 전까지 넣지 않는다', asyn
   const wants = { '연결 메신저/방식': 'MCP', '연결 메신저/주소': 'https://chat.example/mcp', '연결 메신저/로그인': 'Windows', '연결 메신저/쓸 기능': 'list', '연결 공통/메신저 읽기 허용': '예', '파일과 화면/PC 도와주기': '대신 누르기', '연결 메일/API 문서': 'mail.json', '연결 메일/쓸 기능': 'getMessageList, getMessage, sendMessage', '연결 메일/고정 헤더': 'X-System-Id: a' };
   r.fill(wants);
   await r.run('apply');
-  assert.deepEqual([r.json('connections.json').mcp, r.json('connections.json').api.map((e) => e.id), r.json('policy.json').locked.computer.mode, r.json('policy.json').locked.sync], [undefined, ['mail'], 'guide', undefined]);
-  r.fill({ ...wants, '확인받은 것/메신저 읽기': '보안 담당 2027-01-05', '확인받은 것/대신 누르기': '보안 담당 2027.1.5', '확인받은 것/메일 보내기': '메일 담당 2027/01/06' });
+  assert.deepEqual([r.has('connections.json'), r.json('policy.json').locked.computer.mode, r.json('policy.json').locked.sync, r.json('policy.json').locked.connections], [false, 'guide', undefined, undefined]);
+  assert.match(r.text(), /\[연결 메일\] 허락이 먼저예요/);
+  const read = { ...wants, '확인받은 것/메일 읽기': '보안 담당 2027-01-04' };
+  r.fill(read);
+  await r.run('apply');
+  assert.deepEqual([r.json('connections.json').mcp, r.json('connections.json').api.map((e) => e.id)], [undefined, ['mail']]);
+  r.fill({ ...read, '확인받은 것/메신저 읽기': '보안 담당 2027-01-05', '확인받은 것/대신 누르기': '보안 담당 2027.1.5', '확인받은 것/메일 보내기': '메일 담당 2027/01/06' });
   await r.run('apply');
   const c = r.json('connections.json');
   assert.deepEqual([c.mcp[0].tools, c.api.map((e) => [e.id, e.tools.map((x) => x.risk).join()])], [{ list: 'read' }, [['mail', 'read,read'], ['mail_send', 'external']]]);
@@ -162,7 +167,8 @@ test('조회문 파일로 DB 연결을 만들고, 비밀번호 자리는 이름�
   const db = { '연결 업무 DB/드라이버': 'SQL Server', '연결 업무 DB/서버': 'db.example,1433', '연결 업무 DB/데이터베이스': 'VOC', '연결 업무 DB/로그인': '아이디와 비밀번호' };
   r.fill(db);
   await r.run();
-  assert.match(r.text(), /더 필요한 것: 조회문/);
+  assert.match(r.text(), /더 필요한 것: 조회문[\s\S]*허락이 먼저예요/);
+  r.fill({ ...db, '확인받은 것/DB 조회': 'DB 담당 2027-01-05' });
   fs.writeFileSync(path.join(r.root, 'align', '조회', '열린 문의.sql'), "-- 열린 문의 찾기\r\nSELECT id FROM voc\r\n-- 고객만\r\nWHERE customer = :customer AND at = '12:30';\r\n");
   assert.equal(await r.run('apply'), 0, r.text());
   const e = r.json('connections.json').db[0];
@@ -181,6 +187,7 @@ test('앱에서 맞춘 칸은 저장되고, 다음 apply가 덮지 않는다', a
   assert.equal(await r.run('fit', 'mail', { run }), 0);
   assert.doesNotMatch(r.text(), /SYNC/);
   await r.run('apply');
+  assert.doesNotMatch(r.text(), /짐작했어요|align\.cmd fit mail/);
   assert.deepEqual(r.json('connections.json').sync, [rule]);
   await r.run('apply', '--again=mail');
   assert.equal(r.json('connections.json').sync[0].items, 'list');

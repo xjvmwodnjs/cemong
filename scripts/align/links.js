@@ -80,7 +80,7 @@ function fromDocument(root, section, v, notes) {
 
 // 문서의 응답 규격만으로 어느 칸이 무엇인지 짐작한다. 규격이 비어 있으면 앱에서 한 번 불러 보고 맞춘다(align.cmd fit).
 function draftSync(picked, section, id, notes) {
-  const later = `자동으로 가져올 칸은 연결을 켠 뒤 align.cmd fit ${id} 로 맞춰요.`;
+  const later = `자동으로 가져올 칸은 앱에서 로그인한 뒤 align.cmd fit ${id} 로 맞춰요.`;
   const tools = picked.filter((x) => x.read).map((x) => ({ ...x.tool, risk: 'read' }));
   const how = plan(tools, section.sync);
   const sampleOf = (tool) => picked.find((x) => x.tool.name === tool?.name)?.sample;
@@ -88,7 +88,7 @@ function draftSync(picked, section, id, notes) {
   if (!listValue) { notes.push(later); return null; }
   const { rule, missing } = buildRule({ id, label: section.label, kind: section.sync, nameOf: fullName(id), how, listValue, oneValue: sampleOf(how.one?.tool) });
   if (!rule || missing.length) { notes.push(later); return null; }
-  notes.push('자동으로 가져올 칸은 문서만 보고 짐작했어요. 연결을 켠 뒤 work.cmd try sync:' + id + ' 로 확인하고, 안 맞으면 align.cmd fit ' + id);
+  notes.push('자동으로 가져올 칸은 문서만 보고 짐작했어요. 앱에서 로그인한 뒤 work.cmd try sync:' + id + ' 로 확인하고, 안 맞으면 align.cmd fit ' + id);
   return finishRule(rule, section, id);
 }
 
@@ -174,7 +174,7 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
   if (lack) return { lack, notes };
   if (way === 'MCP') {
     if (!v['쓸 기능']) notes.push('읽기만 하는 도구 이름을 "쓸 기능"에 적으면 승인 없이 읽어요. 적지 않은 도구는 부를 때마다 물어봐요.');
-    if (v['자동으로 가져오기'] && section.sync) notes.push(`자동으로 가져올 칸은 연결을 켠 뒤 align.cmd fit ${id} 로 맞춰요.`);
+    if (v['자동으로 가져오기'] && section.sync) notes.push(`자동으로 가져올 칸은 앱에서 로그인한 뒤 align.cmd fit ${id} 로 맞춰요.`);
     return done({ bucket: 'mcp', entry: { id, label, url: v.주소, auth, ...(v['쓸 기능'] ? { tools: Object.fromEntries(v['쓸 기능'].map((t) => [t, 'read'])) } : {}) } });
   }
   const recipe = recipeFor(way, section.sync);

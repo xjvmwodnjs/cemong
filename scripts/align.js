@@ -23,7 +23,7 @@ const HELP = `사내 맞춤 도구
   align.cmd apply --again=mail  손으로 고친 연결도 맞춤표 값으로 다시 만들어요
   align.cmd ask                 비어 있는 칸을 담당자에게 물어볼 글로 만들어요
   align.cmd api 문서.json       API 문서에 어떤 기능이 있는지 봐요
-  align.cmd fit mail            켜 둔 연결을 한 번 불러 자동으로 가져올 칸을 맞춰요
+  align.cmd fit mail            연결을 한 번 불러 자동으로 가져올 칸을 맞춰요
   align.cmd mcp opencode.json   OpenCode에 적어 둔 MCP 연결을 가져와요
   align.cmd sheet               새 버전에서 늘어난 칸을 내 맞춤표에 더해요
 값은 모두 align 폴더에 있어요. 새 버전을 받으면 align 폴더, policy.json, connections.json을 옮겨요.`;
@@ -117,7 +117,7 @@ function writeTeam(root, team, share, say) {
     fs.writeFileSync(there, text, { encoding: 'utf8', flag: 'wx' });
     say('팀 이름, 고객, 분류를 공유 폴더의 team.json에 넣었어요.');
   } catch (e) {
-    if (e.code === 'EEXIST') { let old = ''; try { old = json(JSON.parse(fs.readFileSync(there, 'utf8').replace(/^\uFEFF/, ''))); } catch { /* 깨진 파일도 다른 것으로 본다 */ } if (old !== text) say(`공유 폴더에 이미 team.json이 있어 그대로 뒀어요. 바꾸려면 ${path.join(DIR, 'team.json')}과 견줘 직접 고쳐요.`); } else say(`공유 폴더에 닿지 않아 ${path.join(DIR, 'team.json')}에 만들어 뒀어요. 폴더가 열리면 그 안에 복사해요.`);
+    if (e.code === 'EEXIST') { let old = ''; try { old = json(JSON.parse(fs.readFileSync(there, 'utf8').replace(/^\uFEFF/, ''))); } catch { /* 깨진 파일도 다른 것으로 본다 */ } if (old !== text) say(`공유 폴더에 이미 team.json이 있어 그대로 뒀어요. 바꾸려면 ${path.join(DIR, 'team.json')}과 견줘 직접 고쳐요.`); } else say(`${share ? '공유 폴더에 닿지 않아' : '공유 폴더를 아직 적지 않아'} ${path.join(DIR, 'team.json')}에 만들어 뒀어요. 팀 폴더가 생기면 그 안에 복사해요.`);
   }
 }
 
@@ -144,7 +144,7 @@ function after(r, team) {
   const months = team['끝난 과제 보관 개월'];
   return [
     'landing.cmd --only=files,links 로 규격과 주소를 확인해요.',
-    ...(r.links.length ? [`run.cmd로 앱을 켜고 설정 → 사내 연결에서 하나씩 켜요.${secrets.length ? ` 넣을 것이 있는 연결: ${secrets.join(', ')}` : ''}`] : []),
+    ...(r.links.length ? [`run.cmd로 앱을 켜고 설정 → 사내 연결에서 연결마다 "연결 확인"을 눌러 봐요.${secrets.length ? ` 넣을 것이 있는 연결: ${secrets.join(', ')}` : ''}`] : []),
     ...r.links.filter((l) => l.wantsSync).map((l) => (l.sync ? `앱을 끄고 work.cmd try sync:${l.entry.id} 로 ${l.entry.label}이 제대로 오는지 봐요.` : `앱을 끄고 align.cmd fit ${l.entry.id} 로 ${l.entry.label}의 칸을 맞춰요.`)),
     ...(r.links.some((l) => l.entry.for === 'ledger') ? ['앱을 끄고 ledger.cmd check 로 과제 저장 서버가 약속을 지키는지 봐요.', ...(team['공유 폴더'] ? [`공유 폴더에 쌓아 둔 과제 기록이 있으면 옮겨요. 키트의 서버면 서버를 끄고 server.cmd import ${team['공유 폴더']}, 다른 서버면 ledger.cmd backup 사본 "--dir=${team['공유 폴더']}" 다음에 ledger.cmd restore 사본폴더 --yes`] : [])] : []),
     ...(team['팀 이름'] || months !== undefined ? [`관리자가 될 사람이 한 번: ledger.cmd team${team['팀 이름'] ? ` "--name=${team['팀 이름'].replace(/"/g, '')}"` : ''}${months !== undefined ? ` --keep=${months}` : ''} --manager=me`] : []),

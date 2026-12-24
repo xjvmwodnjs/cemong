@@ -7,6 +7,7 @@ const LINK_ASK = [
   ['로그인', '로그인은 어떻게 하나요? (PC의 Windows 로그인 그대로 / 발급받은 키 / 회사 로그인 창이면 client ID와 scope)'],
   ['', '개인 PC에서 도는 프로그램이 본인 권한으로 불러도 되나요? 1분에 몇 번까지 되나요?']
 ];
+const SELF = ['쓰는 사람', '시험하는 사람']; // 남에게 보낼 글이 아니라 우리가 직접 볼 것
 const skipped = (v, place) => { const [name, key] = place.split('/'); const s = v[name] || {}; return key ? !s[key] || (key === 'PC 도와주기' && s[key] !== '대신 누르기') : !Object.keys(s).length || s.방식 === '안 씀'; };
 
 function questions(sheet) {
@@ -41,7 +42,10 @@ function letters(sheet) {
   const by = questions(sheet);
   if (!by.size) return '';
   const out = ['담당자에게 물어볼 것', '아래 글을 담당자별로 잘라 보내고, 답을 맞춤표에 옮겨 적어요. 비밀번호나 키는 메일이나 메신저로 받지 않아요.', ''];
+  const mine = SELF.flatMap((who) => by.get(who) || []);
+  if (mine.length) out.push('──────── 우리가 직접 볼 것 ────────', ...mine.map((q, i) => `${i + 1}. ${q}`), '');
   for (const [who, list] of by) {
+    if (SELF.includes(who)) continue;
     out.push(`──────── ${who} ────────`, '안녕하세요. 저희 팀이 각자 PC에서 쓰는 업무 도우미(CE몽)를 사내 환경에 맞추고 있어 여쭙니다.', '이 프로그램은 쓰는 사람의 권한으로만 읽고, 밖으로 보내거나 바꾸는 일은 그때마다 사람이 승인합니다. 개인정보는 모으지 않습니다.', '');
     [...new Set(list)].forEach((q, i) => out.push(`${i + 1}. ${q}`));
     out.push('', '비밀번호나 키는 답장에 적지 말아 주세요. 필요하면 받는 방법만 알려 주시면 됩니다. 감사합니다.', '');
