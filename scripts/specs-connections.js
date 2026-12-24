@@ -4,7 +4,8 @@ const { find, revisions } = require('./specs-source');
 const file = 'app/main/integrations/schema.js';
 const dbFile = 'app/main/integrations/db.js';
 const sqlFile = 'app/main/integrations/dbSql.js';
-const rx = (name) => find(file, new RegExp('const ' + name + ' = /(.+)/[a-z]*;'));
+const toolFile = 'app/main/integrations/apiTools.js';
+const rx = (name, from = file) => find(from, new RegExp('const ' + name + ' = /(.+)/[a-z]*;'));
 const risk = { enum: find(file, /const risks = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1)) };
 const text = { type: 'string' };
 const nonblank = { ...text, pattern: '\\S' };
@@ -136,7 +137,8 @@ function connectionsSchema() {
       db,
       apiTool: object({
         name: id, description: nonblank, risk,
-        method: { ...text, pattern: ignoreCase(rx('method')), default: 'GET' },
+        method: { ...text, pattern: ignoreCase(rx('method', toolFile)), default: 'GET' },
+        bodyType: { enum: find(toolFile, /const BODY_TYPES = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1)), default: 'json' },
         path: toolPath, query: { type: 'object' }, body: true, pick: valuePath, confirm: valuePath,
         parameters: { $ref: '#/$defs/parameters', properties: { type: { const: 'object' } }, required: ['type'] }
       }, ['name', 'description', 'path'], {
@@ -149,6 +151,10 @@ function connectionsSchema() {
           {
             if: { required: ['risk'], properties: { risk: { const: 'read' } } },
             then: { properties: { method: { pattern: ignoreCase('^(GET|HEAD|POST)$') } } }
+          },
+          {
+            if: { required: ['bodyType'], properties: { bodyType: { const: 'form' } } },
+            then: { required: ['body'], properties: { body: { type: 'object', additionalProperties: { not: { type: ['object', 'array'] } } } } }
           }
         ]
       }),
@@ -161,7 +167,7 @@ function connectionsSchema() {
     $comment: 'x-cemong-check는 앱과 같은 검사로 이름 중복, 경로 겹침, 헤더·환경 변수와 불러온 비밀 슬롯을 확인합니다. db 항목의 실제 파일·조회문 검사도 앱이 파일을 읽을 때 적용합니다. 파일 크기는 앱이 파일을 읽을 때 적용합니다.',
     'x-cemong-check': 'connections',
     'x-cemong-fileMaxBytes': find(file, /stat\.size > ([\d *]+)\)/).split('*').map(Number).reduce((a, b) => a * b),
-    'x-cemong-sources': revisions(file, dbFile, sqlFile, 'app/main/integrations/oauthConfig.js', 'app/main/sync/rules.js')
+    'x-cemong-sources': revisions(file, toolFile, dbFile, sqlFile, 'app/main/integrations/oauthConfig.js', 'app/main/sync/rules.js')
   };
 }
 

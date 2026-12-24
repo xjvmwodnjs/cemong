@@ -178,13 +178,24 @@ async function probeApi({ fetch, entry, secret, secrets, signal, timeoutMs = DEF
   throw httpError(response.status);
 }
 
+// 오래된 사내 API가 받는 웹 양식 형식. 묶음 값은 어떻게 풀지 정해진 약속이 없어 보내지 않는다.
+function formBody(values) {
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== null && typeof value === 'object') throw new ConnectionError(`이 서버에는 "${key}" 값을 한 가지만 보낼 수 있어. 하나로 줄여 줘.`);
+    out.append(key, value === null ? '' : String(value));
+  }
+  return out.toString();
+}
+
 async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal, timeoutMs = DEFAULT_CALL_TIMEOUT_MS, read = tool?.risk === 'read' }) {
   const headers = authHeaders(entry, secrets ?? secret);
   const payload = fill(tool.body, args);
-  const body = payload === undefined ? undefined : JSON.stringify(payload);
+  const form = tool.bodyType === 'form';
+  const body = payload === undefined ? undefined : form ? formBody(payload) : JSON.stringify(payload);
   if (body !== undefined) {
     if (Buffer.byteLength(body) > LIMIT) throw new ConnectionError('요청 내용이 너무 커서 멈췄어.');
-    headers['Content-Type'] = 'application/json';
+    headers['Content-Type'] = form ? 'application/x-www-form-urlencoded;charset=UTF-8' : 'application/json';
   }
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await request(fetch, makeUrl(entry, tool, args), {

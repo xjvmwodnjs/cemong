@@ -320,6 +320,7 @@
           "pattern": "^([Gg][Ee][Tt]|[Hh][Ee][Aa][Dd]|[Pp][Oo][Ss][Tt]|[Pp][Uu][Tt]|[Pp][Aa][Tt][Cc][Hh]|[Dd][Ee][Ll][Ee][Tt][Ee]|[Oo][Pp][Tt][Ii][Oo][Nn][Ss])$",
           "default": "GET"
         },
+        "bodyType": {"enum": ["json", "form"], "default": "json"},
         "path": {"type": "string", "format": "cemong-tool-path"},
         "query": {"type": "object"},
         "body": true,
@@ -334,6 +335,10 @@
         {
           "if": {"required": ["risk"], "properties": {"risk": {"const": "read"}}},
           "then": {"properties": {"method": {"pattern": "^([Gg][Ee][Tt]|[Hh][Ee][Aa][Dd]|[Pp][Oo][Ss][Tt])$"}}}
+        },
+        {
+          "if": {"required": ["bodyType"], "properties": {"bodyType": {"const": "form"}}},
+          "then": {"required": ["body"], "properties": {"body": {"type": "object", "additionalProperties": {"not": {"type": ["object", "array"]}}}}}
         }
       ]
     },
@@ -362,7 +367,8 @@
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "bcf1d05e7e90f9a6748553f89dc7b71c1e3bd0341121127f7d1d845aaf524212",
+    "app/main/integrations/schema.js": "b9d495394cb2264e2cceb31fa83a2470a89c61fe0dabba8bc261221a6fe2a222",
+    "app/main/integrations/apiTools.js": "755654d9bbaa7b6318287b29c3bdbac7a68d0bb6382d3c29d1f242ee45acb7cd",
     "app/main/integrations/db.js": "81fe1cffe6d41fef6f68c3836a2351f79abd98923a8f719504afd48a1f46bdb3",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
     "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",

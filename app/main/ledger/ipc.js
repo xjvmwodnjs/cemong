@@ -61,7 +61,7 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
     return { ok: ready.ok, project: { id: p.project.id, name: p.project.name }, item: ready.value, errors: ready.errors, error: ready.errors[0], removed: ready.removed };
   };
   on('ledger:parse', need((l, line) => lineOf(l, line)));
-  on('ledger:addLine', need(async (l, line) => { const p = lineOf(l, line); return p.ok ? { ...cheer(await l.addRecord(p.item)), project: p.project, said: ledger.word('kept', { 제목: p.item.title }) } : p; }));
+  on('ledger:addLine', need(async (l, line) => { const p = lineOf(l, line); if (!p.ok) return p; const r = await l.addRecord(p.item); return { ...cheer(r), project: p.project, said: ledger.word('kept', { id: r.id, 제목: p.item.title }) }; }));
 
   on('ledger:basket', need(() => ({ ok: true, items: ledger.basket().list() })));
   on('ledger:take', need(async (_l, items) => cheer(await ledger.basket().take(items))));

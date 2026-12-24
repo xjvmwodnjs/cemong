@@ -4,6 +4,7 @@ const path = require('node:path');
 const { StringDecoder } = require('node:string_decoder');
 const { validCommand } = require('./schema');
 const { chunks, ConnectionError, LIMIT } = require('./httpApi');
+const { reapOrphans } = require('./orphans');
 
 const disconnected = () => new ConnectionError('MCP 연결이 끊겼어. 잠시 뒤에 다시 해줘.', undefined, true);
 const invalid = () => new ConnectionError('MCP 응답 형식을 확인해 줘.', undefined, true);
@@ -104,8 +105,8 @@ function environment(entry, secretValues) {
 }
 
 // 정상 종료 경로에서는 부모가 살아 있을 때 taskkill /T로 자식·손자 트리 전체를 먼저 끝낸다.
-// 한계: 네이티브 Windows Job Object는 쓰지 않으므로, CE몽이 정리하기 전에 stdio 부모가 먼저 비정상 종료하면
-// 남은 손자 프로세스까지는 자동으로 회수하지 못한다.
+// 부모가 먼저 비정상 종료하면 orphans.js가 남은 자식을 찾아 끝낸다.
+// 한계: 자식까지 이미 죽고 손자만 남았거나 CE몽 자체가 강제로 꺼진 때는 찾지 못한다(대개 stdin이 닫히면 스스로 끝난다).
 const dying = new Set();
 // 끝내라고 한 프로그램이 모두 사라질 때까지 기다린다. 앱을 바로 닫는 곳(연결 시험)에서 쓴다.
 const allGone = async () => { while (dying.size) await Promise.all([...dying]); };
@@ -136,6 +137,8 @@ function killTree(child, after) {
 function startChild(entry, secretValues, receive, fail, { drainTimeoutMs = 15000 } = {}) {
   if (!validCommand(entry.command)) throw invalid();
   const env = environment(entry, secretValues);
+  const from = Date.now();
+  let closing = false;
   const child = spawn(entry.command, entry.args || [], {
     shell: false, windowsHide: true, detached: process.platform !== 'win32',
     env, stdio: ['pipe', 'pipe', 'pipe']
@@ -160,7 +163,14 @@ function startChild(entry, secretValues, receive, fail, { drainTimeoutMs = 15000
     } catch (e) { fail(e); }
   });
   child.on('error', () => { dead = true; fail(disconnected()); });
-  child.on('exit', () => { dead = true; fail(disconnected()); });
+  child.on('exit', () => {
+    dead = true;
+    if (!closing && child.pid) {
+      const left = reapOrphans({ pid: child.pid, from, to: Date.now() }).catch(() => 0).finally(() => dying.delete(left));
+      dying.add(left);
+    }
+    fail(disconnected());
+  });
   child.stdin.on('error', () => { dead = true; fail(disconnected()); });
 
   // stdin 버퍼가 차면 drain을 제한 시간 안에서 기다리고, 넘기면 막힌 연결을 폐기한다.
@@ -198,6 +208,7 @@ function startChild(entry, secretValues, receive, fail, { drainTimeoutMs = 15000
       if (!child.stdin.write(line + '\n')) await waitDrain(signal);
     },
     close() {
+      closing = true;
       if (dead && (child.exitCode !== null || child.signalCode !== null)) {
         child.stdin.destroy();
         return;

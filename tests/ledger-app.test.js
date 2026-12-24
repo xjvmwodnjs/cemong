@@ -193,7 +193,7 @@ test('내 기록에 온 소식은 말풍선 하나로 전하고, 방해 금지�
 test('친구 네 명 모두 모든 소식을 두 말투로 말한다', () => {
   for (const [character, set] of Object.entries(WORDS)) for (const kind of [...FIRST, 'kept', 'basket']) {
     const [casual, polite] = ['banmal', 'jondaemal'].map((speech) => { const c = structuredClone(DEFAULTS); c.pet.character = character; c.persona.speech = speech; return word(c, kind, { 제목: '가'.repeat(40), 수: 3 }); });
-    assert.equal(set[kind].split('|').length, 2, `${character}.${kind}`);
+    for (const line of [].concat(set[kind])) assert.equal(line.split('|').length, 2, `${character}.${kind}`);
     assert.notEqual(casual, polite);
     assert.doesNotMatch(casual + polite, /\{|undefined/);
   }

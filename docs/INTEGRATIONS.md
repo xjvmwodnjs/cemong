@@ -349,6 +349,7 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | `test` | API | 연결 확인용 `GET` 경로(예: `"/health"`, `{인자}` 불가) |
 | `baseUrl` / `url` | API / 원격 MCP | 아이디·비밀번호·쿼리(`?`)·해시(`#`)가 없는 `http://` 또는 `https://` 주소 |
 | `command` / `args` | stdio MCP | `.exe` 또는 `node`·`python` 절대 경로와 인자 배열 |
+| `tools[].bodyType` | API 도구 | 본문을 보내는 형식. 안 적으면 `json`. 오래된 API가 웹 양식 형식을 받으면 `"form"`(이때 `body`에는 이름과 값만, 묶음이나 목록은 못 넣음) |
 | `tools` | 공통 | API는 도구 객체 배열(필수), MCP는 `{ "도구명": "read" \| "write" \| "external" \| "off" }` 객체(선택) |
 
 ## OpenCode 설정에 쓰던 MCP 블록 붙여넣기

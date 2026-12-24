@@ -44,3 +44,20 @@ test('같은 기록의 같은 소식은 늘 같은 말이고, 긴 제목은 줄�
   assert.match(long, /…" 보관함에 넣었어!$/);
   assert.ok(long.length < 45);
 });
+
+test('친구마다 자주 오는 소식은 세 가지 말로 돌아가고, 기록이 달라지면 고르게 나온다', () => {
+  for (const who of Object.keys(WORDS)) {
+    for (const kind of ['thank', 'reply', 'done', 'kept']) {
+      assert.equal(new Set(WORDS[who][kind]).size, 3, `${who} ${kind}`);
+      const seen = new Map();
+      for (let i = 0; i < 300; i += 1) { const text = word(config(who), kind, { id: `r${i.toString(36)}`, 제목: '가' }); seen.set(text, (seen.get(text) || 0) + 1); }
+      assert.equal(seen.size, 3, `${who} ${kind}`);
+      for (const n of seen.values()) assert.ok(n >= 60, `${who} ${kind}: 한쪽으로 쏠림 ${n}`);
+    }
+    assert.equal([].concat(WORDS[who].report).length, 1, `${who}: 개인정보 소식은 헷갈리지 않게 하나`);
+  }
+  for (const kind of ['thank', 'reply', 'done', 'kept']) {
+    const all = Object.keys(WORDS).flatMap((who) => WORDS[who][kind]);
+    assert.equal(new Set(all).size, all.length, `${kind}: 친구끼리 겹침`);
+  }
+});

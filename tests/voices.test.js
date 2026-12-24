@@ -60,6 +60,16 @@ describe('친구마다 다른 말투', () => {
     for (const kind of kinds) assert.equal(new Set(IDS.map((id) => VOICES[id].lines[kind].join())).size, IDS.length, `${kind}이 겹침`);
   });
 
+  it('자주 하는 말은 네 가지 넘게 있고, 짧고, 친구끼리나 한 친구 안에서 겹치지 않는다', () => {
+    for (const kind of ['early', 'lunch', 'late', 'night', 'friday', 'daytime', 'hello', 'thanks', 'sleep', 'todo']) {
+      const all = IDS.flatMap((id) => VOICES[id].lines[kind]);
+      assert.equal(new Set(all).size, all.length, `${kind}이 겹침`);
+      for (const id of IDS) assert.ok(VOICES[id].lines[kind].length >= 4, `${id}.${kind}`);
+      for (const line of all) for (const text of line.split('|')) assert.ok(text.length <= 40, `너무 김: ${text}`);
+    }
+    for (const id of IDS) for (const kind of Object.keys(VOICES[id].lines).filter((k) => !['reminder'].includes(k))) for (const pair of VOICES[id].lines[kind]) assert.match(pair.split('|')[1], /요|죠|냥|토닥|골골/, `${id}.${kind} 존댓말: ${pair}`);
+  });
+
   it('값에 특수 문자가 있어도 문장이 깨지지 않고 마침표가 겹치지 않는다', () => {
     assert.equal(speak(config('sprout'), 'due', { 제목: '$& {수} 회의' }), '이거 할 시간이야! "$& {수} 회의"');
     assert.equal(phrase(config('bear'), '좋다~|좋아요~'), '좋다~');
