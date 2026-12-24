@@ -22,7 +22,7 @@ const RESULT_LIMIT = 12000;
 const TURNS_PER_SESSION = 20; // 이보다 길어지면 새 세션에 최근 대화만 옮긴다. 길수록 느리고 한도를 많이 쓴다.
 const COOL_MS = 60000;
 
-function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, instant, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan }) {
+function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, instant, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan, inline = {} }) {
   const work = path.join(dir, 'opencode');       // 빈 폴더에서 돌려 다른 프로젝트의 지침이나 파일이 섞이지 않게 한다
   // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
   const stateFile = path.join(dir, 'engine-state.json');
@@ -128,7 +128,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       if (cfg.transport === 'server' && found.major < 2) throw new EngineError(`이 OpenCode(${found.version})는 실시간 방식을 못 써. 설정에서 연결 방식을 "자동"으로 바꿔줘.`, 'server');
       const endpoint = await mcp.start();
       checkClosed();
-      const env = buildEnv(buildInlineConfig({ ...cfg, persona, tools, mcp: endpoint, major: found.major }));
+      const env = buildEnv({ ...buildInlineConfig({ ...cfg, persona, tools, mcp: endpoint, major: found.major }), ...inline }); // inline은 착륙 점검이 가짜 AI를 끼울 때만 쓴다
       const options = { exe: found.exe, env, cwd: work, major: found.major, model: cfg.model };
       let made = null;
       try {
@@ -365,6 +365,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       } catch (e) { return { ok: false, error: e.name === 'LlmError' ? e.message : TEXT.other }; }
     },
     stats: () => ({ ...pacer.stats(), via: transport?.kind || null }),
+    serverPid: () => transport?.handle?.().pid || null,
     close() {
       if (closing) return closing;
       closed = true;

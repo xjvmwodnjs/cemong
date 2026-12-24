@@ -24,8 +24,14 @@ function candidates(env = process.env) {
   return [...new Set(list)];
 }
 
+// 정책 파일 하나로 여러 PC에 같은 위치를 알려줄 수 있게 %LOCALAPPDATA% 같은 표시를 풀어 준다.
+function expand(file, env = process.env) {
+  const byName = new Map(Object.entries(env).map(([k, v]) => [k.toLowerCase(), v]));
+  return String(file).replace(/%([^%]+)%/g, (all, name) => byName.get(name.toLowerCase()) ?? all);
+}
+
 function find(configured, { env = process.env, exists = fs.existsSync } = {}) {
-  if (configured) return /\.exe$/i.test(configured) && exists(configured) ? configured : null;
+  if (configured) { const file = expand(configured, env); return /\.exe$/i.test(file) && exists(file) ? file : null; }
   return candidates(env).find((p) => exists(p)) || null;
 }
 
@@ -48,4 +54,4 @@ function parseVersion(text) {
   const m = String(text).match(/(\d+)\.(\d+)\.(\d+)/);
   return m ? { major: Number(m[1]), text: m[0] } : null;
 }
-module.exports = { find, candidates, exec, parseVersion };
+module.exports = { find, expand, candidates, exec, parseVersion };
