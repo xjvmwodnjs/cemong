@@ -25,26 +25,29 @@ function connectionsSchema() {
   const common = { label: nonblank, timeoutSec: { type: 'number', minimum, maximum } };
   const header = { ...text, pattern: rx('headerName') };
   const usableHeader = (rule) => ({ ...header, not: { pattern: ignoreCase(rx(rule)) } });
-  const transportHeader = usableHeader('forbiddenTransportHeader');
-  const http = {
-    headers: map(transportHeader, { ...text, pattern: '^[^\\r\\n\\u0000]*$' }),
-    secretHeaders: array(transportHeader)
-  };
-  const envName = { ...text, pattern: rx('envName'), not: { pattern: ignoreCase(rx('forbiddenEnv')) } };
-  const env = { env: optional(map(envName, noNul)), secretEnv: array(envName) };
+  const http = { headers: ref('headers'), secretHeaders: ref('secretHeaders') };
+  const env = { env: optional(ref('envMap')), secretEnv: ref('secretEnv') };
   const authTypes = find(file, /check\(object\(v\) && \[(.+?)\]\.includes\(v.type\)/).match(/'[^']+'/g).map((s) => s.slice(1, -1));
-  const auth = (types) => ({
-    anyOf: [
-      object({ type: { enum: types.filter((type) => !['header', 'oauth'].includes(type)) }, header: true }, ['type'], { additionalProperties: false }),
-      ...(types.includes('header') ? [object({
-        type: { const: 'header' }, header: usableHeader('forbiddenAuthHeader')
-      }, ['type', 'header'], { additionalProperties: false })] : []),
-      ...(types.includes('oauth') ? [object({
-        type: { const: 'oauth' }, clientId: { ...text, pattern: '^[\\x21-\\x7e]{1,200}$' },
-        scopes: { ...array({ ...text, pattern: '^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$' }), maxItems: 30 },
-        authServer: secure
-      }, ['type'], { additionalProperties: false })] : [])
+  const oauthProps = {
+    type: { const: 'oauth' }, clientId: { ...text, pattern: '^[\\x21-\\x7e]{1,200}$' },
+    scopes: { ...array({ ...text, pattern: '^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$' }), maxItems: 30 },
+    authServer: secure, pkce: { const: 'assume' }, resource: { const: false },
+    redirectHost: { enum: ['127.0.0.1', 'localhost'] }
+  };
+  const oauthAssume = {
+    allOf: [
+      { if: { required: ['pkce'] }, then: { required: ['authServer'] } },
+      { if: { required: ['resource'] }, then: { required: ['authServer'] } }
     ]
+  };
+  const basicAuth = object({ type: { enum: authTypes.filter((t) => !['header', 'oauth', 'windows'].includes(t)) }, header: true }, ['type'], { additionalProperties: false });
+  const headerAuth = object({ type: { const: 'header' }, header: usableHeader('forbiddenAuthHeader') }, ['type', 'header'], { additionalProperties: false });
+  const windowsAuth = object({ type: { const: 'windows' } }, ['type'], { additionalProperties: false });
+  const mcpOauth = object(oauthProps, ['type'], { additionalProperties: false, ...oauthAssume });
+  const apiOauth = object({ ...oauthProps, scopes: { ...oauthProps.scopes, minItems: 1 } }, ['type', 'authServer', 'clientId', 'scopes'], { additionalProperties: false });
+  const secureWhenLogin = (field) => ({
+    if: { required: ['auth'], properties: { auth: { properties: { type: { enum: ['oauth', 'windows'] } } } } },
+    then: { properties: { [field]: secure } }
   });
   const commands = { ...noNul, format: 'cemong-command' };
   const toolPath = { ...text, format: 'cemong-tool-path' };
@@ -54,17 +57,18 @@ function connectionsSchema() {
     const withId = imported ? common : { id, ...common };
     const required = imported ? [] : ['id'];
     return { oneOf: [
-      object({ ...withId, ...http, url: address, auth: auth(authTypes), tools: names }, [...required, 'url'], {
+      object({ ...withId, ...http, url: address, auth: ref('mcpAuth'), tools: names }, [...required, 'url'], {
         ...absent('command', 'env', 'environment', 'secretEnv'),
-        if: { required: ['auth'], properties: { auth: { properties: { type: { const: 'oauth' } } } } },
-        then: { properties: { url: secure } }
+        ...secureWhenLogin('url')
       }),
       object({
-        ...withId, ...env, auth: auth(['none']), tools: names, args: array(noNul),
+        ...withId, ...env, auth: ref('stdioAuth'), tools: names, args: array(noNul),
         command: imported ? { anyOf: [commands, { ...array(noNul), minItems: 1, prefixItems: [commands] }] } : commands
       }, [...required, 'command'], absent('url', 'headers', 'secretHeaders'))
     ] };
   };
+  const transportHeader = usableHeader('forbiddenTransportHeader');
+  const envName = { ...text, pattern: rx('envName'), not: { pattern: ignoreCase(rx('forbiddenEnv')) } };
   return {
     description: '사내 REST와 MCP 연결 파일의 기본 형식과 가져오기 형식을 정합니다.',
     ...object({
@@ -74,13 +78,20 @@ function connectionsSchema() {
       then: { properties: { mcpServers: optional(ref('mcpList')) } }
     }),
     $defs: {
+      headers: map(transportHeader, { ...text, pattern: '^[^\\r\\n\\u0000]*$' }),
+      secretHeaders: array(transportHeader),
+      envMap: map(envName, noNul),
+      secretEnv: array(envName),
+      stdioAuth: { anyOf: [object({ type: { enum: ['none'] }, header: true }, ['type'], { additionalProperties: false })] },
+      mcpAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, mcpOauth] },
+      apiAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, apiOauth] },
       mcpList: { anyOf: [array(ref('mcp')), map(id, ref('importedMcp'))] },
       mcp: mcp(false),
       importedMcp: mcp(true),
       api: object({
-        id, ...common, ...http, baseUrl: address, auth: auth(authTypes.filter((type) => type !== 'oauth')),
+        id, ...common, ...http, baseUrl: address, auth: ref('apiAuth'),
         test: { ...text, format: 'cemong-test-path' }, tools: array(ref('apiTool'))
-      }, ['id', 'baseUrl', 'tools'], absent('env', 'secretEnv')),
+      }, ['id', 'baseUrl', 'tools'], { ...absent('env', 'secretEnv'), ...secureWhenLogin('baseUrl') }),
       apiTool: object({
         name: id, description: nonblank, risk,
         method: { ...text, pattern: ignoreCase(rx('method')), default: 'GET' },

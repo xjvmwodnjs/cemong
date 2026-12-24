@@ -176,6 +176,7 @@ function formatListItem(state, { enabled, secrets, keys, login }) {
     id: e.id,
     label: mask(e.label, keys),
     kind: e.kind,
+    authType: e.auth?.type || 'none',
     source: e.source,
     target: mask(e.target, keys),
     enabled,

@@ -6,6 +6,7 @@ const { secureUrl } = require('./oauthConfig');
 const oauth = require('./oauth');
 
 const isOauth = (e) => e?.auth?.type === 'oauth';
+const targetUrl = (e) => e.url || e.baseUrl;
 const slot = (e) => e.id + ':(oauth)';
 const NEED_LOGIN = '로그인이 필요해. 연결 카드에서 "로그인"을 눌러 줘.';
 const MOVED_LOGIN = '주소가 바뀌어서 다시 로그인해 줘.';
@@ -35,18 +36,22 @@ function createLogin({
 
   // 저장된 기록이 지금 연결 주소·설정한 인증 서버·clientId와 맞을 때만 쓴다.
   function valid(rec, e) {
-    if (!rec || rec.v !== 1 || ![rec.issuer, rec.tokenEndpoint, rec.resource, rec.access, rec.clientId].every((v) => typeof v === 'string' && v)) return null;
+    if (!rec || rec.v !== 1 || ![rec.issuer, rec.tokenEndpoint, rec.access, rec.clientId].every((v) => typeof v === 'string' && v)) return null;
     if (!oauth.validToken(rec.access) || (rec.refresh !== undefined && !oauth.validToken(rec.refresh))) return null;
+    const omitResource = e.auth.resource === false;
+    if (omitResource ? rec.resource !== undefined : (typeof rec.resource !== 'string' || !rec.resource)) return null;
     try {
-      const target = new URL(e.url);
+      const target = new URL(targetUrl(e));
       const issuer = new URL(rec.issuer);
       const token = new URL(rec.tokenEndpoint);
-      const resource = new URL(rec.resource);
-      if (!secureUrl(issuer) || !secureUrl(token) || !secureUrl(resource)) return null;
+      if (!secureUrl(issuer) || !secureUrl(token)) return null;
       if (issuer.username || issuer.password || issuer.search || issuer.hash) return null;
       if (token.username || token.password || token.hash || token.origin !== issuer.origin) return null;
-      if (resource.username || resource.password || resource.search || resource.hash || resource.origin !== target.origin) return null;
-      if (!(oauth.trimSlash(target.href) + '/').startsWith(oauth.trimSlash(resource.href) + '/')) return null;
+      if (!omitResource) {
+        const resource = new URL(rec.resource);
+        if (!secureUrl(resource) || resource.username || resource.password || resource.search || resource.hash || resource.origin !== target.origin) return null;
+        if (!(oauth.trimSlash(target.href) + '/').startsWith(oauth.trimSlash(resource.href) + '/')) return null;
+      }
     } catch { return null; }
     if (e.auth.clientId && rec.clientId !== e.auth.clientId) return null;
     if (e.auth.authServer && !oauth.sameIssuer(rec.issuer, e.auth.authServer)) return null;
@@ -125,7 +130,10 @@ function createLogin({
 
   async function run(e, confirm, signal) {
     const step = () => AbortSignal.any([signal, AbortSignal.timeout(stepTimeoutMs)]);
-    const found = await oauth.discoverResource(fetch, e.url, step());
+    // REST API는 보호 자원 메타데이터를 찾지 않고 설정한 authServer를 바로 쓴다.
+    const found = e.kind === 'api'
+      ? { resource: null, servers: [], scopes: [], challengeScope: undefined }
+      : await oauth.discoverResource(fetch, e.url, step());
     signal.throwIfAborted();
     const issuer = pickServer(found, e);
     let issuerUrl;
@@ -135,7 +143,7 @@ function createLogin({
     }
     if (!hostAllowed(issuerUrl.origin)) throw new ConnectionError(POLICY);
     // 연결 서버와 다른 주소의 인증 서버면 요청을 보내기 전에 주소를 보여 주고 동의를 받는다.
-    if (issuerUrl.origin !== new URL(e.url).origin) {
+    if (issuerUrl.origin !== new URL(targetUrl(e)).origin) {
       const key = e.fingerprint + ' ' + issuerUrl.origin;
       if (consents.get(e.id) !== key) {
         const confirmed = confirm === issuerUrl.origin || (issuerUrl.protocol === 'https:' && confirm === issuerUrl.host);
@@ -149,11 +157,12 @@ function createLogin({
       }
     }
     opening.set(e.id, issuerUrl.origin);
-    const server = await oauth.discoverServer(fetch, issuer, step());
+    const server = await oauth.discoverServer(fetch, issuer, step(), { pkce: e.auth.authServer ? e.auth.pkce : undefined });
     const scopes = e.auth.scopes?.length ? e.auth.scopes : found.challengeScope ? found.challengeScope.split(/\s+/) : found.scopes;
+    const resource = e.auth.authServer && e.auth.resource === false ? undefined : (found.resource || targetUrl(e));
     const record = await oauth.authorize({
-      fetch, openBrowser: (url) => openBrowser(url, e, signal), server, resource: found.resource || e.url, clientId: e.auth.clientId,
-      scope: scopes.filter(Boolean).join(' '), signal, timeoutMs: loginTimeoutMs, stepMs: stepTimeoutMs, now
+      fetch, openBrowser: (url) => openBrowser(url, e, signal), server, resource, clientId: e.auth.clientId,
+      scope: scopes.filter(Boolean).join(' '), redirectHost: e.auth.redirectHost, signal, timeoutMs: loginTimeoutMs, stepMs: stepTimeoutMs, now
     });
     if (signal.aborted) throw new ConnectionError(oauth.MSG.cancelled);
     if (!loginAllowed(e) || !hostAllowed(issuerUrl.origin)) throw new ConnectionError(POLICY);
