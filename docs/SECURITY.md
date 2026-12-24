@@ -1,0 +1,144 @@
+# CE몽 보안 검토 설명서
+
+회사 보안 담당자가 30분 안에 반입·사용 여부를 판단할 수 있게 정리했습니다. 모든 주장의 근거는 코드와 명세 파일이며 각 항목에 백틱으로 붙였습니다. 직원용 안내는 `docs/PRIVACY.md`, 배포·운영은 `docs/DEPLOY.md`, 실제 PC 점검은 `docs/CHECKLIST.md`를 봅니다.
+
+## 1. 한 장 요약
+
+CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx.json`). 런타임 npm 의존성은 0개이고 Electron과 Node 기본 모듈만 씁니다(`specs/sbom.cdx.json`, `docs/ARCHITECTURE.md` 0절). 바탕화면 캐릭터·대화창으로 일을 돕고, AI 호출은 각자 PC에 설치된 사내 OpenCode가 맡습니다(`app/main/opencode/engine.js`, `docs/ARCHITECTURE.md` 6절).
+
+- **데이터 흐름**: 내 PC → 내 PC의 사내 OpenCode → 회사가 허용한 사내 AI 제공자. 여기에 켠 사내 REST·MCP 연결, 로그인 서버, 팀 공유 폴더가 더해집니다(`specs/network.json`).
+- **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② 예비 직접 연결의 사내 AI 주소 하나, ③ 켠 사내 REST·MCP 연결, ④ 허용된 로그인 서버뿐입니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
+- **관리자 권한**: 필요 없습니다. `%LOCALAPPDATA%\Programs\CEmong` 사용자 폴더에 설치하고 Windows 레지스트리를 쓰지 않습니다(`app/main/install.js`, `docs/DEPLOY.md` 6절).
+- **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 개발용 가짜 서버는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
+- **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작은 사람 승인 카드를 통과합니다. 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
+- **비밀값**: API 키·연결 비밀·로그인 토큰은 Windows 계정 암호화(DPAPI)로 저장합니다(`app/main/secrets.js`).
+
+## 2. 데이터 흐름 표
+
+| 데이터 | 언제 | 어디로 | 사용자 승인 | 근거 |
+|---|---|---|---|---|
+| 대화, 먹인 자료(메일·문서·붙여넣은 글) | 사용자가 말하거나 자료를 줄 때 | 내 PC의 OpenCode → 허용된 사내 AI | 대화 자체는 별도 승인 없음(도구는 4절) | `specs/network.json`, `app/main/opencode/engine.js` |
+| 지금 창 글자, 클립보드 | 기능을 켜고 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안" | `specs/tools.json`, `app/preload/preload.js` |
+| 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
+| 직접 API(예비 연결) | `engine.kind`가 `api`일 때 | 정책이 정한 사내 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/netGuard.js`, `app/main/main.js` |
+| 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번(읽기 도구는 읽은 뒤 확인) | `app/main/integrations/index.js`, `specs/tools.json` |
+| 회사 계정 로그인(OAuth) | 사용자가 로그인 단추를 눌렀을 때 | 기본 브라우저 → 허용된 인증 서버 | 단추 클릭, 다른 주소면 주소 동의 추가 | `app/main/integrations/login.js`, `app/main/integrations/oauth.js` |
+| 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
+| PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
+| 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
+| 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
+
+먹이지 않은 것은 읽지 않습니다. 화면 녹화, 키 입력 기록, 메신저 자동 수집, 활동 시간 측정은 만들지 않습니다(`docs/ARCHITECTURE.md` 0절, `docs/PRIVACY.md`). 메일은 사용자가 고른 폴더의 메일 파일만 읽습니다(`docs/ARCHITECTURE.md` 4절).
+
+## 3. 신뢰 경계와 위협별 대응 표
+
+경계는 (1) 렌더러 ↔ 메인, (2) AI(OpenCode·사내 연결) ↔ 로컬 도구·개인 데이터, (3) 내 PC ↔ 사내망, (4) 개인 ↔ 팀 공유 폴더입니다.
+
+| 위협 | 막는 방법 | 남는 위험 | 근거·시험 |
+|---|---|---|---|
+| 남이 보낸 메일·문서 속 지시문(프롬프트 주입) | 메일·창·팀 글을 읽은 요청은 오염(tainted)으로 표시되고, 기억·완료 같은 조용한 변경 도구도 승인을 받습니다 | 읽기 결과는 승인 없이 AI에 전달되므로 답변 내용은 영향을 받을 수 있습니다 | `app/main/agent/turn.js`, `app/main/agent/gate.js`, `tests/approval.test.js` |
+| AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인. OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식) | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `tests/approval.test.js` |
+| 승인한 것과 다른 것이 실행됨 | 카드에 보인 인자를 얼려(freeze) 그대로 실행하고, 미리보기가 묶은 대상(창 번호·실제 경로·연결 지문)이 실행 순간과 다르면 멈춥니다 | 읽기(read) 도구는 이 묶음 검사 대상이 아닙니다 | `app/main/agent/gate.js`, `app/main/integrations/index.js`, `app/main/computer/index.js`, `tests/approval.test.js` |
+| 다른 웹 페이지·프로그램이 로컬 도구 서버 호출 | 서버는 127.0.0.1에만 열리고, 앱 실행 때마다 새로 만든 암호표(Bearer, 상수시간 비교)를 가진 상대만 통과. Origin 헤더가 있거나 Host가 다르면 403, 암호가 다르면 401 | 같은 PC에서 같은 계정으로 도는 악성 프로그램은 이 길을 쓰지 않고 개인 데이터 파일을 직접 읽을 수 있습니다(앱이 막을 수 있는 범위가 아닙니다) | `app/main/opencode/mcpServer.js`, `app/main/opencode/server.js`, `specs/network.json` |
+| 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 사용자가 대화에 직접 적은 키는 앱이 걷어내지 못합니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `tests/log-mask.test.js` |
+| 허용하지 않은 외부 AI 사용 | OpenCode는 정책 `opencode.allowedProviders`에 없는 제공자면 시작하지 않습니다. 정책 파일이 깨지면 AI를 끄는 안전 실패(fail-closed)로 동작합니다. 직접 API는 설정 주소와 출처(origin)가 같은 요청만 나갑니다 | 사내 OpenCode 계정으로 쓸 수 있는 제공자가 많으면 목록을 정책으로 미리 좁혀야 합니다 | `app/main/opencode/settings.js`, `app/main/main.js`, `app/main/netGuard.js`, `specs/policy.schema.json` |
+| 가짜 연결 주소·리다이렉트 | 나가는 요청은 redirect를 따라가지 않고(에러) 자격 증명을 붙이지 않습니다. 연결·로그인 주소는 정책 `connections.allowedHosts`와 대조하고, 인증 서버가 연결과 다른 주소면 주소를 보여 동의를 받습니다. 토큰을 실어 보내는 주소는 https만 허용합니다(내 PC 제외) | 사내 DNS·프록시가 가로채는 경우는 앱이 확인하지 못합니다(https 인증서에 의존) | `app/main/netGuard.js`, `app/main/integrations/httpApi.js`, `app/main/integrations/oauth.js`, `app/main/integrations/format.js`, `app/main/integrations/login.js`, `app/main/integrations/oauthConfig.js`, `tests/integrations-oauth.test.js` |
+| 팀 폴더의 조작된 파일 | 이슈·지식은 정해진 필드만 읽고 깨진 파일은 건너뛰고 개수만 표시합니다. 팀 글을 읽은 요청은 오염 표시가 붙고, 공유 직전에 정규화와 가림을 다시 합니다 | 팀 폴더에 쓸 수 있는 사람은 가짜 이슈·지식을 올릴 수 있습니다. 폴더 권한 통제가 필요합니다 | `app/main/team/schema.js`, `app/main/team/store.js`, `app/main/team/redact.js`, `app/main/agent/turn.js`, `tests/team-schema.test.js` |
+| 배포본 변조 | 설치·업데이트·되돌리기가 `manifest.json`의 파일별 SHA-256으로 빠짐·덜 복사·변조를 검사합니다. 검사를 통과한 복사본으로만 교체하고 실패하면 기존 버전을 남깁니다 | 팀이 직접 고치는 `policy.json`·`connections.json`은 무결성 검사에서 제외됩니다. 배포 폴더 쓰기 권한 통제가 필요합니다. 코드 서명은 선택입니다 | `app/main/install.js`, `docs/DEPLOY.md` 2절, `tests/install-safety.test.js` |
+| 화면 코드의 스크립트 삽입 | 창은 contextIsolation·sandbox를 켜고 nodeIntegration을 끄며 페이지 이동·새 창·웹뷰를 차단합니다. 렌더러 세션은 로컬 주소만 허용하고 권한 요청을 전부 거절합니다. 모든 화면 HTML에 `default-src 'none'` CSP가 있고 인라인 스크립트·innerHTML·eval을 금지합니다 | 확인하지 못함 | `app/main/windows.js`, `app/main/main.js`, `tests/rules.test.js` |
+
+## 4. 권한 표 (도구 위험 분류)
+
+도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 25개(공통 23 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
+
+| 분류 | 승인 시점 | 개수 | 예 |
+|---|---|---|---|
+| read | 없음 | 11 | 먹은 자료 찾기, 할 일 보기, 팀 이슈 보기 |
+| personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 5 | 할 일 추가, 기억 저장, 업무 절차 저장 |
+| sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 4 | 클립보드 읽기, 지금 창 글자, 파일 읽기 |
+| write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
+| external | 항상 매번 | 2 | 팀 지식 공유, 팀 이슈 공유 |
+| control | 항상 매번 | 1 | PC 도와주기(클릭·입력·앱 열기) |
+
+동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 읽은 뒤 확인, write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
+
+승인 장치의 작동 원칙(`app/main/agent/gate.js`):
+
+- 승인 카드에 실제 실행될 인자를 그대로 보여 줍니다. 카드에 보인 인자는 얼려서(freeze) 실행에 쓰입니다.
+- 10분 동안 답이 없으면 안 하는 쪽으로 닫고, 대화를 멈추면 승인도 취소됩니다.
+- "이번 대화 동안" 허용은 sensitive 분류에서만 가능하고, 화면이 잘못 보내는 값으로는 위험한 일을 통째로 허용할 수 없습니다.
+- 도구는 기능(capabilities) 단위로 끌 수 있고, 클립보드·창·파일·PC 조작은 기본 꺼짐입니다(`specs/policy.schema.json`).
+- PC 조작은 `off`가 기본이며 안내-only·앱 열기까지·직접 조작의 단계 모드가 있고, 입력 직전에 승인한 창인지 다시 확인합니다(`app/main/computer/index.js`, `app/main/computer/modes.js`).
+
+## 5. 저장과 삭제
+
+개인 데이터는 `<APPDATA>\CEmong` 아래에 있습니다(`specs/storage.json`). "내 데이터 전부 삭제"의 범위는 다음과 같습니다.
+
+| 항목 | 내용 | 삭제 |
+|---|---|---|
+| `cemong.db` | 대화, 먹인 자료, 기억, 할 일, 상태 값(표 7개) | 행을 비움 |
+| `key.bin` | 직접 연결 AI의 암호화된 키 | 지움 |
+| `key.bin.connections`(.tmp·.broken 포함) | 연결·로그인 비밀값 | 지움 |
+| `logs/` | 가림 처리된 날짜별 진단 로그 | 지움 |
+| `backups/`, 깨진 DB 사본, 복원 임시 파일 | SQLite 백업·조사용 복사본 | 지움 |
+| `settings.json.bak`, `settings.json.broken-*` | 설정 사본 | 지움 |
+| `engine-state.json` | OpenCode 세션 ID 목록 | OpenCode 기록에서도 세션 삭제 시도(보장하지 않음) |
+| `settings.json` | 사용자 설정, 개인 연결 동의 | 남김 |
+| `connections.json`(개인) | 개인 REST·MCP 연결 정의 | 남김 |
+| `settings.json.tmp` 등 | 설정 교체용 임시 파일 | 남김 |
+| `cemong.db-wal`, `cemong.db-shm` | SQLite 변경 기록·공유 메모리 | 남김 |
+| `opencode/` | OpenCode 실행 작업 폴더 | 남김 |
+| `doctor-report.txt`, Electron 프로필 캐시 | 진단 보고서, 실행 캐시 | 남김 |
+
+암호화와 보관:
+
+- 키·비밀·토큰은 Windows 계정 암호화(DPAPI, safeStorage)로 저장합니다. 파일을 복사해 가도 다른 PC·다른 계정에서는 풀리지 않고, 암호화를 못 쓰는 PC에서는 저장 자체를 거부합니다(`app/main/secrets.js`).
+- `cemong.db`는 별도 암호화 없이 Windows 계정 폴더 권한으로 보호됩니다(`docs/PRIVACY.md`). 디스크 암호화가 전제입니다.
+- 로그는 대화·자료 본문·프롬프트·도구 인자·비밀값을 남기지 않고 7일 뒤 자동 삭제합니다(`app/main/log.js`).
+
+전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `releases/`), 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`).
+
+## 6. 회사가 잠글 수 있는 설정
+
+`policy.json`의 `locked`에 넣으면 사용자가 바꾸지 못합니다(`specs/policy.schema.json`). 작성 예시는 `policy.example.json`을 봅니다.
+
+| 항목 | 권장값 | 이유 |
+|---|---|---|
+| `opencode.allowedProviders` | `["사내-제공자-ID"]` | 허용된 AI 제공자만 시작(`app/main/opencode/settings.js`) |
+| `engine.kind` | `"opencode"` | 직접 API 연결을 쓰지 못하게(`specs/policy.schema.json`) |
+| `llm.baseUrl` | `https://llm.example.internal/v1` | 직접 연결을 남겨 두는 경우 주소 고정(`app/main/netGuard.js`) |
+| `computer.mode` | `"off"` | PC 조작 잠금(`app/main/computer/index.js`) |
+| `computer.urlHosts` | `["portal.example.internal"]` | PC 도구로 열 주소 한정(`app/main/computer/modes.js`) |
+| `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
+| `connections.allowedHosts` | `["api.example.internal", "mcp.example.internal"]` | 연결·로그인 주소 고정(`app/main/integrations/format.js`) |
+| `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
+| `opencode.maxCallsPerMinute` | 예: `6` | 분당 AI 호출 상한(넘으면 60초 기다림, `app/main/opencode/pacer.js`, `app/main/opencode/engine.js`) |
+| `team.dir` | `\\share.example.internal\ce-team` | 팀 폴더 고정(`specs/policy.schema.json`) |
+| `redactPatterns` | 사내 식별자 정규식 | 로그·공유에 추가 가림(`app/main/log.js`, `app/main/team/redact.js`) |
+
+## 7. 아직 안 된 것 / 회사가 정해야 할 것
+
+- **코드 서명**: 기본 배포본은 서명되지 않은 exe입니다. 서명이 필요하면 배포 때 `CEMONG_SIGN_CMD`로 선택 적용합니다(`docs/DEPLOY.md` 2절). 무서명 실행 허용 여부는 회사 정책입니다.
+- **Windows 통합 인증(Kerberos/NTLM) 미지원**: 직접 API·연결은 API 키 또는 OAuth(Bearer)만 씁니다(`app/main/integrations/httpApi.js`, `app/main/integrations/oauth.js`). 사내 인증서·프록시는 Electron `net.fetch`가 Windows 저장소를 따릅니다(`docs/ARCHITECTURE.md` 6절).
+- **사내 실제 환경 미시험**: 확인한 OpenCode는 1.19.6, 2.2.7, 2.3.2 세 버전이고 사내 배포판은 확인하지 못했습니다(`specs/opencode.json`, `docs/ARCHITECTURE.md` 6절). 실제 회사 PC 점검 목록은 `docs/CHECKLIST.md`에 있습니다.
+- **다른 프로그램의 사내 OpenCode 사용**: CE몽은 사용자가 켜 둔 OpenCode와 별개 프로세스로 띄우지만(`docs/ARCHITECTURE.md` 6절), 사내 OpenCode를 다른 프로그램이 불러 써도 되는지는 담당 부서 확인이 필요합니다(`docs/CHECKLIST.md`).
+- **사용 기록 중앙 수집 없음**: 로그는 개인 PC에만 있고 7일 뒤 지워집니다(`app/main/log.js`). 감사 기록이 필요하면 별도 절차를 정해야 합니다.
+- **개인 DB 암호화 없음**: `cemong.db`는 Windows 계정 권한으로만 보호됩니다(`docs/PRIVACY.md`). 노트북 분실 등에는 디스크 암호화가 전제여야 합니다.
+- **팀 폴더 권한**: "본인 것만 수정"은 앱의 규칙입니다. 확실히 막으려면 공유 폴더 권한을 사람별로 설정해야 합니다(`docs/PRIVACY.md`).
+- **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
+- **OAuth 자동 등록**: 인증 서버가 자동 등록을 받으면 앱이 스스로 등록합니다(PKCE S256 필수). clientId 사전 등록이 필요한 정책이면 연결 파일에 clientId를 적습니다(`app/main/integrations/oauth.js`, `connections.example.json`).
+- **PC 조작의 알려진 한계**: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가리지 못해 거절합니다. 암호칸 안쪽은 읽지 않습니다(`docs/ARCHITECTURE.md` 11절, `app/main/computer/elements.ps1`).
+
+## 8. 보안 담당자 확인 목록
+
+- [ ] **배포본 무결성**: `install.cmd`가 설치 중 `manifest.json`의 파일별 SHA-256으로 빠짐·덜 복사·변조를 검사하고 실패하면 설치를 멈춥니다. 확인: 배포 폴더와 설치 폴더(`%LOCALAPPDATA%\Programs\CEmong`)의 `manifest.json`이 같은지(`app/main/install.js`, `tests/install-safety.test.js`).
+- [ ] **정책 고정**: `%LOCALAPPDATA%\Programs\CEmong\policy.json`의 `locked`에 6절 표 항목이 들어 있는지(`specs/policy.schema.json`, `policy.example.json`).
+- [ ] **나가는 통신**: 프록시·방화벽 기록에서 `CEmong.exe`와 OpenCode 실행 파일이 허용 주소 외로 나가는지(`specs/network.json`, `app/main/main.js`).
+- [ ] **로컬 포트**: 앱 사용 중 `netstat -ano`로 127.0.0.1 대역 포트만 여는지(`specs/network.json`).
+- [ ] **연결 파일에 비밀 없음**: `connections.json`을 열어 값 자리에 `{secret}` 표기만 있는지(`app/main/integrations/schema.js`, `connections.example.json`).
+- [ ] **키 암호화**: `%APPDATA%\CEmong\key.bin*` 파일이 존재하고, 암호화 저장을 못 쓰는 PC에서는 키 저장이 거부되는지(`app/main/secrets.js`).
+- [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
+- [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).
+- [ ] **전체 삭제**: 설정 → "내 데이터 전부 삭제" 뒤 `cemong.db` 행이 비고 `logs/`가 비었는지(`specs/storage.json`).
+- [ ] **설치·제거 권한**: 관리자 권한 없이 `install.cmd`가 설치되는지, 제거 후 시스템 폴더·레지스트리에 남는 것이 없는지(`app/main/install.js`, `docs/DEPLOY.md` 6절).
+- [ ] **OpenCode 버전**: 설정 → 진단 결과의 OpenCode 버전이 `specs/opencode.json` 목록에 있는지(`app/main/diagnose.js`).
