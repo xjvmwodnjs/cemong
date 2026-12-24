@@ -2,6 +2,7 @@
 // 장부를 파일로 내보낸다: 엑셀, CSV, 마크다운, JSONL. 이미 개인정보를 뺀 글만 들어 있고, 숨겨진 기록은 넣지 않는다.
 const { STAGES, KINDS } = require('./schema');
 const { TONES } = require('./track');
+const { localMinute } = require('../localTime');
 const { writeXlsx } = require('./xlsx');
 
 const FORMATS = { xlsx: { label: '엑셀', ext: 'xlsx' }, csv: { label: 'CSV', ext: 'csv' }, md: { label: '글(마크다운)', ext: 'md' }, jsonl: { label: '줄 단위 JSON', ext: 'jsonl' } };
@@ -24,7 +25,7 @@ function tables(list) {
     { name: '열린 일', columns: [col('기한', 12, 'date'), col('과제', 26), col('종류', 9), col('제목', 44), col('내용', 70), col('남긴 날', 12, 'date')],
       rows: records.filter(({ r }) => r.status === 'open').sort((a, b) => (a.r.due || '9999').localeCompare(b.r.due || '9999')).map(({ card, r }) => [r.due, card.name, KINDS[r.kind].label, r.title, r.text === r.title ? '' : r.text, r.day]) },
     { name: '바뀐 내역', columns: [col('언제', 18), col('과제', 26), col('무엇', 40), col('어떻게', 60), col('한 사람', 14)],
-      rows: list.flatMap(({ card, history }) => history.map((h) => [h.at.replace('T', ' ').slice(0, 16), card.name, h.title, h.text, h.by])) }
+      rows: list.flatMap(({ card, history }) => history.map((h) => [localMinute(h.at), card.name, h.title, h.text, h.by])) }
   ];
 }
 const csvCell = (v) => { const s = plain(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

@@ -258,7 +258,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
         else changed.push(name);
       }
       const info = from.info && !await storage.readInfo() ? from.info : '';
-      const lines = [`사본 ${from.at.slice(0, 10)}: 그대로인 파일 ${same}개, 되살릴 파일 ${todo.length}개${info ? ', 팀 설정' : ''}`, ...some(todo.map((t) => `  + ${t.name} (${t.at ? '뒤가 잘림' : '없어짐'})`)),
+      const lines = [`사본 ${dayKey(new Date(from.at))}: 그대로인 파일 ${same}개, 되살릴 파일 ${todo.length}개${info ? ', 팀 설정' : ''}`, ...some(todo.map((t) => `  + ${t.name} (${t.at ? '뒤가 잘림' : '없어짐'})`)),
         ...(changed.length ? [`내용이 달라진 파일 ${changed.length}개는 그대로 둬. 누군가 지운 내용이 사본에서 되살아나지 않게 하려는 거야.`] : [])];
       if (!todo.length && !info) return done([...lines, '되살릴 것이 없어.']);
       if (!yes) return done([...lines, YES]);

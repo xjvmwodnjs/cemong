@@ -26,7 +26,7 @@ const STATUS_LABEL = { open: "진행 중", waiting: "답 기다림", closed: "�
 const SEV_LABEL = { high: "높음", mid: "중간", low: "낮음" };
 const statusBadge = (s) => el("span", "badge st-" + s, STATUS_LABEL[s] || s);
 const sevBadge = (s) => el("span", "badge sev-" + s, SEV_LABEL[s] || s);
-const fmtDay = (iso) => (iso ? String(iso).slice(0, 10) : "—");
+const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString("sv-SE") : "—"); // 세계 표준시로 저장된 때를 이곳 날짜(2026-12-24)로
 function fail(r) { // API 실패 문구: 뭐가 안 됐고 어떻게 하면 되는지
   return (r && r.error) || "알 수 없는 이유로 안 됐어. 다시 한 번 눌러 줄래?";
 }

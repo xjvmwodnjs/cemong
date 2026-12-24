@@ -1,6 +1,7 @@
 'use strict';
 
 const { redact } = require('../team/redact');
+const { localDay } = require('../localTime');
 const { clean } = require('../privacy/clean');
 const { isPrivate } = require('../privacy/intake');
 
@@ -73,7 +74,7 @@ function formatMemory(item) {
   if (item.kind === 'preference') return `[취향] ${item.text}`;
   if (item.kind === 'style') return `[스타일] ${item.text}`;
   if (item.kind === 'skill') return `[절차: ${item.title}] ${item.text}`;
-  if (item.kind === 'work') return `[이력 ${String(item.createdAt || '').slice(0, 10)}] ${item.text}`;
+  if (item.kind === 'work') return `[이력 ${localDay(item.createdAt)}] ${item.text}`;
   return `[사실] ${item.text}`;
 }
 

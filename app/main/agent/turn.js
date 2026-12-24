@@ -3,6 +3,7 @@
 const { validateArgs } = require('./registry');
 const { createVault } = require('../privacy/vault');
 const { withoutPrivate } = require('../privacy/intake');
+const { localTimes } = require('../localTime');
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
@@ -45,7 +46,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       bus.emit(STARTED[tool.pose] || 'tool_started', { name: tool.name });
       report('running');
       const r = await tool.run(checked.args, ctx);
-      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard'].includes(tool.capability) ? withoutPrivate(r.data) : r.data };
+      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard'].includes(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
       if (r.outside === true || (result.data && (['team', 'window'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;

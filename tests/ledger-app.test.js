@@ -236,6 +236,8 @@ test('내보내기는 네 가지 모두 숨긴 기록을 빼고, 엑셀에서 �
   assert.match(made.csv.bytes.toString(), /'=1\+1/);
   for (const format of ['csv', 'md', 'jsonl']) assert.doesNotMatch(made[format].bytes.toString(), /가려진/, format);
   assert.equal(JSON.parse(made.jsonl.bytes.toString().trim()).project.id, project);
+  const [day, time] = new Date(l.project(project).createdAt).toLocaleString('sv-SE').split(' ');
+  assert.ok(files['xl/worksheets/sheet4.xml'].includes(`${day} ${time.slice(0, 5)}`), '바뀐 때는 이 PC의 시각으로 적는다');
 });
 
 test('팀에 보이는 별명에는 실명과 연락처를 쓸 수 없다', () => {

@@ -1,12 +1,12 @@
 'use strict';
 // 과제가 어디까지 왔고 무엇을 챙겨야 하는지 규칙으로 판단한다. AI를 부르지 않으며, 사람별로 세지 않는다.
 const { STAGES, KINDS } = require('./schema');
+const { localDay } = require('../localTime');
 
 const DAY = 86400000;
 const QUIET_DAYS = 10; // 새 기록이 이만큼 없으면 알려 준다
 const SOON_DAYS = 3;
 const TONES = { red: '챙겨야 함', yellow: '살펴보기', green: '순조로움', gray: '쉬는 중' };
-const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }; // 저장된 때는 세계 표준시라 이곳 날짜로 바꾼다
 const until = (day, today) => Math.round((Date.parse(day) - Date.parse(today)) / DAY);
 const quote = (title) => `'${title.length > 24 ? `${title.slice(0, 23)}…` : title}'`;
 
