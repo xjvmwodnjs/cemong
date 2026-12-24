@@ -10,6 +10,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② 예비 직접 연결의 사내 AI 주소 하나, ③ 켠 사내 REST·MCP 연결, ④ 허용된 로그인 서버뿐입니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
 - **관리자 권한**: 필요 없습니다. `%LOCALAPPDATA%\Programs\CEmong` 사용자 폴더에 설치합니다. 시스템 폴더와 시스템 레지스트리는 건드리지 않고, 사용자가 자동 시작을 켠 때만 내 계정의 로그인 항목 1개를 씁니다(`app/main/install.js`, `docs/DEPLOY.md` 6절).
 - **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 개발용 가짜 서버는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
+- **과제 저장 서버(고른 팀만)**: 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켭니다. 팀원에게 나눠주는 앱에는 들어가지 않습니다. 로그인 없이, 또는 암호화 없이 다른 PC에 여는 설정이면 켜지지 않고, 자기 파일에만 쓸 수 있으며, 요청 내용과 로그인 이름을 로그에 남기지 않습니다(`docs/SERVER.md`, `server/config.js`, `server/people.js`, `tests/server.test.js`).
 - **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작은 사람 승인 카드를 통과합니다. 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
 - **비밀값**: API 키·연결 비밀·로그인 토큰은 Windows 계정 암호화(DPAPI)로 저장합니다(`app/main/secrets.js`).
 

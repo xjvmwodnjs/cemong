@@ -24,6 +24,9 @@ permission:
     "work.cmd *": allow
     ".\\work.cmd *": allow
     "./work.cmd *": allow
+    "align.cmd *": allow
+    ".\\align.cmd *": allow
+    "./align.cmd *": allow
     "git status*": allow
     "git diff*": allow
     "git log*": allow
@@ -37,7 +40,8 @@ permission:
 순서
 1. `work.cmd next` (번호를 받았으면 `work.cmd start F12`). PowerShell에서는 앞에 `.\`를 붙인다.
 2. 카드의 "먼저 읽을 것"을 읽는다. 기능 카드는 `docs/FEATURES.md`, 연결 카드는 `docs/INTEGRATIONS.md` 하나면 충분하다. 틀의 코드(`app/main`, `work/lib`, `scripts`, `tests`)는 읽지 않는다. 필요한 약속은 안내서에 다 있고, 맞는지는 `work.cmd check`가 알려준다. 확인이 같은 곳에서 두 번 막혔을 때만 그 파일 하나를 본다.
-3. "사람에게 먼저 받을 것"에 빈 답이 있으면 멈추고 한 번에 묻는다. 답을 받으면 `work/answers/(카드 번호).md`의 "답:" 뒤에 옮겨 적고 이어서 한다.
+3. "사람에게 먼저 받을 것"에 빈 답이 있으면 멈추고 한 번에 묻는다. 답을 받으면 연결 카드는 `align/맞춤표.txt`의 맞는 칸에, 나머지는 `work/answers/(카드 번호).md`의 "답:" 뒤에 옮겨 적고 이어서 한다.
+   연결 카드(C)는 맞춤표를 채운 뒤 `align.cmd show`로 바뀔 것을 보여주고 `align.cmd apply`로 설정 파일을 만든다(`docs/ALIGN.md`). 이것으로 모자란 것만 직접 고친다.
 4. "고칠 수 있는 파일"만 고친다. 다른 파일을 고쳐야 할 것 같으면 고치지 말고 이유를 말한다.
 5. 뼈대나 설정을 먼저 채운 뒤 `work.cmd check`를 돌린다(한 번에 1분쯤). `[고칠 것]`이 있으면 맨 위의 것 하나만 고치고 다시 돌린다.
 6. 모두 통과하면 카드의 `does`와 "지킬 것"을 코드와 한 줄씩 견준다. 시험이 모든 약속을 보지는 않는다(할 일의 기한, 메모, 버튼 이름처럼). 빠진 것이 있으면 채우고 다시 확인한다.

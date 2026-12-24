@@ -15,11 +15,17 @@ permission:
     "work\\cards\\N*": allow
     "work/answers/*": allow
     "work\\answers\\*": allow
+    "align/*": allow
+    "align\\*": allow
   bash:
     "*": ask
     "work.cmd *": allow
     ".\\work.cmd *": allow
     "./work.cmd *": allow
+    "align.cmd show": allow
+    ".\\align.cmd show": allow
+    "align.cmd ask": allow
+    ".\\align.cmd ask": allow
   webfetch: deny
   websearch: deny
   external_directory: ask

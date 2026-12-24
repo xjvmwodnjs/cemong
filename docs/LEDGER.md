@@ -137,7 +137,9 @@
 
 ## 8. 사내 서버에 두기
 
-사람별 권한, 접속 기록, 자동 백업이 필요하면 사내 서버가 낫습니다. 작업 카드 `C20`을 따라갑니다.
+사람별 권한, 접속 기록, 자동 백업이 필요하면 사내 서버가 낫습니다. **바로 올릴 수 있는 서버가 키트의 `server` 폴더에 들어 있습니다.** 설치할 패키지도 DB도 없고, 아래 약속과 권한을 모두 지킵니다. 올리는 법, 로그인 방식, 공유 폴더에서 옮기는 법은 `docs/SERVER.md`에 있습니다. 작업 카드는 `C20`입니다.
+
+이미 쓰는 사내 저장소에 직접 만들 때만 아래를 봅니다.
 
 - 서버가 할 일은 여섯 가지뿐입니다: 목록(`segments`), 읽기(`read`), 끝에 붙이기(`append`), 바꾸기(`replace`), 팀 설정 읽기(`info`)와 쓰기(`save_info`). 약속은 `specs/ledger-storage.json`, 가장 작은 본보기는 `scripts/fake-storage.js`입니다.
 - 서버에 꼭 부탁할 것
@@ -146,8 +148,8 @@
   3. 오류를 빈 목록으로 바꾸지 않습니다. 모두의 기록이 사라진 것처럼 보입니다.
   4. 로그인한 사람과 파일 이름의 사람 번호를 짝지어, 남의 파일에 붙이지 못하게 합니다. 바꾸기는 본인과 관리자에게만 허락합니다.
   5. 요청 내용을 서버 로그에 남기지 않습니다.
-- 주소와 로그인 방식은 `connections.json`의 `team_ledger`에, 저장하는 곳은 `policy.json`의 `defaults.ledger.store`에 `"api"`로 적습니다.
-- 공유 폴더에서 옮길 때: 모두 CE몽을 끈 뒤 `ledger.cmd backup 폴더`(옛 저장소) → 저장하는 곳을 바꾸고 `ledger.cmd check` → `ledger.cmd restore 사본폴더 --yes` → `ledger.cmd verify`. 옛 폴더는 새 서버에서 확인이 끝날 때까지 지우지 않습니다. 아직 못 보낸 기록이 있는 사람이 있는지 먼저 확인합니다(설정 → 팀 보관함의 "보낼 것").
+- 주소와 로그인 방식은 맞춤표의 [연결 팀 보관함]에 적습니다(`docs/ALIGN.md`). `connections.json`의 `team_ledger`와 `policy.json`의 `defaults.ledger.store`(`"api"`)가 만들어집니다.
+- 다른 서버로 옮길 때(키트의 서버면 `server.cmd import`): 모두 CE몽을 끈 뒤 `ledger.cmd backup 폴더`(옛 저장소) → 저장하는 곳을 바꾸고 `ledger.cmd check` → `ledger.cmd restore 사본폴더 --yes` → `ledger.cmd verify`. 옛 폴더는 새 서버에서 확인이 끝날 때까지 지우지 않습니다. 아직 못 보낸 기록이 있는 사람이 있는지 먼저 확인합니다(설정 → 팀 보관함의 "보낼 것").
 
 DB나 문서함에 직접 붙이려면 `app/main/ledger/storage/_template.js`를 복사해 일곱 함수를 채웁니다(작업 카드 `I10`). `app/main/ledger/storage/contract.js`가 합격 시험입니다.
 

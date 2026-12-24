@@ -18,6 +18,7 @@ const { runInApp } = require('../work/lib/try');
 const ROOT = path.resolve(__dirname, '..');
 const HELP = `사내 맞춤 도구
   align.cmd                     맞춤표를 만들어요. 이미 있으면 무엇이 바뀌는지 보여 줘요(파일은 그대로)
+  align.cmd show                위와 같아요. 창이 멈춰 기다리지 않아요(사내 AI가 부를 때)
   align.cmd apply               맞춤표대로 policy.json과 connections.json을 만들어요
   align.cmd apply --again=mail  손으로 고친 연결도 맞춤표 값으로 다시 만들어요
   align.cmd ask                 비어 있는 칸을 담당자에게 물어볼 글로 만들어요
@@ -145,7 +146,7 @@ function after(r, team) {
     'landing.cmd --only=files,links 로 규격과 주소를 확인해요.',
     ...(r.links.length ? [`run.cmd로 앱을 켜고 설정 → 사내 연결에서 하나씩 켜요.${secrets.length ? ` 넣을 것이 있는 연결: ${secrets.join(', ')}` : ''}`] : []),
     ...r.links.filter((l) => l.wantsSync).map((l) => (l.sync ? `앱을 끄고 work.cmd try sync:${l.entry.id} 로 ${l.entry.label}이 제대로 오는지 봐요.` : `앱을 끄고 align.cmd fit ${l.entry.id} 로 ${l.entry.label}의 칸을 맞춰요.`)),
-    ...(r.links.some((l) => l.entry.for === 'ledger') ? ['앱을 끄고 ledger.cmd check 로 과제 저장 서버가 약속을 지키는지 봐요.', ...(team['공유 폴더'] ? [`공유 폴더에 쌓아 둔 과제 기록이 있으면 옮겨요: ledger.cmd backup 사본 "--dir=${team['공유 폴더']}" 다음에 ledger.cmd restore 사본 --yes`] : [])] : []),
+    ...(r.links.some((l) => l.entry.for === 'ledger') ? ['앱을 끄고 ledger.cmd check 로 과제 저장 서버가 약속을 지키는지 봐요.', ...(team['공유 폴더'] ? [`공유 폴더에 쌓아 둔 과제 기록이 있으면 옮겨요. 키트의 서버면 서버를 끄고 server.cmd import ${team['공유 폴더']}, 다른 서버면 ledger.cmd backup 사본 "--dir=${team['공유 폴더']}" 다음에 ledger.cmd restore 사본폴더 --yes`] : [])] : []),
     ...(team['팀 이름'] || months !== undefined ? [`관리자가 될 사람이 한 번: ledger.cmd team${team['팀 이름'] ? ` "--name=${team['팀 이름'].replace(/"/g, '')}"` : ''}${months !== undefined ? ` --keep=${months}` : ''} --manager=me`] : []),
     'work.cmd list 에서 답이 채워진 카드를 봐요. 남은 일은 work.cmd next 로 이어 가요.'
   ];
@@ -243,7 +244,7 @@ async function main(argv, { root = ROOT, say = console.log, run } = {}) {
   const again = options.filter((a) => a.startsWith('--again=')).flatMap((a) => a.slice(8).split(',')).map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (options.includes('--help') || name === 'help') { say(HELP); return 0; }
   const wrong = [...options.filter((a) => !/^--again=./.test(a)), ...rest];
-  if (wrong.length || !['', 'apply', 'ask', 'api', 'mcp', 'fit', 'sheet'].includes(name)) throw new Error(`모르는 말이에요: ${wrong[0] || name}\n\n${HELP}`);
+  if (wrong.length || !['', 'show', 'apply', 'ask', 'api', 'mcp', 'fit', 'sheet'].includes(name)) throw new Error(`모르는 말이에요: ${wrong[0] || name}\n\n${HELP}`);
   if (name === 'apply') return apply(root, again, say);
   if (name === 'ask') return ask(root, say);
   if (name === 'api') return api(root, value, say);

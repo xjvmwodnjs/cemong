@@ -86,7 +86,7 @@ const coverage = {
 
 // 팀 저장소 시험은 실제 소스와 같은 폴더에 잠깐 가짜 공유 폴더를 만든다.
 // 전달받은 키트에는 git이 없을 수 있다. 그때는 만들어진 것과 각자 채우는 파일을 뺀 폴더를 훑는다.
-const generated = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers)\/|^(?:policy|connections)\.json$|^landing-report\.|^tests\/\.team-/;
+const generated = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers|align|server\/data)\/|^(?:policy|connections|policy\.new|server\/config)\.json$|^landing-report\.|^tests\/\.team-/;
 function repoList() {
   const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', windowsHide: true });
   if (git.status === 0 && git.stdout && fs.existsSync(path.join(root, '.git'))) return git.stdout.split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));
@@ -228,8 +228,8 @@ test('승인이 필요한 도구에는 미리보기와 실제 동작 시험을 �
 
 test('문서가 가리키는 코드·규격·문서 파일이 실제로 있다', () => {
   const docs = ['README.md', 'specs/README.md', ...fs.readdirSync(path.join(root, 'docs')).filter((f) => f.endsWith('.md')).map((f) => 'docs/' + f)];
-  const errors = docs.flatMap((file) => [...source(file).matchAll(/`((?:app|scripts|specs|tests|docs|eval)\/[\w./-]+\.(?:js|json|md|html|css|ps1))\b/g)]
-    .filter(([, target]) => !fs.existsSync(path.join(root, target))).map(([, target]) => file + ' · ' + target));
+  const errors = docs.flatMap((file) => [...source(file).matchAll(/`((?:app|scripts|specs|tests|docs|eval|server)\/[\w./-]+\.(?:js|json|md|html|css|ps1))\b/g)]
+    .filter(([, target]) => target !== 'server/config.json' && !fs.existsSync(path.join(root, target))).map(([, target]) => file + ' · ' + target));
   show(errors, '옮기거나 지운 파일의 이름을 문서에서도 고쳐 줘.');
 });
 

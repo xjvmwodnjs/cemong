@@ -287,7 +287,7 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   fs.writeFileSync(path.join(fakeRoot, 'docs', 'OPENCODE_SETUP.md'), '# setup');
   fs.writeFileSync(path.join(fakeRoot, 'docs', 'PRIVACY.md'), '# privacy');
   fs.writeFileSync(path.join(fakeRoot, 'docs', 'DEPLOY.md'), '# deploy');
-  fs.writeFileSync(path.join(fakeRoot, '.gitignore'), 'node_modules/\npolicy.json\n');
+  fs.writeFileSync(path.join(fakeRoot, '.gitignore'), 'node_modules/\npolicy.json\n/align/\n/server/data/\n');
   for (const f of [
     'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
     'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
@@ -361,7 +361,7 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
     fs.mkdirSync(path.join(fakeRoot, 'eval', dir), { recursive: true });
     fs.writeFileSync(path.join(fakeRoot, 'eval', dir, 'private.json'), '{}');
   }
-  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', 'work/answers/C01.md', 'work/.snapshot/index.json', '.opencode/agents/worker.md', '.opencode/node_modules/x/y.js']) {
+  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', 'work/answers/C01.md', 'work/.snapshot/index.json', 'align.cmd', 'align/맞춤표.txt', 'server.cmd', 'server/index.js', 'server/config.json', 'server/data/people.json', '.opencode/agents/worker.md', '.opencode/node_modules/x/y.js']) {
     fs.mkdirSync(path.dirname(path.join(fakeRoot, file)), { recursive: true });
     fs.writeFileSync(path.join(fakeRoot, file), '{}');
   }
@@ -371,8 +371,9 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   assert.equal(fs.existsSync(path.join(kit2, 'eval.cmd')), true);
   assert.equal(fs.existsSync(path.join(kit2, 'eval', 'results')), false);
   assert.equal(fs.existsSync(path.join(kit2, 'eval', 'cases', 'local')), false);
-  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', '.opencode/agents/worker.md']) assert.ok(fs.existsSync(path.join(kit2, file)), file);
-  for (const file of ['work/answers', 'work/.snapshot', '.opencode/node_modules']) assert.ok(!fs.existsSync(path.join(kit2, file)), `${file}에는 개인 답이나 임시 파일이 있어 넣지 않는다`);
+  for (const file of ['work.cmd', 'work/cards/F01.json', 'work/lib/check.js', 'align.cmd', 'server.cmd', 'server/index.js', '.opencode/agents/worker.md']) assert.ok(fs.existsSync(path.join(kit2, file)), file);
+  assert.equal(fs.readFileSync(path.join(kit2, '.gitignore'), 'utf8'), 'node_modules/\n/server/data/\nruntime/\n'); // 팀 설정과 맞춤표는 사내 저장소에서 함께 관리한다
+  for (const file of ['work/answers', 'work/.snapshot', 'align', 'server/config.json', 'server/data', '.opencode/node_modules']) assert.ok(!fs.existsSync(path.join(kit2, file)), `${file}에는 개인 답이나 임시 파일이 있어 넣지 않는다`);
 
   // 6. 자기 폴더 되돌리기 스크립트에 UTF-8 코드페이지와 복원 안전장치가 포함된다.
   const script = buildSelfRollbackScript({

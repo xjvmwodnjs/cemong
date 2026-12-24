@@ -4,9 +4,9 @@
 
 ## 1. 미리 모을 값
 
-처음 연결할 때 코드를 고칠 필요는 없습니다. 아래 값만 채우면 됩니다. 모르는 값은 비워 두고 시작해도 됩니다.
+처음 연결할 때 코드를 고칠 필요는 없습니다. `align.cmd`가 만드는 **맞춤표 한 장**에 아래 값을 적으면 `policy.json`과 `connections.json`이 만들어집니다(`docs/ALIGN.md`). 모르는 값은 비워 두고 시작해도 되고, `align.cmd ask`가 담당자별로 물어볼 글을 써 줍니다.
 
-| 값 | 누구에게 묻나 | 어디에 넣나 | 확인하는 관문 |
+| 값 | 누구에게 묻나 | 만들어지는 곳 | 확인하는 관문 |
 |---|---|---|---|
 | 다른 프로그램이 사내 OpenCode를 불러 써도 되는지 | AI 운영 담당 | (승인 기록) | 사람이 확인 |
 | 쓸 모델(`제공자/모델`) | AI 운영 담당 | 앱 설정에서 고르기 → `defaults.opencode.model` | `ai` |
@@ -14,6 +14,7 @@
 | 한 사람의 분당 호출 한도 | AI 운영 담당 | `defaults.opencode.maxCallsPerMinute` | 사람이 확인 |
 | 팀 공유 폴더(`\\서버\폴더`)와 쓰기 권한 | 팀장, 파일 서버 담당 | `defaults.team.dir` | `team` |
 | 고객·분류 목록 | 팀장 | 팀 폴더의 `team.json` | `team` |
+| 팀 보관함을 사내 서버에 둘지(없어도 됨) | 사내 서버 담당 | 키트에 든 과제 저장 서버를 올림(`docs/SERVER.md`) | `ledger.cmd check` |
 | 팀 보관함 관리자 두 명과 기록 보존 기간 | 팀장 | 설정 → 팀 보관함 → 팀 전체 설정, 또는 `ledger.cmd team` (`docs/LEDGER.md`) | `ledger.cmd status` |
 | 쓰던 과제 목록(CSV, 없어도 됨) | 과제 담당 | `ledger.cmd import 파일.csv` | `ledger.cmd status` |
 | 저장한 메일 파일의 확장자 | 쓰는 사람 | `defaults.mail.extensions` | 사람이 확인 |
@@ -22,7 +23,7 @@
 | 가려야 할 코드 모양(과제 번호 등) | 보안 담당 | `redactPatterns` | `files` |
 | 실행 파일 서명 방법 | 보안 담당 | 환경 변수 `CEMONG_SIGN_CMD` (`docs/DEPLOY.md` 2절) | 사람이 확인 |
 
-`defaults`, `locked`, `redactPatterns`는 모두 `policy.json`의 칸입니다. 키, 비밀번호, 토큰은 어떤 파일에도 적지 않습니다. 연결에 필요한 비밀값은 각자 설정 화면의 비밀 칸에 넣습니다. 파일 형식은 `specs/policy.schema.json`과 `specs/connections.schema.json`에 있습니다.
+`defaults`, `locked`, `redactPatterns`는 모두 `policy.json`의 칸이고 맞춤표가 채워 줍니다. 키, 비밀번호, 토큰은 맞춤표를 비롯해 어떤 파일에도 적지 않습니다. 연결에 필요한 비밀값은 각자 설정 화면의 비밀 칸에 넣습니다. 파일 형식은 `specs/policy.schema.json`과 `specs/connections.schema.json`에 있습니다.
 
 ## 2. 첫날 순서
 
@@ -33,15 +34,17 @@
 | 3 | `landing.cmd`: AI를 부르지 않고 전부 점검합니다 | "막힌 곳 없음"이거나, 다음 할 일이 한 줄로 나옴 |
 | 4 | OpenCode에 로그인하고 `run.cmd` → 친구 고르기 → 모델 고르기 → **연결 확인** (`docs/OPENCODE_SETUP.md`) | "연결 잘 됐어!" |
 | 5 | `landing.cmd --ai`: 사내 AI로 대화, 도구, 이어 묻기, 멈추기를 확인합니다. AI를 5~8번 부릅니다 | "사내 AI" 항목이 모두 정상 |
-| 6 | 앱의 설정에서 팀 공유 폴더를 고르고, 팀 보관함에 과제를 하나 만들어 기록을 남겨 봅니다 (`docs/LEDGER.md` 4절) | `landing.cmd --only=team`과 `ledger.cmd check` 정상 |
-| 7 | 연결할 시스템이 있으면 `connections.example.json`을 보고 `connections.json`에 하나만 적습니다 (`docs/INTEGRATIONS.md`) | `landing.cmd --only=files,links` 정상, 설정 → 사내 연결 → **연결 확인**에 도구 개수가 나옴 |
-| 8 | `landing.cmd --export-policy`: 지금 이 PC의 설정으로 팀용 `policy.json`을 만듭니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다 | `landing.cmd --only=files` 정상 |
+| 6 | `align.cmd`로 맞춤표를 만들어 아는 칸을 채우고 `align.cmd apply` (`docs/ALIGN.md`). 모르는 칸은 `align.cmd ask`로 물어봅니다 | `landing.cmd --only=files` 정상 |
+| 7 | 앱을 다시 켜고 팀 보관함에 과제를 하나 만들어 기록을 남겨 봅니다 (`docs/LEDGER.md` 4절) | `landing.cmd --only=team`과 `ledger.cmd check` 정상 |
+| 8 | 연결할 시스템이 있으면 맞춤표에 **하나만** 적고 다시 `align.cmd apply`. 문서 파일이 있으면 도구도 저절로 만들어집니다 | `landing.cmd --only=files,links` 정상, 설정 → 사내 연결 → **연결 확인**에 도구 개수가 나옴 |
 | 9 | `eval.cmd`: 질문 35개로 사내 기준 점수를 잡습니다. AI를 45번쯤 부르니 한가한 때 합니다 | 35개 중 28개 이상 |
 | 10 | `landing.cmd --ai`를 한 번 더 돌리고, `landing-report.md` 아래쪽 "사람이 확인할 일"에 이름과 날짜를 적습니다 | 빈칸이 없음 |
 
 여기까지 되면 `build.cmd`로 배포본을 만들어 2~3명에게 먼저 나눠줍니다. 그다음은 `docs/DEPLOY.md`를 따라갑니다.
 
-이미 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `policy.json`과 `connections.json`만 옮깁니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 코드를 고쳤다면 새 폴더에 바로 덮지 말고 고친 부분을 비교해 옮깁니다.
+맞춤표 대신 앱에서 고른 설정을 그대로 팀에 나눠주고 싶으면 `landing.cmd --export-policy`로 `policy.json`을 만들 수도 있습니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다.
+
+이미 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`만 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 코드를 고쳤다면 새 폴더에 바로 덮지 말고 고친 부분을 비교해 옮깁니다.
 
 ## 3. 관문 읽는 법
 
@@ -78,7 +81,7 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 | 하고 싶은 것 | 입력 |
 |---|---|
 | 지금 상태 보기 | `/cards` |
-| 나만 아는 값 알려주기 | `/answers` |
+| 나만 아는 값 알려주기(맞춤표에 적힘) | `/answers` |
 | 다음 일 맡기기 | `/next` |
 | 사내 시스템 연결 | `/connect C04` |
 | 새로 만들고 싶은 것 | `/idea (하고 싶은 것)` |
@@ -92,7 +95,9 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 
 ## 6. 더 볼 문서
 
+- 맞추는 사람: `docs/ALIGN.md`, 연결을 더 깊이 보려면 `docs/INTEGRATIONS.md`
 - 보안 담당: `docs/SECURITY.md`
+- 서버 담당: `docs/SERVER.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
 - 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`, `docs/LEDGER.md`
 - 이어서 개발할 사람: `docs/WORKER.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

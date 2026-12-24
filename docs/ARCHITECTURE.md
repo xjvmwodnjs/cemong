@@ -53,8 +53,10 @@ specs/               코드에서 만든 규격(JSON). work.cmd specs
 work/                작업 카드: cards/(할 일) answers/(사람의 답) accept/(시험) state.json(끝난 것) lib/(도구). 12절
 .opencode/           사내 OpenCode의 일꾼(worker, planner, reviewer)과 명령(/next /cards /answers /connect /idea /inspect)
 scripts/landing.js   사내 착륙 점검(landing.cmd)
+scripts/align.js     사내 맞춤 도구(align.cmd). align/ 폴더에 칸 정의, 맞춤표 읽기, 본보기, OpenAPI 읽기. 만드는 것은 policy.json과 connections.json뿐
 scripts/work.js      작업 카드 도구(work.cmd)
 scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
+server/              과제 저장 서버(server.cmd). 앱과 따로 돌고 앱 코드를 부르지 않는다. 약속은 specs/ledger-storage.json
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 

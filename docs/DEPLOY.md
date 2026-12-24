@@ -7,7 +7,7 @@
 ## 1. 배포본 만들기와 준비물
 
 1. 팀 정책 파일(`policy.json`)과 사내 연결 파일(`connections.json`, 선택)을 준비합니다.
-   - 잘 쓰고 있는 PC에서 `landing.cmd --export-policy`를 돌리면 `policy.json`이 만들어집니다. 직접 쓰려면 `policy.example.json`을 복사해 `opencode.allowedProviders`, `team.dir`, `opencode.maxCallsPerMinute` 등을 채웁니다.
+   - 맞춤표를 채우고 `align.cmd apply`를 하면 둘 다 만들어집니다(`docs/ALIGN.md`). 맞춤표 없이 하려면 잘 쓰고 있는 PC에서 `landing.cmd --export-policy`를 돌리면 `policy.json`이 만들어집니다. 직접 쓰려면 `policy.example.json`을 복사해 `opencode.allowedProviders`, `team.dir`, `opencode.maxCallsPerMinute` 등을 채웁니다.
    - 나눠주기 전에 `landing.cmd --only=files,links`로 오타와 안 바꾼 예시 값을 확인합니다.
    - 비밀값(API 키, 토큰, 비밀번호)은 `policy.json`이나 `connections.json`에 절대 넣지 않습니다.
 2. `build.cmd`를 실행하면 `dist\CEmong\` 배포 폴더와 `dist\latest.json`이 만들어집니다.

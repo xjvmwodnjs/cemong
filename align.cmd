@@ -7,5 +7,5 @@ if not exist "%E%" set "E=%~dp0node_modules\electron\dist\electron.exe"
 set ELECTRON_RUN_AS_NODE=1
 "%E%" scripts/align.js %*
 set "RC=%ERRORLEVEL%"
-if "%CEMONG_NO_PAUSE%"=="" pause
+if "%~1%CEMONG_NO_PAUSE%"=="" pause
 exit /b %RC%

@@ -141,10 +141,16 @@ function networkSpec() {
     { service: '장시간 시험용 AI 및 화면 점검 포트', host: listen('scripts/soak.js'), port: 0, source: 'scripts/soak.js' }
   ];
   anchors('scripts/soak.js', ['--remote-debugging-address=127.0.0.1']);
+  // 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켠다. 앱 배포본에는 들어가지 않는다.
+  const { check, DEFAULTS } = require('../server/config');
+  anchors('server/app.js', ['server.listen(config.port, config.host']);
+  const refused = (raw) => { try { check(raw); return false; } catch { return true; } };
+  if (!refused({ host: '0.0.0.0', auth: { type: 'token' } }) || !refused({ host: '0.0.0.0', plainHttp: true, auth: { type: 'none' } })) throw new Error('server/config.js가 암호화나 로그인 없이 밖으로 여는 설정을 막는지 확인해 줘.');
+  const separate = [{ service: '과제 저장 서버(사내 서버에 따로 설치)', host: DEFAULTS.host, port: DEFAULTS.port, source: 'server/app.js', note: 'host를 바꿔 다른 PC에 열려면 인증서(tls)나 앞단 https 프록시(plainHttp)와 로그인 방식(token, proxy)을 함께 적어야 켜집니다.' }];
   for (const item of [...local, ...dev]) {
     if (item.host !== '127.0.0.1') throw new Error(item.source + '에서 여는 포트는 127.0.0.1로 묶어 줘.');
   }
-  for (const file of [...files('app/main'), ...files('scripts')].filter((file) => file.endsWith('.js') && !file.includes('/specs'))) {
+  for (const file of [...files('app/main'), ...files('scripts'), ...files('server').filter((file) => file !== 'server/app.js' && file !== 'server/index.js')].filter((file) => file.endsWith('.js') && !file.includes('/specs'))) {
     const listeners = [...source(file).matchAll(/\.\s*listen\s*\(([^)\n]*)/g)];
     if (listeners.some((match) => !/^[^,]+,\s*(['"])127\.0\.0\.1\1/.test(match[1])) ||
         (listeners.length && ![...local, ...dev].some((item) => item.source === file))) {
@@ -153,7 +159,7 @@ function networkSpec() {
   }
   return {
     description: '앱의 네트워크 출구와 127.0.0.1에 여는 포트를 정리합니다.',
-    outbound, local, developmentOnly: dev,
+    outbound, local, developmentOnly: dev, separateServer: separate,
     loginHttpExceptions: ['localhost', '127.0.0.1', '[::1]'].filter((host) => secureUrl(new URL('http://' + host)))
   };
 }

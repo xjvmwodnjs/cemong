@@ -14,8 +14,10 @@
 | `run.cmd` | 진짜로 실행. 처음이면 3단계 안내가 나옴 |
 | `test.cmd` | 자동 테스트와 화면 점검 |
 | `landing.cmd` | 사내 착륙 점검. 이 PC, 사내 OpenCode, 팀 폴더, 연결이 준비됐는지 보고 다음 할 일을 알려줌 |
+| `align.cmd` | 사내 맞춤 도구. 맞춤표 한 장에 사내 값을 적으면 팀 설정과 사내 연결 파일을 만들어 줌 |
 | `work.cmd` | 작업 카드 도구. `work.cmd list`로 남은 일을 보고, 사내 AI에게 한 장씩 맡김 |
 | `ledger.cmd` | 팀 보관함(과제 기록) 관리 도구. 상태, 점검, 사본, 과제 목록 들여오기, 내보내기 |
+| `server.cmd` | (선택) 팀 보관함을 공유 폴더 대신 사내 서버에 둘 때 켜는 과제 저장 서버 |
 | `doctor.cmd` | 창 없이 PC 상태를 점검해 결과를 콘솔과 `doctor-report.txt`로 알려줌 |
 | `input-check.cmd` | (선택) 마우스·키보드 대신 눌러주기가 이 PC에서 되는지 시험용 창으로 확인 |
 | `build.cmd` | 팀원에게 나눠줄 폴더 만들기 (`dist/CEmong`) |
@@ -27,9 +29,12 @@
 1. ZIP을 푼 뒤 `demo.cmd`로 뜨는지 봅니다. 안 뜨면 `docs/CHECKLIST.md`의 "안 뜰 때".
 2. `landing.cmd`를 돌리고 "다음 할 일"을 따라갑니다. 사내 AI를 부르지 않습니다.
 3. OpenCode를 설치하고 로그인한 뒤 `run.cmd` → 안내에 따라 모델을 고르고 "연결 확인". 자세한 순서는 `docs/OPENCODE_SETUP.md`. 되면 `landing.cmd --ai`로 사내 AI까지 확인합니다.
-4. 이 폴더에서 사내 OpenCode(GLM-5.3)를 열고 `/cards`, `/answers`, `/next` 순서로 부릅니다. 맡기는 법은 `docs/WORKER.md`에 있습니다.
+4. `align.cmd`로 맞춤표를 만들어 아는 값을 채우고 `align.cmd apply`. 모르는 값은 `align.cmd ask`가 담당자에게 물어볼 글을 써 줍니다(`docs/ALIGN.md`).
+5. 이 폴더에서 사내 OpenCode(GLM-5.3)를 열고 `/cards`, `/answers`, `/next` 순서로 부릅니다. 맡기는 법은 `docs/WORKER.md`에 있습니다.
 
 ## 팀에 나눠주기
+
+맞춤표를 `align.cmd apply`까지 했으면 1번과 2번은 끝난 것입니다. 3번부터 합니다.
 
 1. 사내 공유 폴더에 팀 폴더를 만들고 `team.json`을 둡니다.
    ```json
@@ -42,8 +47,10 @@
 ## 문서
 
 - `docs/LANDING.md` 사내 착륙 안내서 (받은 사람이 가장 먼저 볼 문서)
+- `docs/ALIGN.md` 맞춤표로 사내 값에 맞추는 법
 - `docs/WORKER.md` 사내 AI에게 작업 카드를 맡기는 법 (이어서 개발할 사람이 볼 문서)
 - `docs/LEDGER.md` 팀 보관함: 과제 기록을 쌓고 따라가고 관리하는 법
+- `docs/SERVER.md` 과제 저장 서버 올리기 (서버 담당자용)
 - `docs/FEATURES.md` 비서 기능 만드는 법 (사내 AI가 읽는 설명서)
 - `docs/IDEAS.md` 다음에 만들어 볼 것
 - `docs/SECURITY.md` 보안 검토 자료 (보안 담당자용)

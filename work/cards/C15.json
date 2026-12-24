@@ -16,7 +16,7 @@
  "files": ["policy.json"],
  "read": ["docs/SECURITY.md의 PC 도와주기 절","docs/ARCHITECTURE.md의 화면 제어 절"],
  "steps": [
-  "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
+  "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd show 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
   "policy.json의 locked.computer.mode와 locked.computer.urlHosts를 답대로 적는다. 처음에는 guide를 권한다.",
   "버튼 찾기, 위치 안내, 화면 글자 읽기는 \"지금 창 글자 읽기\" 권한이 켜져 있어야 된다(기본 꺼짐). 사람에게 설정 → 볼 수 있는 것에서 켜 달라고 부탁한다. 팀 모두 처음부터 켜려면 policy.json의 defaults.capabilities.window를 true로 적는다. drive면 defaults.capabilities.computer도 필요하다.",
   "그림이나 원격 화면이라 글자가 안 잡히는 창은 \"화면 글자 읽어 줘\"라고 부탁하면 승인받은 그 창만 한 번 읽는다(Windows 내장 글자 인식). 자동으로 계속 찍는 기능은 만들지 않는다.",

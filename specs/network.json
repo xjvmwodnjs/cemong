@@ -45,5 +45,14 @@
     {"service": "착륙 점검용 가짜 AI 서버", "host": "127.0.0.1", "port": 0, "source": "scripts/landing/fake-ai.js"},
     {"service": "장시간 시험용 AI 및 화면 점검 포트", "host": "127.0.0.1", "port": 0, "source": "scripts/soak.js"}
   ],
+  "separateServer": [
+    {
+      "service": "과제 저장 서버(사내 서버에 따로 설치)",
+      "host": "127.0.0.1",
+      "port": 43200,
+      "source": "server/app.js",
+      "note": "host를 바꿔 다른 PC에 열려면 인증서(tls)나 앞단 https 프록시(plainHttp)와 로그인 방식(token, proxy)을 함께 적어야 켜집니다."
+    }
+  ],
   "loginHttpExceptions": ["localhost", "127.0.0.1", "[::1]"]
 }

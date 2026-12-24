@@ -166,6 +166,10 @@ function buildKit({
   if (fs.existsSync(path.join(root, 'work'))) copy(path.join(root, 'work'), path.join(out, 'work'), (src) => !workPrivate.has(path.normalize(src)));
   for (const d of ['agents', 'commands']) if (fs.existsSync(path.join(root, '.opencode', d))) copy(path.join(root, '.opencode', d), path.join(out, '.opencode', d));
 
+  // 과제 저장 서버. 이 PC에서 켜 본 서버의 설정과 기록은 넣지 않는다.
+  const serverPrivate = new Set(['config.json', 'data'].map((f) => path.join(root, 'server', f)));
+  if (fs.existsSync(path.join(root, 'server'))) copy(path.join(root, 'server'), path.join(out, 'server'), (src) => !serverPrivate.has(path.normalize(src)));
+
   const kitFiles = [
     'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
     'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
@@ -175,13 +179,13 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'server.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }
 
-  // 사내 저장소에서는 팀 설정과 연결 파일(비밀값 없음)도 함께 관리한다.
-  const ignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).filter((l) => l && !['policy.json', 'connections.json', '.team/'].includes(l));
+  // 사내 저장소에서는 팀 설정과 연결 파일, 맞춤표(비밀값 없음)도 함께 관리한다.
+  const ignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).filter((l) => l && !['policy.json', 'connections.json', '.team/', '/align/'].includes(l));
   fs.writeFileSync(path.join(out, '.gitignore'), `${ignore.join('\n')}\nruntime/\n`);
   fs.copyFileSync(path.join(root, 'docs', 'GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
