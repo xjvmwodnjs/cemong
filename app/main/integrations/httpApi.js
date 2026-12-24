@@ -55,7 +55,7 @@ function authHeaders(entry, secretValues) {
     return out;
   }
   const { type, header } = entry?.auth || { type: 'none' };
-  if (type === 'none') return out;
+  if (type === 'none' || type === 'windows') return out;
   const secret = lookupSecret(secretValues, type === 'header' ? header : 'Authorization');
   if (!secret) throw new ConnectionError('설정에서 이 연결의 키를 넣어줘.');
   if (type === 'basic') out.Authorization = 'Basic ' + Buffer.from(secret, 'utf8').toString('base64');
@@ -64,8 +64,12 @@ function authHeaders(entry, secretValues) {
   return out;
 }
 
+// windows 연결만 include를 쓰고, 나머지 연결과 리다이렉트는 기존 차단 규칙을 유지한다.
+const credentialsFor = (entry) => entry?.auth?.type === 'windows' ? 'include' : 'omit';
+
 async function request(fetch, url, options) {
-  const response = await fetch(url, { ...options, credentials: 'omit', redirect: 'error' });
+  const credentials = options?.credentials === 'include' ? 'include' : 'omit';
+  const response = await fetch(url, { ...options, credentials, redirect: 'error' });
   if (!response.ok) {
     response.body?.cancel().catch(() => {});
     throw httpError(response.status);
@@ -155,16 +159,17 @@ const at = (value, selector) => selector ? selector.split('.').reduce(own, value
 // test 경로가 있으면 GET으로, 없으면 baseUrl HEAD로 서버 도달 여부를 확인한다.
 async function probeApi({ fetch, entry, secret, secrets, signal, timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS }) {
   const headers = authHeaders(entry, secrets ?? secret);
+  const credentials = credentialsFor(entry);
   const timeout = AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   if (entry.test) {
     const relative = entry.test === '/' ? '' : entry.test.slice(1);
     const url = joinPath(entry.baseUrl, relative);
-    const response = await request(fetch, url.href, { method: 'GET', headers, signal: combined });
+    const response = await request(fetch, url.href, { method: 'GET', headers, credentials, signal: combined });
     await response.body?.cancel().catch(() => {});
     return { ok: true, partial: false, message: '연결됐어.' };
   }
-  const response = await fetch(entry.baseUrl, { method: 'HEAD', headers, credentials: 'omit', redirect: 'error', signal: combined });
+  const response = await fetch(entry.baseUrl, { method: 'HEAD', headers, credentials, redirect: 'error', signal: combined });
   await response.body?.cancel().catch(() => {});
   if (response.ok) return { ok: true, partial: false, message: '연결됐어.' };
   if ([400, 404, 405].includes(response.status)) {
@@ -173,7 +178,7 @@ async function probeApi({ fetch, entry, secret, secrets, signal, timeoutMs = DEF
   throw httpError(response.status);
 }
 
-async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal, timeoutMs = DEFAULT_CALL_TIMEOUT_MS }) {
+async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal, timeoutMs = DEFAULT_CALL_TIMEOUT_MS, read = tool?.risk === 'read' }) {
   const headers = authHeaders(entry, secrets ?? secret);
   const payload = fill(tool.body, args);
   const body = payload === undefined ? undefined : JSON.stringify(payload);
@@ -183,7 +188,10 @@ async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal,
   }
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await request(fetch, makeUrl(entry, tool, args), {
-    method: tool.method, headers, body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+    method: tool.method, headers, body, credentials: credentialsFor(entry), signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+  }).catch((error) => {
+    if (error?.status === 401 && !read) error.writeSent = true;
+    throw error;
   });
   const text = await readText(response);
   let value = text;

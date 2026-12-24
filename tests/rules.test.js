@@ -25,7 +25,8 @@ const electronFiles = new Set([
   'app/main/main.js', 'app/main/windows.js', 'app/main/tray.js',
   'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
   'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
-  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js'
+  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js',
+  'tests/helpers/windows-auth-probe.js'
 ]);
 
 // 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.

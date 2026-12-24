@@ -12,6 +12,7 @@ const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
 const { createIntegrations } = require('./integrations');
 const { secureUrl } = require('./integrations/oauthConfig');
+const { formatNtlmDomains } = require('./integrations/windowsAuth');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
 const { createMockClient } = require('./llm/mock');
@@ -179,6 +180,9 @@ function start() {
   const gate = createGate({ bus, send: chatEvent });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
+  // Windows 자동 로그인 전용 비저장 세션(쿠키·인증 캐시가 다음 실행에 남지 않는다).
+  const windowsSession = session.fromPartition('cemong-windows-auth');
+  windowsSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
   const integrations = createIntegrations({
     file: path.join(data, 'connections.json'),
     teamFiles: DEMO ? [] : connectionTeamFiles(),
@@ -188,9 +192,15 @@ function start() {
       return shell.openExternal(url);
     },
     fetch: (url, options) => connectionSession.fetch(url, options),
+    windowsFetch: (url, options) => windowsSession.fetch(url, options),
+    onWindowsHosts: (hosts) => {
+      windowsSession.allowNTLMCredentialsForDomains(formatNtlmDomains(hosts));
+      windowsSession.clearAuthCache?.().catch(() => {});
+    },
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
+  windowsSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowedWindows(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations });
   const baseCtx = { store, memory, knowledge, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });

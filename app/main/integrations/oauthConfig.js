@@ -7,9 +7,12 @@ const secureUrl = (url) => url.protocol === 'https:' || (url.protocol === 'http:
 const scopeToken = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/;
 
 // clientId와 범위는 공개 값이라 파일에 적고, 토큰·client secret은 암호화 저장소에만 둔다.
+const oauthKeys = ['type', 'clientId', 'scopes', 'authServer', 'pkce', 'resource', 'redirectHost'];
+const redirectHosts = ['127.0.0.1', 'localhost'];
+
 function oauthConfig(v, check, address) {
-  check(Object.keys(v).every((k) => ['type', 'clientId', 'scopes', 'authServer'].includes(k)), 'auth',
-    'oauth에는 clientId, scopes, authServer만 적어줘. 비밀값은 넣지 마');
+  check(Object.keys(v).every((k) => oauthKeys.includes(k)), 'auth',
+    'oauth에는 허용된 공개 설정만 적어줘. 비밀값은 넣지 마');
   const out = { type: 'oauth' };
   if (v.clientId !== undefined) {
     check(typeof v.clientId === 'string' && /^[\x21-\x7e]{1,200}$/.test(v.clientId), 'auth.clientId', '클라이언트 ID를 확인해 줘');
@@ -24,6 +27,20 @@ function oauthConfig(v, check, address) {
     const url = address(v.authServer, 'auth.authServer', check);
     check(secureUrl(url), 'auth.authServer', 'https 주소를 넣어줘 (http는 내 PC 주소만 돼)');
     out.authServer = url.pathname === '/' ? url.origin : url.href.replace(/\/+$/, '');
+  }
+  if (v.pkce !== undefined) {
+    check(v.pkce === 'assume', 'auth.pkce', 'pkce는 "assume"만 넣을 수 있어');
+    check(Boolean(out.authServer), 'auth.pkce', 'pkce를 assume으로 쓰려면 authServer를 직접 적어 줘');
+    out.pkce = 'assume';
+  }
+  if (v.resource !== undefined) {
+    check(v.resource === false, 'auth.resource', 'resource는 false만 넣을 수 있어');
+    check(Boolean(out.authServer), 'auth.resource', 'resource를 끄려면 authServer를 직접 적어 줘');
+    out.resource = false;
+  }
+  if (v.redirectHost !== undefined) {
+    check(redirectHosts.includes(v.redirectHost), 'auth.redirectHost', 'redirectHost는 127.0.0.1 또는 localhost만 쓸 수 있어');
+    out.redirectHost = v.redirectHost;
   }
   return out;
 }

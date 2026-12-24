@@ -24,6 +24,14 @@
       "tools": { "search": "read", "create_page": "write" }
     },
     {
+      "id": "ad_wiki",
+      "label": "사내 AD 위키",
+      "url": "https://ad-mcp.example.internal/mcp",
+      "timeoutSec": 20,
+      "auth": { "type": "windows" },
+      "tools": { "search": "read" }
+    },
+    {
       "id": "local1",
       "label": "내 PC 도구",
       "command": "C:\\tools\\server.exe",
@@ -83,6 +91,48 @@
             "required": ["id", "text"]
           },
           "confirm": "id"
+        }
+      ]
+    },
+    {
+      "id": "entra_api",
+      "label": "사내 Entra API",
+      "baseUrl": "https://entra-api.example.internal/v1",
+      "test": "/health",
+      "auth": {
+        "type": "oauth",
+        "authServer": "https://login.example.internal/tenant-id/v2.0",
+        "clientId": "cemong-api-client",
+        "scopes": ["api.read"],
+        "pkce": "assume",
+        "resource": false,
+        "redirectHost": "localhost"
+      },
+      "tools": [
+        {
+          "name": "list",
+          "description": "항목 목록을 조회한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/items",
+          "pick": "items"
+        }
+      ]
+    },
+    {
+      "id": "ad_portal",
+      "label": "사내 Windows 자동 로그인 API",
+      "baseUrl": "https://portal.example.internal/api/v1",
+      "test": "/health",
+      "auth": { "type": "windows" },
+      "tools": [
+        {
+          "name": "list",
+          "description": "공지 목록을 조회한다",
+          "risk": "read",
+          "method": "GET",
+          "path": "/notices",
+          "pick": "items"
         }
       ]
     }
