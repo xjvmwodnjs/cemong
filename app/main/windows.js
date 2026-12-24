@@ -182,7 +182,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); hideQuick(); } });
     win.on('closed', () => { quickLoaded = false; quickSource = null; open.delete('quick'); });
     win.webContents.on('did-finish-load', () => { quickLoaded = true; revealQuick(win); });
-    win.loadFile(page(file)).catch((e) => { console.error('[quick]', e.message); if (!win.isDestroyed()) win.destroy(); });
+    win.loadFile(page(file)).catch((e) => { if (!quitting) console.error('[quick]', e.message); if (!win.isDestroyed()) win.destroy(); });
     return win;
   }
   function openQuick(source) {
