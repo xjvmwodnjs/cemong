@@ -92,6 +92,12 @@ test('다른 팀원이 먼저 담은 메일은 다시 묻지 않고, 넘긴 것�
   await b.app.feed(two); await b.app.feed(three);
   assert.equal(b.app.status().basket, 2);
   b.app.forgetFeed(two.id);
+  const four = b.store.feeds.add(mail('고객A 샘플 부품', '고객A 샘플 부품 입고 일정을 다시 잡고 있습니다. 확인 중입니다.'));
+  await b.app.feed(four);
+  assert.equal(b.app.status().basket, 2);
+  b.store.feeds.remove(four.id); // 보존 기간이 지나 자료만 지워진 때
+  b.app.forgetGone();
+  assert.deepEqual(b.app.basket().list().map((x) => x.feedId), [three.id]);
   b.app.basket().skip(b.app.basket().list().map((x) => x.id));
   assert.equal(b.app.status().basket, 0);
   assert.equal(await b.app.feed(three), null, '넘긴 것은 다시 묻지 않는다');

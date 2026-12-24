@@ -89,6 +89,7 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     // 먹인 자료를 보고 담을 거리를 만든다. 실패해도 자료를 먹이는 일은 그대로 끝난다.
     async feed(feed) { try { const got = await parts().basket?.offer(feed); if (got) emit('ledger_offer', got); return got; } catch (error) { console.error('[ledger] 담을 거리', error.message); return null; } },
     forgetFeed(id) { parts().basket?.dropFeed(id); changed(); },
+    forgetGone() { try { parts().basket?.dropGone(); changed(); } catch (error) { console.error('[ledger] 담을 거리 정리', error.message); } },
     // 내 PC의 사본을 모두 지운다. 팀 저장소에 올린 기록은 그대로 남으므로, 거두려면 먼저 eraseMine을 쓴다.
     async wipe() {
       const old = current;

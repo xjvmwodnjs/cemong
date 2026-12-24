@@ -130,6 +130,8 @@ function createBasket({ cache, ledger, store, getConfig, getClient = () => ({ mo
     }
     return clean.length ? { ok: true, by, items: clean, removed, project: project ? { id: project.id, name: project.name } : null } : { ok: false, error: '남길 만한 내용을 찾지 못했어. 한 줄씩 직접 적어 볼래?' };
   }
-  return { offer, scan, list, take, skip, distill, count: () => list().length, dropFeed: (id) => picks.dropFeed(id) };
+  // 보존 기간이 지나 원래 자료가 지워졌으면 거기서 뽑아 둔 글도 남기지 않는다.
+  const dropGone = () => { for (const p of picks.list('new')) if (!store.feeds.get(p.feedId)) picks.dropFeed(p.feedId); };
+  return { offer, scan, list, take, skip, distill, dropGone, count: () => list().length, dropFeed: (id) => picks.dropFeed(id) };
 }
 module.exports = { createBasket, splitByRule, MAX_PARTS };

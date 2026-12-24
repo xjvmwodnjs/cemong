@@ -237,7 +237,7 @@ function start() {
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features });
   const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
-  const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => bus.emit('data', { kind: 'all' }) });
+  const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); bus.emit('data', { kind: 'all' }); } });
   const actions = {
     pushPet, chatEvent, isMock,
     quickOpen: windows.openQuick,
