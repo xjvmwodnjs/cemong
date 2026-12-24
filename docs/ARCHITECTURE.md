@@ -27,9 +27,10 @@ app/main/            Electron 메인 프로세스 (Node)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
              instant.js(AI 없이 바로 답하기) prefetch.js(물어본 자료를 미리 붙이기)
   care/      today.js(오늘 화면) focus.js(집중) growth.js(자라기) voices.js(친구마다 다른 말투) lines.js(짧은 말) services.js(묶어서 제공)
-  store/     db.js(개인 SQLite)
+  breath.js  긴 일을 나눠 하며 숨 고르기(14절)
+  store/     db.js(개인 SQLite) schema.js(표) open.js(열기·복구) backup.js keeper.js(뒤에서 확인·백업) dump.js(전체 내보내기) backupWorker.js exportWorker.js
   memory/    index.js(개인 기억 층)
-  ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기)
+  ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기) digest.js(거르기) worker.js(큰 파일은 따로)
   connectors/ index.js mailFolder.js _template.js
   features/  host.js(때 맞춰 부르기, 막기) load.js(찾아 읽기, 모양 검사) box.js(기능별 저장소) ai.js(정해진 모양의 AI 답)
              card.js(카드 모양 검사) days.js speak.js index.js(앱에 잇기) — app/features/<이름>/feature.js를 돌리는 틀
@@ -40,9 +41,9 @@ app/main/            Electron 메인 프로세스 (Node)
              rawRead.js(수집·기능이 쓰는 읽기) tryOut.js shape.js(work.cmd try: 내용 없이 모양만) format.js
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기)
-  team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
+  team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(바뀐 폴더만 읽기, 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
-  computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 ocr.ps1 openDiveAdapter.js
+  computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
              task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
   overlay.js 화면에 고리와 안내 글 띄우기
 app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md
@@ -56,6 +57,7 @@ work/                작업 카드: cards/(할 일) answers/(사람의 답) acce
 scripts/landing.js   사내 착륙 점검(landing.cmd)
 scripts/align.js     사내 맞춤 도구(align.cmd). align/ 폴더에 칸 정의, 맞춤표 읽기, 본보기, OpenAPI 읽기. 만드는 것은 policy.json과 connections.json뿐
 scripts/work.js      작업 카드 도구(work.cmd)
+scripts/speed.js     속도 재기(work.cmd speed). 무엇을 재는지는 speed/sections.js, 연습 자료는 speed/seed.js. 14절
 scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
 server/              과제 저장 서버(server.cmd). 앱과 따로 돌고 앱 코드를 부르지 않는다. 약속은 specs/ledger-storage.json
 tests/*.test.js      node:test. Electron 없이 도는 것만
@@ -78,7 +80,7 @@ store.todos.get(id) / list({status}) / update(id, patch) / remove(id) / dueForRe
 store.memories ...                                            // 직접 쓰지 말고 아래 기억 층을 쓴다
 store.chat.append({session, role, content, extra}) / list({session, limit}) / sessions() / clear(session)
 store.kv.get(key, fallback) / set(key, value)                 // JSON 값
-store.exportAll() -> object      store.wipe()      store.close()
+store.exportAll() -> object      store.exportTo(파일) -> Promise(다른 줄에서 적음)      store.wipe()      store.close()
 ```
 
 **기억 층 `memory/index.js`** — `createMemory({store})`. AI를 부르지 않습니다.
@@ -118,7 +120,7 @@ memory.list / search / get / remove
 
 - `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error}`. 지원: txt md csv tsv log json xml html, 메일(eml 및 설정한 확장자), docx/xlsx/pptx(내장 zlib로 ZIP을 풀어 본문만). 그 외는 `ok:false`와 친근한 안내 문구. 20MB 초과 거절. UTF-8이 깨지면 EUC-KR로 재시도.
 - `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 첨부는 개수만 남기고 이름과 내용은 저장하지 않음.
-- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
+- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 큰 파일과 글은 `worker.js`에서 거르므로 Promise로 답합니다. **늘 `await`합니다.** 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
 
 ## 4. 연결 `connectors/`
 
@@ -287,7 +289,7 @@ cemong.ledger.complete(글) / parse(줄) / addLine(줄) / basket() / take(items)
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
 cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload() / syncList() / setSync(id, on)
 cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,button,value,news}) / seen(id)   // 비서 기능: 목록, 오늘 화면 카드, 소식, 버튼
-cemong.app.open('chat'|'team'|'settings') / info() / exportData() / wipeData() / close() / copy(text)
+cemong.app.open('chat'|'team'|'settings') / warm(같은 이름)  // 곧 열 창을 보이지 않게 미리 만듦 / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
 cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
 ```
@@ -408,3 +410,28 @@ AI → tools/screen.js → computer/task.js(허락의 범위, 찾기, 확인) �
 - `work.cmd start`가 지금 모습을 `work/.snapshot/`에 떠 두고, `check`가 그것과 견주어 **카드에 적힌 파일만 바뀌었는지**부터 봅니다. 그다음 문법, 기능 규칙(`ctx` 밖의 통로·지금 시각·말투), 카드의 약속, 합격 시험, 규격, 전체 시험을 차례로 봅니다. 하나라도 막히면 `done`이 되지 않습니다.
 - 합격 시험은 카드에 자료로 적혀 있고 `work/lib/scenario.js`가 가짜 시계·가짜 AI로 실제 틀을 돌려 확인합니다. `tests/features.test.js`가 끝난 카드의 시험을 앱 시험에도 넣습니다.
 - `work.cmd try`는 앱을 잠깐 켜서 사내 연결의 읽기 도구를 한 번 부르고 **칸 이름과 종류만** 보여 줍니다. 내용은 나오지 않습니다.
+
+## 14. 속도
+
+기준은 하나입니다. **캐릭터와 창은 절대 멈추지 않고, 누른 것은 바로 보인다.** 본체(main)와 화면은 한 줄로 돌기 때문에, 한 곳에서 100ms를 붙잡으면 캐릭터가 그만큼 굳습니다. `work.cmd speed`가 오래 쓴 사람의 자료(자료 3,000건, 팀 이슈 5,000건, 과제 기록 18,000줄)를 임시로 만들어 기능마다 걸린 시간과 **멈춘 시간**을 잽니다. AI는 부르지 않습니다.
+
+| 하는 일 | 어떻게 빠르게 하나 | 어디 |
+|---|---|---|
+| 켜기 | 캐릭터 창을 먼저 띄우고 자료를 엽니다. 지난번에 잘 닫은 파일이면 전체 검사를 건너뛰고, 검사와 오늘 백업은 20초 뒤 다른 줄에서 합니다 | `main.js`, `store/keeper.js` |
+| 창 열기 | 곧 열 창을 보이지 않게 미리 만듭니다. 마우스가 캐릭터에 닿으면 대화창, 단추에 닿으면 그 창. 열지 않으면 1~3분 뒤 버립니다. 절전 모드에서는 하지 않습니다 | `windows.js`의 `warm`, `cool` |
+| 첫 질문 | OpenCode가 뜨자마자 작업 폴더를 한 번 물어 준비를 끝내 둡니다. AI를 부르지 않는 읽기 주소입니다 | `opencode/server.js`의 `warm` |
+| 답이 길 때 | 다 쓴 문단은 두고 마지막 문단만 다시 그립니다 | `renderer/chat/chat-stream.js` |
+| 자료 목록·찾기 | 목록만 필요하면 `brief: true`(본문 앞 300자). 세 글자부터는 색인으로 찾습니다 | `store/db.js` |
+| 팀 폴더 | 폴더의 고친 시각이 그대로면 그 안을 읽지 않고, 읽은 것은 내 PC에 사본을 둡니다. 놓친 것이 없는지 10분마다 뒤에서 전부 확인합니다 | `team/shelf.js` |
+| 큰 파일 먹이기, 전체 내보내기, 백업 | 다른 줄(worker)에서 합니다 | `ingest/worker.js`, `store/exportWorker.js`, `store/backupWorker.js` |
+| 보관함 받기, 엑셀 내보내기 | 10ms쯤 일하고 쉬기를 되풀이합니다 | `ledger/sync.js`, `breath.js` |
+| 창 읽기, 글자 인식 | 도우미 프로그램을 켜 두고 다시 씁니다. 창 도움을 켠 사람만이고 5분 쉬면 끕니다 | `computer/windowsAdapter.js`, `stay.ps1` |
+| 진단 | 서로 기다릴 일이 없는 점검은 함께 돌립니다 | `diagnose.js` |
+
+새로 만들 때 지킬 것:
+
+- **50ms 넘게 걸릴 수 있으면 나누거나 따로 돌립니다.** 나누기는 `createBreath()`(`rest.due()`면 `await rest()`), 따로 돌리기는 `ingest/worker.js`를 본보기로 합니다. 크기가 아니라 **걸린 시간**으로 끊습니다. PC마다 빠르기가 다릅니다.
+- **기다릴 일이 여럿이면 함께 기다립니다.** 공유 폴더는 왕복이 느려서, 파일 100개를 하나씩 읽으면 100배 걸립니다. 한 번에 16개까지만 합니다.
+- **미리 하는 일은 사용자 몰래 무언가를 보거나 보내지 않습니다.** 창을 미리 만들어도 내용은 읽지 않은 것으로 두고, 도우미를 미리 켜도 창을 보지 않고, 두뇌를 데워도 AI를 부르지 않습니다.
+- **빠르게 하려고 개인정보 거르기, 승인, 저장한 뒤 다시 읽어 확인하기를 줄이지 않습니다.**
+- 새 기능을 만들면 `scripts/speed/sections.js`에 한 줄을 더하고 `work.cmd speed`로 봅니다. `work.cmd speed --save`로 고치기 전 숫자를 남겨 두면 다음에 나란히 보입니다. `tests/speed.test.js`는 작은 자료로 모든 줄이 오류 없이 도는지만 봅니다(진짜 숫자는 PC마다 다릅니다).

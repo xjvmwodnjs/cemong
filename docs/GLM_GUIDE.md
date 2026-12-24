@@ -70,6 +70,7 @@
 - 메인은 CommonJS, 화면은 일반 스크립트. 2칸 들여쓰기, 세미콜론. 파일 하나 400줄 이하.
 - `main.js windows.js tray.js ipc.js secrets.js install.js` 외에는 앱 코드에서 `electron`을 require하지 않는다. 필요한 것은 인자로 받는다. 그래야 테스트가 된다.
 - 함수 앞에는 "무엇"이 아니라 "왜"를 짧은 한국어로 적는다.
+- 본체와 화면을 50ms 넘게 붙잡지 않는다. 자료가 많아도 빨라야 한다. 목록만 필요하면 `brief: true`, 긴 일은 나누거나 따로 돌리고, 기다리는 일 여럿은 함께 기다린다(`docs/ARCHITECTURE.md` 14절). 카드 밖의 코드를 고쳤으면 `work.cmd speed`로 느려진 것이 없는지 본다. 빠르게 하려고 개인정보 거르기, 승인, 다시 읽어 확인하기를 빼지 않는다.
 - 화면에 글을 넣을 때는 `textContent`. `innerHTML` 금지. 인라인 style/script 속성 금지(CSP가 막는다).
 
 ## 말투
