@@ -366,7 +366,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
     },
   };
   // 화면과 점검이 보는 수. refuse는 사적인 자료를 아예 받지 않았을 때 센다.
-  const shield = { state: guard.state, options: guard.options, key: guard.key, refuse() { guard.refuse(); tally(); } };
+  const shield = { state: guard.state, options: guard.options, key: guard.key, count: guard.count, refuse() { guard.refuse(); tally(); } };
 
   return {
     feeds, todos, memories, chat, kv, privacy: shield, scrubbed,

@@ -27,6 +27,7 @@ function createGuard({ getOptions = () => ({}) } = {}) {
       count(listHits(hits));
       return out;
     },
+    count, // 저장소에 오기 전에 가린 것(ingest/feed.js)도 함께 센다
     key: (value) => safeKey(String(value), options()),
     refuse() { refused += 1; dirty = true; },
     load(saved) { if (!saved) return; for (const [k, n] of Object.entries(saved.removed || {})) total.set(k, (total.get(k) || 0) + n); refused += saved.refused || 0; },

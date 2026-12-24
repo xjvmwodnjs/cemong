@@ -135,6 +135,20 @@ test('말풍선: 승인 안내를 다른 말이 덮지 않고, 맡긴 알림은 
   assert.equal(bubble.get(), null);
 });
 
+test('말풍선: 개인정보를 뺐다는 말은 바로 뒤에 다른 말이 와도 보이고, 읽을 시간이 지나면 되풀이하지 않는다', () => {
+  let at = 0;
+  const timers = { setTimeout: () => 1, clearTimeout() {} };
+  const bubble = createBubble({ bus: createBus(), push() {}, timers, now: () => at });
+  bubble.notify({ text: '잘 먹었어!', note: '개인정보 3곳은 빼고 담았어.' });
+  assert.equal(bubble.get().text, '잘 먹었어! 개인정보 3곳은 빼고 담았어.');
+  at = 500;
+  bubble.say({ text: '회의 메모 같아. 정리해 줄까?' });
+  assert.equal(bubble.get().text, '개인정보 3곳은 빼고 담았어. 회의 메모 같아. 정리해 줄까?');
+  at = 9000;
+  bubble.say({ text: '다른 말' });
+  assert.equal(bubble.get().text, '다른 말');
+});
+
 test('말풍선 버튼은 어떤 자료를 묻는지 열 개까지 정확히 싣는다', () => {
   const feeds = Array.from({ length: 12 }, (_, i) => ({ id: `id-${i}` }));
   const { id, label } = askFeeds(feeds, '요약해줘 | 그리고 할 일도', '요약');

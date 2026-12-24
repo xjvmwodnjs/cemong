@@ -84,6 +84,24 @@ test('사적인 자료는 가려서 담는 것이 아니라 아예 받지 않고
   assert.doesNotMatch(JSON.stringify(store.privacy.state()), /급여|건강/);
 });
 
+test('몇 곳을 뺐는지는 먹인 자료와 대화를 모두 세고, 다시 켜도 이어진다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-count-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'c.db');
+  const total = (s) => Object.values(s.privacy.state().removed).reduce((a, b) => a + b, 0);
+  const store = openStore(file);
+  const r = createFeeder({ store }).addText({ text: DIRTY, title: '메모' });
+  assert.ok(r.removed > 0);
+  assert.equal(total(store), r.removed);
+  const vault = createVault();
+  store.chat.append({ session: 'main', role: 'user', content: vault.hide(`${SECRETS[0]} 책임에게 회신`) });
+  assert.equal(total(store), r.removed + 1);
+  store.close();
+  const again = openStore(file);
+  assert.equal(total(again), r.removed + 1);
+  again.close();
+});
+
 test('규칙이 생기기 전에 쌓인 자료는 처음 열 때 한 번 청소하고, 옛 백업도 지운다', (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, 'cemong.db');
@@ -119,7 +137,9 @@ test('AI로 나가는 글에는 번호표만 있고, 답에 온 번호표는 화
   assert.deepEqual(left(sent), []);
   assert.match(sent, /32\.5nm/);
   assert.equal(vault.reveal({ type: 'final', content: r.content }).content, `${SECRETS[0]}에게 보낼게`);
-  assert.equal(vault.reveal({ type: 'delta', content: r.content }).content, r.content);
+  // 답이 토막으로 와도, 내 말을 다른 창에 보일 때도 번호표가 화면에 나오지 않는다.
+  assert.equal(['먼저 [이', '름 1', ']에게'].map((text) => vault.reveal({ type: 'delta', text }).text).join(''), `먼저 ${SECRETS[0]}에게`);
+  assert.equal(vault.reveal({ type: 'start', text: '[이름 1]에게 보내 줘' }).text, `${SECRETS[0]}에게 보내 줘`);
   vault.clear();
   assert.equal(vault.restore('[이름 1]'), '[이름 1]', '지우면 되돌릴 수 없다');
 });

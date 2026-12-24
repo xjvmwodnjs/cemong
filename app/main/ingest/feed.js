@@ -25,6 +25,7 @@ function createFeeder({ store, bus, getConfig }) {
     const hash = fingerprint(about, body);
     const existing = store.feeds.list({ hash, limit: 1 })[0];
     if (existing) return { ok: true, feed: existing, duplicate: true };
+    store.privacy?.count?.(both.hits);
     const feed = store.feeds.add({ text: body, title: both.text.slice(0, cut), source: clean(sourceName(source), options).text, kind, meta: { ...about, hash } });
     bus?.emit('data', { kind: 'feed' }); // 메일 폴더처럼 스스로 들어온 자료도 화면 목록에 바로 보인다
     return { ok: true, feed, duplicate: false, removed: both.hits.reduce((n, h) => n + h.count, 0) };

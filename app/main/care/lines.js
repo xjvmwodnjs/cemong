@@ -31,8 +31,9 @@ function createLines({ getConfig, now = () => new Date(), random = Math.random }
       return task && (morning || at === 'early') ? `${text} "${task}"${phrase(getConfig(), lines.first[0])}` : text;
     },
     todo: () => pickReaction('todo'),
+    feed: () => pickReaction('feed'),
     // 개인정보를 뺐으면 몇 곳인지 말해 준다. 원문과 다르다는 것을 모르면 헷갈린다.
-    feed: (removed = 0) => `${pickReaction('feed')}${removed ? ` 개인정보 ${removed}곳은 빼고 담았어${isPolite(getConfig()) ? '요' : ''}.` : ''}`,
+    removed: (n = 0) => (n ? `개인정보 ${n}곳은 빼고 담았어${isPolite(getConfig()) ? '요' : ''}.` : ''),
     // 스스로 가져온 것. 사용자가 준 것이 아니므로 "읽었어"가 아니라 "왔어"라고 말한다.
     arrived: (feeds) => {
       const kinds = new Set(feeds.map((f) => f.kind));

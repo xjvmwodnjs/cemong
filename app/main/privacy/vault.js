@@ -5,12 +5,13 @@ const { clean, cleanDeep, TOKEN, HAS_MASK } = require('./clean');
 
 const KEPT = new Set(['이름', '이메일', '전화번호']); // 메일을 보낼 때처럼 사용자가 다시 써야 할 수 있는 것만
 const MAX = 2000;
-const NOTE = '(개인정보는 [이름 1], [이메일 2]처럼 가려져 있다. [나]는 사용자다. 원래 값을 추측하거나 되묻지 말고 가린 표시 그대로 쓸 것.)';
+const NOTE = '(개인정보는 [이름 1], [이메일 2]처럼 가려져 있다. [나]는 사용자다. 원래 값을 추측하거나 되묻지 말고 가린 표시 그대로 쓸 것. 번호 없는 [이름]은 저장할 때 이름을 지운 자리라 누구인지 알 수 없다. 특정 사람으로 단정하지 말고, 사람으로 가려야 답할 수 있으면 이름은 저장하지 않는다고 짧게 알릴 것.)';
 
 function createVault({ getOptions = () => ({}) } = {}) {
   const byValue = new Map();
   const byToken = new Map();
   let count = 0;
+  let tail = '';
   function token(type, value) {
     if (!KEPT.has(type)) return '';
     const key = `${type}\n${value}`;
@@ -32,8 +33,15 @@ function createVault({ getOptions = () => ({}) } = {}) {
     restoreDeep: (value) => walk(value, restore),
     // 되돌리고도 가린 표시가 남아 있나. 사내 서버로 "[이름]"이라는 글자를 그대로 보내는 일을 막는다.
     masked: (value) => HAS_MASK.test(JSON.stringify(value ?? '')),
-    // 화면에 보일 답에서만 원래 값으로 되돌린다. 저장된 대화를 다시 열면 [이름]으로 보인다.
-    reveal: (e) => (e.type === 'final' ? { ...e, content: restore(e.content) } : e),
+    // 화면으로 가는 소식에서만 원래 값으로 되돌린다. 저장된 대화를 다시 열면 [이름]으로 보인다.
+    // 답은 토막으로 오므로 번호표가 두 토막에 걸치면("[이름" + " 1]") 닫힐 때까지 붙들어 둔다.
+    reveal(e) {
+      if (e.type !== 'delta') { tail = ''; return walk(e, restore); }
+      const text = tail + (e.text || '');
+      const cut = /\[[^\]\n]{0,14}$/.exec(text)?.index ?? text.length;
+      tail = text.slice(cut);
+      return { ...e, text: restore(text.slice(0, cut)) };
+    },
     // 가린 것이 있으면 무슨 표시인지 한 줄로 알려 준다.
     hideText(text) { const safe = hide(text); return HAS_MASK.test(safe) ? `${NOTE}\n${safe}` : safe; },
     hideMessages(messages) {
@@ -42,7 +50,7 @@ function createVault({ getOptions = () => ({}) } = {}) {
       if (last >= 0 && safe.some((m) => typeof m.content === 'string' && HAS_MASK.test(m.content))) safe[last] = { ...safe[last], content: `${NOTE}\n${safe[last].content}` };
       return safe;
     },
-    clear() { byValue.clear(); byToken.clear(); }
+    clear() { byValue.clear(); byToken.clear(); tail = ''; }
   };
 }
 module.exports = { createVault, NOTE };

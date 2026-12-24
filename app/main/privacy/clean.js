@@ -4,6 +4,7 @@
 const { createHash } = require('node:crypto');
 const { RULES } = require('./rules');
 const { findNames } = require('./names');
+const { findCells } = require('./layout');
 
 const MASKS = '이름|이메일|전화번호|비밀번호|토큰|주민번호|카드번호|운전면허|여권번호|계좌번호|생년월일|주소|사번|차량번호|보험번호|메신저 아이디|내부 주소';
 const TOKEN = /\[(이름|이메일|전화번호) (\d{1,6})\]/g; // vault.js가 붙인 번호표
@@ -73,10 +74,12 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
     if (typeof p?.type !== 'string' || !p.type.trim() || typeof p.pattern !== 'string' || !p.pattern || (!team && p.everywhere !== true)) continue;
     for (const m of view.matchAll(patternOf(p.pattern) || /$^/g)) if (m[0]) mark(p.type, m.index, m[0]);
   }
+  const cells = findCells(view);
+  for (const c of cells) if (c.type !== '이름') mark(c.type, c.at, c.v);
   const mine = new Set(own.map((v) => String(v || '').trim()).filter((v) => v.length >= 2));
   const self = String(me || '').trim();
   const isMe = (v) => self.length >= 2 && (v === self || (self.length === 3 && v === self.slice(1)));
-  for (const [at, v] of findNames(view, { known: self ? [...known, self] : known, label })) if (!mine.has(v)) mark('이름', at, v);
+  for (const [at, v] of findNames(view, { known: self ? [...known, self] : known, label, cells })) if (!mine.has(v)) mark('이름', at, v);
 
   // 이름 바로 옆에 적힌 옛 날짜는 생년월일이다("김철수, 1990-07-28").
   for (const s of spans.filter((v) => v.type === '이름')) {
@@ -96,7 +99,8 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
   const letter = (key) => { if (!many) return ''; if (!letters.has(key)) letters.set(key, nextLetter(used)); return letters.get(key); };
   let out = '';
   let at = 0;
-  const keep = (part) => (token ? part : part.replace(TOKEN, (_, type, n) => (type === '이름' ? `[이름${letter(`#${n}`)}]` : `[${type}]`)));
+  // 앞에서 vault.js가 번호표로 바꿔 둔 것도 이 글에서 뺀 것으로 센다.
+  const keep = (part) => (token ? part : part.replace(TOKEN, (_, type, n) => { counts.set(type, (counts.get(type) || 0) + 1); return type === '이름' ? `[이름${letter(`#${n}`)}]` : `[${type}]`; }));
   for (const s of spans) {
     out += keep(text.slice(at, s.start));
     out += s.type === '이름' && isMe(s.value) ? '[나]' : token?.(s.type, s.value) || (s.type === '이름' ? `[이름${letter(whole(s.value))}]` : `[${s.type}]`);
