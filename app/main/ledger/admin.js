@@ -55,14 +55,15 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
       const h = cache.health();
       const info = ledger.info();
       const list = ledger.projects({ all: true });
-      const months = cache.segments().map((s) => parseName(s.name).month).sort();
+      const filled = cache.segments().filter((s) => s.size); // 저장소 확인이 비워 둔 시험 파일은 세지 않는다
+      const months = filled.map((s) => parseName(s.name).month).sort();
       const stages = Object.entries(STAGES).map(([k, label]) => [label, list.filter((p) => p.stage === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`);
       const lost = lostRecords(ledger, cache);
       return done([
         `저장소: ${storage.id === 'folder' ? '공유 폴더' : '사내 API'} · ${storage.where}`,
         `팀 이름: ${info.name || '(없음)'} · 관리자 ${info.managers.length}명 · 끝난 과제 보존 ${info.keepMonths ? `${info.keepMonths}개월` : '계속'}`,
         `과제 ${list.length}개${stages.length ? ` (${stages.join(', ')})` : ''} · 기록 ${h.records}건 · 열린 일 ${list.reduce((n, p) => n + p.open, 0)}건`,
-        `파일 ${h.files}개, ${size(h.bytes)}${months.length ? ` · ${months[0]} ~ ${months.at(-1)}` : ''}`,
+        `파일 ${filled.length}개, ${size(h.bytes)}${months.length ? ` · ${months[0]} ~ ${months.at(-1)}` : ''}`,
         h.broken || h.cut ? `살펴볼 것: 깨진 줄 ${h.broken}개, 빠지거나 바뀐 곳 ${h.cut}곳 → ledger.cmd verify` : '깨지거나 빠진 줄 없음',
         ...(h.newer ? [`더 새 버전의 CE몽이 쓴 줄 ${h.newer}개 → 이 폴더의 CE몽도 새 버전으로 바꿔 줘`] : []),
         ...(lost ? [`갈 곳 없는 기록 ${lost}건 → 과제를 만든 사람의 파일이 사라졌을 수 있어. ledger.cmd restore로 되살릴 수 있는지 봐 줘`] : [])
@@ -89,7 +90,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
     },
 
     async verify() {
-      const files = await storage.list({ from: '' });
+      const files = (await storage.list({ from: '' })).filter((f) => f.size);
       const owner = new Map();
       const bad = [];
       let lines = 0;
@@ -215,7 +216,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
 
     async backup({ dir, days = 0 }) {
       if (!dir) throw new Error('사본을 둘 폴더를 적어 줘. 예: ledger.cmd backup E:\\백업');
-      const stamp = now().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+      const stamp = `${today().replaceAll('-', '')}-${now().toTimeString().slice(0, 8).replaceAll(':', '')}`; // 이 PC의 시각
       const to = path.join(dir, `cemong-ledger-${stamp}`);
       if (path.resolve(to).toLowerCase().startsWith(`${path.resolve(String(storage.where)).toLowerCase()}${path.sep}`) && storage.id === 'folder') throw new Error('팀 폴더 안에는 사본을 두지 않아. 그 폴더가 사라지면 사본도 함께 사라져. 다른 곳을 골라 줘.');
       const files = {};

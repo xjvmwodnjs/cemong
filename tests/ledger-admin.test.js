@@ -183,7 +183,7 @@ test('사본과 되살리기: 없어지거나 잘린 것만 되살리고, 지운
   const out = tempDir(t);
   const run = admin(team);
   assert.match((await run('backup', { dir: path.join(team.dir, '사본') })).text, /팀 폴더 안에는 사본을 두지 않아/);
-  assert.match((await run('backup', { dir: out })).text, /파일 2개/);
+  assert.match((await run('backup', { dir: out })).text, /cemong-ledger-20261224-0900\d\d\n {2}파일 2개/);
   const kept = path.join(out, fs.readdirSync(out)[0]);
   assert.match((await run('restore', { dir: kept })).text, /그대로인 파일 2개, 되살릴 파일 0개/);
   const whole = team.raw();

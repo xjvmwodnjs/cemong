@@ -31,7 +31,7 @@ function friendly(error) {
   if (/CERT|TLS|SSL|SELF_SIGNED|UNABLE_TO_VERIFY|DEPTH_ZERO/i.test(code)) return '서버 인증서를 확인하지 못했어. 사내 인증서 설정을 확인해 줘.';
   if (/DNS|NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|PROXY|TUNNEL/i.test(code)) return '서버 주소나 프록시에 연결하지 못했어. 사내망 설정을 확인해 줘.';
   if (/REDIRECT/i.test(code)) return '서버가 다른 주소로 보내려고 했어. 연결 주소를 확인해 줘.';
-  if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ECONNABORTED|fetch failed/i.test(code)) return '서버에 연결하지 못했어. 주소와 서버 상태를 확인해 줘.';
+  if (/ERR_(?:CONNECTION|ADDRESS|INTERNET|NETWORK)|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ECONNABORTED|fetch failed/i.test(code)) return '서버에 연결하지 못했어. 주소와 서버 상태를 확인해 줘.';
   return '연결을 마치지 못했어. 서버 상태와 연결 설정을 확인해 줘.';
 }
 

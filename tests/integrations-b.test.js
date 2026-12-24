@@ -70,6 +70,8 @@ test('나-1·나-9 API 확인: test GET, HEAD 404/405/400 성공, 오류 구분,
   const errCert = friendly(Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('self signed'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }) }));
   const errConn = friendly(Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }));
   assert.equal(new Set([err401, err5xx, errCert, errConn]).size, 4);
+  for (const code of ['CONNECTION_REFUSED', 'CONNECTION_RESET', 'ADDRESS_UNREACHABLE', 'INTERNET_DISCONNECTED']) assert.equal(friendly(new Error(`net::ERR_${code}`)), errConn); // 앱 안의 통신은 오류 이름이 다르다
+  assert.notEqual(friendly(new Error('net::ERR_CONNECTION_TIMED_OUT')), errConn);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-api-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

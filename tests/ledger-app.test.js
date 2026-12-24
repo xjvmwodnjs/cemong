@@ -332,6 +332,8 @@ test('사내 API로 두 사람이 함께 쓰고, 이 연결은 AI에게 보이�
   secrets.value = 'test-token';
   assert.equal((await a.app.sync()).ok, true);
   assert.match([...server.files.values()].map(String).join(''), /끊긴 동안/);
+  await server.close();
+  assert.match((await a.app.sync()).error, /^서버에 연결하지 못했어/, '꺼진 서버는 우리말로 알려 준다');
 });
 
 test('화면 요청은 정해진 칸만 받고, 저장소가 없으면 모두 같은 안내로 답한다', async (t) => {
