@@ -1,0 +1,24 @@
+{
+ "kind": "connect",
+ "needs": [],
+ "id": "C15",
+ "title": "PC 도와주기 켤 곳 정하기",
+ "size": "S",
+ "order": 115,
+ "human": [
+  "CE몽이 도와줘도 되는 업무 화면은? (프로그램 이름, 사내 웹 주소)",
+  "어디까지 도와줄까? (어디를 누를지 보여주기만 guide / 승인받고 대신 누르기 drive)",
+  "마우스와 글자 입력을 대신해도 된다는 보안 담당의 답은? (누가, 언제)"
+ ],
+ "why": "자주 하는 클릭을 대신하되, 허락한 화면에서만 움직이게 한다.",
+ "result": "정해 둔 화면에서만 도와주고, 보내기·결재·삭제 버튼은 사람이 누른다.",
+ "files": ["policy.json"],
+ "read": ["docs/SECURITY.md의 PC 도와주기 절","docs/ARCHITECTURE.md의 화면 제어 절"],
+ "steps": [
+  "policy.json의 locked.computer.mode와 locked.computer.urlHosts를 답대로 적는다. 처음에는 guide를 권한다.",
+  "사람에게 부탁한다: 그 화면을 띄우고 \"지금 창에서 (버튼 이름) 어디 있어?\"라고 물어 본다."
+ ],
+ "commands": [{"name":"정책 칸이 채워졌나","args":["work/lib/expect.js","policy","locked.computer.mode"]},{"name":"정책 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": ["답을 받지 못했으면 mode를 off로 둔다."],
+ "verify": ["허락하지 않은 프로그램에서는 거절한다.","글자를 못 읽는 화면이면 \"화면 글자 읽기\"가 대신 되는지 본다."]
+}

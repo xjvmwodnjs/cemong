@@ -33,7 +33,7 @@ module.exports = {
 - 돌려주는 값은 **알림** 또는 `null`(할 말 없음). 할 말이 없으면 반드시 `null`. 방해 금지, 조용한 시간, 시간당 횟수는 틀이 지키고, 그때 못 한 말은 오늘 화면의 소식으로 남는다.
 - `ai: true`를 적어야 `ctx.ai`를 쓸 수 있다. 규칙은 **아무것도 바꾸지 못한다**(할 일 추가 등은 버튼으로). 자기 상자(`ctx.box`)에 적는 것은 된다.
 
-알림: `{ text: '말풍선에 보일 한 문장', card: 카드, buttons: [버튼 2개까지], asked: true }`. `asked: true`는 사용자가 시각까지 정해 맡긴 일에만 쓴다(조용한 시간에도 말한다).
+알림: `{ text: '말풍선에 보일 한 문장', card: 카드, buttons: [버튼 2개까지], asked: true }`. `asked: true`는 사용자가 시각까지 정해 맡긴 일에만 쓴다(조용한 시간에도 말한다). `card`를 적지 않으면 `text`와 `buttons`로 카드를 만들어 준다. `card`를 직접 적을 때는 버튼을 `card.buttons`에도 넣어야 나중에 소식에서 누를 수 있다.
 
 ### cards: 오늘 화면
 ```js
@@ -84,13 +84,16 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `await ctx.team.knowledge('낱말')` | 팀 지식 `{id,title,body}` |
 | `await ctx.read('api_mail_list', 인자)` | 사내 연결의 읽기 도구 `{ok, value, error}` |
 | `await ctx.use('files_save', 인자)` | 다른 도구를 승인 카드까지 거쳐 부른다(버튼·바꾸는 도구에서만) `{ok, verified, summary}` |
-| `await ctx.ai.json({ask, materials:[{title,text}], schema, tone})` | AI에게 정해진 모양의 답을 받는다 `{ok, value}` 또는 `{ok:false, error}`. schema는 도구의 parameters와 같은 모양 |
+| `await ctx.ai.json({ask, materials:[{title,text}], schema, tone})` | AI에게 정해진 모양의 답을 받는다 `{ok, value}` 또는 `{ok:false, error}`. schema는 도구의 parameters와 같은 모양. **빈 글이 올 수 있는 칸은 `required`에 넣지 않는다**(빈 글은 빠진 것으로 보고 한 번 더 묻는다) |
 | `await ctx.ai.text({ask, materials, tone, maxChars})` | 글 한 덩어리 `{ok, text}`. tone: `plain` 쉬운 말, `work` 업무 문서, `polite` 고객에게 보낼 존댓말 |
 | `await ctx.ai.look({ask})` | AI가 읽기 도구로 스스로 찾아보고 답한다 `{ok, text}`. 느리고 비싸서 꼭 필요할 때만 |
 | `ctx.now()` | 지금(Date). `new Date()`와 `Date.now()` 대신 쓴다 |
 | `ctx.days` | `.today()` → `'2026-12-24'`, `.key(날짜)`, `.add(3)` 오늘부터 3일 뒤, `.add(-7)`, `.until(날짜)` 며칠 남았나(지났으면 음수), `.label(날짜)` → `'12월 24일(목)'`, `.time(ISO)` → `'14:30'`, `.weekday()` 0=일 |
 | `ctx.speak('반말\|존댓말', {name:'값'})` | 지금 말투에 맞는 문장. `{name}` 자리를 채운다. **CE몽이 하는 말은 모두 이걸로** |
 | `ctx.polite` `ctx.nickname` `ctx.me` | 존댓말인지, 부를 이름(없으면 빈 글), 내 번호 |
+
+- 권한이 꺼져 있으면 읽는 함수는 오류 없이 빈 목록(한 건은 `null`)을, `ctx.read`와 `ctx.ai`는 `{ok:false, error}`를 돌려준다. 따로 `try`로 감싸지 않아도 된다.
+- 날짜만 있는 기한을 할 일에 넣을 때는 그날 아침 9시로 바꾼다: `new Date(`${기한}T09:00:00`).toISOString()`.
 
 ## 꼭 지킬 것
 

@@ -1,0 +1,26 @@
+{
+ "kind": "connect",
+ "needs": ["C04"],
+ "id": "C05",
+ "title": "새 메일 자동으로 가져오기",
+ "size": "S",
+ "order": 105,
+ "why": "메일이 저절로 들어와야 할 일 후보, 기다리는 답장, 고객별 정리 같은 비서 기능이 스스로 움직인다.",
+ "result": "사용자가 켜면 10분마다 새 메일이 자료로 들어오고, 비서 기능이 그 메일을 읽는다.",
+ "files": ["connections.json"],
+ "read": ["docs/INTEGRATIONS.md의 \"자동으로 가져오기\""],
+ "steps": [
+  "work.cmd try api_mail_list 로 목록의 모양을 보고 sync에 kind가 mail인 항목을 만든다(id는 mail).",
+  "목록에 본문이 없으면 detail에 한 건 읽기 도구를 적는다.",
+  "work.cmd try sync:mail 로 title, text, from, at 칸이 채워지는지 본다. 빈 칸이 있으면 map의 자리를 고친다.",
+  "사람에게 부탁한다: 설정 → 사내 연결에서 \"자동으로 가져오기\"를 켜고 10분 뒤 먹인 자료에 메일이 보이는지 본다."
+ ],
+ "commands": [{"name":"메일 수집이 적혔나","args":["work/lib/expect.js","sync","mail"]},{"name":"연결 파일 점검","args":["scripts/landing.js","--only=files"]}],
+ "rules": [
+  "답이나 API 문서에 없는 주소, 칸 이름, 도구 이름은 지어내지 않는다. 빠진 것은 사람에게 다시 묻는다.",
+  "이 카드에 필요한 항목만 넣고 이미 있는 항목은 지우거나 바꾸지 않는다.",
+  "바뀐 것만 받을 수 있는 API면 {since}를 써서 덜 부른다.",
+  "기본은 꺼짐이다. 정책으로 모두에게 켜지 않는다."
+ ],
+ "verify": ["같은 메일이 두 번 들어오지 않는다.","메일의 \"읽음\" 상태가 바뀌지 않는다."]
+}

@@ -1,0 +1,100 @@
+'use strict';
+// 작업 카드 도구: 사람의 답, 연결 카드의 약속, 바뀐 파일 보기, 결과의 모양, 수집 미리보기
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { readCards } = require('../work/lib/cards');
+const { filesOf, allows } = require('../work/lib/check');
+const answers = require('../work/lib/answers');
+const snapshot = require('../work/lib/snapshot');
+const { expect } = require('../work/lib/expect');
+const { shape } = require('../app/main/integrations/shape');
+const { look } = require('../app/main/integrations/tryOut');
+
+const ROOT = path.join(__dirname, '..');
+function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-work-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
+const write = (dir, name, value) => { const f = path.join(dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof value === 'string' ? value : JSON.stringify(value)); };
+
+test('모든 카드가 읽히고, 먼저 할 카드와 부르는 도구가 실제로 있다', () => {
+  const { cards, errors } = readCards();
+  assert.deepEqual(errors, []);
+  const ids = new Set(cards.map((c) => c.id));
+  assert.equal(ids.size, cards.length);
+  for (const c of cards) {
+    for (const n of c.needs || []) assert.ok(ids.has(n), `${c.id}의 needs ${n}`);
+    for (const k of c.commands || []) { const file = k.args.find((a) => /\.js$/.test(a) && !a.startsWith('-')); if (file) assert.ok(fs.existsSync(path.join(ROOT, file)), `${c.id}: ${file}`); }
+    for (const r of c.read || []) { const m = /^(?:docs|app|tests|work|scripts|eval)\/[\w./-]+\.\w+/.exec(r); if (m) assert.ok(fs.existsSync(path.join(ROOT, m[0])), `${c.id}: ${m[0]}`); }
+    assert.ok(!filesOf(c).some((f) => f.startsWith('work/accept')), `${c.id}: 합격 시험은 고칠 수 없다`);
+  }
+});
+
+test('사람의 답은 빈칸이 없을 때만 다 받은 것이고, 이미 적은 답을 덮어쓰지 않는다', (t) => {
+  const dir = folder(t);
+  const card = { id: 'C99', title: '시험', human: ['주소는?', '승인은?'] };
+  assert.equal(answers.missing(card, dir).length, 2);
+  answers.form(card, dir);
+  assert.equal(answers.missing(card, dir).length, 2);
+  const file = answers.fileOf(card, dir);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('\n답:', '\n답: 첫 줄\r\n둘째 줄').replace(/\n답:\n/, '\n답:   \n'));
+  answers.form(card, dir);
+  assert.deepEqual(answers.read(card, dir).map((x) => x.a), ['첫 줄\n둘째 줄', '']);
+  assert.deepEqual(answers.missing(card, dir), ['승인은?']);
+});
+
+test('팀 설정 파일은 그 카드의 파일일 때만 바뀐 것으로 보고 되돌린다', (t) => {
+  const dir = folder(t);
+  write(dir, 'app/a.js', '1'); write(dir, 'connections.json', { old: true });
+  snapshot.take(dir);
+  write(dir, 'connections.json', { old: false });
+  assert.deepEqual(snapshot.changes(dir), []);
+  snapshot.restore(dir);
+  assert.match(fs.readFileSync(path.join(dir, 'connections.json'), 'utf8'), /false/, '다른 카드를 하는 동안 사람이 고친 설정은 되돌리지 않는다');
+
+  snapshot.take(dir, ['connections.json', 'policy.json', 'eval/cases/local/**']);
+  write(dir, 'connections.json', { mine: 1 }); write(dir, 'policy.json', {}); write(dir, 'eval/cases/local/a.json', {});
+  assert.deepEqual(snapshot.changes(dir).map((c) => c.file), ['connections.json', 'eval/cases/local/a.json', 'policy.json']);
+  snapshot.restore(dir);
+  assert.deepEqual(snapshot.changes(dir), []);
+  assert.ok(!allows({ files: ['connections.json'] }, 'policy.json'));
+});
+
+test('연결 카드의 약속: 이름, 읽기 도구, 수집, 정책 칸을 확인한다', (t) => {
+  const dir = folder(t);
+  assert.match(expect(['connection', 'mail', 'read=1'], dir)[0], /아직 없어/);
+  write(dir, 'connections.json', { api: [{ id: 'mail', tools: [{ name: 'list', risk: 'read' }, { name: 'send' }] }], mcp: { wiki: { tools: { search: 'read' } } }, db: [{ id: 'work', queries: [{}] }], sync: [{ id: 'mail', kind: 'mail', from: 'api_mail_list', map: { id: 'id', text: 'body' } }, { id: 'x', kind: 'mail' }] });
+  assert.deepEqual(expect(['connection', 'mail', 'read=1'], dir), []);
+  assert.match(expect(['connection', 'mail', 'read=1', 'only-read'], dir)[0], /읽기 도구만/);
+  assert.deepEqual(expect(['connection', 'wiki', 'read=1', 'only-read'], dir), []);
+  assert.deepEqual(expect(['connection', 'work', 'read=1', 'only-read'], dir), []);
+  assert.match(expect(['connection', 'calendar', 'read=1'], dir)[0], /mail, work, wiki/);
+  assert.match(expect(['sync', 'mail'], dir)[0], /sync 'x'/);
+  assert.match(expect(['sync', 'event'], dir).at(-1), /event/);
+  write(dir, 'policy.json', { locked: { sync: { chat: true }, opencode: { allowedProviders: [] } } });
+  assert.deepEqual(expect(['policy', 'locked.sync.chat'], dir), []);
+  assert.equal(expect(['policy', 'locked.opencode.allowedProviders', 'defaults.team.dir'], dir).length, 2);
+});
+
+test('결과의 모양에는 칸 이름과 종류만 나오고 내용은 나오지 않는다', () => {
+  const lines = shape({ data: { messages: [{ id: 1766534400000, subject: '비밀 제목', from: { name: '고객A' }, at: '2026-12-24T08:00:00Z', body: '<p>본문</p>' }, { id: 2, subject: '' }] }, more: false }).join('\n');
+  assert.match(lines, /data\.messages: 목록 2개/);
+  assert.match(lines, /from\.name: 글 \(3자\).*2개 중 1개/);
+  assert.match(lines, /at: 날짜 글 \(시간대 있음\)/);
+  assert.match(lines, /body: HTML 글/);
+  assert.doesNotMatch(lines, /비밀 제목|고객A|본문/);
+  assert.deepEqual(shape([]), ['(맨 위): 목록 0개']);
+  assert.deepEqual(shape('글'), ['(맨 위): 글 (1자)']);
+});
+
+test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난다', async () => {
+  const spec = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+  const calls = [];
+  const integrations = { readRaw: async (name, args) => { calls.push([name, args]); return name === 'api_a_list' ? { ok: true, value: [{ id: 1 }] } : { ok: false, error: '꺼져 있어.' }; } };
+  const good = await look({ integrations, spec: spec({ name: 'api_a_list', args: { limit: 1 } }) });
+  assert.equal(good.ok, true);
+  assert.deepEqual(calls, [['api_a_list', { limit: 1 }]]);
+  assert.match((await look({ integrations, spec: spec({ name: 'api_b_list' }) })).lines[0], /꺼져 있어/);
+  const sync = { preview: async (id) => ({ ok: true, label: id, total: 2, looked: 2, fields: [{ name: 'id', filled: 2 }] }) };
+  assert.match((await look({ integrations, sync, spec: spec({ name: 'sync:mail' }) })).lines.join('\n'), /mail: 목록 2개[\s\S]*켜면 돼/);
+});
