@@ -95,6 +95,8 @@ function setup(t, { approve = true } = {}) {
   const getConfig = () => settings;
   const registry = createRegistry({ getConfig });
   const bus = createBus();
+  const fired = [];
+  bus.on('*', (_p, type) => fired.push(type));
   const gate = createGate({ bus, send: (e) => { if (e.type === 'approval') gate.respond(e.id, approve ? 'once' : 'deny'); } });
   const events = [];
   // 흉내가 아니라 진짜 집중 기능을 쓴다. 둘의 모양이 어긋나면 여기서 드러난다.
@@ -103,7 +105,7 @@ function setup(t, { approve = true } = {}) {
   const care = createGrowth({ store, now });
   const instant = createInstant({ store, registry, gate, bus, getConfig, now, focus, care });
   const run = (text) => instant.run({ text, send: (e) => events.push(e) });
-  return { store, settings, instant, run, registry, events, focus, care };
+  return { store, settings, instant, run, registry, events, focus, care, fired };
 }
 
 test('도움말에서 "바로 답함"이라고 적은 예시는 정말 AI 없이 답한다', () => {
@@ -169,6 +171,14 @@ test('인사 순환, 말투, 계산, 날짜 계산, 집중 명령을 답과 기�
   assert.equal(focus.active(), false);
   assert.match((await run('집중 상태')).content, /집중 중이 아니에요/);
   assert.match((await run('집중 그만')).content, /집중 중이 아니에요/);
+});
+
+test('대화로 넣은 할 일은 끄덕임으로 알리고 완료 축하가 그것을 덮지 않는다', async (t) => {
+  const { run, fired } = setup(t);
+  await run('장보기 할 일 추가');
+  assert.ok(fired.includes('todo_added'), '도구가 끄덕임 사건을 낸다');
+  assert.ok(!fired.includes('action_completed_verified'), '끄덕임이 완료 축하에 바로 덮이지 않는다');
+  assert.ok(fired.includes('idle'), '끝난 뒤에는 스스로 돌아온다');
 });
 
 test('할 일 목록의 오늘·이번 주·지난 범위를 고른다', async (t) => {

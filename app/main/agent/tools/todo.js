@@ -22,6 +22,7 @@ module.exports = [
       if (due === undefined) return { ok: false, verified: false, summary: `기한 형식을 못 읽었어: ${args.due}` };
       const todo = store.todos.add({ title: args.title.slice(0, 200), due, note: args.note || '', customer: args.customer || '' });
       bus.emit('data', { kind: 'todo' });
+      bus.emit('todo_added'); // 넣었다는 끄덕임. 집중·방해 금지 중에는 petState가 알아서 뺀다.
       return { ok: true, verified: Boolean(store.todos.get(todo.id)), summary: `할 일에 넣어뒀어: ${todo.title}`, data: brief(todo) };
     }
   },

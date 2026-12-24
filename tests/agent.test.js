@@ -111,6 +111,28 @@ test('캐릭터: 승인을 기다리는 동안은 확인 부탁 자세이고, �
   assert.deepEqual(seen, ['ask', 'held', 'fall', 'dizzy', 'ask', 'search', 'idle', 'sleep', 'wake', 'idle']);
 });
 
+test('캐릭터: 할 일을 넣으면 끄덕인 뒤 돌아오고, 일하는 중이면 하던 일로 돌아가며, 집중·방해 금지 중에는 끄덕이지 않는다', () => {
+  const bus = createBus(); const seen = []; let later = null;
+  createPetState({ bus, onChange: (s) => seen.push(s), timers: { setTimeout: (fn) => { later = fn; return 1; }, clearTimeout() {} } });
+  bus.emit('todo_added');
+  bus.emit('idle'); // 바로 답하기가 끝났다는 사건은 끄덕임을 덮지 않는다
+  assert.deepEqual(seen, ['nod']);
+  later(); // 끄덕임이 끝나면 스스로 돌아온다
+  assert.deepEqual(seen, ['nod', 'idle']);
+  bus.emit('tool_started');
+  bus.emit('todo_added');
+  later(); // 일하는 중에는 끄덕인 뒤 다시 하던 일로 돌아온다
+  assert.deepEqual(seen, ['nod', 'idle', 'work', 'nod', 'work']);
+  bus.emit('focus:changed', { active: true });
+  bus.emit('todo_added');
+  assert.deepEqual(seen.slice(-1), ['work'], '집중 중에는 끄덕이지 않는다');
+  bus.emit('focus:changed', { active: false });
+  bus.emit('idle');
+  bus.emit('dnd_on');
+  bus.emit('todo_added');
+  assert.deepEqual(seen.slice(-2), ['idle', 'sleep'], '방해 금지 중에는 끄덕이지 않는다');
+});
+
 test('설정: 이상한 값은 버리고 범위를 지킨다', () => {
   const c = mergeValid(DEFAULTS, { pet: { size: 9999 }, computer: { mode: 'root' }, llm: { model: 5 }, evil: 1, proactive: { morning: '99:99' } });
   assert.equal(c.pet.size, 240); assert.equal(c.computer.mode, 'off'); assert.equal(c.llm.model, ''); assert.equal(c.evil, undefined); assert.equal(c.proactive.morning, '08:50');

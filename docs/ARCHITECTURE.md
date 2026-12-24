@@ -199,6 +199,7 @@ module.exports = [{
 | reminder, news, morning, gift | alarm, mail, coffee, gift |
 | feed_hover (자료를 끌어올 때) | hungry |
 | feed_added | munch (3.6초) |
+| todo_added (할 일을 넣었을 때) | nod (1.2초. 집중 시간·방해 금지 중에는 보내도 바꾸지 않는다) |
 | drag_start → falling → dropped / shaken | held → fall → land / dizzy |
 | petted, cheer | pat, cheer |
 

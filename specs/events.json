@@ -31,6 +31,7 @@
     "search_started",
     "shaken",
     "task_failed",
+    "todo_added",
     "tool_started"
   ],
   "chatEvent": ["approval", "approval_closed", "delta", "error", "final", "reasoning", "start", "stopped", "tool", "waiting"],
@@ -60,7 +61,8 @@
       "reminder": "alarm",
       "news": "mail",
       "morning": "coffee",
-      "gift": "gift"
+      "gift": "gift",
+      "todo_added": "nod"
     },
     "subscribedEvents": [
       "action_completed_verified",
@@ -91,6 +93,7 @@
       "search_started",
       "shaken",
       "task_failed",
+      "todo_added",
       "tool_started"
     ],
     "temporaryMs": {
@@ -107,7 +110,8 @@
       "alarm": 8000,
       "mail": 5000,
       "coffee": 6000,
-      "gift": 4200
+      "gift": 4200,
+      "nod": 1200
     },
     "asset": "app/assets/characters/motion.js",
     "states": {
@@ -140,6 +144,7 @@
       "search": {"label": "찾는 중", "duration": 2400, "message": "어디 보자... 찾아볼게!"},
       "gift": {"label": "선물", "duration": 4200, "message": "짜잔, 선물이야!"},
       "ask": {"label": "확인 부탁", "duration": 4000, "message": "이거 해도 될까?"},
+      "nod": {"label": "끄덕", "duration": 1200, "message": "응, 알겠어!"},
       "mail": {"label": "새 소식", "duration": 5000, "message": "새 소식 왔어!"},
       "alarm": {"label": "알림", "duration": 5000, "message": "시간 됐어!"},
       "coffee": {"label": "한 모금", "duration": 5200, "message": "따뜻한 거 한 잔 하고 시작하자."},

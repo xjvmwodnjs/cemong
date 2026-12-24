@@ -69,6 +69,8 @@
     gift: { label: '선물', duration: 4200, message: '짜잔, 선물이야!', still: 'gift', swap: 'pop', fx: 'confetti', shots: [['gift', 4200, ({ at }) => ({ y: at < 1500 ? 9 * hop(at, 500) : 0, sy: 1 + 0.014 * wave(at, 1400) })]] },
     ask: { label: '확인 부탁', duration: 4000, message: '이거 해도 될까?', still: 'ask', swap: 'pop', loop: true, shots: [['ask', 4000]],
       move: (t) => (t % 4000 < 900 ? { y: 7 * hop(t % 4000, 450), lean: 0 } : { sy: 1 + 0.012 * wave(t, 2000) }) },
+    nod: { label: '끄덕', duration: 1200, message: '응, 알겠어!', still: 'smile', swap: 'soft',
+      shots: [['smile', 1200, ({ at }) => ({ sy: 1 - 0.05 * max(0, wave(at, 400)) })]] },
     mail: { label: '새 소식', duration: 5000, message: '새 소식 왔어!', still: 'mail', swap: 'pop', shots: [['mail', 5000, ({ at }) => ({ y: at < 1400 ? 8 * hop(at, 466) : 0, lean: 2 * wave(at, 1600) })]] },
     alarm: { label: '알림', duration: 5000, message: '시간 됐어!', still: 'alarm', swap: 'pop', fx: 'bang',
       shots: [['alarm', 5000, ({ at }) => (at % 1700 < 800 ? { dx: 1.8 * wave(at, 85), y: 5 * hop(at % 1700, 400) } : { lean: 2 * wave(at, 1700) })]] },
