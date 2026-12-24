@@ -2,6 +2,7 @@
 // 기능이 보는 팀 보관함(ctx.ledger). 보기와 창 열기만 있고, 남기거나 바꾸는 일은 ctx.use('project_log' 등)로 승인 카드를 거친다.
 const { TONES } = require('../ledger/track');
 const { KINDS } = require('../ledger/schema');
+const { key: dayKey } = require('./days');
 
 const project = ({ id, name, customer, goal, stage, due, signal, next, lastDay, open, count, follow, fresh }) => ({ id, name, customer, goal, stage, due, tone: signal.tone, toneLabel: TONES[signal.tone], reasons: signal.reasons, next, lastDay, open, count, follow, fresh });
 const record = ({ id, project: p, projectId, projectName = '', kind, title, text, day, due, status, tags, by, mine, thanks, updatedAt }) => ({ id, project: projectId || p, projectName, kind, kindLabel: KINDS[kind].label, title, text, day, due, status, tags, by, mine, thanks, updatedAt });
@@ -18,7 +19,8 @@ function createLedgerView({ ledger, show = () => {} }) {
       const view = l()?.open(String(id), { limit: 100 });
       if (!view) return null;
       const name = view.project.name;
-      return { ...project(view.project), records: view.records.map((r) => record({ ...r, projectName: name })), steps: view.steps, openItems: view.due.map((r) => record({ ...r, projectName: name })) };
+      const ended = view.project.stage === 'done' && view.history.find((h) => h.what === 'project' && h.field === 'stage' && h.after === 'done');
+      return { ...project(view.project), doneDay: ended ? dayKey(new Date(ended.at)) : null, records: view.records.map((r) => record({ ...r, projectName: name })), steps: view.steps, openItems: view.due.map((r) => record({ ...r, projectName: name })) };
     },
     records({ query = '', project: id, kind, status, from, to, mine = false, limit = 50 } = {}) {
       const filter = { query, limit: Math.min(200, limit), mine, ...(id ? { project: String(id) } : {}), ...(kind ? { kinds: [].concat(kind) } : {}), ...(status ? { status } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };

@@ -104,6 +104,8 @@ test('연결 카드의 약속: 이름, 읽기 도구, 수집, 정책 칸을 확�
   write(dir, 'policy.json', { locked: { sync: { chat: true }, opencode: { allowedProviders: [] } } });
   assert.deepEqual(expect(['policy', 'locked.sync.chat'], dir), []);
   assert.equal(expect(['policy', 'locked.opencode.allowedProviders', 'defaults.team.dir'], dir).length, 2);
+  assert.deepEqual(expect(['policy', 'sync.chat?'], dir), []);
+  assert.match(expect(['policy', 'app.keepDays?'], dir)[0], /defaults\.app\.keepDays나 locked/);
 });
 
 test('결과의 모양에는 칸 이름과 종류만 나오고 내용은 나오지 않는다', () => {

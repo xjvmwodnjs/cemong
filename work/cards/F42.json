@@ -1,0 +1,244 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F42",
+ "title": "조용한 과제 깨우기",
+ "feature": "project-quiet",
+ "size": "M",
+ "order": 42,
+ "why": "급하지 않은 과제는 아무도 말하지 않는 사이에 잊힌다.",
+ "result": "소식을 받는 과제에 열흘 넘게 새 기록이 없으면 하나만 골라 어떻게 되고 있는지 묻고, 한 줄 남기거나 멈춤으로 바꾸게 해 준다.",
+ "make": {
+  "about": "소식을 받기로 한 과제가 열흘 넘게 조용하면 화요일과 목요일에 하나만 골라 안부를 물어.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "box": {
+   "told": "{ id: 과제 id, on: 날짜 }. 같은 과제는 2주에 한 번만"
+  },
+  "rules": [
+   {
+    "id": "hello",
+    "when": {
+     "at": "10:50",
+     "days": [
+      2,
+      4
+     ]
+    },
+    "does": "ctx.ledger.projects({ follow: true }) 가운데 stage가 doing이고 lastDay가 있고 그날로부터 10일 이상 지났고 told에 적은 지 14일이 안 된 것은 뺀 뒤, 가장 오래 조용한 하나. told에 적고 알림: text에 과제 이름과 며칠째 조용한지. 버튼은 한 줄 남길래(ask: \"<과제 이름> 과제에 요즘 진행을 한 줄 남기고 싶어.\"), 잠깐 멈춤(hold, value는 과제 id). 없으면 null."
+   }
+  ],
+  "actions": {
+   "hold": "await ctx.use('project_update', { project: value, stage: 'hold' }). ok면 멈춤으로 바꿨다고, 아니면 돌려받은 summary를 그대로 보여준다."
+  }
+ },
+ "rules": [
+  "재촉하지 않는다. 안부를 묻는 말로 쓴다.",
+  "누가 남긴 일인지, 누가 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "가장 오래 조용한 과제 하나만 묻고, 다음에는 다른 과제를 묻는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "준비 중",
+        "at": "2026-12-10T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "자료 받음",
+        "at": "2026-12-04T09:00"
+       }
+      ]
+     },
+     {
+      "name": "새 과제",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "어제 한 일",
+        "at": "2026-12-23T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T10:55",
+     "expect": {
+      "spoken": true,
+      "text": [
+       "고객B 평가",
+       "20일"
+      ],
+      "notText": [
+       "고객A 신규 샘플",
+       "새 과제"
+      ],
+      "buttons": [
+       "한 줄 남길래",
+       "hold"
+      ],
+      "aiCalls": 0
+     }
+    },
+    {
+     "press": "한 줄 남길래",
+     "expect": {
+      "chat": "고객B 평가"
+     }
+    },
+    {
+     "at": "2026-12-29T10:55",
+     "expect": {
+      "spoken": true,
+      "text": "고객A 신규 샘플",
+      "notText": "고객B 평가"
+     }
+    },
+    {
+     "at": "2026-12-31T10:55",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "잠깐 멈춤을 누르면 승인 카드를 거치는 도구로 바꾼다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "준비 중",
+        "at": "2026-12-10T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T10:55"
+    },
+    {
+     "press": "hold",
+     "expect": {
+      "ok": true,
+      "text": "멈춤",
+      "used": {
+       "name": "project_update",
+       "args": {
+        "stage": "hold"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "바꾸지 못했으면 까닭을 그대로 보여준다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "use": {
+     "project_update": {
+      "ok": false,
+      "verified": false,
+      "summary": "사용자가 승인하지 않았어."
+     }
+    },
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "준비 중",
+        "at": "2026-12-10T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T10:55"
+    },
+    {
+     "press": "hold",
+     "expect": {
+      "text": "승인하지 않았어"
+     }
+    }
+   ]
+  },
+  {
+   "name": "멈춘 과제, 소식을 안 받는 과제, 기록이 없는 새 과제는 묻지 않는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "stage": "hold",
+      "records": [
+       {
+        "kind": "progress",
+        "title": "옛일",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": false,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "옛일",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     },
+     {
+      "name": "빈 과제",
+      "follow": true,
+      "records": []
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T10:55",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  }
+ ]
+}

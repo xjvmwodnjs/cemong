@@ -33,7 +33,7 @@ module.exports = {
 - 돌려주는 값은 **알림** 또는 `null`(할 말 없음). 할 말이 없으면 반드시 `null`. 방해 금지, 조용한 시간, 시간당 횟수는 틀이 지키고, 그때 못 한 말은 오늘 화면의 소식으로 남는다.
 - `ai: true`를 적어야 `ctx.ai`를 쓸 수 있다. 규칙은 **아무것도 바꾸지 못한다**(할 일 추가 등은 버튼으로). 자기 상자(`ctx.box`)에 적는 것은 된다.
 
-알림: `{ text: '말풍선에 보일 한 문장', card: 카드, buttons: [버튼 2개까지], asked: true }`. `asked: true`는 사용자가 시각까지 정해 맡긴 일에만 쓴다(조용한 시간에도 말한다). `card`를 적지 않으면 `text`와 `buttons`로 카드를 만들어 준다. `card`를 직접 적을 때는 버튼을 `card.buttons`에도 넣어야 나중에 소식에서 누를 수 있다.
+알림: `{ text: '말풍선에 보일 한 문장', card: 카드, buttons: [버튼 2개까지], asked: true }`. `asked: true`는 사용자가 시각까지 정해 맡긴 일에만 쓴다(조용한 시간에도 말한다). `event: 'cheer'`를 적으면 CE몽이 기뻐하는 몸짓을 함께 한다(축하할 일에만). `card`를 적지 않으면 `text`와 `buttons`로 카드를 만들어 준다. `card`를 직접 적을 때는 버튼을 `card.buttons`에도 넣어야 나중에 소식에서 누를 수 있다.
 
 ### cards: 오늘 화면
 ```js
@@ -84,7 +84,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |
 | `await ctx.team.knowledge('낱말')` | 팀 지식 `{id,title,body}` |
 | `ctx.ledger.projects({query, follow, attention, done})` | 팀 보관함의 과제, 챙겨야 할 것 먼저 `{id,name,customer,goal,stage:'ready'\|'doing'\|'hold'\|'done',due,tone:'red'\|'yellow'\|'green'\|'gray'(멈췄거나 끝남),toneLabel,reasons:[글],next,lastDay,open,count,follow,fresh}`. `follow: true` 소식 받는 과제만, `attention: true` 빨강·노랑만, `done: true` 끝난 과제도 |
-| `ctx.ledger.project(id)` | 위 값에 `records`(최신 먼저 100개), `steps`(마일스톤), `openItems`(열린 위험·요청·일정, 기한 먼저)를 더한 것. 없으면 null |
+| `ctx.ledger.project(id)` | 위 값에 `records`(최신 먼저 100개), `steps`(마일스톤 `{id,title,due,done,doneDay,left:남은 날,moved:미룬 횟수,first:처음 기한}`), `openItems`(열린 위험·요청·마일스톤, 기한 먼저), `doneDay`(과제가 끝난 날. 아니면 null)를 더한 것. 없으면 null |
 | `ctx.ledger.records({query, project, kind, status, from, to, mine, limit})` | 기록 `{id,project,projectName,kind,kindLabel,title,text,day,due,status,tags,by,mine,thanks,updatedAt}`. `kind`: `progress` 진행, `decision` 결정, `result` 결과, `meeting` 회의, `note` 메모, `risk` 위험, `ask` 요청, `milestone` 마일스톤(여럿이면 배열). `status`: `open`, `done`(위험·요청·마일스톤만). 날짜는 `YYYY-MM-DD` |
 | `ctx.ledger.basket()` `.report({from, to, follow})` | 담을 거리 `{id,feedId,project,projectName,kind,kindLabel,title,text,due}`, 기간의 주간 보고 글(없으면 빈 글) |
 | `ctx.ledger.show({project})` `({record})` `({basket: true})` | 팀 보관함 창의 그 자리를 연다(버튼에서만). 남기거나 바꾸는 일은 `ctx.use('project_log', …)`처럼 도구로 해서 승인 카드를 거친다 |
@@ -129,7 +129,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 | `expect` | 뜻 |
 |---|---|
-| `silent` `spoken` | 알림도 소식도 없음 / 말풍선이 나옴 |
+| `silent` `spoken` `cheer` | 알림도 소식도 없음 / 말풍선이 나옴 / 기뻐하는 몸짓과 함께 |
 | `text` `notText` `title` `first` `items` `buttons` `copy` `card` | 보이는 글에 있음/없음, 카드 제목, 첫 항목의 글, 항목 수, 버튼 이름, 복사 글, 카드가 나왔는지 |
 | `ok` `todos {open, has, due, note}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목(`due: {"제목": "2026-12-24T14:00"}`로 기한을, `note: {"제목": "들어 있을 글"}`로 메모까지), 저장된 기억, 부른 도구, 대화창에 물은 말 |
 | `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
@@ -138,7 +138,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 `given`에 쓸 수 있는 것: `now config feeds todos memories issues knowledge events reads use ai projects basket`.
 
-- `projects: [{ name, customer, goal, due, stage, follow, at, records: [{ kind, title, text, due, status, mine, at }] }]` 팀 보관함의 과제와 기록. `at`은 만든 시각, `mine: false`면 다른 팀원이 남긴 것이다.
+- `projects: [{ name, customer, goal, due, stage, follow, at, ended, records: [{ kind, title, text, due, was, status, mine, at }] }]` 팀 보관함의 과제와 기록. `at`은 만든 시각, `ended`는 과제를 끝낸 시각, `was`는 미루기 전 기한, `mine: false`면 다른 팀원이 남긴 것이다.
 - `basket: [{ title, text }]` 담을 거리. 글에 `projects`에 적은 과제 이름이 들어 있어야 한다.
 
 ## 새 카드 쓰는 법

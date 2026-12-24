@@ -1,0 +1,72 @@
+{
+ "kind": "connect",
+ "needs": [
+  "C01",
+  "C19"
+ ],
+ "id": "C20",
+ "title": "팀 보관함을 사내 서버에 두기",
+ "size": "L",
+ "order": 120,
+ "human": [
+  "사내 저장 서버를 만들거나 빌려줄 담당자는? (없으면 이 카드는 건너뛰고 공유 폴더를 계속 쓴다)",
+  "서버 주소와 로그인 방식은?",
+  "서버가 만든 여섯 가지 길의 API 문서는?"
+ ],
+ "why": "사람별 권한, 자동 백업, 접속 기록이 필요해지면 공유 폴더보다 사내 서버가 낫다.",
+ "result": "팀 보관함이 사내 서버에 쌓이고, 쓰는 사람에게는 달라지는 것이 없다.",
+ "files": [
+  "connections.json",
+  "policy.json"
+ ],
+ "read": [
+  "docs/LEDGER.md",
+  "specs/ledger-storage.json",
+  "scripts/fake-storage.js",
+  "docs/INTEGRATIONS.md"
+ ],
+ "steps": [
+  "서버 담당자에게 specs/ledger-storage.json(약속)과 scripts/fake-storage.js(가장 작은 본보기)를 건넨다. 여섯 가지 일만 되면 되고 값의 이름은 달라도 된다.",
+  "connections.example.json의 team_ledger를 connections.json으로 옮기고 baseUrl, auth, path, 값 이름을 API 문서대로 고친다. id와 for, 도구 이름 여섯 개는 그대로 둔다.",
+  "policy.json의 defaults.ledger.store를 \"api\"로 적고, connections.allowedHosts에 서버의 호스트를 더한다.",
+  "사람에게 부탁한다: 지금 공유 폴더에서 ledger.cmd backup 폴더 로 사본을 만든 뒤, 설정 → 사내 연결에서 과제 장부 저장소를 켜고 로그인하고, 설정 → 팀 보관함에서 저장하는 곳을 사내 서버로 바꾸고 CE몽을 끈다.",
+  "ledger.cmd check 가 빈 서버에서 모두 통과하는지 본다. 막히면 어긋난 약속을 서버 담당자에게 그대로 전한다.",
+  "사람에게 부탁한다: ledger.cmd restore 사본폴더 로 미리 보고 --yes로 옮긴 뒤 ledger.cmd verify 와 status 를 본다."
+ ],
+ "commands": [
+  {
+   "name": "저장소 연결이 적혔나",
+   "args": [
+    "work/lib/expect.js",
+    "connection",
+    "team_ledger",
+    "read=3",
+    "external=3"
+   ]
+  },
+  {
+   "name": "정책 칸이 채워졌나",
+   "args": [
+    "work/lib/expect.js",
+    "policy",
+    "defaults.ledger.store"
+   ]
+  },
+  {
+   "name": "연결 파일과 주소 점검",
+   "args": [
+    "scripts/landing.js",
+    "--only=files,links"
+   ]
+  }
+ ],
+ "rules": [
+  "키, 비밀번호, 토큰은 파일에 적지 않는다. 앱 설정의 비밀 칸에 사람이 직접 넣는다.",
+  "답이나 API 문서에 없는 주소, 칸 이름은 지어내지 않는다. 빠진 것은 사람에게 다시 묻는다.",
+  "공유 폴더의 옛 장부는 사람이 새 서버를 확인하기 전에 지우지 않는다."
+ ],
+ "verify": [
+  "두 사람이 하나씩 남기고 서로의 화면에 보인다.",
+  "서버를 잠깐 끊어도 적을 수 있고, 다시 이어지면 스스로 올라간다."
+ ]
+}

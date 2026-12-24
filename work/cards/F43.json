@@ -1,0 +1,238 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F43",
+ "title": "끝난 과제 돌아보기",
+ "feature": "project-review",
+ "size": "L",
+ "order": 43,
+ "why": "과제가 끝나면 배운 것이 흩어진다. 끝난 직후가 가장 잘 떠오른다.",
+ "result": "과제를 끝냈다고 표시하면 그날 오후에 수고했다고 말하고, 누르면 결정, 결과, 미뤄진 일정을 모아 돌아보기 글을 쓴다.",
+ "make": {
+  "about": "소식을 받기로 한 과제가 끝나면 수고했다고 말해 주고, 돌아보기 글을 쓸 자료를 모아 줘.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "box": {
+   "told": "{ id: 과제 id }"
+  },
+  "tools": [
+   {
+    "name": "project_review",
+    "label": "과제 돌아보기 자료",
+    "risk": "read",
+    "description": "과제 하나를 돌아볼 자료를 모은다(\"고객A 과제 돌아보기 써 줘\", \"이번 과제에서 배운 것 정리해 줘\"). 이 자료로 잘된 것, 아쉬운 것, 다음에 바꿀 것을 쓴다.",
+    "parameters": {
+     "type": "object",
+     "required": [
+      "project"
+     ],
+     "properties": {
+      "project": {
+       "type": "string",
+       "description": "과제 이름이나 id"
+      }
+     }
+    },
+    "does": "이름(빈칸과 대소문자는 무시)이나 id로 과제를 찾는다(done: true로 끝난 것도). 없으면 ok: false와 비슷한 이름을 다시 물어보라는 summary. data에 { 과제, 목표, 결정, 결과, 미뤄진_일정, 남은_일, 쓰는법 }. 결정과 결과는 { 날짜, 제목, 내용 } 20개까지, 미뤄진_일정은 steps 가운데 moved가 0보다 큰 것 { 제목, 처음, 마지막, 횟수 }, 남은_일은 openItems의 제목. 쓰는법에는 잘된 것, 아쉬운 것, 다음에 바꿀 것 세 문단으로, 사람을 탓하지 않고, 자료에 없는 것은 쓰지 말라고 적는다. summary에 각각 몇 개인지."
+   }
+  ],
+  "rules": [
+   {
+    "id": "done",
+    "when": {
+     "at": "17:10",
+     "days": "weekday"
+    },
+    "does": "소식을 받는 과제 가운데 stage가 done이고 ctx.ledger.project(id).doneDay가 3일 안인 것에서 told에 없는 첫 번째. told에 적고 event: 'cheer'로 알림: 과제 이름과 수고했다는 말. 버튼은 돌아보기(ask: \"<과제 이름> 과제 돌아보기를 써 줘.\"), 괜찮아(dismiss). 없으면 null."
+   }
+  ]
+ },
+ "rules": [
+  "쓴 글을 팀 보관함에 저절로 넣지 않는다. 남길지는 사용자가 정한다.",
+  "누가 남긴 일인지, 누가 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "끝낸 날 오후에 한 번만 말한다",
+   "given": {
+    "now": "2026-12-24T16:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "ended": "2026-12-24T14:00",
+      "records": [
+       {
+        "kind": "result",
+        "title": "최종 통과",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": true,
+      "at": "2026-11-01T09:00",
+      "ended": "2026-11-02T09:00",
+      "records": [
+       {
+        "kind": "result",
+        "title": "예전에 끝남",
+        "at": "2026-11-01T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T17:15",
+     "expect": {
+      "spoken": true,
+      "cheer": true,
+      "text": "고객A 신규 샘플",
+      "notText": "고객B 평가",
+      "buttons": [
+       "돌아보기",
+       "괜찮아"
+      ]
+     }
+    },
+    {
+     "press": "돌아보기",
+     "expect": {
+      "chat": "고객A 신규 샘플"
+     }
+    },
+    {
+     "at": "2026-12-25T17:15",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "돌아볼 자료를 모은다",
+   "given": {
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "goal": "1월 안에 승인",
+      "records": [
+       {
+        "kind": "decision",
+        "title": "조건은 B안으로",
+        "at": "2026-12-20T09:00",
+        "text": "두께 차이가 작아서"
+       },
+       {
+        "kind": "result",
+        "title": "1차 측정 통과",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "milestone",
+        "title": "1차 출하",
+        "at": "2026-12-02T09:00",
+        "due": "2026-12-22",
+        "was": "2026-12-10"
+       },
+       {
+        "kind": "milestone",
+        "title": "승인",
+        "at": "2026-12-20T09:00",
+        "due": "2026-12-23"
+       },
+       {
+        "kind": "ask",
+        "title": "조건 회신",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "project_review",
+     "args": {
+      "project": "고객a신규샘플"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "조건은 B안으로",
+       "두께 차이가 작아서",
+       "1차 측정 통과",
+       "2026-12-10",
+       "2026-12-22",
+       "조건 회신",
+       "1월 안에 승인",
+       "다음에 바꿀 것"
+      ],
+      "notText": [
+       "2026-12-23",
+       "다른 팀원"
+      ],
+      "aiCalls": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "없는 과제면 다시 묻게 한다",
+   "given": {
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": []
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "project_review",
+     "args": {
+      "project": "없는 과제"
+     },
+     "expect": {
+      "ok": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "끝난 과제가 없으면 조용하다",
+   "given": {
+    "now": "2026-12-24T16:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "progress",
+        "title": "진행 중",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T17:15",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  }
+ ]
+}

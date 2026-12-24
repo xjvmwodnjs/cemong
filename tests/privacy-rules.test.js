@@ -92,6 +92,7 @@ test('보낸 사람은 소속만, 참석자는 부서와 사람 수만 남긴다
     ['emily carter <e@customer.example>', 'customer.example 담당자'], ['고객A 담당', '고객A 담당'], ['박서연', '담당자']]) assert.equal(sender(from).label, label);
   assert.deepEqual(sender('김도현 <a@customer.example>', { name: '김도현' }), { label: '나', mine: true });
   assert.equal(attendees('김도현;박서연;설비팀 최하준'), '설비팀 (3명)');
+  for (const [title, want] of [['고객A 출장', '고객A 출장'], ['김철수 책임 출장', '[이름] 책임 출장'], ['홍길동 연차', '연차'], ['이민정 재택', '재택']]) assert.equal(cleanEvent({ title }).title, want, title);
   assert.deepEqual(cleanEvent({ title: '치과 예약', place: '하늘치과', people: '', text: '14시' }), { title: '개인 일정', place: '', people: '', text: '' });
 });
 

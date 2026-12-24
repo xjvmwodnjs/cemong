@@ -1,0 +1,11 @@
+{
+  "id": "project-weekly",
+  "label": "금요일 과제 보고",
+  "about": "소식을 받기로 한 과제에 이번 주에 쌓인 것을 금요일 오후에 보고 한 장으로 모아 줘.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "friday", "when": {"at": "15:20", "days": [5]}, "ai": false}],
+  "cards": [{"id": "week", "order": 37}],
+  "actions": ["open"]
+}

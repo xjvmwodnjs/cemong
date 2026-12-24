@@ -33,7 +33,9 @@ const CHECKS = {
   policy(paths, root) {
     const p = load('policy.json', root);
     if (!p || p.broken) return [p ? `policy.json을 읽지 못했어: ${p.broken}` : 'policy.json이 아직 없어. policy.example.json을 복사해 답을 받은 칸만 남겨 줘.'];
-    return paths.filter((at) => { const v = at.split('.').reduce((x, k) => x?.[k], p); return v === undefined || v === '' || (Array.isArray(v) && !v.length); }).map((at) => `policy.json의 ${at}가 비어 있어.`);
+    const empty = (at) => { const v = at.split('.').reduce((x, k) => x?.[k], p); return v === undefined || v === '' || (Array.isArray(v) && !v.length); };
+    // 물음표로 끝나면 defaults와 locked 가운데 한 곳에만 있어도 된다.
+    return paths.filter((at) => (at.endsWith('?') ? ['defaults', 'locked'].every((k) => empty(`${k}.${at.slice(0, -1)}`)) : empty(at))).map((at) => (at.endsWith('?') ? `policy.json의 defaults.${at.slice(0, -1)}나 locked.${at.slice(0, -1)}가 비어 있어.` : `policy.json의 ${at}가 비어 있어.`));
   }
 };
 

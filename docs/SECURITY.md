@@ -28,6 +28,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 회사 계정 로그인(OAuth) | 사용자가 로그인 단추를 눌렀을 때 | 기본 브라우저 → 허용된 인증 서버(원격 MCP·REST API) | 단추 클릭, 다른 주소면 주소 동의 추가 | `app/main/integrations/login.js`, `app/main/integrations/oauth.js` |
 | Windows 자동 로그인(Kerberos/NTLM) | `auth.type: "windows"` 연결 호출 시 | 비저장 전용 세션 → 켜지고 정책 통과한 호스트만 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/main.js`, `app/main/integrations/windowsAuth.js` |
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
+| 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
 | PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
 | 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
@@ -44,7 +45,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 2. 빼기 | 이름, 연락처, 주소, 각종 번호, 비밀값을 종류 이름으로 바꿈. 보낸 사람은 소속만, 받는 사람·첨부 이름·파일 위치·원본은 버림 | `app/main/privacy/clean.js`, `rules.js`, `names.js`, `app/main/ingest/feed.js` |
 | 3. 저장 직전의 문 | 자료·할 일·기억·대화·상태 값의 모든 쓰기가 같은 규칙을 다시 지남. 급여 명세서를 옮긴 글 같은 사적인 서류는 통째로 빠짐. `password`, `phone`, `birthDate`처럼 칸 이름만으로 뜻을 아는 값은 숫자여도 지움. 앞 단계를 잊은 코드가 있어도 여기서 걸림. 글이 아닌 자료는 오류 | `app/main/store/guard.js`, `app/main/store/db.js` |
 | 4. AI로 나가는 문 | 이름·메일 주소·전화번호는 `[이름 1]` 같은 번호표로, 나머지는 종류로 바꿔 보냄. 창·클립보드·사내 서버에서 읽은 결과도 같음. 번호표의 원래 값은 메모리에만 있고 앱을 끄면 사라짐. 사적인 서류는 짧아도 보내지 않음. 남이 쓴 글을 읽은 뒤에는, 번호표를 되돌려 사내 서버에 묻는 조회도 승인 카드를 띄움 | `app/main/privacy/vault.js`, `app/main/agent/turn.js`, `app/main/llm/client.js`, `app/main/opencode/engine.js` |
-| 5. 팀에 나가는 문 | 같은 규칙에 사내 주소와 `redactPatterns`를 더함. 사적인 내용은 올리지 못함 | `app/main/team/redact.js`, `app/main/team/service.js` |
+| 5. 팀에 나가는 문 | 같은 규칙에 사내 주소와 `redactPatterns`를 더함. 사적인 내용은 올리지 못함. 과제 기록은 규칙이 강해지면 각자의 CE몽이 자기가 남긴 것을 새 규칙으로 다시 적고, 누구든 신고하면 바로 가려짐 | `app/main/team/redact.js`, `app/main/team/service.js`, `app/main/ledger/service.js`, `app/main/ledger/keep.js` |
 | 6. 이미 쌓인 것 | 규칙 버전이 오르면 처음 켤 때 한 번 전부 다시 훑고, 새 백업을 만들고 확인한 뒤 고치기 전 글이 든 백업과 파일의 빈자리까지 지움. 다 못 지우면 다음에 켤 때 이어서 함 | `app/main/store/scrub.js`, `app/main/store/open.js` |
 | 7. 스스로 점검 | 지어낸 개인정보를 넣어 저장 파일·AI로 가는 글·팀에 올릴 글에 남는지 봄. 하나라도 남으면 실패 | `app/main/privacy/check.js`, 설정 → 진단, `landing.cmd` |
 
@@ -56,7 +57,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - 시·구 없이 도로 이름과 번호만 적힌 주소("하늘로 77")는 "기준으로 77" 같은 업무 글과 구별되지 않아 가리지 않습니다. 층이나 호가 붙으면 가립니다.
 - 업무 내용으로 사람을 짐작할 수 있는 경우("지난주 출장 간 담당자")까지 막지는 못합니다.
 - 켜 있는 동안 메모리와 대화 화면에는 방금 한 말의 이름이 있습니다.
-- 팀 이슈의 올린 사람 칸에는 설정에 적은 이름이 들어갑니다. 실명을 쓰지 않으려면 설정의 이름을 호칭으로 바꿉니다.
+- 팀 이슈의 올린 사람 칸에는 설정에 적은 이름이, 과제 기록에는 별명이 들어갑니다. 실명을 쓰지 않으려면 설정의 이름과 별명을 호칭으로 바꿉니다. 별명이 있어도 팀 안에서는 누구 기록인지 짐작할 수 있습니다.
 - 사용자가 직접 저장한 파일과 사내 서버의 원본은 앱의 규칙 밖입니다.
 
 ## 3. 신뢰 경계와 위협별 대응 표
@@ -74,20 +75,21 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 허용하지 않은 외부 AI 사용 | OpenCode는 정책 `opencode.allowedProviders`에 없는 제공자면 시작하지 않습니다. 정책 파일이 깨지면 AI를 끄는 안전 실패(fail-closed)로 동작합니다. 직접 API는 설정 주소와 출처(origin)가 같은 요청만 나갑니다 | 사내 OpenCode 계정으로 쓸 수 있는 제공자가 많으면 목록을 정책으로 미리 좁혀야 합니다 | `app/main/opencode/settings.js`, `app/main/main.js`, `app/main/netGuard.js`, `specs/policy.schema.json` |
 | 가짜 연결 주소·리다이렉트 | 나가는 요청은 redirect를 따라가지 않고(에러) 일반 연결에는 자격 증명을 붙이지 않습니다. Windows 자동 로그인은 서버 주소(포트까지)마다 따로 만든 비저장 세션에서, 켜지고 정책을 통과한 정확한 호스트 이름에만 허용하며(와일드카드 금지) 쿠키가 다른 서버로 가거나 다음 실행에 남지 않습니다. 연결·로그인 주소는 정책 `connections.allowedHosts`와 대조하고, 인증 서버가 연결과 다른 주소면 주소를 보여 동의를 받습니다. 토큰·Windows 인증 주소는 https만 허용합니다(내 PC 제외). `id_token`/`access_token`의 이름·메일은 읽거나 저장하지 않습니다 | 사내 DNS·프록시가 가로채는 경우는 앱이 확인하지 못합니다(https 인증서에 의존) | `app/main/netGuard.js`, `app/main/integrations/httpApi.js`, `app/main/integrations/oauth.js`, `app/main/integrations/windowsAuth.js`, `app/main/integrations/windowsSessions.js`, `app/main/integrations/format.js`, `app/main/integrations/login.js`, `app/main/integrations/oauthConfig.js`, `tests/integrations-oauth.test.js`, `tests/login-corp.test.js` |
 | 팀 폴더의 조작된 파일 | 이슈·지식은 정해진 필드만 읽고 깨진 파일은 건너뛰고 개수만 표시합니다. 팀 글을 읽은 요청은 오염 표시가 붙고, 공유 직전에 정규화와 가림을 다시 합니다 | 팀 폴더에 쓸 수 있는 사람은 가짜 이슈·지식을 올릴 수 있습니다. 폴더 권한 통제가 필요합니다 | `app/main/team/schema.js`, `app/main/team/store.js`, `app/main/team/redact.js`, `app/main/agent/turn.js`, `tests/team-schema.test.js` |
+| 팀 보관함 기록의 조작 | 쓴 사람이 아니면 글을 바꾸는 줄을 읽을 때 무시합니다. 줄마다 앞줄과 이어지는 SHA-256 표시가 있어 앱 밖에서 고치거나 뺀 줄을 건너뛰고 `ledger.cmd verify`가 알려 줍니다 | 전자서명이 아닙니다. 공유 폴더에 쓸 수 있는 사람이 형식을 알고 파일을 통째로 다시 만들면 알아챌 수 없습니다. 사람별 폴더 권한이나 로그인한 사람을 확인하는 사내 서버가 필요합니다 | `app/main/ledger/log.js`, `app/main/ledger/fold.js`, `tests/ledger.test.js` |
 | 배포본 변조 | 설치·업데이트·되돌리기가 `manifest.json`의 파일별 SHA-256으로 빠짐·덜 복사·변조를 검사합니다. 검사를 통과한 복사본으로만 교체하고 실패하면 기존 버전을 남깁니다 | 팀이 직접 고치는 `policy.json`·`connections.json`은 무결성 검사에서 제외됩니다. 배포 폴더 쓰기 권한 통제가 필요합니다. 코드 서명은 선택입니다 | `app/main/install.js`, `docs/DEPLOY.md` 2절, `tests/install-safety.test.js` |
 | 화면 코드의 스크립트 삽입 | 창은 contextIsolation·sandbox를 켜고 nodeIntegration을 끄며 페이지 이동·새 창·웹뷰를 차단합니다. 렌더러 세션은 로컬 주소만 허용하고 권한 요청을 전부 거절합니다. 모든 화면 HTML에 `default-src 'none'` CSP가 있고 인라인 스크립트·innerHTML·eval을 금지합니다. AI 답과 자료는 글자로만 그립니다 | 화면 코드를 고치면서 이 규칙을 어길 수 있습니다. 어기면 `test.cmd`가 실패하므로 시험을 통과한 것만 배포해야 합니다 | `app/main/windows.js`, `app/main/main.js`, `tests/rules.test.js` |
 
 ## 4. 권한 표 (도구 위험 분류)
 
-도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 26개(공통 24 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
+도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 33개(공통 31 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
 
 | 분류 | 승인 시점 | 개수 | 예 |
 |---|---|---|---|
-| read | 없음 | 11 | 먹은 자료 찾기, 할 일 보기, 팀 이슈 보기 |
+| read | 없음 | 15 | 먹은 자료 찾기, 할 일 보기, 팀 이슈와 과제 보기 |
 | personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 5 | 할 일 추가, 기억 저장, 업무 절차 저장 |
 | sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
 | write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
-| external | 항상 매번 | 2 | 팀 지식 공유, 팀 이슈 공유 |
+| external | 항상 매번 | 5 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기 |
 | control | 항상 매번 | 1 | PC 도와주기(클릭·입력·앱 열기) |
 
 동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
@@ -108,6 +110,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 항목 | 내용 | 삭제 |
 |---|---|---|
 | `cemong.db` | 대화, 먹인 자료, 기억, 할 일, 상태 값(표 7개) | 행을 비움 |
+| `ledger/` | 팀 보관함의 내 PC 사본, 아직 못 보낸 내 기록 | 지움 |
 | `key.bin` | 직접 연결 AI의 암호화된 키 | 지움 |
 | `key.bin.connections`(.tmp·.broken 포함) | 연결·로그인 비밀값 | 지움 |
 | `logs/` | 가림 처리된 날짜별 진단 로그 | 지움 |
@@ -127,7 +130,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - `cemong.db`는 별도 암호화 없이 Windows 계정 폴더 권한으로 보호됩니다(`docs/PRIVACY.md`). 개인정보는 2-1절의 단계에서 빠진 뒤 저장되고, 지운 자리는 0으로 덮습니다. 디스크 암호화가 전제입니다.
 - 로그는 대화·자료 본문·프롬프트·도구 인자·비밀값을 남기지 않고 7일 뒤 자동 삭제합니다(`app/main/log.js`).
 
-전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `releases/`), 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`).
+전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `ledger/`, `releases/`)와 사내 서버에 둔 과제 기록, 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`). 과제 기록은 전체 삭제 **전에** 설정 → 내 데이터의 "내가 남긴 기록 모두 거두기"로 거둡니다.
 
 ## 6. 회사가 잠글 수 있는 설정
 
@@ -145,6 +148,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
 | `opencode.maxCallsPerMinute` | 예: `6` | 분당 AI 호출 상한(넘으면 60초 기다림, `app/main/opencode/pacer.js`, `app/main/opencode/engine.js`) |
 | `team.dir` | `\\share.example.internal\ce-team` | 팀 폴더 고정(`specs/policy.schema.json`) |
+| `ledger.store` | `"folder"` 또는 `"api"` | 과제 기록을 두는 곳 고정(`docs/LEDGER.md` 7·8절) |
+| `app.keepDays` | 팀 규정의 날 수 | 내 PC에 쌓인 자료를 그만큼 지나면 지움(`app/main/store/retention.js`) |
 | `redactPatterns` | 사내 식별자 정규식 | 로그·공유에 추가 가림. `everywhere: true`면 내 PC 저장과 AI 전송에도 가림(`app/main/log.js`, `app/main/team/redact.js`, `app/main/privacy/clean.js`) |
 
 ## 7. 아직 안 된 것 / 회사가 정해야 할 것
@@ -156,6 +161,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **사용 기록 중앙 수집 없음**: 로그는 개인 PC에만 있고 7일 뒤 지워집니다(`app/main/log.js`). 감사 기록이 필요하면 별도 절차를 정해야 합니다.
 - **개인 DB 암호화 없음**: `cemong.db`는 Windows 계정 권한으로만 보호됩니다(`docs/PRIVACY.md`). 노트북 분실 등에는 디스크 암호화가 전제여야 합니다.
 - **팀 폴더 권한**: "본인 것만 수정"은 앱의 규칙입니다. 확실히 막으려면 공유 폴더 권한을 사람별로 설정해야 합니다(`docs/PRIVACY.md`).
+- **과제 기록의 보존 기간과 사본**: 처음 값은 "지우지 않음"입니다. 관리자가 정하고, `ledger.cmd backup`의 사본과 파일 서버의 이전 버전은 언제 지울지 따로 정해야 합니다(`docs/LEDGER.md` 5·7절).
 - **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
 - **OAuth 자동 등록**: 인증 서버가 자동 등록을 받으면 앱이 스스로 등록합니다(PKCE S256 필수). clientId 사전 등록이 필요한 정책이면 연결 파일에 clientId를 적습니다(`app/main/integrations/oauth.js`, `connections.example.json`).
 - **PC 조작의 알려진 한계**: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가리지 못해 거절합니다. 암호칸 안쪽은 읽지 않습니다(`docs/ARCHITECTURE.md` 11절, `app/main/computer/elements.ps1`). 화면 글자 인식은 승인받은 창 하나를 그 순간 한 번만 메모리에서 찍어 글자만 남기고, 최소화된 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다(`app/main/computer/ocr.ps1`).

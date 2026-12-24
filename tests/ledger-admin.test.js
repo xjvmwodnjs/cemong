@@ -153,7 +153,14 @@ test('사본과 되살리기: 없어지거나 잘린 것만 되살리고, 지운
   assert.ok(!fs.existsSync(kept) && fs.existsSync(path.join(out, 'cemong-ledger-20200101-000000')));
   fs.writeFileSync(path.join(out, 'x.csv'), '');
   assert.match((await run('restore', { dir: out })).text, /사본 폴더를 적어 줘/);
-  await b.ledger.sync();
+  // 공유 폴더에서 사내 서버로 옮기기: 사본을 빈 서버에 되살리면 된다
+  await run('backup', { dir: out });
+  const last = path.join(out, fs.readdirSync(out).filter((f) => f.startsWith('cemong-ledger-2')).sort().at(-1));
+  const api = apiStorage();
+  const there = admin(team, { storage: api.storage });
+  assert.match((await there('restore', { dir: last, yes: true })).text, /되살릴 파일 2개[\s\S]*다시 읽어 확인했어/);
+  assert.equal((await there('verify')).ok, true);
+  assert.equal((await there('status')).lines[2], (await run('status')).lines[2]);
 });
 
 const CSV = ['\uFEFF과제,고객,목표,단계,과제 기한,종류,제목,내용,날짜,기한,상태,담당자',
@@ -175,7 +182,7 @@ test('과제 목록 들여오기: 미리보기, 한 번 더 해도 그대로, �
   assert.match(look.text, /새 과제 1개, 이미 있는 과제 1개\(내용은 그대로 둠\), 새 기록 3건/);
   assert.match(look.text, /개인정보 같은 것 1곳은 빼고/);
   assert.match(look.text, /읽지 않은 칸: 담당자/);
-  assert.match(look.text, /넣지 못하는 줄 3개:\n {2}7번째 줄: 단계는[\s\S]*8번째 줄: 마일스톤에는[\s\S]*9번째 줄: 날짜을\(를\) 읽지 못했어/);
+  assert.match(look.text, /넣지 못하는 줄 3개:\n {2}7번째 줄: 단계는[\s\S]*8번째 줄: 마일스톤에는[\s\S]*9번째 줄: 날짜 칸을 읽지 못했어/);
   assert.equal(team.raw(), before);
   assert.match((await run('import', { file, yes: true })).text, /저장하고 다시 읽어 확인했어/);
   await b.ledger.sync();

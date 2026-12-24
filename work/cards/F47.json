@@ -1,0 +1,292 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F47",
+ "title": "과제 마감 준비",
+ "feature": "project-deadline",
+ "size": "M",
+ "order": 47,
+ "why": "과제 기한이 다가와서야 남은 위험과 요청을 한꺼번에 본다.",
+ "result": "과제 기한 2주 앞에서 남은 일을 한 카드로 보여주고, 누르면 내 할 일로 옮긴다.",
+ "make": {
+  "about": "소식을 받기로 한 과제의 기한이 2주 앞이면 남은 일을 한 번에 모아 보여 줘.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "box": {
+   "told": "{ id: 과제 id, due }. 기한이 바뀌면 새로 말한다",
+   "todos": "{ id: 기록 id, todo: 할 일 id }"
+  },
+  "rules": [
+   {
+    "id": "ahead",
+    "when": {
+     "at": "09:30",
+     "days": "weekday"
+    },
+    "does": "소식을 받고 stage가 ready나 doing이고 due가 오늘부터 14일 안(지난 것은 빼고)이며 told의 due와 다른 과제 가운데 기한이 가장 가까운 하나. told에 적고 알림: 과제 이름과 며칠 남았는지, 남은 일이 몇 개인지(없으면 남은 일이 없어 든든하다는 말). card: title 마감 준비, 항목은 openItems 8개까지 text 제목, sub 종류와 기한(있으면 ctx.days.label), 버튼 내 할 일로(todo, value는 기록 id). 버튼 열기(open, value는 과제 id). 없으면 null."
+   }
+  ],
+  "actions": {
+   "todo": "ctx.ledger.records({ status: 'open', limit: 200 })에서 그 기록을 찾아 할 일로 넣는다(title 제목, note \"과제: <과제 이름>\", due는 기한 아침 9시. 이미 지났거나 없으면 null). todos에 적힌 할 일이 아직 열려 있으면 이미 있다고, 기록이 없으면 그사이 끝났다고 답한다.",
+   "open": "ctx.ledger.show({ project: value })."
+  }
+ },
+ "rules": [
+  "조급하게 하지 않는다. 남은 일을 같이 보자는 말로 쓴다.",
+  "누가 남긴 일인지, 누가 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "2주 앞에서 가장 가까운 과제 하나를 한 번만 보여준다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "due": "2027-01-05",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 점검",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "ask",
+        "title": "조건 회신",
+        "at": "2026-12-20T09:00",
+        "due": "2026-12-28"
+       },
+       {
+        "kind": "progress",
+        "title": "진행 중",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "risk",
+        "title": "끝난 위험",
+        "at": "2026-12-20T09:00",
+        "status": "done"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": true,
+      "due": "2027-01-06",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "나중 것",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     },
+     {
+      "name": "먼 과제",
+      "follow": true,
+      "due": "2027-03-01",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "먼 위험",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T09:35",
+     "expect": {
+      "spoken": true,
+      "title": "마감 준비",
+      "text": [
+       "고객A 신규 샘플",
+       "12일",
+       "장비 점검",
+       "조건 회신",
+       "12월 28일"
+      ],
+      "notText": [
+       "끝난 위험",
+       "나중 것",
+       "먼 위험"
+      ],
+      "items": 2,
+      "buttons": [
+       "todo",
+       "open"
+      ]
+     }
+    },
+    {
+     "at": "2026-12-25T09:35",
+     "expect": {
+      "spoken": true,
+      "text": "고객B 평가"
+     }
+    },
+    {
+     "at": "2026-12-28T09:35",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "내 할 일로 한 번만 넣는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "due": "2027-01-05",
+      "records": [
+       {
+        "kind": "ask",
+        "title": "조건 회신",
+        "at": "2026-12-20T09:00",
+        "due": "2026-12-28"
+       },
+       {
+        "kind": "risk",
+        "title": "장비 점검",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T09:35"
+    },
+    {
+     "press": "todo",
+     "item": "조건 회신",
+     "expect": {
+      "ok": true,
+      "todos": {
+       "open": 1,
+       "due": {
+        "조건 회신": "2026-12-28T09:00"
+       },
+       "note": {
+        "조건 회신": "과제: 고객A 신규 샘플"
+       }
+      }
+     }
+    },
+    {
+     "press": "todo",
+     "item": "조건 회신",
+     "expect": {
+      "text": "이미",
+      "todos": {
+       "open": 1
+      }
+     }
+    },
+    {
+     "press": "todo",
+     "item": "장비 점검",
+     "expect": {
+      "todos": {
+       "open": 2,
+       "due": {
+        "장비 점검": ""
+       }
+      }
+     }
+    },
+    {
+     "press": "open",
+     "expect": {
+      "shown": "project"
+     }
+    }
+   ]
+  },
+  {
+   "name": "남은 일이 없으면 든든하다고 말한다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "due": "2026-12-30",
+      "records": [
+       {
+        "kind": "result",
+        "title": "모두 통과",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T09:35",
+     "expect": {
+      "spoken": true,
+      "text": [
+       "고객A 신규 샘플",
+       "6일",
+       "든든"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "기한이 지났거나 멈춘 과제는 말하지 않는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "due": "2026-12-20",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 점검",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": true,
+      "due": "2026-12-30",
+      "stage": "hold",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 점검",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T09:35",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  }
+ ]
+}

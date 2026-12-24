@@ -14,6 +14,8 @@
 | 한 사람의 분당 호출 한도 | AI 운영 담당 | `defaults.opencode.maxCallsPerMinute` | 사람이 확인 |
 | 팀 공유 폴더(`\\서버\폴더`)와 쓰기 권한 | 팀장, 파일 서버 담당 | `defaults.team.dir` | `team` |
 | 고객·분류 목록 | 팀장 | 팀 폴더의 `team.json` | `team` |
+| 팀 보관함 관리자 두 명과 기록 보존 기간 | 팀장 | 설정 → 팀 보관함 → 팀 전체 설정, 또는 `ledger.cmd team` (`docs/LEDGER.md`) | `ledger.cmd status` |
+| 쓰던 과제 목록(CSV, 없어도 됨) | 과제 담당 | `ledger.cmd import 파일.csv` | `ledger.cmd status` |
 | 저장한 메일 파일의 확장자 | 쓰는 사람 | `defaults.mail.extensions` | 사람이 확인 |
 | 사내 API·MCP 주소, 도구 이름, 로그인 방식 | 시스템 담당 | `connections.json` | `files`, `links` |
 | 연결해도 되는 주소 목록 | 보안 담당 | `locked.connections.allowedHosts` | `files` |
@@ -31,7 +33,7 @@
 | 3 | `landing.cmd`: AI를 부르지 않고 전부 점검합니다 | "막힌 곳 없음"이거나, 다음 할 일이 한 줄로 나옴 |
 | 4 | OpenCode에 로그인하고 `run.cmd` → 친구 고르기 → 모델 고르기 → **연결 확인** (`docs/OPENCODE_SETUP.md`) | "연결 잘 됐어!" |
 | 5 | `landing.cmd --ai`: 사내 AI로 대화, 도구, 이어 묻기, 멈추기를 확인합니다. AI를 5~8번 부릅니다 | "사내 AI" 항목이 모두 정상 |
-| 6 | 앱의 설정에서 팀 공유 폴더를 고릅니다 | `landing.cmd --only=team` 정상 |
+| 6 | 앱의 설정에서 팀 공유 폴더를 고르고, 팀 보관함에 과제를 하나 만들어 기록을 남겨 봅니다 (`docs/LEDGER.md` 4절) | `landing.cmd --only=team`과 `ledger.cmd check` 정상 |
 | 7 | 연결할 시스템이 있으면 `connections.example.json`을 보고 `connections.json`에 하나만 적습니다 (`docs/INTEGRATIONS.md`) | `landing.cmd --only=files,links` 정상, 설정 → 사내 연결 → **연결 확인**에 도구 개수가 나옴 |
 | 8 | `landing.cmd --export-policy`: 지금 이 PC의 설정으로 팀용 `policy.json`을 만듭니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다 | `landing.cmd --only=files` 정상 |
 | 9 | `eval.cmd`: 질문 30개로 사내 기준 점수를 잡습니다. AI를 40번쯤 부르니 한가한 때 합니다 | 30개 중 24개 이상 |
@@ -52,7 +54,7 @@
 | `files` 팀 설정 파일 | `policy.json`과 `connections.json`의 오타, 안 바꾼 예시 값, 잠금 | `example.internal`을 그대로 둠 |
 | `opencode` 사내 OpenCode | 버전과 옵션, 승인·거절, 기본 도구가 막히는지, 로그인·한도 안내, 끝난 뒤 남는 프로그램 | 설치 위치가 특이함, 사내 배포판이 옵션을 바꿈 |
 | `ai` 사내 AI | 실제 대화, 도구, 이어 묻기, 멈추기 | 로그인이 풀림, 호출 한도, 제공자 이름이 다름 |
-| `team` 팀 공유 폴더 | 읽기, 쓰기, 속도, 여러 명이 동시에 올리기 | 권한, VPN |
+| `team` 팀 공유 폴더 | 읽기, 쓰기, 속도, 여러 명이 동시에 올리기, 팀 보관함 저장소의 약속 | 권한, VPN |
 | `links` 사내 연결 | 적은 주소가 열리는지, 인증서와 프록시 | 사내망 밖, 허용 주소 누락 |
 | `tests` 앱 자체 시험 | 자동 시험 전부, 화면 점검 | 고친 코드, 투명 창을 막는 원격 PC |
 | `quality` 답 품질 | 최근 `eval.cmd` 결과 | 아직 안 잼 |
@@ -92,5 +94,5 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 
 - 보안 담당: `docs/SECURITY.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
-- 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`
+- 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`, `docs/LEDGER.md`
 - 이어서 개발할 사람: `docs/WORKER.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

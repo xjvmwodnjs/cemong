@@ -41,6 +41,7 @@ app/main/            Electron 메인 프로세스 (Node)
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
+  ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 ocr.ps1 openDiveAdapter.js
   overlay.js 화면에 고리와 안내 글 띄우기
 app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md
@@ -53,6 +54,7 @@ work/                작업 카드: cards/(할 일) answers/(사람의 답) acce
 .opencode/           사내 OpenCode의 일꾼(worker, planner, reviewer)과 명령(/next /cards /answers /connect /idea /inspect)
 scripts/landing.js   사내 착륙 점검(landing.cmd)
 scripts/work.js      작업 카드 도구(work.cmd)
+scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -157,6 +159,17 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - `store.js`: `createTeamStore({dir, author, now})` → `status()`, `config()`, `list({status,customer,severity,query,authorId})`, `get(id)`, `share(issue)`, `update(id, patch)`(본인 것만), `withdraw(id)`(본인 것만, 파일 삭제). 깨진 파일은 건너뛰고 `status().broken`에 개수 표시. `share`는 저장 뒤 다시 읽어 비교해 `{ok, verified}`.
 - `report.js`: `buildOverview(issues, {now, staleDays=5}) -> {counts, byCustomer, attention:[{issue, reasons:[...]}], recentClosed, trend:[{week, opened, closed}]}`, `buildWeeklyMarkdown(issues, {now, days=7}) -> string`(보고용 격식체).
 - **사람 순위, 개인별 처리량, 접속 시간은 만들지 않습니다.** 화면은 이슈와 고객 중심이고, 팀원 모두가 같은 화면을 봅니다.
+
+### 5-1. 팀 보관함 `ledger/`
+
+과제 하나에 기록이 쌓이는 장부입니다. 쓰는 법과 저장 형식, 운영은 [팀 보관함 안내서](LEDGER.md)에 있습니다. 여기에는 코드가 지키는 약속만 적습니다.
+
+- **사건만 덧붙입니다.** 모든 변화는 `ledger/log/<사람 번호>/<달>.jsonl`에 한 줄로 남고(`log.js`), 지금 모습은 읽을 때 접어서 만듭니다(`fold.js`). 어느 순서로 받아도 결과가 같습니다. 누가 무엇을 바꿀 수 있는지도 접을 때 확인합니다.
+- **쓰기는 `service.js` 하나를 지납니다.** 여기서 개인정보를 빼고 사적인 글을 막습니다. 화면의 미리보기와 저장되는 글이 같습니다.
+- **내 PC 사본이 먼저입니다.** `cache.js`(SQLite)에 적고 `sync.js`가 저장소와 맞춥니다. 올린 뒤 다시 읽어 같을 때만 `verified`입니다. 끊겨 있으면 `waiting`으로 남고 나중에 보냅니다.
+- **저장소는 갈아 끼웁니다.** `storage/index.js`의 일곱 함수를 채우면 붙고 `storage/contract.js`가 합격 시험입니다. 사내 API의 도구(`for: "ledger"`)는 AI에게 보이지 않습니다.
+- **담을 거리**(`basket.js`)는 규칙으로 고르고, 사용자가 고르기 전에는 내 PC에만 있습니다. 긴 글을 여러 기록으로 나누는 일만 사용자가 "나눠 줘"를 눌렀을 때 AI를 한 번 부릅니다.
+- 판단(신호등, 이력, 보고서)은 `track.js`의 규칙이 하고 AI를 부르지 않습니다.
 
 ## 6. 두뇌: OpenCode `opencode/`
 
@@ -266,6 +279,8 @@ cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모�
 cemong.today.get() / focus.get() / start({minutes,label}) / stop() / care.get() / pat()   // 오늘 화면, 집중, 자란 정도와 쓰다듬기
 cemong.quick.open() / close() / resize(height) / clipboard()   // 빠른 창(단축키)
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
+cemong.ledger.status() / projects(filter) / open(id) / search(filter) / preview(item) / add(items) / set(id,patch) / rewrite(id,patch) / erase(id) / report(id)   // 팀 보관함
+cemong.ledger.complete(글) / parse(줄) / addLine(줄) / basket() / take(items) / brief(id) / weekly({from,to}) / exportFile(o) / mine() / eraseMine() …           // 빠른 창의 #, 담을 거리, 보고
 cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
 cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload() / syncList() / setSync(id, on)
 cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,button,value,news}) / seen(id)   // 비서 기능: 목록, 오늘 화면 카드, 소식, 버튼
@@ -309,11 +324,13 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
-  team:{dir:''}, computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
+  team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
+  ledger:{store:'folder'|'api', everyMin:3, collect:true, auto:[]},   // 저장하는 곳, 맞추는 간격, 담을 거리 찾기, 묻지 않고 담을 과제
+  computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[]},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},
   features:{off:[], on:[], aiPerDay:30},   // 끈 기능, 처음엔 꺼져 있지만 켠 기능, 하루 AI 호출 상한
   sync:{on:[], chat:false},                // 켠 자동 수집, 메신저 허용(정책으로만)
-  app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system'} }
+  app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system', keepDays:0} }   // keepDays: 내 PC 자료를 둘 날 수. 0이면 지우지 않음
 ```
 
 항목별 형식과 범위는 `specs/policy.schema.json`에 있습니다. `policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다. 사내 연결은 `connections.json`에서 읽습니다(팀: policy.json 옆, 개인: 앱 데이터 폴더, 둘 다 선택). `connections.disabled`은 팀 연결 중 끈 것, `enabledMine`은 동의하고 켠 내 연결, `allowedHosts`는 정책으로 허용 주소를 고정할 때 씁니다. 이 파일에도 키·비밀을 넣지 않습니다.

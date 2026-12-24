@@ -23,7 +23,7 @@ function memoryStorage() {
 }
 const memoryKv = () => { const map = new Map(); return { get: (k, d) => (map.has(k) ? structuredClone(map.get(k)) : d), set: (k, v) => { map.set(k, structuredClone(v)); } }; };
 
-// given.projects: [{ name, customer, goal, due, stage, follow, at, records: [{ kind, title, text, due, status, mine, at }] }]
+// given.projects: [{ name, customer, goal, due, stage, follow, at, records: [{ kind, title, text, due, was, status, mine, at }] }]. ended: 끝난 날
 // given.basket: [{ title, text }] (글에 과제 이름이 들어 있어야 담을 거리가 된다)
 function createTestLedger({ given, store, getConfig, now, addFeed, setClock }) {
   const storage = memoryStorage();
@@ -36,17 +36,19 @@ function createTestLedger({ given, store, getConfig, now, addFeed, setClock }) {
     get: () => mine.ledger, basket: () => basket,
     async fill() {
       const start = now();
-      for (const { records = [], follow = false, at, ...p } of given.projects || []) {
+      for (const { records = [], follow = false, at, ended, ...p } of given.projects || []) {
         setClock(at || new Date(+start - 7 * 86400000));
         const { id } = must(await mine.ledger.addProject(p), `과제 '${p.name}'`);
         mine.ledger.follow(id, follow);
         await other.ledger.sync();
-        for (const { mine: own = true, at: when, status, ...r } of records) {
+        for (const { mine: own = true, at: when, status, was, ...r } of records) {
           setClock(when || at || new Date(+start - 86400000));
           const by = own ? mine.ledger : other.ledger;
-          const made = must(await by.addRecord({ project: id, kind: 'progress', ...r }), `기록 '${r.title}'`);
+          const made = must(await by.addRecord({ project: id, kind: 'progress', ...r, ...(was ? { due: was } : {}) }), `기록 '${r.title}'`);
+          if (was) must(await by.setRecord(made.id, { due: r.due }), `기록 '${r.title}'의 기한`);
           if (status === 'done') must(await by.setRecord(made.id, { status }), `기록 '${r.title}'`);
         }
+        if (ended) { setClock(ended); must(await mine.ledger.setProject(id, { stage: 'done' }), `과제 '${p.name}'의 끝난 날`); }
       }
       setClock(start);
       must(await mine.ledger.sync(), '맞추기');

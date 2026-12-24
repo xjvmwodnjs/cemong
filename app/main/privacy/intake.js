@@ -42,7 +42,7 @@ function withoutPrivate(value, depth = 0) {
 }
 const WORKING = '(?<!(?:고객사?[A-Z]?|기술|업무|제품|영업|업체|협력사|견적|구매|사양|품질|수주|설비|장비|공정|납기)\\s?)'; // "고객 상담", "기술 면담"은 일이다
 const PRIVATE_EVENT = new RegExp(`${WORKING}(?:상담|면담)|(?<![가-힣])아이(?=$|[\\s들랑와의를가는])|병원(?!\\s?(?:고객|납품|설비|장비|시스템))|학교(?!\\s?(?:산학|협력|연구))|${/진료|치과|한의원|검진|면접|결혼|돌잔치|장례|제사|생일|기일|가족|육아|자녀|어린이집|은행|대출|이사\s?(?:날|준비|견적)|부동산|개인\s?(?:일정|용무|사정)|연애|소개팅/.source}`);
-const LEAVE = /휴가|연차|반차|휴무|재택|외근|출장/;
+const LEAVE = /휴가|연차|반차|휴무|재택/; // 근태는 낱말만 남긴다. 출장과 외근은 업무라 이름만 빼고 둔다
 // 일정은 시간이 비었는지가 중요해서 지우지 않고, 사적인 것은 제목과 내용을 뺀 "개인 일정"으로만 남긴다.
 function cleanEvent(event, options = {}) {
   if (PRIVATE_EVENT.test(event.title || '') || isPrivate(event)) return { ...event, title: '개인 일정', place: '', people: '', text: '' };

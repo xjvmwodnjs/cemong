@@ -1,0 +1,234 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F44",
+ "title": "월요일 과제 소식",
+ "feature": "project-news",
+ "size": "M",
+ "order": 44,
+ "why": "함께 하는 과제에서 지난주에 정해진 것을 월요일에 하나씩 열어 보며 따라잡는다.",
+ "result": "월요일 아침에 지난주 다른 팀원들이 남긴 결정, 결과, 위험을 한 카드로 보여준다.",
+ "make": {
+  "about": "소식을 받기로 한 과제에서 지난주에 새로 정해진 것과 나온 결과를 월요일 아침에 모아 보여 줘.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "rules": [
+   {
+    "id": "monday",
+    "when": {
+     "at": "09:25",
+     "days": [
+      1
+     ]
+    },
+    "does": "지난주 월요일부터 일요일까지(day)의 decision, result, risk 가운데 내가 남기지 않았고(mine이 false) 소식을 받는 과제의 것. 결정, 결과, 위험 순서, 같은 종류는 최신 먼저. 카드 title은 지난주 과제 소식, 항목은 6개까지: text 제목, sub 과제 이름 · 종류 · 날짜(ctx.days.label), 버튼 열기(open, value는 기록 id). 6개보다 많으면 text에 모두 몇 건인지. 알림 text에 몇 건인지. 없으면 null."
+   }
+  ],
+  "actions": {
+   "open": "ctx.ledger.show({ record: value })."
+  }
+ },
+ "rules": [
+  "누가 남긴 일인지, 누가 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "지난주에 남이 남긴 것만 결정부터 보여준다",
+   "given": {
+    "now": "2026-12-28T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-12-01T09:00",
+      "records": [
+       {
+        "kind": "result",
+        "title": "1차 측정 통과",
+        "at": "2026-12-23T09:00",
+        "mine": false
+       },
+       {
+        "kind": "decision",
+        "title": "조건은 B안으로",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "decision",
+        "title": "내가 남긴 것",
+        "at": "2026-12-22T09:00"
+       },
+       {
+        "kind": "decision",
+        "title": "지지난주 결정",
+        "at": "2026-12-18T09:00",
+        "mine": false
+       },
+       {
+        "kind": "note",
+        "title": "남이 남긴 메모",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": false,
+      "at": "2026-12-01T09:00",
+      "records": [
+       {
+        "kind": "decision",
+        "title": "안 보는 과제 결정",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-28T09:30",
+     "expect": {
+      "spoken": true,
+      "title": "지난주 과제 소식",
+      "items": 2,
+      "first": "조건은 B안으로",
+      "text": [
+       "1차 측정 통과",
+       "고객A 신규 샘플",
+       "12월 22일"
+      ],
+      "notText": [
+       "내가 남긴 것",
+       "지지난주 결정",
+       "남이 남긴 메모",
+       "안 보는 과제 결정",
+       "다른 팀원"
+      ],
+      "aiCalls": 0
+     }
+    },
+    {
+     "press": "open",
+     "item": 0,
+     "expect": {
+      "shown": "record"
+     }
+    }
+   ]
+  },
+  {
+   "name": "많으면 여섯 개만 보이고 모두 몇 건인지 알려준다",
+   "given": {
+    "now": "2026-12-28T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-12-01T09:00",
+      "records": [
+       {
+        "kind": "result",
+        "title": "결과 1",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 2",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 3",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 4",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 5",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 6",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 7",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       },
+       {
+        "kind": "result",
+        "title": "결과 8",
+        "at": "2026-12-22T09:00",
+        "mine": false
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-28T09:30",
+     "expect": {
+      "spoken": true,
+      "items": 6,
+      "text": "8건"
+     }
+    }
+   ]
+  },
+  {
+   "name": "새 소식이 없거나 월요일이 아니면 조용하다",
+   "given": {
+    "now": "2026-12-28T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-12-01T09:00",
+      "records": [
+       {
+        "kind": "decision",
+        "title": "내가 남긴 것",
+        "at": "2026-12-22T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-28T09:30",
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "at": "2026-12-29T09:30",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  }
+ ]
+}

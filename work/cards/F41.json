@@ -1,0 +1,200 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F41",
+ "title": "마일스톤 응원",
+ "feature": "milestone",
+ "size": "M",
+ "order": 41,
+ "why": "마일스톤은 코앞에 와서야 떠오르고, 해낸 뒤에는 아무도 말해 주지 않고 지나간다.",
+ "result": "마일스톤이 일주일 앞이면 한 번 알려 주고, 끝냈다고 표시하면 CE몽이 함께 기뻐한다.",
+ "make": {
+  "about": "소식을 받기로 한 과제의 마일스톤이 일주일 앞이면 알려 주고, 해내면 같이 축하해.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "box": {
+   "told": "{ id: 마일스톤 id, due, cheered }"
+  },
+  "rules": [
+   {
+    "id": "ahead",
+    "when": {
+     "at": "09:40",
+     "days": "weekday"
+    },
+    "does": "5~7일 남은 마일스톤. 같은 날짜로는 한 번만."
+   },
+   {
+    "id": "cheer",
+    "when": {
+     "every": 20
+    },
+    "does": "어제나 오늘 끝난 마일스톤을 한 번 축하한다(event: 'cheer'). 먼저 끝냈으면 며칠 먼저인지. 늦었다는 말은 하지 않는다."
+   }
+  ],
+  "actions": {
+   "open": "ctx.ledger.show({ record: value })."
+  }
+ },
+ "rules": [
+  "누가 해냈는지, 얼마나 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "일주일 앞에서 한 번 알리고, 날짜가 같으면 다시 말하지 않는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "milestone",
+        "title": "1차 출하",
+        "due": "2026-12-31",
+        "at": "2026-12-10T09:00"
+       },
+       {
+        "kind": "milestone",
+        "title": "양산 승인",
+        "due": "2027-02-20",
+        "at": "2026-12-10T09:00"
+       }
+      ]
+     },
+     {
+      "name": "안 보는 과제",
+      "records": [
+       {
+        "kind": "milestone",
+        "title": "남의 일정",
+        "due": "2026-12-31",
+        "at": "2026-12-10T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T09:45",
+     "expect": {
+      "spoken": true,
+      "text": [
+       "1차 출하",
+       "7일 남"
+      ],
+      "items": 1,
+      "notText": [
+       "양산 승인",
+       "남의 일정"
+      ]
+     }
+    },
+    {
+     "at": "2026-12-25T09:45",
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "press": "open",
+     "item": 0,
+     "expect": {
+      "shown": "record"
+     }
+    }
+   ]
+  },
+  {
+   "name": "먼저 해내면 며칠 먼저인지 말하며 한 번만 축하한다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "milestone",
+        "title": "1차 출하",
+        "due": "2026-12-26",
+        "status": "done",
+        "at": "2026-12-24T09:30"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "wait": "1m",
+     "expect": {
+      "spoken": true,
+      "cheer": true,
+      "text": [
+       "1차 출하",
+       "2일이나 먼저"
+      ]
+     }
+    },
+    {
+     "wait": "30m",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "늦게 끝나도 늦었다고 말하지 않고, 오래전에 끝난 것은 지나간다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "milestone",
+        "title": "설계 검토",
+        "due": "2026-12-20",
+        "status": "done",
+        "at": "2026-12-24T09:30"
+       },
+       {
+        "kind": "milestone",
+        "title": "옛 일정",
+        "due": "2026-12-10",
+        "status": "done",
+        "at": "2026-12-10T09:30"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "wait": "1m",
+     "expect": {
+      "spoken": true,
+      "cheer": true,
+      "text": [
+       "설계 검토",
+       "해냈"
+      ],
+      "notText": [
+       "늦",
+       "지남",
+       "옛 일정"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

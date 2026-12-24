@@ -1,0 +1,258 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F45",
+ "title": "위험 되짚기",
+ "feature": "risk-review",
+ "size": "M",
+ "order": 45,
+ "why": "기한 없이 적어 둔 위험은 해결됐는지도 모른 채 남는다.",
+ "result": "적은 지 2주가 넘은 열린 위험을 수요일 오후에 하나만 꺼내 아직 그대로인지 묻고, 해결됐으면 바로 닫게 해 준다.",
+ "make": {
+  "about": "소식을 받기로 한 과제에 기한 없이 2주 넘게 열려 있는 위험을 수요일 오후에 하나씩 되짚어 줘.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "box": {
+   "told": "{ id: 기록 id, on: 날짜 }"
+  },
+  "rules": [
+   {
+    "id": "wednesday",
+    "when": {
+     "at": "14:05",
+     "days": [
+      3
+     ]
+    },
+    "does": "ctx.ledger.records({ kind: 'risk', status: 'open', limit: 200 }) 가운데 소식을 받고 멈추지 않은(stage가 hold가 아닌) 과제의 것, due가 없고 day가 14일 이상 지났고 told에 적은 지 21일이 안 된 것은 뺀 가장 오래된 하나. told에 적고 알림: 제목과 아직 그대로인지 묻는 말. 버튼은 해결됐어(solved, value는 기록 id), 아직이야(still, 같은 값). card도 직접 만들어 항목에 과제 이름과 적은 날(ctx.days.label)을 보여주고 두 버튼과 열기(open)를 넣는다. 없으면 null."
+   }
+  ],
+  "actions": {
+   "solved": "await ctx.use('project_update', { record: value, status: 'done' }). ok면 축하 한마디, 아니면 summary 그대로.",
+   "still": "told의 on을 오늘로 고쳐 적고 알겠다고 답한다.",
+   "open": "ctx.ledger.show({ record: value })."
+  }
+ },
+ "rules": [
+  "누가 남긴 일인지, 누가 늦었는지는 말하지 않는다.",
+  "AI를 부르지 않는다.",
+  "한 번에 하나만 묻는다."
+ ],
+ "tests": [
+  {
+   "name": "가장 오래된 위험 하나만 묻고, 3주 안에는 다시 묻지 않는다",
+   "given": {
+    "now": "2026-12-23T13:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-11-30T09:00",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "자재 수급",
+        "at": "2026-12-05T09:00"
+       },
+       {
+        "kind": "risk",
+        "title": "장비 노후",
+        "at": "2026-12-01T09:00"
+       },
+       {
+        "kind": "risk",
+        "title": "새 위험",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "risk",
+        "title": "기한 있는 위험",
+        "at": "2026-12-01T09:00",
+        "due": "2026-12-30"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-23T14:10",
+     "expect": {
+      "spoken": true,
+      "items": 1,
+      "text": [
+       "장비 노후",
+       "고객A 신규 샘플",
+       "12월 1일"
+      ],
+      "notText": [
+       "자재 수급",
+       "새 위험",
+       "기한 있는 위험"
+      ],
+      "buttons": [
+       "solved",
+       "still",
+       "open"
+      ]
+     }
+    },
+    {
+     "at": "2026-12-30T14:10",
+     "expect": {
+      "spoken": true,
+      "text": "자재 수급"
+     }
+    },
+    {
+     "at": "2027-01-06T14:10",
+     "expect": {
+      "spoken": true,
+      "text": "새 위험"
+     }
+    },
+    {
+     "at": "2027-01-13T14:10",
+     "expect": {
+      "spoken": true,
+      "text": "장비 노후"
+     }
+    }
+   ]
+  },
+  {
+   "name": "해결됐으면 도구로 닫고, 못 닫으면 까닭을 보여준다",
+   "given": {
+    "now": "2026-12-23T13:00",
+    "use": {
+     "project_update": {
+      "ok": false,
+      "summary": "그 기록을 찾지 못했어."
+     }
+    },
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-11-30T09:00",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 노후",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-23T14:10"
+    },
+    {
+     "press": "solved",
+     "item": 0,
+     "expect": {
+      "text": "찾지 못했어",
+      "used": {
+       "name": "project_update",
+       "args": {
+        "status": "done"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "아직이면 오늘부터 다시 센다",
+   "given": {
+    "now": "2026-12-23T13:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "at": "2026-11-30T09:00",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 노후",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-23T14:10"
+    },
+    {
+     "at": "2026-12-28T10:00"
+    },
+    {
+     "press": "still",
+     "item": 0,
+     "expect": {
+      "ok": true
+     }
+    },
+    {
+     "at": "2027-01-13T14:10",
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "at": "2027-01-20T14:10",
+     "expect": {
+      "spoken": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "멈춘 과제나 안 보는 과제의 위험은 묻지 않는다",
+   "given": {
+    "now": "2026-12-23T13:00",
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "stage": "hold",
+      "at": "2026-11-30T09:00",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "장비 노후",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": false,
+      "at": "2026-11-30T09:00",
+      "records": [
+       {
+        "kind": "risk",
+        "title": "남의 위험",
+        "at": "2026-12-01T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-23T14:10",
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  }
+ ]
+}

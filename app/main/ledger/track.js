@@ -6,6 +6,7 @@ const DAY = 86400000;
 const QUIET_DAYS = 10; // 새 기록이 이만큼 없으면 알려 준다
 const SOON_DAYS = 3;
 const TONES = { red: '챙겨야 함', yellow: '살펴보기', green: '순조로움', gray: '쉬는 중' };
+const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }; // 저장된 때는 세계 표준시라 이곳 날짜로 바꾼다
 const until = (day, today) => Math.round((Date.parse(day) - Date.parse(today)) / DAY);
 const quote = (title) => `'${title.length > 24 ? `${title.slice(0, 23)}…` : title}'`;
 
@@ -26,7 +27,7 @@ function signalOf(project, { open = [], lastDay = '' } = {}, today) {
   }
   const risks = open.filter((r) => r.kind === 'risk' && !r.due).length;
   if (risks) yellow.push(`열린 위험 ${risks}건`);
-  const quiet = lastDay ? until(today, lastDay) : until(today, project.createdAt.slice(0, 10));
+  const quiet = lastDay ? until(today, lastDay) : until(today, localDay(project.createdAt));
   if (quiet >= QUIET_DAYS) yellow.push(`${quiet}일째 새 기록 없음`);
   return red.length ? { tone: 'red', reasons: [...red, ...yellow] } : yellow.length ? { tone: 'yellow', reasons: yellow } : { tone: 'green', reasons: ['기한과 위험에 걸린 것 없음'] };
 }
@@ -36,7 +37,7 @@ function milestones(records, today) {
   return records.filter((r) => r.kind === 'milestone').sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.id.localeCompare(b.id)).map((r) => {
     const moves = r.changes.filter((c) => c.field === 'due' && c.before && c.after);
     return { id: r.id, title: r.title, due: r.due, done: r.status === 'done', left: r.due ? until(r.due, today) : null,
-      doneDay: r.status === 'done' ? (r.changes.filter((c) => c.field === 'status' && c.after === 'done').at(-1)?.at || r.updatedAt).slice(0, 10) : null,
+      doneDay: r.status === 'done' ? localDay(r.changes.filter((c) => c.field === 'status' && c.after === 'done').at(-1)?.at || r.updatedAt) : null,
       moved: moves.filter((c) => c.after > c.before).length, first: moves[0]?.before || r.due };
   });
 }
@@ -78,7 +79,7 @@ function periodMarkdown(list, { from, to, title = '과제 주간 보고' }) {
     const fresh = records.filter((r) => r.day >= from && r.day <= to);
     const open = records.filter((r) => r.status === 'open');
     const next = steps.find((m) => !m.done);
-    const slips = records.filter((r) => r.kind === 'milestone').flatMap((r) => r.changes.filter((c) => c.field === 'due' && c.before && c.after > c.before && c.at.slice(0, 10) >= from && c.at.slice(0, 10) <= to).map((c) => `- ${inline(r.title)}: ${c.before} → ${c.after}`));
+    const slips = records.filter((r) => r.kind === 'milestone').flatMap((r) => r.changes.filter((c) => c.field === 'due' && c.before && c.after > c.before && localDay(c.at) >= from && localDay(c.at) <= to).map((c) => `- ${inline(r.title)}: ${c.before} → ${c.after}`));
     if (!fresh.length && !slips.length && signal.tone !== 'red') { quiet.push(inline(project.name)); continue; }
     out.push('', `## ${inline(project.name)}${project.customer ? ` (${inline(project.customer)})` : ''}`, '', `${STAGES[project.stage]} · ${TONES[signal.tone]}${signal.tone === 'green' ? '' : `: ${signal.reasons.map(inline).join(', ')}`}`);
     const block = (name, rows) => { if (rows.length) out.push('', `**${name}**`, '', ...rows); };

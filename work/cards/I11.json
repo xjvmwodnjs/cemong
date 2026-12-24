@@ -1,0 +1,42 @@
+{
+ "kind": "improve",
+ "needs": [],
+ "id": "I11",
+ "title": "담을 거리를 더 잘 알아보기",
+ "size": "S",
+ "order": 211,
+ "human": [
+  "우리 팀 메일에서 결정, 위험, 요청, 결과를 뜻하는 말은? (종류마다 5개쯤. 고객 이름과 진짜 문장은 빼고 낱말만)"
+ ],
+ "why": "팀마다 쓰는 말이 달라 결정이나 요청을 메모로 짐작할 때가 있다.",
+ "result": "먹인 자료에서 고른 담을 거리의 종류가 대체로 맞아서 고칠 일이 줄어든다.",
+ "files": [
+  "app/main/ledger/guess.js",
+  "tests/ledger-guess.test.js"
+ ],
+ "read": [
+  "app/main/ledger/guess.js",
+  "tests/ledger-guess.test.js"
+ ],
+ "steps": [
+  "종류마다 맞혀야 할 글 3개와 다른 종류로 봐야 할 비슷한 글 2개를 지어내어 tests/ledger-guess.test.js에 적는다.",
+  "KIND_WORDS의 그 종류에 낱말을 더한다."
+ ],
+ "commands": [
+  {
+   "name": "짐작하기 시험",
+   "args": [
+    "--test",
+    "tests/ledger-guess.test.js"
+   ]
+  }
+ ],
+ "rules": [
+  "바라는 동작을 시험으로 먼저 적고, 그 시험이 실패하는 것을 본 뒤 코드를 고친다.",
+  "진짜 메일 문장이나 고객 이름을 시험에 적지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "verify": [
+  "먹인 메일 다섯 통에서 고른 종류가 맞는지 담을 거리에서 본다."
+ ]
+}

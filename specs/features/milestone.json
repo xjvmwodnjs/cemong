@@ -1,0 +1,11 @@
+{
+  "id": "milestone",
+  "label": "마일스톤 응원",
+  "about": "소식을 받기로 한 과제의 마일스톤이 일주일 앞이면 알려 주고, 해내면 같이 축하해.",
+  "on": true,
+  "needs": ["team"],
+  "tools": [],
+  "rules": [{"id": "ahead", "when": {"at": "09:40", "days": "weekday"}, "ai": false}, {"id": "cheer", "when": {"every": 20}, "ai": false}],
+  "cards": [],
+  "actions": ["open"]
+}

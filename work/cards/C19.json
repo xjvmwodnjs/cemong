@@ -1,0 +1,67 @@
+{
+ "kind": "connect",
+ "needs": [
+  "C02",
+  "C03"
+ ],
+ "id": "C19",
+ "title": "팀 보관함 열기",
+ "size": "M",
+ "order": 103.5,
+ "human": [
+  "팀 이름은? (보관함 화면에 보임)",
+  "팀 보관함 관리자 두 명은? (이름 말고 그 사람 CE몽의 설정 → 팀 보관함 → 팀 전체 설정에서 복사한 번호)",
+  "끝난 과제의 기록은 몇 개월 뒤에 지울까? (팀 규정에 맞게. 지우지 않으면 0)",
+  "팀원 PC에 먹인 자료는 며칠 뒤에 지울까? (0이면 지우지 않음)",
+  "이미 쓰던 과제 목록이 있으면 그 CSV 파일의 위치는? (없으면 \"없음\")"
+ ],
+ "why": "누가 관리하고 언제 지우는지 먼저 정해야 업무 기록을 마음 놓고 쌓는다.",
+ "result": "팀원이 남긴 과제 기록이 공유 폴더에 글자로 쌓이고, 정한 날이 지나면 스스로 지워진다.",
+ "files": [
+  "policy.json"
+ ],
+ "read": [
+  "docs/LEDGER.md",
+  "docs/PRIVACY.md"
+ ],
+ "steps": [
+  "policy.json의 defaults.app.keepDays에 먹인 자료를 둘 날 수를 적는다. 모두에게 똑같이 하려면 locked.app.keepDays에 적는다.",
+  "ledger.cmd check 로 공유 폴더가 약속을 지키는지 본다. 막히면 나온 글을 그대로 사람에게 전한다.",
+  "사람에게 부탁한다: 관리자가 될 사람의 PC에서 ledger.cmd team --name=팀이름 --keep=개월 --manager=me 를 하고, 다른 관리자의 번호로 --manager=번호 를 한 번 더 한다.",
+  "과제 목록 CSV가 있으면 ledger.cmd import 파일.csv 로 미리 보고, 넣지 못하는 줄을 사람과 고친 뒤 사람이 --yes를 붙여 실행한다.",
+  "ledger.cmd status 와 ledger.cmd verify 로 탈이 없는지 본다."
+ ],
+ "commands": [
+  {
+   "name": "정책 칸이 채워졌나",
+   "args": [
+    "work/lib/expect.js",
+    "policy",
+    "app.keepDays?"
+   ]
+  },
+  {
+   "name": "저장소가 약속을 지키나",
+   "args": [
+    "scripts/ledger.js",
+    "check"
+   ]
+  },
+  {
+   "name": "파일이 온전한가",
+   "args": [
+    "scripts/ledger.js",
+    "verify"
+   ]
+  }
+ ],
+ "rules": [
+  "보존 기간과 관리자는 사람이 정한 값만 쓴다.",
+  "--yes가 붙는 명령은 사람이 결과를 보고 직접 실행한다.",
+  "공유 폴더의 ledger 폴더 안 파일을 직접 고치거나 지우지 않는다."
+ ],
+ "verify": [
+  "두 사람이 같은 과제에 하나씩 남기고 서로의 화면에 보이는지 본다.",
+  "전화번호를 지어내어 적어 보고, 저장된 글에 남지 않는지 본다."
+ ]
+}

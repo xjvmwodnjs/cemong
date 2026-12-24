@@ -65,7 +65,7 @@ function readTable(bytes, { today }) {
     if (!v.name) { bad('과제 이름이 비어 있어'); continue; }
     if (v.name.length > LIMITS.name) { bad(`과제 이름이 ${LIMITS.name}자를 넘어`); continue; }
     const isRecord = Boolean(v.title || v.text);
-    const day = (key, label) => { const d = v[key] ? dayOf(v[key]) : ''; if (v[key] && !d) { bad(`${label}을(를) 읽지 못했어(2026-12-24처럼 적어 줘)`); return null; } return d; };
+    const day = (key, label) => { const d = v[key] ? dayOf(v[key]) : ''; if (v[key] && !d) { bad(`${label} 칸을 읽지 못했어(2026-12-24처럼 적어 줘)`); return null; } return d; };
     const end = day('end', '과제 기한');
     const due = day('due', '기한');
     const when = day('day', '날짜');

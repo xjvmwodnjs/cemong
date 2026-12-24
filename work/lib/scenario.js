@@ -150,6 +150,7 @@ const TESTS = {
   aiNotAsk: (v, r, w) => { const last = w.log.asks.at(-1) || ''; const bad = listOf(v).filter((t) => last.includes(t)); return bad.length ? `AI에게 '${bad[0]}'는 보내면 안 돼.` : null; },
   approvals: (v, r, w) => (w.log.approvals.length === v ? null : `승인 카드가 ${v}번 떠야 하는데 ${w.log.approvals.length}번 떴어.`),
   approvalText: (v, r, w) => { const a = w.log.approvals.at(-1); const all = a ? `${a.title}\n${a.body}` : ''; const miss = listOf(v).filter((t) => !all.includes(t)); return miss.length ? `승인 카드에 '${miss[0]}'가 보여야 해. 지금: ${all || '(없음)'}` : null; },
+  cheer: (v, r) => (v === (r.said.at(-1)?.event === 'cheer') ? null : v ? "알림에 event: 'cheer'를 적어 CE몽이 기뻐하게 해 줘." : '기뻐할 때가 아니야.'),
   chat: (v, r, w) => (w.log.chats.at(-1)?.includes(v) ? null : `대화창에 '${v}'를 물어봐야 해. 지금: ${w.log.chats.at(-1) || '없음'}`),
   shown: (v, r, w) => { const at = Object.keys(w.log.shown.at(-1) || {})[0] || ''; return at === v ? null : `팀 보관함 창에서 ${v || '아무것도 안'} 열려야 해(project, record, basket). 지금: ${at || '없음'}`; },
   used: (v, r, w) => { const miss = listOf(v).filter((u) => !w.log.used.some((x) => x.name === u.name && Object.entries(u.args || {}).every(([k, val]) => String(x.args[k]).includes(val)))); return miss.length ? `${miss[0].name} 도구를 ${JSON.stringify(miss[0].args || {})}로 써야 해. 지금: ${JSON.stringify(w.log.used)}` : null; }

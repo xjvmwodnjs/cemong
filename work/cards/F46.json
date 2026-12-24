@@ -1,0 +1,237 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F46",
+ "title": "보낸 답으로 요청 닫기",
+ "feature": "ask-done",
+ "size": "M",
+ "order": 46,
+ "why": "고객 요청에 답을 보내고도 과제에는 열린 요청으로 남아 계속 챙길 것에 뜬다.",
+ "result": "내가 보낸 메일이 과제의 열린 요청에 대한 답으로 보이면 닫을지 묻고, 누르면 닫는다.",
+ "make": {
+  "about": "내가 보낸 메일이 과제의 열린 요청에 대한 답 같으면 그 요청을 닫을지 물어봐 줘.",
+  "on": true,
+  "needs": [
+   "team",
+   "feed"
+  ],
+  "box": {
+   "told": "{ id: 기록 id, feedId }. 같은 요청은 한 번만 묻는다"
+  },
+  "rules": [
+   {
+    "id": "sent",
+    "when": {
+     "event": "feed_added"
+    },
+    "does": "feed.kind가 mail이고 feed.meta.mine이 true일 때만. ctx.ledger.records({ kind: 'ask', status: 'open', limit: 200 }) 가운데 소식을 받는 과제의 것이고, 제목에서 두 글자 이상인 낱말이 두 개 이상이며 그 낱말이 모두 메일의 제목이나 본문에 들어 있고(대소문자 무시) told에 없는 첫 번째. told에 적고 알림: 요청 제목과 끝난 걸로 할지. 버튼은 끝났어(close, value는 기록 id), 아직이야(dismiss). 없으면 null."
+   }
+  ],
+  "actions": {
+   "close": "await ctx.use('project_update', { record: value, status: 'done' }). ok면 닫았다고, 아니면 summary 그대로."
+  }
+ },
+ "rules": [
+  "묻지 않고 닫지 않는다.",
+  "메일 본문을 알림이나 카드에 옮기지 않는다.",
+  "AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "답을 보냈으면 닫을지 묻고, 누르면 닫는다",
+   "given": {
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "ask",
+        "title": "두께 조건 회신",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "ask",
+        "title": "샘플 수량 확인",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "feed": {
+      "title": "RE: 두께 조건 문의",
+      "kind": "mail",
+      "meta": {
+       "mine": true
+      },
+      "text": "요청하신 조건 회신드립니다. 비밀 본문."
+     },
+     "expect": {
+      "spoken": true,
+      "text": "두께 조건 회신",
+      "notText": [
+       "샘플 수량 확인",
+       "비밀 본문"
+      ],
+      "buttons": [
+       "끝났어",
+       "아직이야"
+      ],
+      "aiCalls": 0
+     }
+    },
+    {
+     "press": "끝났어",
+     "expect": {
+      "ok": true,
+      "used": {
+       "name": "project_update",
+       "args": {
+        "status": "done"
+       }
+      }
+     }
+    },
+    {
+     "feed": {
+      "title": "RE: RE: 두께 조건",
+      "kind": "mail",
+      "meta": {
+       "mine": true
+      },
+      "text": "조건 회신 추가드립니다."
+     },
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "받은 메일이나 낱말이 하나라도 빠진 메일에는 묻지 않는다",
+   "given": {
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "ask",
+        "title": "두께 조건 회신",
+        "at": "2026-12-20T09:00"
+       },
+       {
+        "kind": "ask",
+        "title": "회신",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "feed": {
+      "title": "두께 조건 회신 부탁",
+      "kind": "mail",
+      "text": "두께 조건 회신 부탁드립니다."
+     },
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "feed": {
+      "title": "RE: 두께",
+      "kind": "mail",
+      "meta": {
+       "mine": true
+      },
+      "text": "회신드립니다."
+     },
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "닫힌 요청과 안 보는 과제는 넘어가고, 못 닫으면 까닭을 보여준다",
+   "given": {
+    "use": {
+     "project_update": {
+      "ok": false,
+      "summary": "저장소가 끊겨 있어."
+     }
+    },
+    "projects": [
+     {
+      "name": "고객A 신규 샘플",
+      "follow": true,
+      "records": [
+       {
+        "kind": "ask",
+        "title": "두께 조건 회신",
+        "at": "2026-12-20T09:00",
+        "status": "done"
+       },
+       {
+        "kind": "ask",
+        "title": "샘플 수량 회신",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     },
+     {
+      "name": "고객B 평가",
+      "follow": false,
+      "records": [
+       {
+        "kind": "ask",
+        "title": "두께 조건 회신",
+        "at": "2026-12-20T09:00"
+       }
+      ]
+     }
+    ]
+   },
+   "do": [
+    {
+     "feed": {
+      "title": "RE: 두께 조건 회신",
+      "kind": "mail",
+      "meta": {
+       "mine": true
+      },
+      "text": "보냅니다."
+     },
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "feed": {
+      "title": "RE: 샘플",
+      "kind": "mail",
+      "meta": {
+       "mine": true
+      },
+      "text": "수량 회신드립니다."
+     },
+     "expect": {
+      "spoken": true
+     }
+    },
+    {
+     "press": "끝났어",
+     "expect": {
+      "text": "끊겨 있어"
+     }
+    }
+   ]
+  }
+ ]
+}
