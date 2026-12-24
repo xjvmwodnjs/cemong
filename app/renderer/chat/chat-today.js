@@ -60,14 +60,14 @@
     const stage = Math.max(0, Math.min(4, Number(care.stage) || 0));
     const label = care.stageLabel || STAGE_LABELS[stage] || STAGE_LABELS[0];
     if (stage >= 4 || care.nextAt === null || care.nextAt === undefined) {
-      return '새싹 단계 · ' + label + ' (활짝 피었어)';
+      return '꽃 키우기 · ' + label + ' (활짝 피었어)';
     }
     const points = Number(care.points);
     const nextAt = Number(care.nextAt);
     if (Number.isFinite(points) && Number.isFinite(nextAt) && nextAt > points) {
-      return '새싹 단계 · ' + label + ' (다음 단계까지 ' + (nextAt - points) + ')';
+      return '꽃 키우기 · ' + label + ' (다음 단계까지 ' + (nextAt - points) + ')';
     }
-    return '새싹 단계 · ' + label;
+    return '꽃 키우기 · ' + label;
   }
 
   // 집중 종료 시각까지 남은 분을 계산한다.

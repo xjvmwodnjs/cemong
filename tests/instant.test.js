@@ -8,11 +8,13 @@ const { createRegistry } = require('../app/main/agent/registry');
 const { createGate } = require('../app/main/agent/gate');
 const { openStore } = require('../app/main/store/db');
 const { createFocus } = require('../app/main/care/focus');
+const { createGrowth } = require('../app/main/care/growth');
+const { getHelpExamples } = require('../app/renderer/chat/chat-help');
 const { createBus } = require('../app/main/bus');
 
 const now = () => new Date(2026, 11, 23, 10, 0);
 const config = () => ({ capabilities: { todo: true }, persona: { speech: 'banmal' } });
-const matcher = (focus = {}) => createInstant({ getConfig: config, focus, now, registry: { get: () => ({}) } });
+const matcher = (focus = {}) => createInstant({ getConfig: config, focus, care: {}, now, registry: { get: () => ({}) } });
 
 const accepted = {
   hello: ['안녕', '안녕하세요!', '하이', '반가워', '반가워요.'],
@@ -29,8 +31,10 @@ const accepted = {
     '장보기 할 일 추가', '할 일 추가: 장보기', '보고서 제출 할일 등록해줘', '내일 3시 회의 알려줘', '내일 오후 3시에 회의 알려줘', '30분 뒤에 전화하라고 알려줘',
     '금요일까지 보고서 할 일 추가', '다음 주 월요일 오전 9시 예약 알려줘', '모레 저녁 7시 반 운동 알려줘',
     '글피 정오 독서 알려줘', '12월 25일 아침 8시 15분 운동 알려줘', '27일 20시 운동 알려줘',
-    '2시간 뒤 점검 알려줘', '내일 3시 우유 사기 알려줘', '오늘 오후 3시 독서 알림 등록', '오후 2시까지 제출 할 일 추가'
+    '2시간 뒤 점검 알려줘', '내일 3시 우유 사기 알려줘', '오늘 오후 3시 독서 알림 등록', '오후 2시까지 제출 할 일 추가',
+    '장보기 할 일로 추가해줘', '장보기 할 일에 넣어줘', '내일까지 고객A 로그 회신 할 일로 추가해줘'
   ],
+  growth: ['우리 얼마나 자랐어?', '새싹 얼마나 자랐어?', '얼마나 컸니', '너 어디까지 자랐어요?'],
   focusStart: ['25분 집중', '1분 집중 시작', '180분 집중 시작해 주세요'],
   focusStop: ['집중 그만', '집중 종료', '집중 멈춰'],
   focusGet: ['집중 상태', '집중 시간', '집중 시간 얼마 남았어?']
@@ -46,7 +50,7 @@ const rejected = [
   '내일 오전 13시 회의 알려줘', '내일 0시 반에 뭘 하면 좋아?', '0분 뒤 회의 알려줘', '오늘까지 보고서 할 일 추가',
   '내일 3시 회의 시간 알려줘', '내일 3시 회의 참석 여부 알려줘', '내일 3시 회의 일정 알려줘', '내일 회의인지 알려줘',
   '회의 말고 점검 할 일 추가', '회의 그리고 메일 할 일 추가', '회의하고 메일 보내줘', '자료에 있는 것 할 일 추가할까?',
-  '할 일', '할 일 삭제', '할 일 전부 완료', '오늘 할 일 메일로 알려줘', '이번 주 할 일 관리법',
+  '매출이 얼마나 자랐어?', '얼마나 자랐는지 메일로 써줘', '할 일', '할 일 삭제', '할 일 전부 완료', '오늘 할 일 메일로 알려줘', '이번 주 할 일 관리법',
   '0분 집중', '181분 집중', '25분 집중할 수 있어?', '25분 집중하고 음악 틀어줘', '집중을 잘하는 방법',
   '집중 시간 왜 짧아?', '2+2 그리고 3+3', '1+2; 3+4', '1**2', '1+2+','1 2+3', '(1+2', '1/2/2027을 일정에 넣어줘',
   '4일 뒤에 운동 알려줘', '금요일 휴가자 알려줘', '내일 3시에 비가 오는지 알려줘', '다음 주 월요일 휴일 알려줘', '내일 2시 김대리 알려줘',
@@ -96,10 +100,23 @@ function setup(t, { approve = true } = {}) {
   // 흉내가 아니라 진짜 집중 기능을 쓴다. 둘의 모양이 어긋나면 여기서 드러난다.
   const focus = createFocus({ store, now });
   t.after(() => focus.destroy());
-  const instant = createInstant({ store, registry, gate, bus, getConfig, now, focus });
+  const care = createGrowth({ store, now });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, now, focus, care });
   const run = (text) => instant.run({ text, send: (e) => events.push(e) });
-  return { store, settings, instant, run, registry, events, focus };
+  return { store, settings, instant, run, registry, events, focus, care };
 }
+
+test('도움말에서 "바로 답함"이라고 적은 예시는 정말 AI 없이 답한다', () => {
+  for (const example of getHelpExamples('이슈')) assert.equal(Boolean(matcher().match(example.prompt)), example.instant, example.prompt);
+});
+
+test('얼마나 자랐는지는 함께 지낸 날과 다음 모습을 알려주고, 꺼져 있으면 켜는 곳을 알려준다', async (t) => {
+  const { settings, run, care } = setup(t);
+  care.visit();
+  assert.equal((await run('우리 얼마나 자랐어?')).content, '함께 지낸 지 1일째! 지금 모습은 "새싹"이고, 다음 모습까지 12점 남았어.');
+  settings.care = { enabled: false };
+  assert.match((await run('우리 얼마나 자랐어?')).content, /꺼져 있어.*캐릭터/);
+});
 
 test('할 일은 검증 뒤 ID와 해석된 시각을 담고, 권한이 꺼지면 저장하지 않는다', async (t) => {
   const { store, settings, run, events } = setup(t);

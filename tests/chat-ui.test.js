@@ -115,7 +115,8 @@ function createMiniDom() {
     },
     clear: (n) => n && n.replaceChildren(),
     icon: (name) => ui.el('svg', { 'data-icon': name }),
-    formatTime: () => '오후 6:40'
+    formatTime: () => '오후 6:40',
+    petText: (t) => t.replace('{이름}', 'CE몽')
   };
   return { doc, ui, MiniNode };
 }

@@ -44,7 +44,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       if (due.length) {
         const one = due[0];
         for (const t of due) store.todos.update(t.id, { remindedAt: d.toISOString() });
-        say({ event: 'greeting', text: due.length === 1 ? `이거 할 시간이야! "${one.title}"` : `"${one.title}" 말고도 ${due.length - 1}개, 할 시간이야!`, ttlMs: 60000,
+        say({ event: 'reminder', text: due.length === 1 ? `이거 할 시간이야! "${one.title}"` : `"${one.title}" 말고도 ${due.length - 1}개, 할 시간이야!`, ttlMs: 60000,
           actions: due.length === 1 ? [{ id: `todo_done:${one.id}`, label: '다 했어' }, { id: `todo_later:${one.id}`, label: '10분 뒤에' }] : [{ id: 'open_chat', label: '볼래' }] });
         return;
       }
@@ -57,7 +57,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
     if (weekday && dueOnce('said_morning', c.proactive.morning, d)) {
       spoken.push(d);
       const title = urgentTodo(open)?.title;
-      say({ event: 'greeting', text: lines.greeting({ date: d, title, morning: true }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
+      say({ event: 'morning', text: lines.greeting({ date: d, title, morning: true }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
     } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
       spoken.push(d);
       say({ event: 'greeting', text: lines.greeting({ date: d }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
@@ -65,7 +65,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       const job = jobs.find(({ key, at }) => dueOnce(key, at, d));
       if (job) {
         spoken.push(d);
-        say({ event: 'greeting', text: job.text, ttlMs: 30000, actions: [] });
+        say({ event: 'news', text: job.text, ttlMs: 30000, actions: [] });
       }
     }
   }
@@ -80,7 +80,7 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       const current = getConfig();
       const quiet = polling.signal.aborted || current.pet.dnd || !current.proactive.enabled || isBusy() || isFocused() ||
         isQuiet(now(), current.proactive.quietStart, current.proactive.quietEnd);
-      if (added.length && !quiet) say({ event: 'feed_added', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [askFeeds(added, '새로 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', '할 일 뽑아줘')] });
+      if (added.length && !quiet) say({ event: 'news', text: `${lines.feed()} ${String(added[0].title).slice(0, 40)}`, ttlMs: 20000, actions: [askFeeds(added, '새로 들어온 메일에서 내가 할 일만 뽑아줘. 할 일로 넣을 만한 건 넣어줘', '할 일 뽑아줘')] });
       else if (error && error !== shownError && !quiet) say({ event: 'task_failed', text: String(error).slice(0, 100), ttlMs: 15000, actions: [] });
       shownError = error;
     } catch (e) { console.error('[mail]', e.message); } finally { polling = null; }

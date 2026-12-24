@@ -1,4 +1,4 @@
-/* CE몽 화면 공통 도우미: 안전한 DOM 생성, 마스코트 제어, 날짜 표시, 아이콘 */
+/* CE몽 화면 공통 도우미: 안전한 DOM 생성, 날짜 표시, 아이콘. 캐릭터 조종은 mascot.js에 있다 */
 (function (root) {
   'use strict';
 
@@ -140,117 +140,6 @@
     slot._timer = setTimeout(() => clear(slot), 2800);
   }
 
-  // 원본 CEmong.Mascot를 DPR·저전력·모션감소·숨김 상태에 맞춰 감싼다.
-  function createMascotController(canvas, options) {
-    const opts = options || {};
-    const shadow = opts.shadow !== false;
-    const onPlaybackChange = typeof opts.onPlaybackChange === 'function' ? opts.onPlaybackChange : null;
-    let cssSize = opts.size || 150;
-    let lowPower = Boolean(opts.lowPower);
-    let stage = Math.max(0, Math.min(4, Math.floor(Number(opts.stage) || 0)));
-    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let reducedMotion = motionQuery.matches;
-
-    // 캔버스 픽셀 크기를 기기 배율에 맞춰 선명하게 잡는다.
-    function applySize(nextSize) {
-      cssSize = nextSize;
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
-      const px = Math.round(cssSize * dpr);
-      if (canvas.width !== px) canvas.width = px;
-      if (canvas.height !== px) canvas.height = px;
-      canvas.style.width = cssSize + 'px';
-      canvas.style.height = cssSize + 'px';
-    }
-
-    applySize(cssSize);
-    const mascot = new root.CEmong.Mascot(canvas, {
-      state: opts.state || 'idle',
-      shadow: shadow,
-      stage: stage
-    });
-
-    // 정지 모드나 탭 숨김 상태에 따라 애니메이션을 켜거나 멈춘다.
-    function syncPlayback() {
-      const staticOnly = lowPower || reducedMotion;
-      const shouldPause = document.hidden || staticOnly;
-      mascot.setPaused(shouldPause);
-      if (staticOnly && !document.hidden) {
-        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
-      }
-      if (onPlaybackChange) {
-        onPlaybackChange({ hidden: document.hidden, lowPower: lowPower, reducedMotion: reducedMotion });
-      }
-    }
-
-    // 유효한 상태 이름이면 캐릭터 상태를 바꾸고 정지 모드면 한 프레임 그린다.
-    function setState(nextState) {
-      if (!root.CEmong || !root.CEmong.states || !root.CEmong.states[nextState]) return;
-      if (mascot.state === nextState) return;
-      mascot.setState(nextState);
-      if ((lowPower || reducedMotion) && !document.hidden) {
-        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
-      }
-    }
-
-    // 새싹 성장 단계(0~4)를 반영한다.
-    function setStage(nextStage) {
-      const clamped = Math.max(0, Math.min(4, Math.floor(Number(nextStage) || 0)));
-      if (stage === clamped) return;
-      stage = clamped;
-      if (typeof mascot.setStage === 'function') mascot.setStage(stage);
-      if ((lowPower || reducedMotion) && !document.hidden) {
-        root.CEmong.draw(canvas, mascot.state, 0, { shadow: shadow, stage: stage });
-      }
-    }
-
-    // 크기나 저전력 설정을 바꾼다.
-    function updateLayout(patch) {
-      if (patch && typeof patch.size === 'number' && patch.size > 0) {
-        applySize(patch.size);
-      }
-      if (patch && typeof patch.lowPower === 'boolean') {
-        lowPower = patch.lowPower;
-      }
-      syncPlayback();
-    }
-
-    // 화면 숨김이나 모션 설정 변화에 즉시 반응한다.
-    function onVisibility() {
-      syncPlayback();
-    }
-
-    // 시스템 모션 감소 설정 변경을 반영한다.
-    function onMotionChange(e) {
-      reducedMotion = e.matches;
-      syncPlayback();
-    }
-
-    document.addEventListener('visibilitychange', onVisibility);
-    if (motionQuery.addEventListener) {
-      motionQuery.addEventListener('change', onMotionChange);
-    }
-    syncPlayback();
-
-    return {
-      mascot: mascot,
-      setState: setState,
-      setStage: setStage,
-      updateLayout: updateLayout,
-      getState: () => mascot.state,
-      getStage: () => stage,
-      getSize: () => cssSize,
-      isLowPower: () => lowPower,
-      isReducedMotion: () => reducedMotion,
-      destroy: () => {
-        document.removeEventListener('visibilitychange', onVisibility);
-        if (motionQuery.removeEventListener) {
-          motionQuery.removeEventListener('change', onMotionChange);
-        }
-        mascot.destroy();
-      }
-    };
-  }
-
   // 캐릭터 상태 코드를 한국어 짧은 안내 문구로 바꾼다.
   function stateLabel(state) {
     const map = {
@@ -265,7 +154,13 @@
       sleep: '쉬는 중',
       hungry: '아~',
       munch: '냠냠',
-      held: '대롱대롱'
+      held: '대롱대롱',
+      ask: '네 확인을 기다려',
+      search: '찾아보는 중',
+      focus: '같이 집중하는 중',
+      mail: '새 소식이 있어',
+      alarm: '시간 됐어!',
+      coffee: '한 모금 하는 중'
     };
     return map[state] || '곁에 있어';
   }
@@ -278,7 +173,6 @@
     formatShortDate: formatShortDate,
     formatDue: formatDue,
     showToast: showToast,
-    createMascotController: createMascotController,
     stateLabel: stateLabel
   };
 })(window);

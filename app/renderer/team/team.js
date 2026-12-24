@@ -57,6 +57,7 @@ const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "p
 // ===== 시작과 새로고침 =====
 async function boot() { // 시작: 연결 확인 → 오늘 탭 → 남의 변경 listening
   const settings = await api.settings?.get?.().catch(() => null);
+  S.character = settings?.item?.pet?.character;
   if (settings?.packs?.terms) terms = { ...terms, ...settings.packs.terms };
   for (const node of document.querySelectorAll('[data-pack-text]')) node.textContent = termText(node.textContent);
   for (const [id, attr] of [["f-query", "placeholder"], ["f-query", "aria-label"], ["f-customer", "aria-label"], ["detail", "aria-label"]]) {
@@ -120,7 +121,7 @@ function showState(mode, msg) { // 작은 CE몽 + 안내 + '다음에 할 일 �
   $("state-text").textContent = mode === "error" ? msg : termText(st.text);
   $("state-action").textContent = termText(st.btn);
   $("btn-new").disabled = mode === "off";
-  if (!S.mascot && window.CEmong) S.mascot = new CEmong.Mascot($("state-canvas"), { shadow: false });
+  if (!S.mascot && window.CEmong) S.mascot = new CEmong.Mascot($("state-canvas"), { character: S.character });
   if (S.mascot) S.mascot.setState(st.pet);
 }
 function hideState() { // 자료가 있으면 캐릭터 화면을 치우고 목록을 보여 준다

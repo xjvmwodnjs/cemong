@@ -52,7 +52,7 @@
   --radius-pill: 999px;
 
   --font-main: 'Malgun Gothic', system-ui, -apple-system, sans-serif;
-  --font-mono: Consolas, 'Courier New', monospace;
+  --font-mono: Consolas, 'Malgun Gothic', monospace;
 }
 
 @media (prefers-color-scheme: dark) {

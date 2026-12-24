@@ -13,7 +13,7 @@ function snippet(text, query, size = 700) {
 
 module.exports = [
   {
-    name: 'feed_search', label: '먹은 자료 찾기', risk: 'read', capability: 'feed',
+    name: 'feed_search', label: '먹은 자료 찾기', risk: 'read', pose: 'search', capability: 'feed',
     description: '사용자가 CE몽에게 먹인 자료(메일, 문서, 대화 글)에서 찾는다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료 목록을 준다.',
     parameters: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } } },
     async run(args, { store }) {

@@ -19,7 +19,7 @@ function createCareServices({ store, bus, getConfig, notify, now = () => new Dat
     store, now,
     onChange(item, advanced) {
       bus.emit('care:changed', item);
-      if (advanced && getConfig().care.enabled) notify({ event: 'cheer', text: lines.stage(item.stageLabel) }, true);
+      if (advanced && getConfig().care.enabled) notify({ event: 'gift', text: lines.stage(item.stageLabel) }, true);
     }
   });
   function pat() {

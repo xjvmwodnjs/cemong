@@ -29,7 +29,7 @@ function configDir(getConfig) {
 
 module.exports = [
   {
-    name: 'team_knowledge_search', label: '팀 지식 찾기', risk: 'read', capability: 'team',
+    name: 'team_knowledge_search', label: '팀 지식 찾기', risk: 'read', pose: 'search', capability: 'team',
     description: '팀 공유 폴더에 쌓인 팀 지식(업무 노하우, 고객별 팁, 해결 사례)을 찾는다. 검색어를 비우면 최근 팀 지식을 보여준다.',
     parameters: {
       type: 'object',

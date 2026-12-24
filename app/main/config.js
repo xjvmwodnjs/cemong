@@ -5,13 +5,14 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { isPackList } = require('./pack-id');
 const { ACCELERATORS } = require('./shortcuts');
+const { IDS: CHARACTERS, cleanName } = require('../assets/characters/catalog');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비)
   opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
-  pet: { x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
+  pet: { character: 'sprout', name: '', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' },
   care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
@@ -28,8 +29,7 @@ const ENUMS = {
   'shortcut.quick': ACCELERATORS,
   'engine.kind': ['opencode', 'api'],
   'opencode.transport': ['auto', 'server', 'cli'],
-  'app.theme': ['light', 'dark', 'system'],
-  'persona.speech': ['banmal', 'jondaemal'],
+  'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS,
   'llm.toolMode': ['auto', 'native', 'text'],
   'computer.mode': ['off', 'guide', 'background', 'drive'],
   'computer.adapter': ['windows', 'opendive']
@@ -141,7 +141,7 @@ function mergeValid(base, patch, prefix = '') {
       if (TIMES.has(name) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(val)) continue;
       if (typeof val === 'number' && !Number.isFinite(val)) continue;
       const r = RANGES[name];
-      out[key] = r ? Math.min(r[1], Math.max(r[0], val)) : typeof val === 'string' ? val.slice(0, 1000).trim() : val;
+      out[key] = r ? Math.min(r[1], Math.max(r[0], val)) : name === 'pet.name' ? cleanName(val) : typeof val === 'string' ? val.slice(0, 1000).trim() : val;
     }
   }
   return out;

@@ -1,0 +1,94 @@
+/* 친구 고르기 카드 */
+.cast-say {
+  position: relative;
+  margin: 0 auto 14px;
+  padding: 10px 18px;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 1px solid var(--cream-border);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.cast-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.cast-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 6px 14px;
+  border-radius: 20px;
+  border: 2px solid transparent;
+  background: var(--cast-tint);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.18s cubic-bezier(0.22, 1.4, 0.36, 1), border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.cast-sprout { --cast-tint: #e3f6ed; --cast-line: #4aa287; }
+.cast-cat { --cast-tint: #fdf0dc; --cast-line: #d18d45; }
+.cast-bear { --cast-tint: #f5e8da; --cast-line: #a87444; }
+.cast-bot { --cast-tint: #e4effb; --cast-line: #5b8fc9; }
+
+.cast-card:hover { transform: translateY(-3px); }
+
+.cast-card.is-selected {
+  border-color: var(--cast-line);
+  box-shadow: 0 6px 18px rgba(34, 59, 58, 0.14);
+}
+
+.cast-card:has(.cast-input:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.cast-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cast-canvas { display: block; pointer-events: none; }
+
+.cast-kind {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #24393a;
+}
+
+.cast-nature {
+  margin-top: 3px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #4c5f60;
+  word-break: keep-all;
+}
+
+@media (prefers-color-scheme: dark) {
+  .cast-sprout { --cast-tint: #cfe9dd; }
+  .cast-cat { --cast-tint: #f0dfc4; }
+  .cast-bear { --cast-tint: #e6d3bf; }
+  .cast-bot { --cast-tint: #cddff2; }
+}
+
+@media (max-width: 560px) {
+  .cast-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cast-card { transition: none; }
+  .cast-card:hover { transform: none; }
+}

@@ -11,10 +11,11 @@ const lines = {
   added: [['할 일에 넣었어!', '할 일로 챙겨뒀어.', '할 일에 적어뒀어.'], ['할 일에 넣었어요!', '할 일로 챙겨뒀어요.', '할 일에 적어뒀어요.']],
   reminder: [['에 알려줄게!', '에 알림을 줄게.', '에 잊지 않게 알려줄게.'], ['에 알려드릴게요!', '에 알림을 드릴게요.', '에 잊지 않게 알려드릴게요.']]
 };
-const deadline = new RegExp('^(' + dateTimePattern + ')까지\\s+(.+)\\s+할\\s*일\\s*(?:추가|등록)(?:해\\s*(?:줘|주세요))?$');
+const put = '할\\s*일(?:로|에)?\\s*(?:(?:추가|등록)(?:해\\s*(?:줘|주세요))?|넣어\\s*(?:줘|주세요))';
+const deadline = new RegExp('^(' + dateTimePattern + ')까지\\s+(.+)\\s+' + put + '$');
 const reminder = new RegExp('^(' + dateTimePattern + ')(?:에)?\\s+(.+?)\\s+(?:알려\\s*(?:줘|주세요)|알림\\s*(?:설정|등록)(?:해\\s*(?:줘|주세요))?)$');
 const until = new RegExp('^(' + dayPattern + ')까지\\s*며칠\\s*남았(?:어|나요|어요)$');
-const add = /^(.+?)\s+할\s*일\s*(?:추가|등록)(?:해\s*(?:줘|주세요))?$/;
+const add = new RegExp('^(.+?)\\s+' + put + '$');
 const addFirst = /^할\s*일\s*(?:추가|등록)\s*[:：]\s*(.+)$/;
 
 function todoTitle(raw) {
@@ -36,7 +37,7 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, now = () => new Date(), baseCtx }) {
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, now = () => new Date(), baseCtx }) {
   const previous = new Map();
   function match(text, feedIds) {
     if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
@@ -61,6 +62,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
     if (minutes) return focus && Number(minutes[1]) >= 1 && Number(minutes[1]) <= 180 ? { kind: 'focusStart', minutes: Number(minutes[1]) } : null;
     if (/^집중\s*(?:그만|종료|멈춰|중지)$/.test(clean)) return focus ? { kind: 'focusStop' } : null;
     if (/^(?:집중\s*(?:상태|시간)|집중\s*시간\s*얼마\s*남았어)$/.test(clean)) return focus ? { kind: 'focusGet' } : null;
+    if (/^(?:(?:새싹|꽃|너|우리|지금)\s*)?(?:얼마나|어디까지)\s*(?:자랐|컸)(?:어|니|어요|나요)$/.test(clean)) return care ? { kind: 'growth' } : null;
     if (getConfig().capabilities?.todo !== true) return null;
     const list = clean.match(/^(?:(전체|오늘|이번\s*주|지난|밀린|남은)\s*)?할\s*일(?:\s*(?:목록|보기|보여\s*(?:줘|주세요)|알려\s*(?:줘|주세요)|뭐\s*있어(?:요)?))?$/);
     if (list && !['할 일', '할일'].includes(clean)) return { kind: 'list', range: list[1]?.replace(/\s/g, '') };
@@ -155,6 +157,12 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, now = () 
         content = intent.error === 'zero' ? say('0으로는 나눌 수 없어.', '0으로는 나눌 수 없어요.')
           : intent.error === 'large' ? say('결과가 너무 커서 정확히 표시하기 어려워.', '결과가 너무 커서 정확히 표시하기 어려워요.') : intent.value;
       } else if (kind === 'list') content = listText(intent.range, polite, current);
+      else if (kind === 'growth') {
+        const { stageLabel, points, nextAt, days } = care.get();
+        content = getConfig().care?.enabled === false ? say('꽃 키우기는 지금 꺼져 있어. 설정의 캐릭터에서 다시 켤 수 있어.', '꽃 키우기는 지금 꺼져 있어요. 설정의 캐릭터에서 다시 켤 수 있어요.')
+          : '함께 지낸 지 ' + Math.max(1, days) + '일째! 지금 모습은 "' + stageLabel + '"이고, '
+            + (nextAt == null ? say('이제 활짝 피었어!', '이제 활짝 피었어요!') : '다음 모습까지 ' + (nextAt - points) + say('점 남았어.', '점 남았어요.'));
+      }
       else content = say('날짜와 시간, 계산을 바로 답해줄 수 있어.', '날짜와 시간, 계산을 바로 답해드릴 수 있어요.')
         + (getConfig().capabilities?.todo ? say(' 할 일과 알림도 챙겨줄게.', ' 할 일과 알림도 챙겨드릴게요.') : '')
         + (focus ? say(' 집중 시간도 시작할 수 있어.', ' 집중 시간도 시작할 수 있어요.') : '');

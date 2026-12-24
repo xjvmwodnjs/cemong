@@ -51,7 +51,7 @@
     engine: { kind: 'opencode' },
     opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
     llm: { baseUrl: 'https://llm.example.internal/v1', model: 'internal-chat-v1', temperature: 0.3, maxTokens: 2048, timeoutSec: 60, maxContextChars: 24000, toolMode: 'auto' },
-    pet: { x: 1200, y: 620, size: Number(params.get('size')) || 150, alwaysOnTop: true, lowPower: params.get('lowPower') === '1', dnd: false, visible: true, reactions: true },
+    pet: { character: params.get('character') || 'sprout', name: '', x: 1200, y: 620, size: Number(params.get('size')) || 150, alwaysOnTop: true, lowPower: params.get('lowPower') === '1', dnd: false, visible: true, reactions: true },
     shortcut: { enabled: true, quick: 'Control+Alt+M' },
     care: { enabled: true },
     proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },

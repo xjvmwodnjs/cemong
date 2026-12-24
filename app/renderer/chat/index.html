@@ -18,7 +18,7 @@
       <div class="titlebar-brand">
         <canvas id="miniPetCanvas" class="mini-pet" width="42" height="42" aria-hidden="true"></canvas>
         <div class="brand-meta">
-          <h1 class="brand-title">CE몽</h1>
+          <h1 class="brand-title" data-pet-name="{이름}">CE몽</h1>
           <span id="petStatusText" class="brand-status" aria-live="polite">곁에 있어</span>
         </div>
       </div>
@@ -94,8 +94,8 @@
       <form id="composerForm" class="composer">
         <input id="fileInput" type="file" class="sr-only" multiple>
         <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 붙이기" title="파일 붙이기"></button>
-        <label for="chatInput" class="sr-only">CE몽에게 보낼 말</label>
-        <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..."></textarea>
+        <label for="chatInput" class="sr-only" data-pet-name="{이름}에게 보낼 말">CE몽에게 보낼 말</label>
+        <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..." data-pet-name="{이름}에게 말 걸기..." data-pet-attr="placeholder"></textarea>
         <button id="btnSend" type="submit" class="btn btn-primary composer-send" aria-label="보내기"></button>
         <button id="btnQueueSend" type="submit" class="btn btn-primary composer-queue hidden" aria-label="줄 세우기" title="답변 끝나면 바로 보내기">예약</button>
         <button id="btnStop" type="button" class="btn btn-warn composer-stop hidden" aria-label="답변 멈추기"></button>
@@ -154,10 +154,14 @@
     <div id="toastSlot" class="toast-slot" aria-live="polite"></div>
   </div>
 
-  <script src="../../assets/cemong/cemong-extras.js"></script>
-  <script src="../../assets/cemong/cemong.js"></script>
+  <script src="../../assets/characters/catalog.js"></script>
+  <script src="../../assets/characters/poses.js"></script>
+  <script src="../../assets/characters/motion.js"></script>
+  <script src="../../assets/characters/effects.js"></script>
+  <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/mascot.js"></script>
   <script src="markdown.js"></script>
   <script src="chat-today.js"></script>
   <script src="chat-help.js"></script>
