@@ -111,7 +111,7 @@ test('백업 복구: 잠긴 후보는 건너뛰지 않고 그대로 던지고, �
   try {
     let day = 20;
     const now = () => new Date(2026, 11, day, 9, 0, 0);
-    const first = openSafeStore(dbPath, { now, autoBackup: false });
+    const first = openSafeStore(dbPath, { now });
     first.store.kv.set('marker', 'keepme');
     day = 21;
     assert.equal(first.backup().ok, true);
@@ -131,7 +131,7 @@ test('백업 복구: 잠긴 후보는 건너뛰지 않고 그대로 던지고, �
     const locker = new DatabaseSync(backups[0]);
     locker.exec('BEGIN EXCLUSIVE;');
     try {
-      assert.throws(() => openSafeStore(dbPath, { now, autoBackup: false, busyTimeoutMs: 40 }), /locked|busy/i);
+      assert.throws(() => openSafeStore(dbPath, { now, busyTimeoutMs: 40 }), /locked|busy/i);
       // 던졌다면 보관했던 원본이 다 제자리로 돌아와 있어야 한다.
       // (-shm은 SQLite가 읽기 전용 열기 시도에서 스스로 다시 쓰는 일시적 파일이라
       //  내용이 아니라 제자리로 돌아왔는지만 본다. DB·WAL은 바이트 그대로 보존된다.)
@@ -147,7 +147,7 @@ test('백업 복구: 잠긴 후보는 건너뛰지 않고 그대로 던지고, �
 
     // 잠금이 풀린 뒤 다시 실행하면 같은 백업에서 복구된다.
     day = 23;
-    const reopened = openSafeStore(dbPath, { now, autoBackup: false });
+    const reopened = openSafeStore(dbPath, { now });
     try {
       assert.equal(reopened.recovered, 'backup');
       assert.equal(reopened.store.kv.get('marker'), 'keepme');
@@ -170,7 +170,7 @@ test('백업 복구: 더 새 버전 후보는 건너뛰지 않고 그대로 던�
     newer.exec('PRAGMA user_version = 99;');
     newer.close();
 
-    assert.throws(() => openSafeStore(dbPath, { autoBackup: false }), /더 최신 버전/);
+    assert.throws(() => openSafeStore(dbPath), /더 최신 버전/);
     // 던졌다면 원본도 후보도 그대로 있어야 한다.
     assert.equal(fs.readFileSync(dbPath, 'utf8'), 'garbage-not-sqlite');
     assert.equal(fs.existsSync(path.join(bDir, 'cemong-2026-12-22.db')), true);
@@ -192,7 +192,7 @@ test('백업 복구: 모든 후보가 진짜 손상일 때만 빈 DB로 시작�
     fs.writeFileSync(path.join(bDir, 'cemong-2026-12-21.db'), 'broken-backup-one');
     fs.writeFileSync(path.join(bDir, 'cemong-2026-12-22.db'), 'broken-backup-two');
 
-    const emptyRec = openSafeStore(dbPath, { autoBackup: false });
+    const emptyRec = openSafeStore(dbPath);
     try {
       assert.equal(emptyRec.recovered, 'empty');
       assert.ok(emptyRec.notice.includes('새로 시작'));

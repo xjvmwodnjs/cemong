@@ -1,83 +1,15 @@
 'use strict';
-// 개인 데이터 저장소 보호막. DB 손상 복구, 일일 백업(VACUUM INTO, 3개 보관), 데이터 일괄 정리를 맡는다.
+// 개인 데이터 저장소 보호막. DB 손상 복구와 데이터 일괄 정리를 맡는다. 확인·백업은 backup.js, 뒤에서 도는 일은 keeper.js.
 // 파일 잠금이나 더 최신 스키마 버전은 손상이 아니므로 파일을 절대 옮기지 않는다.
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
 const { openStore } = require('./db');
-
-const CURRENT_SCHEMA_VERSION = 2;
-const NON_CORRUPT_ERRCODES = new Set([3, 5, 6, 8, 13, 14]); // PERM, BUSY, LOCKED, READONLY, FULL, CANTOPEN
-const NON_CORRUPT_CODES = new Set(['EBUSY', 'EACCES', 'EPERM', 'ENOSPC', 'EROFS', 'ENOENT']);
-const CORRUPT_ERRCODES = new Set([11, 26]); // SQLITE_CORRUPT, SQLITE_NOTADB
-
-function dayStamp(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
+const { verifyDatabase, isCorruptionError, listBackups, backupDatabase } = require('./backup');
+const { createKeeper, trusted, dropSeal } = require('./keeper');
 
 function timeStamp(date) {
   return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}-${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}${String(date.getSeconds()).padStart(2, '0')}`;
-}
-
-// 잠금·권한·최신 스키마 오류는 손상이 아니다. 손상 오류가 확실할 때만 true를 돌려준다.
-function isCorruptionError(err) {
-  if (!err) return false;
-  const msg = String(err.message || '');
-  const errstr = String(err.errstr || '');
-  const combined = `${msg} ${errstr}`;
-  if (combined.includes('더 최신 버전')) return false;
-  if (NON_CORRUPT_ERRCODES.has(err.errcode) || NON_CORRUPT_CODES.has(err.code)) return false;
-  if (/database is locked|database table is locked|\bbusy\b|readonly|read-only|permission|no space|unable to open/i.test(combined)) return false;
-  if (err.code === 'CEMONG_DB_CORRUPT' || CORRUPT_ERRCODES.has(err.errcode)) return true;
-  return /database disk image is malformed|file is not a database|malformed|corrupt/i.test(combined);
-}
-
-// 파일이 진짜 열리고 quick_check를 통과하는지 확인한다. 읽기 전용으로 열어 손상된 -wal/-shm을 먼저 지우지 않는다.
-function verifyDatabase(filePath, { busyTimeoutMs = 5000, maxSchemaVersion = CURRENT_SCHEMA_VERSION, requireInitialized = false } = {}) {
-  const db = new DatabaseSync(filePath, { readOnly: true });
-  try {
-    db.exec(`PRAGMA busy_timeout=${Math.max(0, Math.floor(busyTimeoutMs))};`);
-    const version = db.prepare('PRAGMA user_version').get()?.user_version ?? 0;
-    if (version > maxSchemaVersion) {
-      throw new Error('더 최신 버전의 CE몽에서 이 데이터를 열어 줘.');
-    }
-    if (requireInitialized && version < 1) {
-      throw Object.assign(new Error('file is not a database'), { code: 'CEMONG_DB_CORRUPT', errcode: 26 });
-    }
-    const rows = db.prepare('PRAGMA quick_check').all();
-    if (!rows.length || rows.some((r) => r.quick_check !== 'ok')) {
-      throw Object.assign(new Error('database disk image is malformed'), { code: 'CEMONG_DB_CORRUPT', errcode: 11 });
-    }
-    return { ok: true, version };
-  } finally {
-    try { db.close(); } catch { /* 이미 닫혔을 수 있음 */ }
-  }
-}
-
-// 백업 목록을 최신 순으로 돌려준다. 폴더가 없을 때(ENOENT)만 빈 목록이고,
-// 다른 읽기 오류는 복구 경로에서 그대로 드러나게 던진다(정리용 호출에서는 무시해도 된다).
-function listBackups(backupDir, base = 'cemong', ext = '.db') {
-  let names;
-  try {
-    names = fs.readdirSync(backupDir);
-  } catch (e) {
-    if (e?.code === 'ENOENT') return [];
-    throw e;
-  }
-  const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const escapedExt = ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`^${escapedBase}-(\\d{4}-\\d{2}-\\d{2})${escapedExt}$`);
-  return names
-    .filter((name) => re.test(name))
-    .map((name) => {
-      const full = path.join(backupDir, name);
-      let mtimeMs = 0;
-      try { mtimeMs = fs.statSync(full).mtimeMs; } catch { /* 항목 하나의 오류가 목록 전체를 깨지 않게 */ }
-      return { name, full, mtimeMs };
-    })
-    .sort((a, b) => b.name.localeCompare(a.name) || b.mtimeMs - a.mtimeMs)
-    .map((entry) => entry.full);
 }
 
 // 손상된 DB와 -wal/-shm 파일을 함께 한쪽으로 치워 원인을 나중에 확인할 수 있게 한다.
@@ -128,51 +60,6 @@ function moveCorruptAside(filePath, date) {
     throw err;
   }
   return target;
-}
-
-// VACUUM INTO로 일관된 스냅샷을 만들고, quick_check로 검증한 뒤에만 백업으로 채택한다.
-function backupDatabase(filePath, {
-  backupDir,
-  now = () => new Date(),
-  keep = 3,
-  force = false,
-  busyTimeoutMs = 5000,
-  log
-} = {}) {
-  if (!filePath || filePath === ':memory:') return { ok: true, skipped: true };
-  const dir = path.dirname(filePath);
-  const ext = path.extname(filePath) || '.db';
-  const base = path.basename(filePath, ext);
-  const bDir = backupDir || path.join(dir, 'backups');
-  const finalPath = path.join(bDir, `${base}-${dayStamp(now())}${ext}`);
-  if (!force && fs.existsSync(finalPath)) return { ok: true, skipped: true, path: finalPath };
-
-  const tempPath = path.join(bDir, `.${base}-${dayStamp(now())}-${randomUUID().slice(0, 8)}.tmp${ext}`);
-  try {
-    fs.mkdirSync(bDir, { recursive: true });
-    const db = new DatabaseSync(filePath);
-    try {
-      db.exec(`PRAGMA busy_timeout=${Math.max(0, Math.floor(busyTimeoutMs))};`);
-      const escaped = tempPath.replace(/'/g, "''");
-      db.exec(`VACUUM INTO '${escaped}'`);
-    } finally {
-      db.close();
-    }
-    verifyDatabase(tempPath, { busyTimeoutMs, requireInitialized: true });
-    fs.renameSync(tempPath, finalPath);
-  } catch (e) {
-    try { fs.rmSync(tempPath, { force: true }); } catch { /* 무시 */ }
-    log?.warn?.('[store:backup]', e);
-    return { ok: false, error: e.message };
-  }
-  // 백업은 이미 완성됐으므로 오래된 백업 정리 실패(폴더 읽기 오류 등)가 결과를 해치지 않게 한다.
-  try {
-    const all = listBackups(bDir, base, ext);
-    for (const old of all.slice(Math.max(1, keep))) {
-      try { fs.unlinkSync(old); } catch { /* 무시 */ }
-    }
-  } catch { /* 정리용 호출에서는 목록 오류를 무시한다 */ }
-  return { ok: true, skipped: false, path: finalPath };
 }
 
 // "내 데이터 전부 삭제" 시 백업 폴더, 손상 복사본(.broken-*)과 복구 임시 파일(*.restore-*.tmp)도 함께 지운다.
@@ -237,10 +124,11 @@ function openSafeStore(filePath, opts = {}) {
     keepBackups = 3,
     busyTimeoutMs = 5000,
     log,
-    autoBackup = true
+    onBroken
   } = opts;
 
-  const storeOptions = { onTodoDone, privacy };
+  let keeper = null;
+  const storeOptions = { onTodoDone, privacy, onClosed: () => keeper?.closed() };
   if (filePath === ':memory:') {
     const store = openStore(':memory:', storeOptions);
     return {
@@ -250,6 +138,7 @@ function openSafeStore(filePath, opts = {}) {
       backupPath: null,
       notice: null,
       backup: () => ({ ok: true, skipped: true }),
+      keeper: { start() {}, seal: () => false, tidy: async () => ({ ok: true, skipped: true }), stop: async () => {} },
       cleanArtifacts: () => {}
     };
   }
@@ -265,11 +154,14 @@ function openSafeStore(filePath, opts = {}) {
   let brokenPath = null;
   let backupPath = null;
   let notice = null;
+  let checkedAt = trusted(filePath, now().getTime()); // 지난번에 확인하고 잘 닫은 그대로면 전체를 다시 훑지 않는다
 
   const tryOpen = () => {
+    let checked = false;
     if (fs.existsSync(filePath)) {
       try {
-        verifyDatabase(filePath, { busyTimeoutMs });
+        verifyDatabase(filePath, { busyTimeoutMs, light: checkedAt > 0 });
+        checked = true;
       } catch (e) {
         // 비정상 종료로 -wal만 남고 -shm이 없으면 읽기 전용 검사가 열지 못할 수 있다. 이 경우 본 열기로 WAL 복구를 시도한다.
         if (!([8, 14].includes(e?.errcode) && fs.existsSync(`${filePath}-wal`))) throw e;
@@ -277,7 +169,8 @@ function openSafeStore(filePath, opts = {}) {
     }
     const opened = openStore(filePath, storeOptions);
     try {
-      verifyDatabase(filePath, { busyTimeoutMs });
+      // 먼저 확인하지 못했거나 여는 동안 자료를 고쳤을 때만 한 번 더 훑는다.
+      if (!checked || opened.moved || opened.scrubbed) { verifyDatabase(filePath, { busyTimeoutMs }); checkedAt = 0; }
     } catch (e) {
       opened.close();
       throw e;
@@ -290,6 +183,8 @@ function openSafeStore(filePath, opts = {}) {
   } catch (err) {
     if (!isCorruptionError(err)) throw err;
     log?.error?.('[store]', '데이터베이스 손상을 감지해 복구를 시작합니다.', err);
+    checkedAt = 0;
+    dropSeal(filePath);
     // DB·WAL·SHM이 모두 보존되기 전에는 아무것도 지우거나 덮어쓰지 않는다.
     // 실패하면 moveCorruptAside가 옮긴 것을 스스로 되돌린 뒤 오류를 던진다.
     brokenPath = moveCorruptAside(filePath, now());
@@ -365,9 +260,8 @@ function openSafeStore(filePath, opts = {}) {
     if (notice) notice = notice.replace('손상된 파일은 따로 보관해 뒀어.', '손상된 파일에는 가리지 않은 글이 있어서 지웠어.');
   }
 
-  if (autoBackup && !recovered && !store.scrubbed) {
-    backup();
-  }
+  keeper = createKeeper({ filePath, backupDir: bDir, store, checkedAt: checkedAt || now().getTime(), now, keep: keepBackups, busyTimeoutMs, log, onBroken });
+  const clean = () => cleanStoreArtifacts(filePath, { backupDir: bDir });
 
   return {
     store,
@@ -376,7 +270,9 @@ function openSafeStore(filePath, opts = {}) {
     backupPath,
     notice,
     backup,
-    cleanArtifacts: () => cleanStoreArtifacts(filePath, { backupDir: bDir })
+    keeper, // main이 창을 띄운 뒤 start()로 뒤에서 하는 확인과 백업을 켠다
+    // 뒤에서 만들던 백업이 있으면 멈춘 뒤 한 번 더 지운다. 지우기 전 글이 백업으로 남지 않게 한다.
+    cleanArtifacts() { const first = clean(); return keeper.stop().then(() => { store.settle(); return clean(); }).catch(() => first); }
   };
 }
 

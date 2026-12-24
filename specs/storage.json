@@ -11,13 +11,14 @@
       {"path": "settings.json.tmp 및 settings.json.bak.tmp", "description": "설정과 사본을 바꿔 쓰기 위한 임시 파일.", "wipe": "keep", "sources": ["app/main/config.js"]},
       {"path": "cemong.db", "description": "업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.", "wipe": "clearRows", "sources": ["app/main/store/db.js"]},
       {"path": "cemong.db-wal 및 cemong.db-shm", "description": "SQLite가 관리하는 변경 기록과 공유 메모리 파일.", "wipe": "keep", "sources": ["app/main/store/db.js", "app/main/store/open.js"]},
+      {"path": "cemong.db.checked", "description": "잘 닫은 저장소의 크기, 고친 시각, 마지막 전체 확인 시각. 다음에 켤 때 전체 확인을 건너뛸지 정하는 데만 씀.", "wipe": "keep", "sources": ["app/main/store/keeper.js"]},
       {
         "path": "ledger/*.db 및 SQLite 부속 파일",
         "description": "과제 장부의 사본과 담을 거리. 저장소마다 파일이 하나이고 저장소에서 다시 받을 수 있음. 팀 저장소에 올린 기록은 지워지지 않음.",
         "wipe": "remove",
         "sources": ["app/main/ledger/cache.js", "app/main/ledger/setup.js"]
       },
-      {"path": "backups/", "description": "날짜별 SQLite 사본과 백업용 임시 파일.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
+      {"path": "backups/", "description": "날짜별 SQLite 사본과 백업용 임시 파일.", "wipe": "remove", "sources": ["app/main/store/backup.js", "app/main/store/open.js"]},
       {"path": "cemong.broken-*.db 및 SQLite 부속 파일", "description": "손상된 DB와 옆에 있던 파일의 조사용 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
       {"path": "cemong.db.restore-*.tmp", "description": "정상 백업을 복원할 때 잠깐 쓰는 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
       {"path": "key.bin", "description": "직접 연결 AI의 암호화된 키.", "wipe": "remove", "sources": ["app/main/secrets.js"]},
@@ -35,7 +36,7 @@
       {"path": "Electron 기본 프로필 캐시", "description": "Electron이 관리하는 기본 세션과 실행 캐시.", "wipe": "keep", "sources": ["app/main/main.js"]}
     ],
     "database": {
-      "source": "app/main/store/db.js",
+      "source": "app/main/store/schema.js",
       "version": 2,
       "versionPragma": "user_version",
       "tables": [

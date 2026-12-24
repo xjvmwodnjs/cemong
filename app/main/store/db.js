@@ -5,64 +5,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { expire } = require('./retention');
 const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
 const { scrub, compact } = require('./scrub');
-
-const migrations = [
-  `
-  CREATE TABLE feeds (
-    id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL,
-    kind TEXT NOT NULL, text TEXT NOT NULL, meta TEXT NOT NULL, createdAt TEXT NOT NULL
-  );
-  CREATE INDEX feed_hash ON feeds(json_extract(meta, '$.hash'));
-  CREATE VIRTUAL TABLE feed_search USING fts5(
-    title, text, content='feeds', content_rowid='rowid', tokenize='trigram'
-  );
-  CREATE TRIGGER feed_insert AFTER INSERT ON feeds BEGIN
-    INSERT INTO feed_search(rowid, title, text) VALUES (new.rowid, new.title, new.text);
-  END;
-  CREATE TRIGGER feed_delete AFTER DELETE ON feeds BEGIN
-    INSERT INTO feed_search(feed_search, rowid, title, text)
-    VALUES ('delete', old.rowid, old.title, old.text);
-  END;
-  CREATE TABLE todos (
-    id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL, due TEXT,
-    customer TEXT NOT NULL, status TEXT NOT NULL, feedId TEXT, remindedAt TEXT,
-    createdAt TEXT NOT NULL, doneAt TEXT
-  );
-  CREATE TABLE memories (
-    id TEXT PRIMARY KEY, text TEXT NOT NULL, category TEXT NOT NULL, createdAt TEXT NOT NULL
-  );
-  CREATE TABLE chat (
-    id TEXT PRIMARY KEY, session TEXT NOT NULL, role TEXT NOT NULL,
-    content TEXT NOT NULL, extra TEXT NOT NULL, createdAt TEXT NOT NULL
-  );
-  CREATE INDEX chat_session ON chat(session);
-  CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  `,
-  `
-  ALTER TABLE memories ADD COLUMN title TEXT NOT NULL DEFAULT '';
-  ALTER TABLE memories ADD COLUMN ref TEXT;
-  ALTER TABLE memories ADD COLUMN updatedAt TEXT NOT NULL DEFAULT '';
-  UPDATE memories SET updatedAt = createdAt WHERE updatedAt = '';
-  CREATE UNIQUE INDEX memories_work_ref ON memories(category, ref) WHERE ref IS NOT NULL;
-  CREATE INDEX memories_category_updated ON memories(category, updatedAt DESC);
-  CREATE VIRTUAL TABLE memory_search USING fts5(
-    title, text, content='memories', content_rowid='rowid', tokenize='trigram'
-  );
-  INSERT INTO memory_search(rowid, title, text) SELECT rowid, title, text FROM memories;
-  CREATE TRIGGER memory_insert AFTER INSERT ON memories BEGIN
-    INSERT INTO memory_search(rowid, title, text) VALUES (new.rowid, new.title, new.text);
-  END;
-  CREATE TRIGGER memory_delete AFTER DELETE ON memories BEGIN
-    INSERT INTO memory_search(memory_search, rowid, title, text)
-    VALUES ('delete', old.rowid, old.title, old.text);
-  END;
-  CREATE TRIGGER memory_update AFTER UPDATE ON memories BEGIN
-    INSERT INTO memory_search(memory_search, rowid, title, text)
-    VALUES ('delete', old.rowid, old.title, old.text);
-    INSERT INTO memory_search(rowid, title, text) VALUES (new.rowid, new.title, new.text);
-  END;
-  `,
-];
+const { migrations, addIndexes } = require('./schema');
 
 const newest = 'ORDER BY createdAt DESC, rowid DESC';
 const newestMemory = 'ORDER BY updatedAt DESC, createdAt DESC, rowid DESC';
@@ -114,11 +57,12 @@ const NOT_MINE = { own: [] }; // 받은 자료에서는 내 이름도 [나]로 �
 // onTodoDone: 할 일이 끝난 순간 한 번 불린다. 말풍선, 화면, 도구 어디서 끝내도 빠지지 않게 여기서 알린다.
 // now는 시험에서 시계를 옮길 때만 바꾼다.
 // 쓰는 글은 모두 guard(개인정보 문)를 지난다. privacy는 빼지 않을 내 호칭과 팀 정책의 추가 모양만 알려 줄 뿐, 문을 끄지는 못한다.
-function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {}) {
+function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onClosed = () => {} } = {}) {
   const identity = () => identify(now);
   const guard = createGuard({ getOptions: privacy });
   const db = new DatabaseSync(filePath);
   let scrubbed = false; // 예전 자료를 새 규칙으로 다시 훑었나
+  let moved = false; // 표 모양을 새로 바꿨나
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;'); // 지운 글이 파일에 남지 않게 0으로 덮는다
     transaction(db, () => {
@@ -127,18 +71,26 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
       for (let i = version; i < migrations.length; i += 1) {
         db.exec(migrations[i]);
         db.exec(`PRAGMA user_version = ${i + 1}`);
+        moved = true;
       }
     });
+    addIndexes(db);
     scrubbed = scrub(db, guard, transaction);
   } catch (error) {
     db.close();
     throw error;
   }
 
-  // 고정된 SQL에 값만 바인딩해 입력이 검색 문법으로 해석되지 않게 한다.
-  const get = (sql, ...args) => db.prepare(sql).get(...args);
-  const all = (sql, ...args) => db.prepare(sql).all(...args);
-  const run = (sql, ...args) => db.prepare(sql).run(...args);
+  // 고정된 SQL에 값만 바인딩해 입력이 검색 문법으로 해석되지 않게 한다. 한 번 풀이한 문장은 다시 쓴다.
+  const prepared = new Map();
+  function ask(sql) {
+    let statement = prepared.get(sql);
+    if (!statement) { if (prepared.size >= 200) prepared.clear(); prepared.set(sql, statement = db.prepare(sql)); }
+    return statement;
+  }
+  const get = (sql, ...args) => ask(sql).get(...args);
+  const all = (sql, ...args) => ask(sql).all(...args);
+  const run = (sql, ...args) => ask(sql).run(...args);
   // 무엇을 몇 곳 뺐는지 수만 적어 둔다. 뺀 내용은 어디에도 남기지 않는다.
   const tally = (force = false) => { if (guard.changed() || force) run('INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', PRIVACY_KEY, JSON.stringify(guard.state())); };
 
@@ -156,9 +108,10 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
     get(id) {
       return unpack(get('SELECT * FROM feeds WHERE id = ?', id), 'meta');
     },
-    // 짧은 검색어는 trigram으로 찾을 수 없어 LIKE를 사용한다.
-    list({ limit = 50, query = '', hash } = {}) {
+    // 짧은 검색어는 trigram으로 찾을 수 없어 LIKE를 사용한다. brief면 본문은 앞 300자만 준다. 목록을 그리거나 고르기만 할 때 쓴다.
+    list({ limit = 50, query = '', hash, brief = false } = {}) {
       let where = '';
+      let walk = ''; // 새 것부터 훑으며 맞는 것만 집는다. 흔한 말이어도 본문을 모두 읽어 정렬하지 않는다
       const args = [];
       if (hash !== undefined) {
         where = "WHERE json_extract(meta, '$.hash') = ?";
@@ -168,12 +121,14 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
         args.push(query, query);
       } else if ([...query].length >= 3) {
         where = 'WHERE rowid IN (SELECT rowid FROM feed_search WHERE feed_search MATCH ?)';
+        walk = 'INDEXED BY feeds_created';
         args.push('"' + query.replace(/"/g, '""') + '"');
       } else if (query) {
         where = "WHERE title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\'";
         args.push(likePattern(query), likePattern(query));
       }
-      return all(`SELECT * FROM feeds ${where} ${newest} LIMIT ?`, ...args, limit)
+      const columns = brief ? 'id, title, source, kind, substr(text, 1, 300) AS text, meta, createdAt' : '*';
+      return all(`SELECT ${columns} FROM feeds ${walk} ${where} ${newest} LIMIT ?`, ...args, limit)
         .map((row) => unpack(row, 'meta'));
     },
     // 삭제 트리거가 검색 색인도 함께 정리한다.
@@ -371,7 +326,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
   const shield = { state: guard.state, options: guard.options, key: guard.key, count: guard.count, refuse() { guard.refuse(); tally(); } };
 
   return {
-    feeds, todos, memories, chat, kv, privacy: shield, scrubbed, compact: () => compact(db), cleaned() { guard.pending(false); tally(); },
+    feeds, todos, memories, chat, kv, privacy: shield, scrubbed, moved, compact: () => compact(db), cleaned() { guard.pending(false); tally(); },
     // 전체 데이터를 같은 시점의 JSON 형태로 읽는다.
     exportAll() {
       return transaction(db, () => ({
@@ -386,11 +341,19 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy } = {
     wipe() {
       transaction(db, () => db.exec('DELETE FROM feeds; DELETE FROM todos; DELETE FROM memories; DELETE FROM chat; DELETE FROM kv;'));
       guard.reset(); tally(true);
+      this.settle(); // 변경 기록에 남은 지운 글도 비운다
     },
     expire: (days) => transaction(db, () => expire(run, now(), days)),
-    // 종료 전에 SQLite 핸들을 돌려준다.
+    // 이 연결이 지금까지 바꾼 줄 수. 달라지지 않았으면 파일도 그대로다.
+    changes: () => get('SELECT total_changes() AS n').n,
+    // 따로 적어 둔 변경 기록(-wal)을 본 파일로 모두 옮긴다. 다른 곳에서 읽는 중이면 false.
+    settle() { try { return get('PRAGMA wal_checkpoint(TRUNCATE)').busy === 0; } catch { return false; } },
+    // 종료 전에 SQLite 핸들을 돌려준다. 두 번 불러도 괜찮다.
     close() {
+      if (!db.isOpen) return;
+      prepared.clear();
       db.close();
+      onClosed();
     },
   };
 }

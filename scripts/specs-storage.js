@@ -5,6 +5,9 @@ const { find, captures, anchors } = require('./specs-source');
 
 const main = 'app/main/main.js';
 const dbFile = 'app/main/store/db.js';
+const schema = 'app/main/store/schema.js';
+const keeper = 'app/main/store/keeper.js';
+const backup = 'app/main/store/backup.js';
 const config = 'app/main/config.js';
 const store = 'app/main/store/open.js';
 const engine = 'app/main/opencode/engine.js';
@@ -26,18 +29,18 @@ const tables = {
 };
 
 function database() {
-  const migrations = captures(find(dbFile, /const migrations = \[([\s\S]+?)\n\];/), /\x60([\s\S]+?)\x60/g);
-  if (!migrations.length) throw new Error(dbFile + '에서 SQLite 스키마를 읽지 못했어.');
+  const migrations = captures(find(schema, /const migrations = \[([\s\S]+?)\n\];/), /\x60([\s\S]+?)\x60/g);
+  if (!migrations.length) throw new Error(schema + '에서 SQLite 스키마를 읽지 못했어.');
   const cleared = captures(find(dbFile, /wipe\(\) \{\s*transaction\(db, \(\) => db.exec\('([^']+)'\)/), /DELETE FROM (\w+);/g);
   const db = new DatabaseSync(':memory:');
   try {
     for (const sql of migrations) db.exec(sql);
     const rows = db.prepare("SELECT name, type FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
     return {
-      source: dbFile, version: migrations.length, versionPragma: 'user_version',
+      source: schema, version: migrations.length, versionPragma: 'user_version',
       tables: rows.map(({ name, type }) => {
         if (!tables[name]) throw new Error(name + ' 표의 설명을 scripts/specs-storage.js에 적어 줘.');
-        const parent = type === 'virtual' ? find(dbFile, new RegExp("CREATE VIRTUAL TABLE " + name + " USING fts5\\([\\s\\S]+?content='(\\w+)'")) : undefined;
+        const parent = type === 'virtual' ? find(schema, new RegExp("CREATE VIRTUAL TABLE " + name + " USING fts5\\([\\s\\S]+?content='(\\w+)'")) : undefined;
         const columns = db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?) ORDER BY cid').all(name)
           .map(({ name, type, notnull, pk }) => ({ name, type, notNull: Boolean(notnull), primaryKey: pk > 0 }));
         return { name, description: tables[name], kind: type, columns, ...(parent ? { indexes: parent } : {}),
@@ -52,6 +55,7 @@ const entry = (path, description, wipe, ...sources) => ({ path, description, wip
 function storageSpec() {
   anchors(main, ['store.wipe()', 'secrets.clearAll()', 'integrations.wipe()', 'opened.cleanArtifacts()', 'cleanConfigArtifacts(', 'log.clearAll()']);
   anchors(config, ['}.bak', '.broken-', '}.tmp', '}.bak.tmp']);
+  anchors(keeper, ['.checked']);
   anchors(store, ["'backups'", '.broken-', '.restore-', '-shm', '-wal']);
   anchors(secrets, ["file + '.connections'", "namedFile + '.tmp'", "namedFile + '.broken'"]);
   anchors(engine, ["'engine-state.json'", "'opencode'"]);
@@ -83,8 +87,9 @@ function storageSpec() {
         entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config),
         entry(db, '업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.', 'clearRows', dbFile),
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
+        entry(db + '.checked', '잘 닫은 저장소의 크기, 고친 시각, 마지막 전체 확인 시각. 다음에 켤 때 전체 확인을 건너뛸지 정하는 데만 씀.', 'keep', keeper),
         entry('ledger/*.db 및 SQLite 부속 파일', '과제 장부의 사본과 담을 거리. 저장소마다 파일이 하나이고 저장소에서 다시 받을 수 있음. 팀 저장소에 올린 기록은 지워지지 않음.', 'remove', ledger + 'cache.js', ledger + 'setup.js'),
-        entry('backups/', '날짜별 SQLite 사본과 백업용 임시 파일.', 'remove', store),
+        entry('backups/', '날짜별 SQLite 사본과 백업용 임시 파일.', 'remove', backup, store),
         entry('cemong.broken-*.db 및 SQLite 부속 파일', '손상된 DB와 옆에 있던 파일의 조사용 사본.', 'remove', store),
         entry(db + '.restore-*.tmp', '정상 백업을 복원할 때 잠깐 쓰는 사본.', 'remove', store),
         entry(key, '직접 연결 AI의 암호화된 키.', 'remove', secrets),

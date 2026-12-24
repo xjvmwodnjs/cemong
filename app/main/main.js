@@ -133,7 +133,7 @@ function start() {
       features.emit('todo_done', { todo: t });
     },
     log,
-    autoBackup: !DEMO
+    onBroken: () => say({ event: 'task_failed', text: '내 자료 파일에 이상이 보여. 나를 껐다 켜면 최근 백업으로 고쳐 볼게.', ttlMs: 60000 })
   });
   const store = opened.store;
   const memory = createMemory({ store });
@@ -158,7 +158,7 @@ function start() {
   const isMock = () => !policyBroken() && (DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !getConfig().llm.baseUrl || !getConfig().llm.model));
   const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
   const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
-    prepare: () => agent.prepare(), keepQuick: () => agent.busy() || gate.pending() > 0,
+    prepare: () => agent.prepare(), onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
     onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
@@ -365,14 +365,14 @@ function start() {
   const leave = () => { away = Date.now(); computer.stop(); }; // 보는 사람이 없으면 화면을 만지지 않는다
   const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
-  let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
+  let [warmTimer, prepareTimer] = [null, null];
   if (!SMOKE && !TRY) {
     scheduler.start();
     daily.start(); ledger.start();
     setTimeout(() => features.emit('app_start'), 15000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); }, 3000);
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
-    if (!DEMO) backupTimer = setInterval(() => opened.backup(), 6 * 3600000);
+    if (!DEMO) opened.keeper.start(); // 자료 전체 확인과 백업은 창이 뜬 뒤 뒤에서
   }
 
   function prewarmWhenIdle() {
@@ -382,7 +382,7 @@ function start() {
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
-    clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
+    void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close();

@@ -225,7 +225,7 @@ test('DB 보호: 일일 VACUUM INTO 백업 3개 보관 및 진짜 손상 DB를 �
   try {
     let day = 18;
     const now = () => new Date(2026, 11, day, 9, 0, 0);
-    const first = openSafeStore(dbPath, { now, autoBackup: false });
+    const first = openSafeStore(dbPath, { now });
     first.store.todos.add({ title: '복구되어야 할 할 일' });
     first.store.kv.set('marker', 'v1');
 
@@ -252,7 +252,7 @@ test('DB 보호: 일일 VACUUM INTO 백업 3개 보관 및 진짜 손상 DB를 �
     fs.writeFileSync(`${dbPath}-shm`, 'corrupt-shm');
 
     day = 23;
-    const reopened = openSafeStore(dbPath, { now, autoBackup: false });
+    const reopened = openSafeStore(dbPath, { now });
     try {
       assert.equal(reopened.recovered, 'backup');
       assert.ok(reopened.brokenPath);
@@ -283,7 +283,7 @@ test('DB 보호: 백업이 없으면 빈 DB로 시작하고, 잠금·최신 스�
   try {
     // 1. 백업 없이 깨진 DB -> broken으로 치우고 빈 DB로 시작
     fs.writeFileSync(dbPath, 'garbage bytes not sqlite database');
-    const emptyRec = openSafeStore(dbPath, { autoBackup: false });
+    const emptyRec = openSafeStore(dbPath);
     assert.equal(emptyRec.recovered, 'empty');
     assert.ok(emptyRec.brokenPath && fs.existsSync(emptyRec.brokenPath));
     assert.ok(emptyRec.notice.includes('새로 시작'));
@@ -294,20 +294,20 @@ test('DB 보호: 백업이 없으면 빈 DB로 시작하고, 잠금·최신 스�
     const rawNew = new DatabaseSync(newerPath);
     rawNew.exec('PRAGMA user_version = 99;');
     rawNew.close();
-    assert.throws(() => openSafeStore(newerPath, { autoBackup: false }), /더 최신 버전/);
+    assert.throws(() => openSafeStore(newerPath), /더 최신 버전/);
     assert.equal(fs.existsSync(newerPath), true);
     assert.equal(fs.readdirSync(dir).some((n) => n.startsWith('newer.broken-')), false);
 
     // 3. 다른 프로세스/연결이 EXCLUSIVE 잠금을 쥔 파일도 손상이 아니므로 옮기지 않는다.
     const lockedPath = path.join(dir, 'locked.db');
-    const init = openSafeStore(lockedPath, { autoBackup: false });
+    const init = openSafeStore(lockedPath);
     init.store.todos.add({ title: '보존 대상' });
     init.store.close();
 
     const locker = new DatabaseSync(lockedPath);
     locker.exec('BEGIN EXCLUSIVE;');
     try {
-      assert.throws(() => openSafeStore(lockedPath, { autoBackup: false, busyTimeoutMs: 50 }), /locked|busy/i);
+      assert.throws(() => openSafeStore(lockedPath, { busyTimeoutMs: 50 }), /locked|busy/i);
       assert.equal(fs.existsSync(lockedPath), true);
       assert.equal(fs.readdirSync(dir).some((n) => n.startsWith('locked.broken-')), false);
     } finally {

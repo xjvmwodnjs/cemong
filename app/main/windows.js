@@ -14,7 +14,7 @@ const PAGES = {
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
-  onQuickOpen = () => {} }) {
+  onQuickOpen = () => {}, onSessionEnd = () => {} }) {
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
   const open = new Map();
@@ -101,6 +101,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     const cfg = getConfig().pet;
     pet = new BrowserWindow({ ...PET, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: true, alwaysOnTop: cfg.alwaysOnTop, title: 'CE몽', icon, webPreferences: { ...prefs, backgroundThrottling: true } });
     harden(pet);
+    pet.on('session-end', onSessionEnd); // 윈도우를 끌 때는 정상 종료를 기다려 주지 않는다
     pet.setIgnoreMouseEvents(true);
     applyPet();
     pet.loadFile(page('pet/index.html'));

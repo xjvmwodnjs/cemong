@@ -115,14 +115,14 @@ test('규칙이 생기기 전에 쌓인 자료는 처음 열 때 한 번 청소�
   db.prepare('DELETE FROM kv WHERE key = ?').run('privacy');
   db.close();
   const backups = path.join(dir, 'backups');
-  const first = openSafeStore(file, { autoBackup: false, backupDir: backups });
+  const first = openSafeStore(file, { backupDir: backups });
   const kept = first.store.feeds.list({ limit: 9 });
   assert.deepEqual(kept.map((f) => f.id), ['a']);
   assert.match(kept[0].text, /32\.5nm/);
   assert.equal(first.store.scrubbed, true);
   first.store.close();
   assert.deepEqual(left(Buffer.concat(onDisk(dir))), []);
-  const second = openSafeStore(file, { autoBackup: false, backupDir: backups });
+  const second = openSafeStore(file, { backupDir: backups });
   assert.equal(second.store.scrubbed, false, '두 번째부터는 다시 훑지 않는다');
   second.store.close();
 });
