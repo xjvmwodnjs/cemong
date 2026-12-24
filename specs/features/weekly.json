@@ -1,0 +1,20 @@
+{
+  "id": "weekly",
+  "label": "주간 보고 초안",
+  "about": "금요일 오후에 이번 주 한 일을 모아 보고 초안을 써 줘. \"주간 보고 써 줘\"라고 해도 돼.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [
+    {
+      "name": "weekly_material",
+      "label": "한 주 기록 모으기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "이번 주에 끝낸 일, 하고 있는 일, 다음 주 기한, 업무 이력, 내 팀 이슈를 모은다(\"주간 보고 써 줘\", \"이번 주 뭐 했지?\"). 이 자료로 보고를 쓴다.",
+      "parameters": {"type": "object", "properties": {}}
+    }
+  ],
+  "rules": [{"id": "friday", "when": {"at": "16:00", "days": [5]}, "ai": false}],
+  "cards": [],
+  "actions": ["write"]
+}

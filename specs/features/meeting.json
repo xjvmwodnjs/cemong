@@ -1,0 +1,11 @@
+{
+  "id": "meeting",
+  "label": "미팅 준비",
+  "about": "일정이 연결되어 있으면 회의 10분 전에 관련 자료를 모아서 알려줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [],
+  "rules": [{"id": "soon", "when": {"every": 1}, "ai": false}],
+  "cards": [{"id": "today", "order": 10}],
+  "actions": ["prep"]
+}

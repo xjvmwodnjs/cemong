@@ -1,0 +1,11 @@
+{
+  "id": "english-mail",
+  "label": "영문 메일 요약",
+  "about": "영어로 된 긴 메일이 오면 우리말로 세 줄 요약해 줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [],
+  "rules": [{"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
+  "cards": [],
+  "actions": ["summarize"]
+}

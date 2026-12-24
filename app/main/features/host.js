@@ -49,7 +49,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     return {
       ...extra, signal, mode, now, days, quote,
       box: createBox({ store, feature: f.id, now }),
-      me: getConfig().user.id, polite: isPolite(getConfig()), nickname: getConfig().user.nickname || getConfig().user.name || '',
+      me: getConfig().user.id, polite: isPolite(getConfig()), name: getConfig().user.name || '', nickname: getConfig().user.nickname || getConfig().user.name || '',
       speak: (pair, values) => choose(getConfig(), pair, values),
       ai: createAi({ feature: f.id, getClient, look: (...args) => { saw(); return look(...args); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && !closed }),
       todos: {

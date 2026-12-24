@@ -9,7 +9,7 @@ const { comparePromise } = require('./skeleton');
 const { changes } = require('./snapshot');
 const { missing } = require('./answers');
 
-const GENERATED = /^specs\/[^/]+\.json$/;
+const GENERATED = /^specs\/(?:features\/)?[^/]+\.json$/;
 const toPattern = (glob) => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
 const filesOf = (card) => card.files || [`app/features/${card.feature}/**`];
 const allows = (card, file) => GENERATED.test(file) || filesOf(card).some((g) => toPattern(g).test(file));
@@ -61,7 +61,7 @@ async function checkCard(root, card, say) {
   if (!await step('규격 다시 만들기', () => { const r = run(root, ['scripts/specs.js']); return [r.status ? r.stderr : '']; })) return false;
   for (const command of card.commands || []) if (!await step(command.name, () => { const r = run(root, command.args); return [r.status ? `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-12).join('\n') : '']; })) return false;
   return step('전체 시험(20초쯤)', () => {
-    const r = run(root, ['--test', '--test-reporter=tap', 'tests/*.test.js']);
+    const r = run(root, ['--test', '--test-timeout=120000', '--test-reporter=tap', 'tests/*.test.js']);
     if (!r.status) return [];
     const out = r.stdout.split('\n');
     return out.map((l, i) => (/^\s*not ok/.test(l) ? `${l.trim()}\n${(out.slice(i, i + 30).find((x) => /error: /.test(x)) || '').trim().slice(0, 300)}` : '')).filter(Boolean).slice(0, 5).concat(r.stdout ? [] : [r.stderr.slice(0, 500)]);
