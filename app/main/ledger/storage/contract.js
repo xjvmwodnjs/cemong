@@ -45,12 +45,15 @@ async function checkStorage(open, { prefix = `check-${Date.now().toString(36)}` 
     const r = await s.append(name, big.subarray(0, 900000 - (900000 % 54)), 0);
     if (!r.ok) return '90만 바이트를 못 붙임';
     const r2 = await s.append(name, big.subarray(900000 - (900000 % 54)), 900000 - (900000 % 54));
-    return r2.ok && (await s.read(name, 0)).equals(big) ? '' : '나눠 붙인 큰 파일이 그대로 읽히지 않음';
+    if (!r2.ok || !(await s.read(name, 0)).equals(big)) return '나눠 붙인 큰 파일이 그대로 읽히지 않음';
+    // 내용을 지울 때는 한 달치를 한 요청에 담아 보낸다. 앞에 있는 프록시가 큰 요청을 막으면 여기서 드러난다.
+    const r3 = await s.replace(name, big.subarray(54), (await find(name)).tag);
+    return r3.ok && (await s.read(name, 0)).equals(big.subarray(54)) ? '' : '2MB가 넘는 파일을 통째로 바꾸지 못함. 내용을 지울 수 없게 되므로 서버나 프록시가 받는 요청 크기를 늘려야 함';
   });
   await step('팀 설정', async () => { await s.writeInfo('{"schema":1,"name":"확인"}'); return (await s.readInfo()) === '{"schema":1,"name":"확인"}' ? '' : '쓴 설정과 읽은 설정이 다름'; });
   await step('비우기', async () => { // 시험 흔적이 팀 장부에 섞이지 않게 내용을 비운다
-    await s.writeInfo('');
     for (const x of (await s.list({ from: '' })).filter((f) => f.name.startsWith(prefix) && f.size)) if (!(await s.replace(x.name, Buffer.alloc(0), x.tag)).ok) return '빈 내용으로 바꾸지 못함';
+    await s.writeInfo(''); // 팀 설정을 못 바꾸는 사람이 시험해도 위에서 비운 것은 남는다
     return (await s.list({ from: '' })).some((f) => f.name.startsWith(prefix) && f.size) || await s.readInfo() ? '비웠는데 내용이 남음' : '';
   });
   return { ok: !problems.length, problems, steps };

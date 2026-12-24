@@ -21,11 +21,17 @@ function createApiStorage({ call, where = '사내 저장소' }) {
       throw new Error('저장소 목록의 쪽이 끝나지 않아.');
     },
     async read(name, from = 0) {
-      const parts = [];
+      let parts = [];
       let at = from;
+      let seen = '';
+      let again = 0;
       for (;;) {
         const r = await call('read', { name, from: at, limit: PAGE });
         if (typeof r?.text !== 'string' || !Number.isInteger(r.size)) throw new Error('저장소가 내용을 약속한 모양(text, size)으로 주지 않았어.');
+        // 나눠 읽는 사이에 파일이 바뀌면 앞뒤가 섞인다. 서버가 tag를 함께 주면 알아보고 처음부터 다시 읽는다.
+        const tag = String(r.tag ?? '');
+        if (parts.length && tag !== seen) { if (again === 3) throw new Error('저장소의 파일이 계속 바뀌고 있어. 잠시 뒤에 다시 해 줘.'); again += 1; parts = []; at = from; seen = ''; continue; }
+        seen = tag;
         const bytes = Buffer.from(r.text, 'utf8');
         parts.push(bytes);
         at += bytes.length;

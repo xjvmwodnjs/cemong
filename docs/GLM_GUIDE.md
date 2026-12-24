@@ -62,7 +62,7 @@
 | 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇고, 일이 일어나는 곳에서 그 사건을 보낸다 |
 | 캐릭터 말투, 짧은 말 | `care/voices.js`. 네 친구에게 같은 종류의 말을 모두 넣고 "반말\|존댓말"로 짝을 맞춘다. 화면 코드나 `main.js`에 캐릭터의 말을 직접 적지 않는다 |
 | 과제 기록에 관한 것 | 먼저 `docs/LEDGER.md` 9절. 읽기는 기능의 `ctx.ledger`, 남기기는 `ctx.use('project_log', …)`. 저장소를 새로 붙이는 것은 `ledger/storage/_template.js`와 카드 I10. 줄의 뜻(`ledger/log.js`, `ledger/fold.js`)은 바꾸지 않는다. 이미 쌓인 기록이 읽히지 않게 된다 |
-| 팀 보관함을 사내 서버에 두기 | `server/`가 이미 다 되어 있다. 설정만 한다(`docs/SERVER.md`). 고치면 `tests/server.test.js`와 `ledger.cmd check`를 함께 본다. 로그인 확인과 쓰기 권한(`server/people.js`)을 느슨하게 하지 않는다 |
+| 팀 보관함을 사내 서버에 두기 | `server/`가 이미 다 되어 있다. 설정만 한다(`docs/SERVER.md`). 고치면 `tests/server.test.js`, `tests/server-move.test.js`, `ledger.cmd check`를 함께 본다. 로그인 확인과 쓰기 권한(`server/people.js`)을 느슨하게 하지 않는다 |
 | 이슈 항목 | `team/schema.js`. 옛 파일도 읽혀야 하므로 없으면 기본값을 준다 |
 
 ## 코드 모양

@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 
 const NAME = /^[A-Za-z0-9_-]{1,64}\/\d{4}-(?:0[1-9]|1[0-2])\.jsonl$/;
 const LIMIT = 2 * 1024 * 1024;
+const WHOLE = 16 * 1024 * 1024 + 4096; // 파일을 통째로 바꾸는 요청
 
 function createFakeStorage({ token = '', perPage = 200 } = {}) {
   const files = new Map(); // 이름 → Buffer
@@ -29,7 +30,7 @@ function createFakeStorage({ token = '', perPage = 200 } = {}) {
       const from = Number(query.get('from') || 0);
       let end = Math.min(bytes.length, from + Number(query.get('limit') || LIMIT));
       while (end < bytes.length && end > from && (bytes[end] & 0xc0) === 0x80) end -= 1; // 글자 가운데서 자르지 않는다
-      return reply(200, { text: bytes.toString('utf8', from, end), size: bytes.length });
+      return reply(200, { text: bytes.toString('utf8', from, end), size: bytes.length, tag: tagOf(bytes) });
     },
     'POST /segment/append': ({ body }) => {
       if (!NAME.test(body.name) || typeof body.text !== 'string') return bad(400, '값이 틀림');
@@ -53,13 +54,13 @@ function createFakeStorage({ token = '', perPage = 200 } = {}) {
   const server = http.createServer((req, res) => {
     const parts = [];
     let size = 0;
-    req.on('data', (part) => { size += part.length; if (size <= LIMIT) parts.push(part); });
+    req.on('data', (part) => { size += part.length; if (size <= WHOLE) parts.push(part); });
     req.on('end', () => {
       const url = new URL(req.url, 'http://127.0.0.1');
       calls.push(`${req.method} ${url.pathname}`);
       let out;
       try {
-        if (size > LIMIT) out = bad(413, '너무 큼');
+        if (size > (url.pathname === '/segment/replace' ? WHOLE : LIMIT)) out = bad(413, '너무 큼');
         else if (req.method === 'HEAD') out = reply(200, {});
         else if (token && req.headers.authorization !== `Bearer ${token}`) out = bad(401, '인증 필요');
         else out = (routes[`${req.method} ${url.pathname}`] || (() => bad(404, '없는 길')))({ query: url.searchParams, body: parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {} });

@@ -32,8 +32,8 @@
   "맞춤표(align/맞춤표.txt)의 [연결 팀 보관함]에 주소와 로그인을 적고 align.cmd show 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. connections.json의 team_ledger와 policy.json의 defaults.ledger.store, 허용 주소가 만들어진다.",
   "다른 저장소라 길이나 값의 이름이 다르면 connections.json의 team_ledger에서 path와 값 이름만 API 문서대로 고친다. id와 for, 도구 이름 여섯 개는 그대로 둔다.",
   "사람에게 부탁한다: 설정 → 사내 연결에서 과제 장부 저장소를 켜고 로그인한 뒤, 설정 → 팀 보관함에서 저장하는 곳을 사내 서버로 바꾸고 CE몽을 끈다.",
-  "ledger.cmd check 가 빈 서버에서 모두 통과하는지 본다. 막히면 어긋난 약속을 서버 담당자에게 그대로 전한다.",
-  "공유 폴더에 쌓인 기록이 있으면 docs/SERVER.md 5절대로 옮긴다(키트의 서버면 server.cmd import, 다른 저장소면 ledger.cmd backup 뒤 restore). 옮긴 뒤 ledger.cmd verify 와 status 를 본다."
+  "ledger.cmd check 가 빈 서버에서 모두 통과하는지 본다. 막히면 어긋난 약속을 서버 담당자에게 그대로 전한다. 큰 파일에서 막히면 프록시의 요청 크기 제한을 20MB로 늘려 달라고 한다.",
+  "공유 폴더에 쌓인 기록이 있으면 docs/SERVER.md 5절대로 옮긴다(키트의 서버면 server.cmd import, 다른 저장소면 ledger.cmd backup 뒤 restore). import가 끝날 때 나오는 관리자 번호를 사람이 server.cmd pair로 짝지은 다음에 서버를 켠다. 옮긴 뒤 ledger.cmd verify 와 status 를 본다."
  ],
  "commands": [
   {

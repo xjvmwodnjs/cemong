@@ -4,9 +4,10 @@ const http = require('node:http');
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
-const { NAME, fault } = require('./store');
+const { NAME, FILE_MAX, fault } = require('./store');
 
 const LIMIT = 2 * 1024 * 1024;
+const WHOLE = 2 * FILE_MAX + 4096; // 파일을 통째로 바꾸는 요청. JSON으로 싸면 따옴표마다 한 바이트가 늘어난다
 const PART = 1000000; // 한 번에 읽어 주는 바이트. 따옴표가 늘어나도 응답이 LIMIT을 넘지 않는다
 const PER_MIN = 6000; // 처음 켠 PC는 모두의 파일을 한꺼번에 읽는다. 고장 난 프로그램만 막을 만큼 넉넉하게 둔다
 const LOG_MONTHS = 12;
@@ -19,12 +20,21 @@ const bare = (ip) => String(ip || '').replace(/^::ffff:/, '');
 function createApp({ config, store, people, tokens, now = () => new Date() }) {
   let turn = Promise.resolve(); // 팀 설정은 확인과 쓰기를 한 사람씩 한다. 둘이 동시에 첫 관리자가 되지 않게
   const alone = (run) => { const mine = turn.then(run); turn = mine.catch(() => {}); return mine; };
+  // 한 번호의 확인, 쓰기, 짝 풀기는 한 줄로 한다. 쓰지 못했으면 방금 지은 짝도 없던 일로 한다.
+  const writing = (who, id, run) => store.inLine(`id:${id}`, async () => {
+    const fresh = await people.mayWrite(who, id);
+    try { return await run(); } catch (e) {
+      // 거절한 것이면 아무것도 적지 않았다. 디스크 오류면 반쯤 적혔을 수 있어, 내용이 있으면 짝을 남겨 그 사람이 고치게 한다.
+      if (fresh && (e.status || !(await store.holds(id).catch(() => true)))) people.undo(id);
+      throw e;
+    }
+  });
   const routes = {
     'GET /segments': ({ query }) => { const from = query.get('from') || ''; if (from && !/^\d{4}-\d{2}$/.test(from)) throw fault(400, 'from은 YYYY-MM'); return store.list({ from, page: query.get('page') || '' }); },
     // 한 글자(최대 4바이트)보다 작게 달라고 해도 한 글자는 준다. 안 그러면 읽기가 끝나지 않는다.
     'GET /segment': ({ query }) => store.read(nameOf(query.get('name')).name, asked(query.get('from'), Number.MAX_SAFE_INTEGER, 0), Math.min(PART, Math.max(4, asked(query.get('limit'), Number.MAX_SAFE_INTEGER, PART)))),
-    async 'POST /segment/append'({ body, who }) { const { name, id } = nameOf(body.name); whole(body.at, Number.MAX_SAFE_INTEGER); text(body.text); await people.mayWrite(who, id); return store.append(name, body.at, body.text); },
-    async 'POST /segment/replace'({ body, who }) { const { name, id } = nameOf(body.name); text(body.text); await people.mayWrite(who, id); const r = await store.replace(name, String(body.tag), body.text); if (!r.size) await people.release(id); return r; },
+    async 'POST /segment/append'({ body, who }) { const { name, id } = nameOf(body.name); whole(body.at, Number.MAX_SAFE_INTEGER); text(body.text); return writing(who, id, () => store.append(name, body.at, body.text)); },
+    async 'POST /segment/replace'({ body, who }) { const { name, id } = nameOf(body.name); text(body.text, FILE_MAX); return writing(who, id, async () => { const r = await store.replace(name, String(body.tag), body.text); if (!r.size) await people.release(id); return r; }); },
     'GET /info': async () => ({ text: await store.readInfo() }),
     'POST /info': ({ body, who }) => { text(body.text, 65536); return alone(async () => { await people.mayManage(who, body.text); await store.writeInfo(body.text); return { ok: true }; }); }
   };
@@ -68,12 +78,12 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
     fs.appendFile(path.join(logs, `${logMonth}.log`), `${[at, (who || '-').slice(0, 12), route, status, name].join('\t')}\n`, () => {});
   }
 
-  async function body(req) {
+  async function body(req, limit) {
     if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw fault(415, 'JSON만 받음'); // 다른 웹 페이지가 로그인된 브라우저를 빌려 몰래 보내는 것도 막는다
-    if (Number(req.headers['content-length']) > LIMIT) throw fault(413, '너무 큼');
+    if (Number(req.headers['content-length']) > limit) throw fault(413, '너무 큼');
     const parts = [];
     let size = 0;
-    for await (const part of req.iterator({ destroyOnReturn: false })) { size += part.length; if (size > LIMIT) throw fault(413, '너무 큼'); parts.push(part); }
+    for await (const part of req.iterator({ destroyOnReturn: false })) { size += part.length; if (size > limit) throw fault(413, '너무 큼'); parts.push(part); }
     let v;
     try { v = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts))); } catch { throw fault(400, 'JSON이 아님'); }
     if (v === null || typeof v !== 'object' || Array.isArray(v)) throw fault(400, 'JSON 객체가 아님');
@@ -101,7 +111,7 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
       pace(who);
       if (req.method === 'HEAD' && inside !== null) { send(200, {}); return; }
       if (!known) throw fault(404, '없는 길');
-      const value = req.method === 'POST' ? await body(req) : {};
+      const value = req.method === 'POST' ? await body(req, inside === '/segment/replace' ? WHOLE : LIMIT) : {};
       name = NAME.test(value.name) ? value.name : '';
       send(200, await routes[route]({ query: url.searchParams, body: value, who }));
     } catch (e) {

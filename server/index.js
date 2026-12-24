@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { createStore, NAME } = require('./store');
-const { createPeople, createTokens } = require('./people');
+const { createStore, NAME, FILE_MAX } = require('./store');
+const { createPeople, createTokens, teamOf } = require('./people');
 const { createApp } = require('./app');
 const { readConfig } = require('./config');
 
@@ -42,10 +42,19 @@ function sourceOf(dir) {
   if (!base) throw new Error('옮길 것을 찾지 못했어요. 팀 공유 폴더나 ledger.cmd backup이 만든 cemong-ledger-… 폴더를 적어요.');
   return { log: path.join(base, 'log'), info: about ? about.info || '' : read(path.join(base, 'ledger.json')), sums: about?.files || null };
 }
+// 옮겨 담는 동안 두는 표시. 갑자기 꺼져 반만 옮겨졌으면 이것이 남고, 그대로는 서버가 켜지지 않는다.
+const halfway = (store) => path.join(store.dir, 'import-unfinished');
+async function wipe(store) {
+  for await (const f of store.all()) await store.drop(f.name);
+  await store.writeInfo('');
+  fs.rmSync(halfway(store), { force: true });
+}
 async function importFrom(store, dir) {
   const { log, info, sums } = sourceOf(path.resolve(dir));
+  if (fs.existsSync(halfway(store))) await wipe(store);
   for await (const f of store.all()) if (f.size) throw new Error('서버에 이미 기록이 있어요. 섞이지 않게 빈 서버에만 옮겨 담아요.');
   if (await store.readInfo()) throw new Error('서버에 이미 팀 설정이 있어요. 빈 서버에만 옮겨 담아요.');
+  try { teamOf(info); } catch { throw new Error('팀 설정(ledger.json)이 깨져 있어 아무것도 옮기지 않았어요. 관리자 PC의 설정 → 팀 보관함에서 팀 설정을 다시 저장한 뒤에 해요.'); }
   // 먼저 모두 살펴본 뒤에 적는다. 하나라도 이상하면 아무것도 옮기지 않는다.
   const files = [];
   for (const d of fs.readdirSync(log, { withFileTypes: true })) {
@@ -54,14 +63,22 @@ async function importFrom(store, dir) {
       if (!NAME.test(name)) continue;
       const bytes = fs.readFileSync(path.join(log, d.name, f));
       if (!bytes.length) continue;
+      if (bytes.length > FILE_MAX) throw new Error(`한 달치가 ${FILE_MAX / 1048576}MB를 넘는 파일이 있어 아무것도 옮기지 않았어요: ${name}`);
       if (!Buffer.from(bytes.toString('utf8')).equals(bytes) || (sums && sums[name]?.sha256 !== createHash('sha256').update(bytes).digest('hex'))) throw new Error(`상한 파일이 있어 아무것도 옮기지 않았어요: ${name}\nledger.cmd verify로 살펴봐요.`);
       files.push({ name, bytes });
     }
   }
   const lost = Object.keys(sums || {}).filter((n) => !files.some((f) => f.name === n));
   if (lost.length) throw new Error(`사본에 빠진 파일이 있어 아무것도 옮기지 않았어요: ${lost.slice(0, 5).join(', ')}`);
-  for (const { name, bytes } of files) await store.append(name, 0, bytes.toString('utf8'));
-  if (info) await store.writeInfo(info);
+  fs.writeFileSync(halfway(store), '');
+  try {
+    for (const { name, bytes } of files) await store.append(name, 0, bytes.toString('utf8'));
+    if (info) await store.writeInfo(info);
+    fs.rmSync(halfway(store));
+  } catch (e) { // 반만 옮겨진 채로 두지 않는다. 옮기기 전에는 비어 있던 서버다
+    await wipe(store).catch(() => {}); // 못 되돌렸으면 표시가 남아 다음 import가 치운다
+    throw new Error(`옮기다 멈춰서(${e.code || e.message}) 처음으로 되돌려요. 디스크 여유를 보고 다시 해요.`);
+  }
   return { files: files.length, info: Boolean(info) };
 }
 
@@ -74,13 +91,16 @@ async function start(config, { say = console.log } = {}) {
   try {
     const { store, people, tokens } = parts(config);
     await store.open();
+    if (fs.existsSync(halfway(store))) throw new Error('기록을 옮겨 담다가 멈춘 폴더예요. server.cmd import 폴더 를 다시 한 뒤에 켜요.');
     people.load();
+    const sick = await store.readInfo().then((x) => { teamOf(x); return false; }).catch(() => true);
     const n = tokens.list().length;
     if (config.tls && !fs.existsSync(config.tls.pfx)) throw new Error(`인증서 파일이 없어요: ${config.tls.pfx}`);
     const app = createApp({ config, store, people, tokens });
     const port = await app.listen().catch((e) => { throw e.code === 'EADDRINUSE' ? new Error(`포트 ${config.port}을 다른 프로그램이 쓰고 있어요. config.json의 port를 바꿔요.`) : e; });
     say([`과제 저장 서버가 켜졌어요: ${config.tls ? 'https' : 'http'}://${config.host}:${port}${config.basePath}`, `저장하는 곳: ${config.dataDir}`,
       `로그인: ${{ token: `키 ${n}개${n ? '' : ' (server.cmd token add 이름표 로 만들어요. 서버는 켜 둔 채로 해도 돼요)'}`, proxy: `프록시가 넣는 ${config.auth.header || 'x-remote-user'} 헤더`, none: '없음(이 PC에서 시험할 때만)' }[config.auth.type]}`,
+      ...(sick ? [`팀 설정 파일이 깨져 있어요. 새로 쓰기 시작하는 사람과 팀 설정 저장이 막혀요. 서버를 끄고 백업의 info.json으로 되돌려요.`] : []),
       ...(config.managers.length ? [] : ['managers가 비어 있어요. 팀 설정을 처음 저장하는 사람이 관리자가 돼요.'])].join('\n'));
     return { port, store, people, tokens, close: async () => { await app.close(); await unlock(); } };
   } catch (e) { await unlock(); throw e; }
@@ -140,7 +160,9 @@ async function main(argv, { say = console.log } = {}) {
     } else {
       if (args.length !== 1) return help(1);
       const r = await importFrom(store, args[0]);
-      say(`파일 ${r.files}개${r.info ? '와 팀 설정을' : '를'} 옮겨 담았어요. 서버를 켜고, 팀원 PC에서 ledger.cmd verify로 확인해요.`);
+      const boss = (teamOf(await store.readInfo()).managers || []).filter((id) => !people.ownerOf(id));
+      say([`파일 ${r.files}개${r.info ? '와 팀 설정을' : '를'} 옮겨 담았어요. 서버를 켜고, 팀원 PC에서 ledger.cmd verify로 확인해요.`,
+        ...(boss.length ? ['켜기 전에 관리자 번호부터 짝지어요. 안 하면 그 사람의 쓰기가 막혀요(서버 설정의 managers에 적힌 사람은 안 해도 돼요).', ...boss.map((id) => `  server.cmd pair ${id} 로그인`)] : [])].join('\n'));
     }
     return 0;
   } finally { await unlock(); }

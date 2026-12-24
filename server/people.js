@@ -50,19 +50,35 @@ function createTokens({ dir }) {
   };
 }
 
+// 앱이 적은 팀 설정을 읽는다. 모양이 틀렸으면 던진다.
+function teamOf(text) {
+  const v = JSON.parse(text || '{}');
+  if (v === null || typeof v !== 'object' || Array.isArray(v) || [v.managers, v.former].some((x) => x !== undefined && !Array.isArray(x))) throw new Error('팀 설정의 모양이 올바르지 않아요.');
+  return v;
+}
+
 function createPeople({ dir, managers = [], store }) {
   const file = path.join(dir, 'people.json');
   let data = null;
   const save = () => writeJson(file, data);
-  const load = () => { if (!data) { data = readJson(file, () => null); if (!data) { data = { schema: 1, key: randomBytes(32).toString('hex'), ids: {} }; save(); } } return data; };
+  function load() {
+    if (data) return data;
+    const saved = readJson(file, () => null);
+    data = saved || { schema: 1, key: randomBytes(32).toString('hex'), ids: {} };
+    data.ids = Object.assign(Object.create(null), data.ids); // __proto__ 같은 번호도 보통 번호처럼 담기게
+    if (!saved) save();
+    return data;
+  }
   const mark = (login) => createHmac('sha256', load().key).update(String(login).trim().toLowerCase()).digest('hex').slice(0, 32);
-  const ownerOf = (id) => (Object.hasOwn(load().ids, id) ? load().ids[id] : null);
+  const ownerOf = (id) => load().ids[id] || null;
   const idsOf = (who) => Object.keys(load().ids).filter((id) => load().ids[id] === who);
   const isListed = (who) => managers.some((m) => mark(m) === who);
   async function team() { // 앱이 적은 팀 설정의 관리자 번호. 예전 관리자의 번호로 한 일도 앱이 인정하므로 함께 지킨다
-    let info = {};
-    try { info = JSON.parse(await store.readInfo() || '{}') || {}; } catch { /* 깨진 설정은 관리자가 다시 저장해 고친다 */ }
-    const list = (v) => (Array.isArray(v) ? v.map(String) : []);
+    const text = await store.readInfo();
+    let info;
+    // 못 읽은 것을 "관리자 없음"으로 보면 아무나 관리자가 된다. 서버 설정(managers)에 적힌 사람만 고칠 수 있게 멈춘다.
+    try { info = teamOf(text); } catch { throw fault(503, '팀 설정 파일이 깨져 있음. 서버 담당이 백업에서 되돌려야 함'); }
+    const list = (v) => (v || []).map(String);
     return { bosses: list(info.managers), kept: [...list(info.managers), ...list(info.former)] };
   }
   const isBoss = (who, bosses) => isListed(who) || idsOf(who).some((id) => bosses.includes(id));
@@ -73,35 +89,37 @@ function createPeople({ dir, managers = [], store }) {
   }
 
   return {
-    mark, load, idsOf,
-    // 이 사람이 이 번호의 파일에 써도 되는지. 처음 쓰는 번호면 짝짓는다.
+    mark, load, idsOf, ownerOf,
+    // 이 사람이 이 번호의 파일에 써도 되는지. 처음 쓰는 번호면 짝짓고 true를 준다. 쓰기가 실패하면 부른 쪽이 undo로 푼다.
     async mayWrite(who, id) {
-      if (ownerOf(id) === who || isListed(who)) return; // 서버 설정에 적힌 관리자는 남의 파일을 되살리는 일을 하므로 짝짓지 않는다
+      if (ownerOf(id) === who || isListed(who)) return false; // 서버 설정에 적힌 관리자는 남의 파일을 되살리는 일을 하므로 짝짓지 않는다
       const { bosses, kept } = await team();
+      const old = await store.holds(id);
       const owner = ownerOf(id); // 위에서 기다리는 사이에 다른 사람이 먼저 짝지었을 수 있어 여기서 본다
-      if (owner === who) return;
+      if (owner === who) return false;
       const boss = isBoss(who, bosses);
-      if (owner) { if (boss) return; throw fault(403, '다른 사람의 파일'); }
-      if (boss) return;
+      if (owner) { if (boss) return false; throw fault(403, '다른 사람의 파일'); }
+      if (boss) return false;
       if (kept.includes(id)) throw fault(403, '팀 보관함 관리자의 번호. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
+      // 옮겨 온 기록의 번호는 한 로그인이 하나만 이어받는다. 이미 자기 번호가 있는 사람이 남의 옛 기록을 차지하지 못하게
+      if (old && idsOf(who).length) throw fault(403, '기록이 있는 번호를 하나 더 이어받을 수 없음. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
       if (idsOf(who).length >= MAX_IDS) throw fault(403, '한 사람이 쓸 수 있는 번호가 다 참. 서버 담당이 server.cmd pair로 정리해 줘야 함');
       pair(id, who);
+      return true;
     },
-    // 내용이 모두 비워진 번호는 짝을 푼다(저장소 시험이 남긴 것). 관리자의 번호는 풀면 남이 차지할 수 있어 그대로 둔다.
-    async release(id) {
-      if (!ownerOf(id) || await store.holds(id) || (await team()).kept.includes(id)) return;
-      delete load().ids[id];
-      save();
-    },
+    undo(id) { delete load().ids[id]; try { save(); } catch { /* 다음에 저장할 때 함께 적힌다 */ } },
+    // 저장소 시험(ledger.cmd check)이 쓰고 비운 번호만 푼다. 사람의 번호는 기록이 비어도 그대로 둔다.
+    async release(id) { if (id.startsWith('check-') && ownerOf(id) && !(await store.holds(id))) this.undo(id); },
     async mayManage(who, text) {
+      let next;
+      try { next = teamOf(text).managers || []; } catch { throw fault(400, '팀 설정의 모양이 올바르지 않음'); }
       if (isListed(who)) return;
       const { bosses } = await team();
+      if (bosses.length && !next.length) throw fault(400, '관리자를 모두 없앨 수 없음');
       if (bosses.length ? !isBoss(who, bosses) : managers.length) throw fault(403, '팀 보관함 관리자만 바꿀 수 있음');
       if (bosses.length || idsOf(who).length) return;
       // 기록을 남기기 전에 팀 설정부터 저장한 첫 관리자. 그 자리에서 짝지어 다른 사람이 관리자 번호를 차지하지 못하게 한다.
-      let next = [];
-      try { next = JSON.parse(text || '{}')?.managers || []; } catch { /* 모양 검사는 앱이 한다 */ }
-      if (Array.isArray(next) && next.length === 1 && ID.test(next[0]) && !ownerOf(next[0])) pair(next[0], who);
+      if (next.length === 1 && ID.test(next[0]) && !ownerOf(next[0])) pair(next[0], who);
     },
     // 서버 담당이 쓰는 것
     pair(id, login) { if (!ID.test(id)) throw new Error('사람 번호가 올바르지 않아요.'); if (login) pair(id, mark(login)); else { delete load().ids[id]; save(); } },
@@ -115,4 +133,4 @@ function createPeople({ dir, managers = [], store }) {
     count() { const all = Object.values(load().ids); const sealed = all.filter((w) => w === SEALED).length; return { paired: all.length - sealed, sealed }; }
   };
 }
-module.exports = { createPeople, createTokens };
+module.exports = { createPeople, createTokens, teamOf };

@@ -6,7 +6,8 @@ const { createHash, randomUUID } = require('node:crypto');
 
 const NAME = /^([A-Za-z0-9_-]{1,64})\/(\d{4}-(?:0[1-9]|1[0-2]))\.jsonl$/;
 const TEMP = /^\.[0-9a-f-]{36}\.tmp$/;
-const FILE_MAX = 64 * 1024 * 1024; // 한 사람의 한 달치. 여기까지 갈 일은 없지만 디스크를 지킨다
+const FILE_MAX = 8 * 1024 * 1024; // 한 사람의 한 달치. 내용을 지울 때는 파일을 통째로 주고받으므로 한 요청에 담길 만큼만 쌓는다
+const tagOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 32);
 const missing = (e) => { if (e.code === 'ENOENT') return null; throw e; };
 const fault = (status, message, more) => Object.assign(new Error(message), { status, more });
 // Windows는 폴더 이름의 대소문자를 가리지 않고 con 같은 이름을 쓸 수 없다. 그대로 두면 ABC라는 번호로 abc의 파일에 쓸 수 있다.
@@ -17,7 +18,7 @@ async function retry(run) { // 백신이나 백업 프로그램이 잠깐 잡고
   for (let n = 0; ; n += 1) { try { return await run(); } catch (e) { if (n === 4 || !BUSY.has(e.code)) throw e; await new Promise((r) => { setTimeout(r, 40 * (n + 1)); }); } }
 }
 
-function createStore({ dir, perPage = 200 }) {
+function createStore({ dir, perPage = 1000 }) {
   const log = path.join(dir, 'log');
   const infoFile = path.join(dir, 'info.json');
   const queues = new Map();
@@ -52,17 +53,18 @@ function createStore({ dir, perPage = 200 }) {
     if (!stat.isFile()) throw fault(500, '저장 폴더의 구조가 올바르지 않음');
     const old = known.get(name);
     if (old && old.mtime === stat.mtimeMs && old.size === stat.size) return old;
-    const now = { mtime: stat.mtimeMs, size: stat.size, tag: createHash('sha256').update(await fs.readFile(file)).digest('hex').slice(0, 32) };
+    const now = { mtime: stat.mtimeMs, size: stat.size, tag: tagOf(await fs.readFile(file)) };
     known.set(name, now);
     return now;
   }
 
   return {
+    dir, inLine,
     // 쓰다 만 임시 파일을 치우고, 쓸 수 있는 곳인지 확인한다.
     async open() {
       await fs.mkdir(log, { recursive: true });
       for (const folder of [dir, ...(await fs.readdir(log, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => path.join(log, d.name))]) {
-        for (const f of await fs.readdir(folder)) if (TEMP.test(f)) await fs.rm(path.join(folder, f), { force: true });
+        for (const f of await fs.readdir(folder)) if (TEMP.test(f)) await retry(() => fs.rm(path.join(folder, f), { force: true })).catch(() => {}); // 못 치워도 켜는 데는 지장이 없다
       }
       const probe = path.join(dir, `.${randomUUID()}.tmp`);
       await fs.writeFile(probe, 'ok');
@@ -93,7 +95,7 @@ function createStore({ dir, perPage = 200 }) {
         const { bytesRead } = await h.read(buffer, 0, size + 1, from);
         let end = Math.min(size, bytesRead);
         while (end > 0 && end < bytesRead && (buffer[end] & 0xc0) === 0x80) end -= 1;
-        return { text: buffer.toString('utf8', 0, end), size: d.size };
+        return { text: buffer.toString('utf8', 0, end), size: d.size, tag: d.tag }; // tag로 나눠 읽는 사이에 바뀐 것을 알아본다
       } finally { await h.close(); }
     }),
     append: (name, at, text) => inLine(name, async () => {
@@ -102,24 +104,25 @@ function createStore({ dir, perPage = 200 }) {
       if (size !== at) throw fault(409, '크기가 다름', { size });
       const bytes = Buffer.from(text, 'utf8');
       if (size + bytes.length > FILE_MAX) throw fault(413, '한 달치 파일이 너무 큼');
+      const before = at ? await fs.readFile(file) : Buffer.alloc(0);
       await fs.mkdir(path.dirname(file), { recursive: true });
       const h = await retry(() => fs.open(file, 'a'));
+      known.delete(name);
       try {
         try { await h.writeFile(bytes); await h.sync(); } catch (e) { await h.truncate(at).catch(() => {}); throw e; } // 디스크가 차서 반만 적혔으면 되돌린다
       } finally { await h.close(); }
       if (!at) await sync(path.dirname(file));
-      known.delete(name);
-      const now = await describe(name);
-      return { size: now.size, tag: now.tag };
+      return { size: at + bytes.length, tag: tagOf(Buffer.concat([before, bytes])) }; // 이미 적었으니 다시 읽다가 실패해 오류로 답하는 일이 없게 가진 것으로 셈한다
     }),
     replace: (name, tag, text) => inLine(name, async () => {
       const now = await describe(name);
       if (!now || now.tag !== tag) throw fault(409, 'tag가 다름');
-      await swap(fileOf(name), Buffer.from(text, 'utf8')); // 예전 내용은 어디에도 남기지 않는다
+      const bytes = Buffer.from(text, 'utf8');
       known.delete(name);
-      const after = await describe(name);
-      return { size: after.size, tag: after.tag };
+      await swap(fileOf(name), bytes); // 예전 내용은 어디에도 남기지 않는다
+      return { size: bytes.length, tag: tagOf(bytes) };
     }),
+    drop: (name) => inLine(name, async () => { known.delete(name); await retry(() => fs.rm(fileOf(name), { force: true })); }),
     // 이 사람 번호에 내용이 하나라도 있는지
     async holds(id) {
       const folder = path.join(log, folderOf(id));
@@ -131,4 +134,4 @@ function createStore({ dir, perPage = 200 }) {
     writeInfo: (text) => inLine('info', () => swap(infoFile, Buffer.from(text, 'utf8')))
   };
 }
-module.exports = { createStore, NAME, fault };
+module.exports = { createStore, NAME, FILE_MAX, fault };

@@ -2,6 +2,7 @@
 const { safeSegment, token } = require('./schema');
 
 const LIMIT = 2 * 1024 * 1024;
+const LEDGER_LIMIT = 16 * 1024 * 1024 + 4096;
 const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
 const DEFAULT_CALL_TIMEOUT_MS = 60000;
 
@@ -194,7 +195,8 @@ async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal,
   const form = tool.bodyType === 'form';
   const body = payload === undefined ? undefined : form ? formBody(payload) : JSON.stringify(payload);
   if (body !== undefined) {
-    if (Buffer.byteLength(body) > LIMIT) throw new ConnectionError('요청 내용이 너무 커서 멈췄어.');
+    // 과제 장부에서 내용을 지울 때는 한 달치 파일을 통째로 보낸다(specs/ledger-storage.json의 maxReplaceBytes)
+    if (Buffer.byteLength(body) > (entry.purpose === 'ledger' ? LEDGER_LIMIT : LIMIT)) throw new ConnectionError('요청 내용이 너무 커서 멈췄어.');
     headers['Content-Type'] = form ? 'application/x-www-form-urlencoded;charset=UTF-8' : 'application/json';
   }
   const timeout = AbortSignal.timeout(timeoutMs);

@@ -1,52 +1,16 @@
 'use strict';
-// 과제 저장 서버: 저장소의 약속, 사람별 권한, 로그인, 옮겨 담기, 위험한 설정 막기.
+// 과제 저장 서버: 저장소의 약속, 사람별 권한, 로그인.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
-const { start, main, importFrom } = require('../server');
-const { check } = require('../server/config');
 const { createStore } = require('../server/store');
 const { ledgerConnection } = require('../scripts/fake-storage');
 const { createApiStorage } = require('../app/main/ledger/storage/api');
-const { createFolderStorage } = require('../app/main/ledger/storage/folder');
 const { checkStorage, checkReading } = require('../app/main/ledger/storage/contract');
 const { callApi } = require('../app/main/integrations/httpApi');
-
-const A = 'u0a1/2026-12.jsonl';
-const B = 'u0b2/2026-12.jsonl';
-const LINE = '{"글":"샘플 출하 😀"}\n';
-const SIZE = Buffer.byteLength(LINE);
-
-function tempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-server-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-  return dir;
-}
-async function server(t, raw = {}, dir = tempDir(t)) {
-  const config = check({ port: 0, dataDir: path.join(dir, 'data'), ...raw });
-  const s = await start(config, { say: () => {} });
-  let open = true;
-  const close = async () => { if (open) { open = false; await s.close(); } };
-  t.after(close);
-  const url = `http://127.0.0.1:${s.port}`;
-  // 요청 하나. 로그인 이름은 프록시가 넣는 헤더로 흉내 낸다
-  const ask = async (login, route, body, headers = {}) => {
-    const [method, where] = route.split(' ');
-    const r = await fetch(`${url}/api/v1${where}`, { method, headers: { ...(login ? { 'x-remote-user': login } : {}), ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body && JSON.stringify(body) });
-    return { status: r.status, headers: r.headers, ...(method === 'HEAD' ? {} : await r.json()) };
-  };
-  const add = (login, name, at = 0, text = LINE) => ask(login, 'POST /segment/append', { name, at, text });
-  return { ...s, url, dir, data: config.dataDir, ask, add, close };
-}
-const PROXY = { auth: { type: 'proxy' } };
-// 앱이 쓰는 바로 그 연결 층으로 저장소를 연다
-function client(url, headers) {
-  const entry = { ...ledgerConnection(`${url}/api/v1`), headers };
-  return createApiStorage({ call: async (name, args) => (await callApi({ fetch, entry, tool: entry.tools.find((x) => x.name === name), args })).value });
-}
+const { A, B, LINE, SIZE, PROXY, tempDir, server, client } = require('./helpers/server');
 
 test('앱의 저장소 합격 시험을 로그인 방식마다 모두 통과하고, 시험한 사람의 흔적이 남지 않는다', async (t) => {
   const s = await server(t, PROXY);
@@ -115,6 +79,74 @@ test('서버 설정에 적힌 관리자는 되살리기를 해도 남의 번호�
   assert.equal((await s.add('ja', A, SIZE)).status, 200);
   assert.equal((await s.add('na', A, SIZE * 2)).status, 403);
   assert.equal((await s.ask('test\\boss', 'POST /info', { text: '{"managers":["u0c3"]}' })).status, 200);
+});
+
+test('팀 설정이 깨져도 아무나 관리자가 되지 않는다', async (t) => {
+  const s = await server(t, { ...PROXY, managers: ['root'] });
+  await s.add('ja', A);
+  for (const broken of ['{', 'null', '[]', '{"managers":"u0a1"}']) {
+    fs.writeFileSync(path.join(s.data, 'info.json'), broken);
+    assert.equal((await s.ask('ja', 'POST /info', { text: '{"managers":["u0a1"]}' })).status, 503, broken);
+    assert.equal((await s.add('na', B)).status, 503, broken);
+  }
+  assert.equal((await s.add('ja', A, SIZE)).status, 200); // 이미 짝지은 사람은 계속 쓴다
+  for (const text of ['{', 'null', '[]', '{"managers":"u0a1"}']) assert.equal((await s.ask('root', 'POST /info', { text })).status, 400, text);
+  assert.equal((await s.ask('root', 'POST /info', { text: '{"managers":["u0a1"]}' })).status, 200);
+  assert.equal((await s.ask('ja', 'POST /info', { text: '{"managers":[]}' })).status, 400);
+  assert.equal((await s.add('na', B)).status, 200);
+});
+
+test('짝은 실제로 적었을 때만 생기고, 기록을 모두 비워도 남이 차지하지 못한다', async (t) => {
+  const s = await server(t, PROXY);
+  assert.equal((await s.add('na', A, 5)).status, 409); // 적지 못했으니 짝도 없다
+  assert.deepEqual(s.people.count(), { paired: 0, sealed: 0 });
+  assert.equal((await s.add('ja', A)).status, 200);
+  const [file] = (await s.ask('ja', 'GET /segments')).items;
+  assert.equal((await s.ask('ja', 'POST /segment/replace', { name: A, tag: file.tag, text: '' })).size, 0);
+  assert.equal((await s.add('na', A)).status, 403);
+  assert.equal((await s.add('ma', '__proto__/2026-12.jsonl')).status, 200);
+  assert.equal((await s.add('na', '__proto__/2026-12.jsonl', SIZE)).status, 403);
+  await s.close();
+  const again = await server(t, PROXY, s.dir);
+  assert.equal((await again.add('na', '__proto__/2026-12.jsonl', SIZE)).status, 403);
+  // 디스크 오류로 반쯤 적혔으면 짝을 남겨 그 사람이 고칠 수 있게 한다
+  const real = again.store.append;
+  again.store.append = async (name, at) => { await real(name, at, '{"반'); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
+  const say = console.error;
+  console.error = () => {};
+  try { assert.equal((await again.add('ja', 'u0a2/2026-12.jsonl')).status, 500); } finally { console.error = say; again.store.append = real; }
+  assert.equal((await again.add('ja', 'u0a2/2026-12.jsonl', Buffer.byteLength('{"반'), '\n')).status, 200);
+});
+
+test('한 달치 파일은 통째로 바꿀 수 있는 크기까지만 쌓이고, 팀 설정을 못 바꾸는 사람이 시험해도 흔적이 남지 않는다', async (t) => {
+  const s = await server(t, { ...PROXY, managers: ['root'] });
+  const part = `${'"'.repeat(999999)}\n`; // JSON으로 싸면 두 배가 되는 글
+  for (let n = 0; n < 8; n += 1) assert.equal((await s.add('ja', A, n * 1000000, part)).size, (n + 1) * 1000000);
+  assert.equal((await s.add('ja', A, 8000000, part)).status, 413);
+  const c = client(s.url, { 'x-remote-user': 'ja' });
+  const [file] = await c.list();
+  const next = Buffer.from(part.repeat(8).replace(/^"/, '-'));
+  assert.equal((await c.replace(A, next, file.tag)).ok, true);
+  assert.equal((await c.read(A)).equals(next), true);
+  const r = await checkStorage(() => client(s.url, { 'x-remote-user': 'na' }));
+  assert.equal(r.ok, false);
+  assert.deepEqual((await c.list()).filter((f) => f.size).map((f) => f.name), [A]);
+});
+
+test('나눠 읽는 사이에 파일이 바뀌면 처음부터 다시 읽는다', async (t) => {
+  const s = await server(t, PROXY);
+  const big = (c) => `${c.repeat(600000)}\n`;
+  await s.add('ja', A, 0, big('a') + big('b'));
+  const inner = client(s.url, { 'x-remote-user': 'ja' });
+  const entry = { ...ledgerConnection(`${s.url}/api/v1`), purpose: 'ledger', headers: { 'x-remote-user': 'ja' } };
+  let reads = 0;
+  const c = createApiStorage({ call: async (name, args) => {
+    const r = (await callApi({ fetch, entry, tool: entry.tools.find((x) => x.name === name), args })).value;
+    if (name === 'read' && (reads += 1) === 1) await inner.replace(A, Buffer.from(big('c') + big('d')), (await inner.list())[0].tag);
+    return r;
+  } });
+  assert.equal((await c.read(A)).toString(), big('c') + big('d'));
+  assert.ok(reads > 2);
 });
 
 test('같은 파일에 한꺼번에 붙여도 하나만 되고, 줄이 섞이지 않는다', async (t) => {
@@ -223,92 +255,4 @@ test('껐다 켜도 그대로이고, 쓰다 만 파일은 치우며, 같은 폴�
   await again.close();
   fs.writeFileSync(path.join(s.data, 'people.json'), '{');
   await assert.rejects(server(t, PROXY, s.dir), /people\.json이 깨져/); // 짝을 모두 잃은 채로 켜지지 않는다
-});
-
-test('공유 폴더와 사본을 옮겨 담고, 주인이 끝내 없는 번호는 잠근다', async (t) => {
-  const dir = tempDir(t);
-  const team = path.join(dir, 'team');
-  fs.mkdirSync(team);
-  const folder = createFolderStorage({ dir: team });
-  await folder.append(A, Buffer.from(LINE), 0);
-  await folder.append(B, Buffer.from(LINE + LINE), 0);
-  await folder.writeInfo('{"schema":1,"name":"우리 팀","managers":["u0b2"]}');
-  const file = path.join(dir, 'config.json');
-  fs.writeFileSync(file, JSON.stringify({ port: 0, dataDir: 'data', auth: { type: 'proxy' } }));
-  const said = [];
-  const run = (...args) => main([...args, `--config=${file}`], { say: (x) => said.push(x) });
-  assert.equal(await run('import', team), 0);
-  assert.match(said.at(-1), /파일 2개와 팀 설정을/);
-  await assert.rejects(run('import', team), /이미 기록이 있어요/);
-  assert.equal(await run('status'), 0);
-  assert.match(said.at(-1), /파일 2개/);
-  const s = await server(t, PROXY, dir);
-  await assert.rejects(run('pair', 'u0b2', 'boss'), /먼저 꺼 주세요/);
-  assert.equal((await s.add('boss', B, SIZE * 2)).status, 403); // 옮긴 직후 관리자 번호는 서버 담당이 짝지어 준다
-  assert.equal(JSON.parse((await s.ask('ja', 'GET /info')).text).name, '우리 팀');
-  await s.close();
-  assert.equal(await run('pair', 'u0b2', 'boss'), 0);
-  assert.equal(await run('seal'), 0);
-  assert.match(said.at(-1), /1개를 잠갔어요/);
-  assert.equal(await run('who', 'boss'), 0);
-  assert.match(said.at(-1), /짝지은 사람 번호: u0b2/);
-  const s2 = await server(t, PROXY, dir);
-  assert.equal((await s2.add('na', A, SIZE)).status, 403);
-  assert.equal((await s2.add('boss', B, SIZE * 2)).status, 200);
-  assert.equal((await s2.add('boss', A, SIZE)).status, 200);
-});
-
-test('상한 사본은 하나도 옮기지 않는다', async (t) => {
-  const { createLedgerAdmin } = require('../app/main/ledger/admin');
-  const dir = tempDir(t);
-  fs.mkdirSync(path.join(dir, 'team'));
-  const folder = createFolderStorage({ dir: path.join(dir, 'team') });
-  await folder.append(A, Buffer.from(LINE), 0);
-  await folder.append(B, Buffer.from(LINE), 0);
-  await folder.writeInfo('{"schema":1,"name":"우리 팀"}');
-  const made = await createLedgerAdmin({ storage: folder, getConfig: () => ({ user: { id: 'u0a1' } }) }).run('backup', { dir: path.join(dir, 'copy') });
-  assert.equal(made.ok, true, made.lines.join('\n'));
-  const copy = path.join(dir, 'copy', fs.readdirSync(path.join(dir, 'copy'))[0]);
-  const empty = async (name) => { const store = createStore({ dir: path.join(dir, name) }); await store.open(); return store; };
-  assert.deepEqual(await importFrom(await empty('one'), copy), { files: 2, info: true });
-  const file = path.join(copy, 'log', ...B.split('/'));
-  fs.writeFileSync(file, LINE.replace('샘플', '바뀜'));
-  const two = await empty('two');
-  await assert.rejects(importFrom(two, copy), /상한 파일이 있어 아무것도/);
-  fs.rmSync(file);
-  await assert.rejects(importFrom(two, copy), /빠진 파일이 있어 아무것도/);
-  assert.deepEqual((await two.list({})).items, []);
-  await assert.rejects(importFrom(two, path.join(dir, 'data-none')), /찾지 못했어요/);
-});
-
-test('위험하거나 잘못 적은 설정이면 켜지 않고, 무엇을 고칠지 모두 알려 준다', () => {
-  const why = (raw) => { try { check(raw); return ''; } catch (e) { return e.message; } };
-  assert.equal(why({}), '');
-  assert.match(why({ host: '0.0.0.0' }), /암호화하지 않고/);
-  assert.equal(why({ host: '0.0.0.0', plainHttp: true }), '');
-  assert.match(why({ host: '0.0.0.0', plainHttp: true, auth: { type: 'none' } }), /로그인 없이/);
-  assert.match(why({ host: '0.0.0.0', plainHttp: true, auth: { type: 'proxy' } }), /auth\.from에 프록시의 IP/);
-  assert.match(why({ auth: { type: 'proxy', form: ['x'] }, prot: 1 }), /prot, auth\.form/);
-  assert.match(why({ port: '1', basePath: '/a/../b', managers: 'x', tls: { pfx: 1 } }), /port[\s\S]*basePath[\s\S]*managers[\s\S]*tls/);
-  assert.match(why([]), /모양이어야/);
-  assert.deepEqual(check({ managers: ['ab12'] }).managers, ['token:ab12']);
-  assert.deepEqual(check(JSON.parse(fs.readFileSync(path.join(__dirname, '../server/config.example.json'), 'utf8'))).auth, { type: 'token' });
-});
-
-test('명령줄: 설정이 없으면 만들어 주고, 키는 한 번만 보여 준다', async (t) => {
-  const file = path.join(tempDir(t), 'config.json');
-  const said = [];
-  const run = (...args) => main([...args, `--config=${file}`], { say: (x) => said.push(x) });
-  assert.equal(await run('start'), 1);
-  assert.match(said.at(-1), /설정 파일을 만들었어요/);
-  assert.equal(await run('token', 'add', '1번', '2번'), 0);
-  assert.equal(said.filter((x) => /cml_/.test(x)).length, 2);
-  assert.equal(await run('token', 'list'), 0);
-  assert.match(said.at(-1), /1번\n.*2번/);
-  assert.doesNotMatch(said.at(-1), /cml_/);
-  assert.equal(await run('token', 'drop', 'zz'), 1);
-  assert.equal(await run('지우기'), 1);
-  assert.equal(await run(), 0);
-  fs.writeFileSync(file, '{ "host": "127.0.0.1", }');
-  await assert.rejects(run('status'), /쉼표와 따옴표/);
 });

@@ -1,6 +1,6 @@
 {
   "description": "과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: \"ledger\")가 정합니다.",
-  "transport": {"encoding": "JSON, UTF-8", "maxRequestBytes": 2097152, "maxResponseBytes": 2097152, "auth": ["none", "bearer", "header", "basic", "oauth", "windows"]},
+  "transport": {"encoding": "JSON, UTF-8", "maxRequestBytes": 2097152, "maxReplaceBytes": 16781312, "maxResponseBytes": 2097152, "auth": ["none", "bearer", "header", "basic", "oauth", "windows"]},
   "operations": {
     "segments": {
       "description": "파일 목록",
@@ -44,7 +44,11 @@
       },
       "response": {
         "type": "object",
-        "properties": {"text": {"type": "string"}, "size": {"type": "integer", "minimum": 0, "description": "파일 전체의 바이트 수(UTF-8). 글자 수가 아님"}},
+        "properties": {
+          "text": {"type": "string"},
+          "size": {"type": "integer", "minimum": 0, "description": "파일 전체의 바이트 수(UTF-8). 글자 수가 아님"},
+          "tag": {"type": "string", "minLength": 1, "description": "목록의 tag와 같은 값. 없어도 되지만, 주면 나눠 읽는 사이에 파일이 바뀐 것을 앱이 알아보고 처음부터 다시 읽는다"}
+        },
         "required": ["text", "size"]
       },
       "rules": ["text는 limit 바이트를 넘지 않는다.", "글자(UTF-8) 가운데서 자르지 않는다. 잘릴 것 같으면 그 글자 앞에서 멈춘다.", "size는 자른 길이가 아니라 파일 전체의 바이트 수다."],
@@ -91,7 +95,11 @@
         },
         "required": ["size", "tag"]
       },
-      "rules": ["지금 tag가 요청과 같을 때만 바꾼다.", "예전 내용을 서버의 휴지통이나 이력에 남기지 않기를 권한다. 개인정보를 거두는 데 쓰기 때문이다."],
+      "rules": [
+        "지금 tag가 요청과 같을 때만 바꾼다.",
+        "한 달치 파일을 통째로 보내므로 다른 요청보다 크다(maxReplaceBytes). 앞에 프록시가 있으면 프록시의 요청 크기 제한도 늘린다. 서버는 파일이 이 크기를 넘기 전에 append를 413으로 거절한다.",
+        "예전 내용을 서버의 휴지통이나 이력에 남기지 않기를 권한다. 개인정보를 거두는 데 쓰기 때문이다."
+      ],
       "errors": {"409": "tag가 다름. 아무것도 바꾸지 않는다."}
     },
     "info": {
@@ -112,7 +120,7 @@
   "check": {"command": "ledger.cmd check", "source": "app/main/ledger/storage/contract.js", "note": "빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다."},
   "alternatives": {"folder": "app/main/ledger/storage/folder.js", "template": "app/main/ledger/storage/_template.js"},
   "sources": {
-    "app/main/ledger/storage/api.js": "7e2cfd051cc8b4824e4e6c808ca890793a4b45666aa072ab4ade93b53809a89c",
-    "app/main/ledger/storage/contract.js": "75a905cefbaa5b62c9fcc1aa9a4fc2be10308d963d23eb5488fd1ec6b4b23120"
+    "app/main/ledger/storage/api.js": "037bd0e5ccf2725ad0cae4d24a356900cd356b6d6e0524333e227e126ef4c52e",
+    "app/main/ledger/storage/contract.js": "82075270094b9919384d6c94da7c1fcc47778528130f232c0fc88ad0c7fd5769"
   }
 }
