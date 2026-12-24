@@ -472,7 +472,7 @@
         ui.el('span', { className: st.dot, 'aria-hidden': 'true' }),
         ui.el('span', { className: 'conn-status', text: st.text }),
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
-        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : 'MCP' }),
+        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
         loginBadge,
         ui.el('span', { className: 'switch' }, toggle)
