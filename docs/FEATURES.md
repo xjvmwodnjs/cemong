@@ -91,7 +91,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `ctx.now()` | 지금(Date). `new Date()`와 `Date.now()` 대신 쓴다 |
 | `ctx.days` | `.today()` → `'2026-12-24'`, `.key(날짜)`, `.add(3)` 오늘부터 3일 뒤, `.add(-7)`, `.until(날짜)` 며칠 남았나(지났으면 음수), `.label(날짜)` → `'12월 24일(목)'`, `.time(ISO)` → `'14:30'`, `.weekday()` 0=일 |
 | `ctx.speak('반말\|존댓말', {name:'값'})` | 지금 말투에 맞는 문장. `{name}` 자리를 채운다. **CE몽이 하는 말은 모두 이걸로** |
-| `ctx.polite` `ctx.nickname` `ctx.me` | 존댓말인지, 부를 이름(없으면 빈 글), 내 번호 |
+| `ctx.polite` `ctx.nickname` `ctx.name` `ctx.me` | 존댓말인지, 부를 이름, 설정에 적은 내 이름(둘 다 없으면 빈 글), 내 번호. 메일의 보낸 사람이 나인지 볼 때는 `ctx.name` |
 
 - 권한이 꺼져 있으면 읽는 함수는 오류 없이 빈 목록(한 건은 `null`)을, `ctx.read`와 `ctx.ai`는 `{ok:false, error}`를 돌려준다. 따로 `try`로 감싸지 않아도 된다.
 - 날짜만 있는 기한을 할 일에 넣을 때는 그날 아침 9시로 바꾼다: `new Date(`${기한}T09:00:00`).toISOString()`.

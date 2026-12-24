@@ -1,0 +1,32 @@
+{
+  "id": "checklists",
+  "label": "반복 업무 체크리스트",
+  "about": "반복하는 일의 순서를 저장해 두고 하나씩 체크하면서 할 수 있어. \"샘플 출하 체크리스트 만들어 줘\"라고 해 봐.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "checklist_save",
+      "label": "체크리스트 저장",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "반복하는 일의 순서를 이름과 단계로 저장한다(\"샘플 출하는 신청, 승인, 포장, 메일 순서야, 저장해 둬\"). 같은 이름이면 바꾼다.",
+      "parameters": {
+        "type": "object",
+        "required": ["name", "steps"],
+        "properties": {"name": {"type": "string", "description": "짧은 이름. 예: 샘플 출하"}, "steps": {"type": "array", "items": {"type": "string"}, "description": "순서대로 2~20개, 하나 100자 안쪽"}}
+      }
+    },
+    {
+      "name": "checklist_start",
+      "label": "체크리스트 시작",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "저장해 둔 체크리스트를 시작한다(\"샘플 출하 시작\"). 오늘 화면에 카드가 나온다. 이름을 모르면 name을 비워 부르면 목록을 알려준다.",
+      "parameters": {"type": "object", "properties": {"name": {"type": "string"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [{"id": "run", "order": 8}],
+  "actions": ["check", "quit"]
+}

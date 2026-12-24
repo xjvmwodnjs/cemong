@@ -1,0 +1,28 @@
+{
+  "id": "glossary",
+  "label": "사내 용어 사전",
+  "about": "사내 줄임말을 알려주면 기억해 뒀다가 뜻을 알려줘.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "term_save",
+      "label": "용어 적기",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "사내 용어나 줄임말의 뜻을 적어 둔다(\"STR은 샘플 요청서야, 기억해 둬\"). 용어의 뜻이면 memory_save 대신 이것을 쓴다.",
+      "parameters": {"type": "object", "required": ["term", "meaning"], "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "description": "200자 안쪽 뜻"}}}
+    },
+    {
+      "name": "term_find",
+      "label": "용어 찾기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "모르는 줄임말이나 사내 용어가 나오면 뜻을 찾는다. text에 문장을 통째로 넣으면 그 안의 아는 용어를 모두 찾아 준다.",
+      "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "용어 하나 또는 문장"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

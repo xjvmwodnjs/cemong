@@ -157,8 +157,8 @@ function createNamer() {
 }
 
 function isHostAllowed(entry, policy, preferences) {
-  if (!entry.origin) return true;
-  const url = new URL(entry.origin);
+  if (!entry.origin && !entry.host) return true;
+  const url = entry.origin ? new URL(entry.origin) : { host: entry.host, hostname: entry.host };
   return [policy?.locked?.connections?.allowedHosts ?? policy?.defaults?.connections?.allowedHosts, preferences.allowedHosts]
     .every((hosts) => !Array.isArray(hosts) || !hosts.length ||
       hosts.some((host) => typeof host === 'string' && [url.host, url.hostname].includes(host.trim().toLowerCase())));

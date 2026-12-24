@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { secureUrl, oauthConfig } = require('./oauthConfig');
+const { normalizeDb } = require('./db');
 
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const identifier = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -308,6 +309,10 @@ function normalize(raw, kind, source, at, imported) {
       const overlap = e.tools.find((tool) => tool.risk !== 'read' && overlapsTest(e.test, tool.path));
       check(!overlap, 'test', overlap?.name + ' 도구의 경로와 겹쳐. 다른 확인 경로를 넣어줘');
     }
+  } else if (kind === 'db') {
+    // db 연결의 검사는 db.js가 한다. origin·binding·target도 그 결과를 그대로 쓴다.
+    Object.assign(e, normalizeDb(raw, check));
+    e.tools = canonicalTools(e.tools);
   } else {
     check((raw.url !== undefined) !== (raw.command !== undefined), 'url/command', '주소와 실행 명령 중 하나만 넣어줘');
     if (raw.url !== undefined) {
@@ -337,14 +342,12 @@ function normalize(raw, kind, source, at, imported) {
     e.tools = tools;
   }
 
-  e.origin = e.command ? '' : new URL(e.url || e.baseUrl).origin;
-  if (e.command) e.binding = hash([e.command, e.args]);
-  else {
+  if (e.command) Object.assign(e, { origin: '', binding: hash([e.command, e.args]), target: [e.command, ...e.args].map((v) => JSON.stringify(v)).join(' ') });
+  else if (kind !== 'db') {
     const url = new URL(e.url || e.baseUrl);
     // 루트 경로의 슬래시는 생략해도 같은 주소다.
-    e.binding = url.origin + (url.pathname === '/' ? '' : url.pathname);
+    Object.assign(e, { origin: url.origin, binding: url.origin + (url.pathname === '/' ? '' : url.pathname), target: new URL(url.origin).host });
   }
-  e.target = e.command ? [e.command, ...e.args].map((v) => JSON.stringify(v)).join(' ') : new URL(e.origin).host;
   e.requiresSecret = e.secretSpecs.length > 0;
   if (importedSecrets.length) e.importedSecrets = importedSecrets;
   e.fingerprint = hash(e);
@@ -370,7 +373,7 @@ function loadConnections(teamFiles, file) {
       errors.push(label + ' · schema는 1이어야 해.');
       continue;
     }
-    for (const kind of ['mcp', 'api']) {
+    for (const kind of ['mcp', 'api', 'db']) {
       const raw = json[kind] ?? (kind === 'mcp' ? json.mcpServers : undefined) ?? [];
       const imported = kind === 'mcp' && object(raw);
       const list = imported ? Object.entries(raw).map(([id, v]) => ({ ...(object(v) ? v : {}), id })) : raw;
@@ -393,4 +396,4 @@ function loadConnections(teamFiles, file) {
   return { entries, errors, secretNotices };
 }
 
-module.exports = { loadConnections, normalize, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token, secureUrl };
+module.exports = { loadConnections, normalize, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, identifier, token, secureUrl };

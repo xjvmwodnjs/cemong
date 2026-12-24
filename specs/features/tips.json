@@ -1,0 +1,11 @@
+{
+  "id": "tips",
+  "label": "하루 하나 사용법",
+  "about": "평일 점심 뒤에 CE몽 사용법을 하나씩 알려줘. 다 알려주면 스스로 조용해져.",
+  "on": true,
+  "needs": [],
+  "tools": [],
+  "rules": [{"id": "daily", "when": {"at": "13:10", "days": "weekday"}, "ai": false}],
+  "cards": [],
+  "actions": ["stop"]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "wrapup",
+  "label": "하루 마무리",
+  "about": "퇴근 무렵 오늘 끝낸 일과 남은 일을 보여주고, 남은 일을 내일로 넘겨 줘.",
+  "on": true,
+  "needs": ["todo"],
+  "tools": [],
+  "rules": [],
+  "cards": [{"id": "wrapup", "order": 5}],
+  "actions": ["tomorrow", "done", "allTomorrow"]
+}

@@ -65,7 +65,7 @@ function featuresSpec() {
   const { features, errors } = loadFeatures({ taken });
   if (errors.length) throw new Error(errors.map(({ id, reason }) => id + ' · ' + reason).join('\n'));
   return {
-    description: 'app/features의 기능이 앱에 더하는 도구, 규칙, 카드, 버튼을 정리합니다.',
+    description: '기능이 받는 사건과 카드의 크기를 정리합니다. 기능마다 더하는 도구, 규칙, 카드, 버튼은 specs/features 폴더에 하나씩 있습니다.',
     events: EVENTS, cardLimit: LIMIT,
     features: features.map((f) => ({
       id: f.id, label: f.label, about: f.about, on: f.on, needs: f.needs,

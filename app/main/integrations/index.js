@@ -2,6 +2,7 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { loadConnections, hash } = require('./schema');
+const { createDbClient } = require('./db');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
 const { createLogin, isOauth } = require('./login');
@@ -17,13 +18,15 @@ const {
 
 const MAX_TOOLS = 40;
 const failure = (error) => ({ ok: false, error });
+// MCP 서버는 대개 JSON을 글로 돌려준다.
+const jsonOr = (v) => { if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v; try { return JSON.parse(v); } catch { return v; } };
 const changedDefinition = '연결이나 도구 설정이 바뀌었어. 다시 확인해 줘.';
 const movedSecret = '주소가 바뀌어서 비밀값을 다시 넣어 줘';
 const consent = (e) => e.id + ':' + e.fingerprint;
 
 function createIntegrations({
   file, teamFiles = [], config, secrets, fetch, windowsFetch, onWindowsHosts = () => {}, openPath, openExternal = async () => false,
-  onChange = () => {}, active = true, loginTimeoutMs, now,
+  onChange = () => {}, active = true, loginTimeoutMs, spawn, now,
   timeoutMs, connectTimeoutMs, callTimeoutMs, listTimeoutMs = 30000
 }) {
   const baseConnectMs = connectTimeoutMs ?? timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
@@ -71,8 +74,7 @@ function createIntegrations({
 
   function setStatus(state, status, error = '') {
     if (state.status === status && state.error === error) return;
-    state.status = status;
-    state.error = error;
+    state.status = status; state.error = error;
     emitChange(state);
   }
 
@@ -83,25 +85,20 @@ function createIntegrations({
     for (const [id, entry] of loaded.entries) {
       const old = states.get(id);
       const state = old?.entry.fingerprint === entry.fingerprint ? old : {
-        entry, list: entry.kind === 'api' ? entry.tools : [], status: 'checking',
+        entry, list: entry.kind === 'mcp' ? [] : entry.tools, status: 'checking',
         error: '', note: '', lastTest: null, probed: false, life: new AbortController()
       };
       next.set(id, state);
       if (old && old !== state) { login.cancel(id); stop(old); }
     }
     for (const [id, old] of states) if (!next.has(id)) { login.cancel(id); stop(old); }
-    entries = loaded.entries;
-    states = next;
-    errors = loaded.errors;
-    secretNotices = loaded.secretNotices;
+    entries = loaded.entries; states = next; errors = loaded.errors; secretNotices = loaded.secretNotices;
     sync();
   }
 
   function stop(state) {
-    state.life.abort();
-    state.client?.close();
-    state.client = undefined;
-    state.task = undefined;
+    state.life.abort(); state.client?.close();
+    state.client = undefined; state.task = undefined;
   }
 
   function sync() {
@@ -122,16 +119,12 @@ function createIntegrations({
             error = missing.length > 1
               ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
               : '설정에서 이 연결의 키를 넣어줘.';
-          } else if (isOauth(e) && !login.signedIn(e)) {
-            nextStatus = 'login';
-            error = login.needMessage(e);
-          }
+          } else if (isOauth(e) && !login.signedIn(e)) { nextStatus = 'login'; error = login.needMessage(e); }
         }
         setStatus(state, nextStatus, error);
       } else if (state.life.signal.aborted) {
         state.life = new AbortController();
-        state.retryAt = 0;
-        state.probed = false;
+        state.retryAt = 0; state.probed = false;
         setStatus(state, 'checking');
       }
     }
@@ -139,14 +132,15 @@ function createIntegrations({
 
   function client(state) {
     const e = state.entry;
+    // db 연결은 저장된 조회만 돌리므로 도구 목록 없이 실행기를 만든다.
+    if (e.kind === 'db') return (state.client ||= createDbClient({
+      entry: e, getSecret: (name) => secretMap(secrets, e).get(name) || '', spawn, timeoutMs: entryCallMs(e)
+    }));
     // 로그인 연결은 저장된 토큰을 Bearer로 붙이고, windows 연결은 전용 세션을 쓴다.
     state.client ||= createMcpClient({
       entry: oauthEntry(e), fetch: fetchFor(e), getSecret: () => secretsFor(e),
       connectTimeoutMs: entryConnectMs(e), callTimeoutMs: entryCallMs(e), listTimeoutMs: entryListMs(e),
-      onToolsChanged: () => {
-        if (state.task) state.dirty = true;
-        else refresh(state, true, { background: true }).catch(() => {});
-      },
+      onToolsChanged: () => { if (state.task) state.dirty = true; else refresh(state, true, { background: true }).catch(() => {}); },
       onDisconnect: (error) => setStatus(state, 'error', friendly(error))
     });
     return state.client;
@@ -191,7 +185,7 @@ function createIntegrations({
       return Promise.resolve({ message: state.lastTest?.ok ? state.lastTest.message : '연결됐어.' });
     }
     const life = state.life;
-    if (e.kind === 'api') state.probed = true;
+    if (e.kind !== 'mcp') state.probed = true;
     const task = state.task = Promise.resolve().then(async () => {
       try {
         life.signal.throwIfAborted();
@@ -206,6 +200,8 @@ function createIntegrations({
           const nextNote = formatSkipped(skipped);
           if (hash(nextList) !== hash(state.list)) { state.list = nextList; changed = true; }
           if (nextNote !== state.note) { state.note = nextNote; changed = true; }
+        } else if (e.kind === 'db') {
+          await client(state).probe(life.signal);
         } else {
           const probe = await authed(state, life.signal, () => probeApi({
             fetch: fetchFor(e), entry: oauthEntry(e), secrets: secretsFor(e), signal: life.signal, timeoutMs: entryConnectMs(e)
@@ -224,8 +220,7 @@ function createIntegrations({
           const errMsg = friendly(err);
           state.retryAt = Date.now() + 2000;
           let changed = state.status !== 'error' || state.error !== errMsg;
-          state.status = 'error';
-          state.error = errMsg;
+          state.status = 'error'; state.error = errMsg;
           if (recordTest) { state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() }; changed = true; }
           if (changed) emitChange(state);
         }
@@ -249,15 +244,12 @@ function createIntegrations({
 
   function build(state, tool, name) {
     const e = state.entry;
-    const bind = { fingerprint: e.fingerprint, tool: tool.name };
-    const label = e.label + ' · ' + tool.name;
+    const bind = { fingerprint: e.fingerprint, tool: tool.name }, label = e.label + ' · ' + tool.name;
     const check = () => {
       const latest = loadConnections(teamFiles, file).entries.get(e.id);
       const live = states.get(e.id);
       const spec = live?.list.find((t) => t.name === tool.name);
-      if (live !== state || !latest || latest.fingerprint !== e.fingerprint || !ready(e) || !spec || hash(spec) !== hash(tool)) {
-        throw new ConnectionError(changedDefinition);
-      }
+      if (live !== state || !latest || latest.fingerprint !== e.fingerprint || !ready(e) || !spec || hash(spec) !== hash(tool)) throw new ConnectionError(changedDefinition);
     };
     return {
       name, label, description: tool.description, risk: tool.risk, capability: 'connections', parameters: tool.parameters,
@@ -266,15 +258,21 @@ function createIntegrations({
       async run(args, ctx) {
         const life = state.life;
         try {
-          if ((tool.risk !== 'read' || ctx.tainted) && (ctx.approved?.fingerprint !== bind.fingerprint || ctx.approved?.tool !== bind.tool)) {
+          if (!ctx.raw && (tool.risk !== 'read' || ctx.tainted) && (ctx.approved?.fingerprint !== bind.fingerprint || ctx.approved?.tool !== bind.tool)) {
             throw new ConnectionError(changedDefinition);
           }
           check();
           const signal = AbortSignal.any([life.signal, ...(ctx.signal ? [ctx.signal] : [])]);
           signal.throwIfAborted();
           const prevKeys = keysFor(e);
+          if (e.kind === 'db') {
+            const rows = await client(state).query(tool.name, args, { signal });
+            if (!ctx.raw) setStatus(state, 'ok');
+            return ctx.raw ? rows : toolResult(e, tool, rows, true, prevKeys);
+          }
           if (e.kind === 'api') {
             const r = await authed(state, signal, () => (check(), callApi({ fetch: fetchFor(e), entry: oauthEntry(e), tool, args, secrets: secretsFor(e), signal, timeoutMs: entryCallMs(e) })));
+            if (ctx.raw) return r.value;
             state.probed = true;
             setStatus(state, 'ok');
             return toolResult(e, tool, r.value, tool.risk === 'read' || r.confirmed, [...prevKeys, ...keysFor(e)]);
@@ -284,13 +282,13 @@ function createIntegrations({
           if (!r || typeof r !== 'object' || !Array.isArray(r.content) && !Object.hasOwn(r, 'structuredContent')) {
             throw new ConnectionError('MCP 응답 형식을 확인해 줘.');
           }
+          if (ctx.raw) { if (r.isError) throw new ConnectionError('사내 도구가 오류를 돌려줬어.'); return mcpText(r); }
           setStatus(state, 'ok');
           return toolResult(e, tool, mcpText(r), tool.risk === 'read', [...prevKeys, ...keysFor(e), ...client(state).sensitive()], !r.isError);
         } catch (err) {
+          if (ctx.raw) throw err;
           const summary = friendly(err);
-          if (e.kind === 'api' && !life.signal.aborted && !ctx.signal?.aborted && (!(err instanceof ConnectionError) || err.status)) {
-            setStatus(state, 'error', summary);
-          }
+          if (e.kind === 'api' && !life.signal.aborted && !ctx.signal?.aborted && (!(err instanceof ConnectionError) || err.status)) setStatus(state, 'error', summary);
           return { ok: false, verified: false, summary };
         }
       }
@@ -307,8 +305,7 @@ function createIntegrations({
       for (const tool of state.list) {
         if (tool.risk === 'off') continue;
         const name = dynamicName(e, tool);
-        if (name && tools.length < MAX_TOOLS) tools.push(build(state, tool, name));
-        else overflow++;
+        if (name && tools.length < MAX_TOOLS) tools.push(build(state, tool, name)); else overflow++;
       }
     }
     return { tools, overflow };
@@ -331,9 +328,7 @@ function createIntegrations({
       const tasks = [];
       for (const state of states.values()) {
         if (!ready(state.entry)) continue;
-        const task = state.entry.kind === 'api'
-          ? state.task || autoProbe(state)
-          : refresh(state, false, { background: true });
+        const task = state.entry.kind === 'mcp' ? refresh(state, false, { background: true }) : state.task || autoProbe(state);
         if (task) tasks.push(task);
       }
       return Promise.allSettled(tasks).then(() => {});
@@ -343,8 +338,8 @@ function createIntegrations({
       const { overflow } = exposure(true);
       const items = [...states.values()].map((state) => {
         const e = state.entry;
-        // API 연결이 '확인 중'에 머물지 않게 처음 한 번 뒤에서 확인한다.
-        if (e.kind === 'api') autoProbe(state)?.catch(() => {});
+        // 확인 중에 머물지 않게 API·db 연결은 처음 한 번 뒤에서 확인한다.
+        if (e.kind !== 'mcp') autoProbe(state)?.catch(() => {});
         displayed.set(e.id, e.fingerprint);
         return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e), login: isOauth(e) ? login.status(e) : undefined });
       });
@@ -367,7 +362,7 @@ function createIntegrations({
       onChange();
       const now = preferences()[field].includes(e.source === 'team' ? id : consent(e));
       if ((e.source === 'team' ? !now : now) !== value) return failure('팀 정책에서 이 설정을 바꿀 수 없게 했어.');
-      if (value && ready(e) && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
+      if (value && ready(e) && e.kind !== 'api') refresh(state, false, { background: true }).catch(() => {});
       return { ok: true, message: value ? '연결을 켰어.' : '연결을 껐어.', toolCount: state.list.length };
     }),
     setSecret: (id, value, name) => action(() => {
@@ -392,13 +387,11 @@ function createIntegrations({
         if (!cleared.ok) return cleared;
       }
       const state = states.get(id);
-      stop(state);
-      state.probed = false;
-      state.lastTest = null;
+      stop(state); state.probed = false; state.lastTest = null;
       if (e.kind === 'mcp') { state.list = []; state.note = ''; }
       sync();
       onChange();
-      if (ready(e) && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
+      if (ready(e) && e.kind !== 'api') refresh(state, false, { background: true }).catch(() => {});
       return { ok: true, message: value ? '키를 저장했어.' : '키를 지웠어.', toolCount: state.list.length };
     }),
     test: (id) => action(async () => {
@@ -408,8 +401,7 @@ function createIntegrations({
       const life = state.life;
       if (!ready(state.entry) || life.signal.aborted) {
         const errMsg = state.error || '먼저 연결을 켜고 키를 확인해 줘.';
-        state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
-        onChange();
+        state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() }; onChange();
         return failure(errMsg);
       }
       try {
@@ -417,15 +409,13 @@ function createIntegrations({
         if (life.signal.aborted || states.get(id) !== state) return failure(changedDefinition);
         const message = res?.message || '연결됐어.';
         if (!state.lastTest || !state.lastTest.ok || state.lastTest.message !== message) {
-          state.lastTest = { ok: true, message, at: new Date().toISOString() };
-          onChange();
+          state.lastTest = { ok: true, message, at: new Date().toISOString() }; onChange();
         }
         return { ok: true, message, toolCount: state.list.length };
       } catch (err) {
         const errMsg = friendly(err);
         if ((!life.signal.aborted || err?.relogin) && states.get(id) === state && (!state.lastTest || state.lastTest.ok || state.lastTest.message !== errMsg)) {
-          state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() };
-          onChange();
+          state.lastTest = { ok: false, message: errMsg, at: new Date().toISOString() }; onChange();
         }
         return failure(errMsg);
       }
@@ -468,6 +458,13 @@ function createIntegrations({
       return res;
     }),
     sync,
+    // 자동 수집용: 켜져 있고 준비된 읽기 도구만 감싸지 않은 원본 값을 돌려준다.
+    readRaw: (name, args, { signal } = {}) => action(async () => {
+      const built = exposure().tools.find((t) => t.name === name);
+      if (!built) return failure('그 도구를 찾지 못했어.');
+      if (built.risk !== 'read') return failure('읽기 전용 도구만 쓸 수 있어.');
+      return { ok: true, value: jsonOr(await built.run(args, { raw: true, signal })) };
+    }),
     wipe() {
       login.reset();
       for (const state of states.values()) {

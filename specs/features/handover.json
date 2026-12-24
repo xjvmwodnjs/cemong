@@ -1,0 +1,20 @@
+{
+  "id": "handover",
+  "label": "인수인계 노트",
+  "about": "맡은 일을 다른 사람에게 넘길 때 필요한 것을 모아 정리해 줘. \"고객A 인수인계 노트 만들어 줘\"라고 해 봐.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "handover_material",
+      "label": "인수인계 자료 모으기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "한 주제나 고객의 일을 다른 사람에게 넘길 자료를 모은다(\"고객A 인수인계 노트 만들어 줘\", \"휴가 동안 봐 줄 사람에게 줄 정리\"). topic이 비면 열린 일 전체. 이 자료로 노트를 쓴다.",
+      "parameters": {"type": "object", "properties": {"topic": {"type": "string", "description": "고객 이름이나 주제. 전체면 비워 둔다"}}}
+    }
+  ],
+  "rules": [],
+  "cards": [],
+  "actions": []
+}

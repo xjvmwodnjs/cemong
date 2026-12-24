@@ -48,7 +48,8 @@ function run(args) {
     throw new Error('node scripts/specs.js 또는 node scripts/specs.js --check로 실행해 줘.');
   }
   const check = args[0] === '--check';
-  if (!check) fs.mkdirSync(directory, { recursive: true });
+  const perFeature = path.join(directory, 'features');
+  if (!check) fs.mkdirSync(perFeature, { recursive: true });
   const differences = [];
   const errors = [];
   const outputs = [];
@@ -58,7 +59,11 @@ function run(args) {
       if (name.endsWith('.schema.json')) {
         const { description, ...schema } = data;
         outputs.push([name, format({ description, $schema: draft, ...schema }) + '\n']);
-      } else outputs.push([name, format(data, 0, name === 'tools.json' ? 260 : 185) + '\n']);
+      } else {
+        // 기능은 계속 늘어난다. 한 파일에 하나씩 두면 길어지지 않고, 여럿이 함께 만들어도 겹치지 않는다.
+        const { features = [], ...rest } = data;
+        outputs.push([name, format(rest, 0, name === 'tools.json' ? 260 : 185) + '\n'], ...features.map((f) => ['features/' + f.id + '.json', format(f) + '\n']));
+      }
     } catch (error) { errors.push('specs/' + name + ' · ' + error.message); }
   }
   if (errors.length) console.error(errors.join('\n'));
@@ -67,6 +72,10 @@ function run(args) {
     const file = path.join(directory, name);
     if (!check) fs.writeFileSync(file, contents, 'utf8');
     else if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== contents) differences.push('specs/' + name);
+  }
+  for (const name of errors.length || !fs.existsSync(perFeature) ? [] : fs.readdirSync(perFeature)) {
+    if (outputs.some(([made]) => made === 'features/' + name)) continue;
+    if (check) differences.push('specs/features/' + name + ' (없어진 기능)'); else fs.rmSync(path.join(perFeature, name));
   }
   if (differences.length) console.error('코드와 다른 규격 파일\n' + differences.join('\n') + '\nnode scripts/specs.js로 다시 만들어 줘.');
   return errors.length || differences.length ? 1 : 0;

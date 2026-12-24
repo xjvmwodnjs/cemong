@@ -1,0 +1,20 @@
+{
+  "id": "comeback",
+  "label": "돌아왔을 때",
+  "about": "자리를 비웠다 돌아오면 하던 일과 그동안 온 것을 알려줘. 나가기 전에 \"여기까지 했어: …\"라고 말해 둬.",
+  "on": true,
+  "needs": [],
+  "tools": [
+    {
+      "name": "mark_here",
+      "label": "여기까지 표시",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "사용자가 자리를 비우거나 일을 바꾸기 전에 어디까지 했는지 남긴다(\"여기까지 했어: 3장 표 고치는 중\", \"잠깐 회의 다녀올게, 견적서 보던 중\").",
+      "parameters": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string", "description": "어디까지 했고 다음에 무엇을 할지 한 줄"}}}
+    }
+  ],
+  "rules": [{"id": "back", "when": {"event": "came_back"}, "ai": false}],
+  "cards": [],
+  "actions": ["clear"]
+}

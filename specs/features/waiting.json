@@ -1,0 +1,36 @@
+{
+  "id": "waiting",
+  "label": "답 기다리는 일",
+  "about": "남의 답을 기다리는 일을 적어 두고, 늦어지거나 답이 온 것 같으면 알려줘.",
+  "on": true,
+  "needs": ["feed"],
+  "tools": [
+    {
+      "name": "waiting_add",
+      "label": "기다리는 일 적기",
+      "risk": "personal",
+      "confirmAfterReading": true,
+      "description": "다른 사람의 답이나 자료를 기다리는 일을 적어 둔다(\"고객A한테 메일 보냈는데 금요일까지 답 기다려 줘\"). 내가 할 일이면 todo_add를 쓴다.",
+      "parameters": {
+        "type": "object",
+        "required": ["title", "who"],
+        "properties": {
+          "title": {"type": "string", "description": "무엇을 기다리는지. 예: 샘플 일정 회신"},
+          "who": {"type": "string", "description": "누구의 답인지. 예: 고객A"},
+          "until": {"type": "string", "description": "언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤"}
+        }
+      }
+    },
+    {
+      "name": "waiting_list",
+      "label": "기다리는 일 보기",
+      "risk": "read",
+      "confirmAfterReading": false,
+      "description": "답을 기다리는 일 목록을 본다.",
+      "parameters": {"type": "object", "properties": {}}
+    }
+  ],
+  "rules": [{"id": "late", "when": {"at": "10:00", "days": "weekday"}, "ai": false}, {"id": "arrived", "when": {"event": "feed_added"}, "ai": false}],
+  "cards": [{"id": "list", "order": 30}],
+  "actions": ["came", "more", "nudge"]
+}

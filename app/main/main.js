@@ -74,7 +74,7 @@ const recovery = createRecovery({
   },
   exit: (code) => app.exit(code),
   showErrorBox: (title, body) => dialog.showErrorBox(title, body),
-  headless: SMOKE || DOCTOR
+  headless: SMOKE || DOCTOR || Boolean(TRY)
 });
 
 if (!DOCTOR && !INSTALL && !ROLLBACK) {

@@ -1,0 +1,11 @@
+{
+  "id": "mail-todos",
+  "label": "메일에서 할 일 후보",
+  "about": "새로 들어온 메일에서 내가 할 일을 골라 후보로 보여줘. 넣을지는 네가 정해.",
+  "on": true,
+  "needs": ["feed", "todo"],
+  "tools": [],
+  "rules": [{"id": "scan", "when": {"every": 20}, "ai": true}],
+  "cards": [{"id": "list", "order": 20}],
+  "actions": ["add", "skip", "addAll"]
+}
