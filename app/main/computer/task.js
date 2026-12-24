@@ -7,15 +7,17 @@ const { createTaskHelper } = require('./taskHelper');
 const LIMIT = { ms: 5 * 60 * 1000, steps: 40, batch: 8 };
 const DO = ['click', 'double', 'type', 'add', 'choose', 'check', 'uncheck', 'key', 'scroll', 'wait'];
 const SAY = { gone: '맡은 창이 닫혔어.', missing: '그사이 화면이 바뀌어서 그 자리를 찾을 수 없어.', busy: '네가 마우스나 키보드를 쓰고 있어서 기다리다 멈췄어.', covered: '다른 창에 가려져 있어서 누르지 못했어.',
-  refused: 'Windows가 입력을 막았어. 관리자 권한으로 켠 프로그램일 수 있어.', nofocus: '그 칸을 고르지 못했어.', disabled: '지금은 누를 수 없게 꺼져 있어.', none: '목록에 그 이름이 없어.', many: '목록에 같은 이름이 여러 개야.', mouse: '이 자리는 대신 누를 수 없어.' };
+  refused: 'Windows가 입력을 막았어. 관리자 권한으로 켠 프로그램일 수 있어.', nofocus: '그 칸을 고르지 못했어.', disabled: '지금은 누를 수 없게 꺼져 있어.', changed: '누르려는 사이에 화면이 바뀌어서 누르지 않았어.', oneline: '이 칸에는 줄바꿈을 대신 넣을 수 없어. 줄바꿈 없이 적거나 사용자가 직접 적을 것.', none: '목록에 그 이름이 없어.', many: '목록에 같은 이름이 여러 개야.', mouse: '이 자리는 대신 누를 수 없어.' };
 // 사람이 부르는 이름과 실행 파일 이름
 const NICK = { chrome: '크롬', msedge: '엣지 edge', whale: '웨일', excel: '엑셀', winword: '워드 word', powerpnt: '파워포인트 피피티 powerpoint ppt', outlook: '아웃룩', notepad: '메모장', explorer: '탐색기', hwp: '한글', mspaint: '그림판', acrobat: '아크로뱃 pdf' };
 const norm = (v) => guard.plain(v).toLowerCase().replace(/[\s:*…]+/g, '');
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
 const stop = (message, extra) => Object.assign(new Error(message), { friendly: true }, extra);
+const SAW = '화면이 바뀐 것을 봄'; // 눌러서 무언가 바뀌었다는 뜻일 뿐, 일이 끝났다는 뜻은 아니다
 const signature = (s) => JSON.stringify([s.title, s.site, s.windows, s.text, s.items.map((i) => [i.name, i.type, i.value, i.state, i.enabled])]);
 
-// border: 맡은 창 둘레의 표시. overlay: "여기는 직접 눌러 줘" 고리(일이 끝나도 잠깐 남는다). onEscape(fn): Esc를 누르면 부르고, 푸는 함수를 돌려준다.
+// 허락은 task 하나에 묶는다. 옛 허락의 타이머나 신호가 새 허락을 건드리지 않는다.
+// border: 맡은 창 둘레의 표시. overlay: "여기는 직접 눌러 줘" 고리(일이 끝나도 잠깐 남는다). onEscape(fn): Esc를 누르면 부르고, 푸는 함수를 돌려준다(다른 프로그램이 쓰고 있으면 null).
 function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay, border, yieldFocus, onEscape = () => () => {}, locked = () => false, selfPid = process.pid, now = Date.now, pause = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let helper = null;
   let idle = null;
@@ -57,9 +59,10 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
 
   async function look() {
-    let s = await tools().ask({ op: 'look' }, 15000);
+    const h = tools(); // 기다리는 사이 멈췄으면 이 도우미는 이미 꺼져 있다. 새로 켜서 이어 읽지 않는다
+    let s = await h.ask({ op: 'look' }, 15000);
     // 브라우저는 누가 읽으려 할 때 비로소 화면 정보를 만든다. 처음에는 비어 있을 수 있다.
-    for (let n = 0; n < 6 && !s.code && !s.items.length && !s.text.length; n += 1) { await pause(300); s = await tools().ask({ op: 'look' }, 15000); }
+    for (let n = 0; n < 6 && !s.code && !s.items.length && !s.text.length; n += 1) { await pause(300); s = await h.ask({ op: 'look' }, 15000); }
     if (s.code) throw stop(SAY[s.code] ?? '창을 읽지 못했어.', { gone: s.code === 'gone' });
     return s;
   }
@@ -89,25 +92,33 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const place = JSON.stringify(task?.screen?.rect ?? null);
     if (!task || place === 'null' || place === framed) return; // 창이 그대로면 다시 그리지 않는다. 깜빡인다
     framed = place;
-    void border?.show({ rect: task.screen.rect, text: 'CE몽이 돕는 중이야 · Esc를 누르면 멈춰', hold: true });
+    void border?.show({ rect: task.screen.rect, text: task.free ? 'CE몽이 돕는 중이야 · Esc를 누르면 멈춰' : 'CE몽이 돕는 중이야 · 멈추려면 대화창에서 멈추기', hold: true });
   }
-  async function begin(bound, { signal } = {}) {
+  async function begin(bound, { signal, session } = {}) {
     need();
     signal?.throwIfAborted();
-    const browser = guard.isBrowser(bound.app);
-    const w = (await windows()).find((x) => String(x.handle) === bound.handle);
-    if (!w || w.app !== bound.app) throw stop('승인한 창이 없어졌어. 다시 확인해 줘.');
-    if ((await tools().ask({ op: 'bind', handle: w.handle, browser })).code !== 'ok') throw stop(SAY.gone);
-    const screen = await look();
-    if (browser && guard.siteOf(screen.site) !== bound.site) throw stop('승인한 뒤에 다른 사이트로 바뀌어서 멈췄어.');
-    signal?.throwIfAborted();
-    const onAbort = () => end();
-    signal?.addEventListener('abort', onAbort, { once: true });
-    const timer = setTimeout(() => end('맡은 지 5분이 지나서 멈췄어.'), LIMIT.ms); timer.unref?.();
-    task = { ...bound, browser, from: screen.site, screen, shown: screen, steps: 0, until: now() + LIMIT.ms, free: onEscape(() => end('사용자가 Esc를 눌러 멈췄어.')),
-      off() { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); task?.free?.(); } };
-    frame();
-    return screen;
+    if (task) end();
+    try {
+      const browser = guard.isBrowser(bound.app);
+      const w = (await windows()).find((x) => String(x.handle) === bound.handle);
+      if (!w || w.app !== bound.app) throw stop('승인한 창이 없어졌어. 다시 확인해 줘.');
+      if ((await tools().ask({ op: 'bind', handle: w.handle, browser })).code !== 'ok') throw stop(SAY.gone);
+      const screen = await look();
+      if (browser && guard.siteOf(screen.site) !== bound.site) throw stop('승인한 뒤에 다른 사이트로 바뀌어서 멈췄어.');
+      signal?.throwIfAborted();
+      need(); // 창을 읽는 사이 설정이 꺼졌을 수 있다
+      const mine = { ...bound, session, browser, from: screen.site, screen, shown: screen, steps: 0, until: now() + LIMIT.ms };
+      const finish = (why) => { if (task === mine) end(why); };
+      const onAbort = () => finish();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(() => finish('맡은 지 5분이 지나서 멈췄어.'), LIMIT.ms); timer.unref?.();
+      mine.hold = () => { mine.free = onEscape(() => finish('사용자가 Esc를 눌러 멈췄어.')); };
+      mine.off = () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); mine.free?.(); };
+      task = mine;
+      mine.hold();
+      frame();
+      return screen;
+    } finally { rest(); }
   }
   let ended = '';
   function end(why = '') {
@@ -121,6 +132,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   function check() {
     if (!task) throw stop(ended || '맡은 창이 없어. screen_start로 먼저 맡을 것.', { over: true });
     if (locked()) { end('화면이 잠겨서 멈췄어.'); check(); }
+    try { need(); } catch (e) { end(e.message); check(); } // 맡은 뒤에 설정을 끄면 바로 손을 뗀다
     if (now() > task.until) { end('맡은 지 5분이 지나서 멈췄어.'); check(); }
   }
   async function ask(message, timeout) { check(); const r = await tools().ask(message, timeout); check(); return r; }
@@ -171,7 +183,6 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (many.length > 1) throw stop(`"${String(target).slice(0, 40)}"에 맞는 것이 ${many.length}개야. 번호로 고를 것: ${many.slice(0, 6).map((i) => `#${i.id} ${label(i).slice(0, 30)}(${i.type})`).join(', ')}`);
     const r = await ask({ op: 'item', id: many[0].id, around: true });
     if (r.code !== 'ok') { await see(); throw stop(SAY[r.code] ?? '그 자리를 읽지 못했어.'); }
-    if (!r.item.name) r.item.name = many[0].name;
     return { ...r.item, around: r.around };
   }
   const allow = (no, item) => { if (no) throw stop(no, { refused: true, rect: item?.rect }); };
@@ -191,18 +202,18 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   async function press(step) {
     const before = signature(await see());
     const item = await find(step.target);
-    allow(guard.refusePress(item, item.around), item);
     const twice = step.do === 'double';
+    allow((twice && guard.refuseOpen(task.app)) || guard.refusePress(item, item.around), item);
     const r = await ask({ op: 'act', id: item.id, how: twice ? 'open' : 'click' });
-    if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item.rect), clicks: twice ? 2 : 1, wheel: 0 }); else done(r.code);
+    if (r.code === 'mouse') await byHand({ op: 'mouse', id: item.id, ...middle(item.rect), clicks: twice ? 2 : 1, wheel: 0 }); else done(r.code);
     if (!twice && ['Edit', 'Document'].includes(item.type)) return { ok: true, say: `"${label(item)}" 칸 고르기` };
     const changed = await settle(before);
-    return { ok: changed, say: `"${label(item)}" ${twice ? '열기' : '누르기'}${changed ? '' : ': 눌렀지만 화면은 그대로야. 새 창이 열렸을 수도 있어(그 창은 screen_start로 다시 맡아야 해)'}` };
+    return { ok: changed, saw: SAW, say: `"${label(item)}" ${twice ? '열기' : '누르기'}${changed ? '' : ': 눌렀지만 화면은 그대로야. 새 창이 열렸을 수도 있어(그 창은 screen_start로 다시 맡아야 해)'}` };
   }
   async function write(step) {
     const text = lines(step.text);
     const item = await find(step.target, new Set(['Edit', 'Document', 'ComboBox', 'Spinner']));
-    allow(guard.refuseWrite(item), item);
+    allow(guard.refuseWrite(item, text), item);
     const read = async () => { const r = await ask({ op: 'text', id: item.id }); return r.code === 'ok' && r.text !== null ? lines(r.text) : null; };
     const old = await read() ?? '';
     if (step.do === 'type' && old.length > 200 && old !== text) throw stop(`"${label(item)}" 칸에 이미 긴 글(${old.length}자)이 있어서 덮어쓰지 않았어. 이어 적으려면 add를, 바꿔도 되는지는 사용자에게 먼저 물어볼 것.`);
@@ -227,6 +238,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const item = await find(step.target, new Set(['ComboBox']));
     if (item.type !== 'ComboBox') throw stop(`"${label(item)}"은(는) 목록에서 고르는 칸이 아니야. click이나 type을 쓸 것.`);
     const wanted = guard.plain(step.text);
+    allow(guard.refuseChoose(item, wanted), item);
     let r = await ask({ op: 'choose', id: item.id, text: wanted }, 15000);
     if (r.code === 'none' && !r.options?.length) { // 창이 뒤에 있으면 목록을 펼치지 않는 프로그램이 있다
       r = await ask({ op: 'choose', id: item.id, text: wanted, front: true }, 15000);
@@ -242,8 +254,8 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     allow(guard.refusePress(item, item.around), item);
     const on = step.do === 'check';
     const r = await ask({ op: 'act', id: item.id, how: on ? 'on' : 'off' });
-    if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item.rect), clicks: 1, wheel: 0 }); else done(r.code);
-    const ok = await until(async () => { const v = (await ask({ op: 'item', id: item.id })).item?.state; return on ? v === 'on' || v === 'selected' : v !== 'on' && v !== 'selected'; }, 2000);
+    if (r.code === 'mouse') await byHand({ op: 'mouse', id: item.id, ...middle(item.rect), clicks: 1, wheel: 0 }); else done(r.code);
+    const ok = await until(async () => { const now = (await ask({ op: 'item', id: item.id })).item; if (!now) return false; const v = now.state; return on ? v === 'on' || v === 'selected' : v !== 'on' && v !== 'selected'; }, 2000);
     await see();
     return { ok, say: `"${label(item)}" ${on ? '표시하기' : '표시 지우기'}${ok ? '' : ': 했지만 확인하지 못했어'}` };
   }
@@ -252,13 +264,17 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const before = signature(await see());
     const spot = step.target === undefined ? await ask({ op: 'focused' }) : null;
     const item = spot ? spot.item : await find(step.target);
-    allow(guard.refuseKeys(keys, item, spot ? spot.around : item.around), item);
-    const message = { op: 'keys', keys, ...(step.target === undefined ? {} : { id: item.id }) };
-    const free = keys.includes('escape') ? task.free : null; // 우리가 보내는 Esc에 스스로 멈추지 않게
-    free?.();
-    try { await byHand(message); } finally { if (free && task) task.free = onEscape(() => end('사용자가 Esc를 눌러 멈췄어.')); }
+    if (guard.entersText(keys, item)) throw stop('글 칸에서 Enter는 보내질 수 있어서 누르지 않아. 줄을 바꾸려던 것이면 type이나 add의 text에 줄바꿈을 넣어 이어서 할 것. 보내려던 것이면 사용자에게 직접 눌러 달라고 할 것.');
+    allow(guard.refuseKeys(keys, item, spot ? spot.around : item.around, task.app), item);
+    const message = { op: 'keys', keys, same: !guard.isMove(keys), ...(step.target === undefined ? {} : { id: item.id }) };
+    if (keys.includes('escape')) { // 우리가 보내는 Esc에 스스로 멈추지 않게 잠깐만 푼다. 기다리는 일은 풀기 전에 끝낸다
+      const mine = task;
+      await byHand({ op: 'ready' });
+      mine.free?.(); mine.free = null;
+      try { await byHand(message); } finally { if (task === mine) mine.hold(); }
+    } else await byHand(message);
     const changed = await settle(before, 1500);
-    return { ok: changed, say: `${keys.join('+')} 키${changed ? '' : ': 눌렀지만 화면은 그대로야'}` };
+    return { ok: changed, saw: SAW, say: `${keys.join('+')} 키${changed ? '' : ': 눌렀지만 화면은 그대로야'}` };
   }
   async function scroll(step) {
     const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
@@ -269,7 +285,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (r.code === 'end') return { ok: true, say: `${pages > 0 ? '아래' : '위'}로 더 갈 곳이 없어` };
     if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item?.rect ?? task.screen.rect), clicks: 0, wheel: pages * 5 }); else done(r.code);
     const changed = await settle(before, 1500);
-    return { ok: changed, say: `${pages > 0 ? '아래' : '위'}로 넘기기${changed ? '' : ': 화면은 그대로야'}` };
+    return { ok: changed, saw: SAW, say: `${pages > 0 ? '아래' : '위'}로 넘기기${changed ? '' : ': 화면은 그대로야'}` };
   }
   async function wait(step) {
     const text = norm(step.text ?? '');
@@ -282,18 +298,19 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
 
   // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
   function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
-  // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, over, screen, before }
+  // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
   async function run(steps) {
     const said = [];
     let verified = true;
     try {
       check();
       if (steps.length > LIMIT.batch) throw stop(`한 번에 ${LIMIT.batch}단계까지만 할 수 있어. 나눠서 할 것.`);
-      if (!steps.length) await see();
+      const spend = () => { if ((task.steps += 1) > LIMIT.steps) { end(`${LIMIT.steps}단계를 다 써서 멈췄어.`); check(); } };
+      if (!steps.length) { spend(); await see(); } // 다시 읽기도 한 단계
       for (const step of steps) {
-        if ((task.steps += 1) > LIMIT.steps) { end(`${LIMIT.steps}단계를 다 써서 멈췄어.`); check(); }
+        spend();
         const r = await how[step.do](step);
-        said.push(`${r.say}${r.ok ? ' (확인함)' : ''}`);
+        said.push(`${r.say}${r.ok ? ` (${r.saw ?? '확인함'})` : ''}`);
         verified &&= r.ok;
       }
       return { ok: true, verified, lines: said, ...view(steps.length === 0) };
@@ -301,11 +318,11 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       if (!e.friendly && task) console.error('[screen]', e.message);
       const problem = !task ? ended || '사용자가 멈췄어.' : e.friendly ? e.message : '하다가 막혔어. 화면을 다시 확인할 것.';
       if (e.gone) end(SAY.gone);
-      if (task && e.refused && e.rect) void overlay?.show({ rect: e.rect, text: '여기는 직접 해 줘!', ms: 6000 });
-      return { ok: false, verified, lines: said, problem, refused: Boolean(e.refused), over: !task, ...view() };
+      const pointed = Boolean(task && e.refused && e.rect) && (await overlay?.show({ rect: e.rect, text: '여기는 직접 해 줘!', ms: 6000 }))?.ok === true;
+      return { ok: false, verified, lines: said, problem, refused: Boolean(e.refused), pointed, over: !task, ...view() };
     }
   }
 
-  return { prepare, begin, run, stop: end, active: () => Boolean(task), state: () => (task ? { title: task.title, app: task.app, site: task.site, steps: task.steps } : null) };
+  return { prepare, begin, run, stop: end, active: (session) => Boolean(task) && (session === undefined || task.session === session), state: () => (task ? { title: task.title, app: task.app, site: task.site, steps: task.steps } : null) };
 }
 module.exports = { createScreenTasks, DO, LIMIT };

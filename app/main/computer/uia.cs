@@ -8,10 +8,12 @@ namespace CemongUia {
 
   [ComImport, Guid("352ffba8-0973-437c-a61f-f64cafd81df9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface ICondition { }
 
+  [StructLayout(LayoutKind.Sequential)] public struct Point { public int x, y; }
   [ComImport, Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IAutomation {
-    void _1(); void _2(); void _3();
+    int CompareElements(IElement a, IElement b);
+    void _2(); void _3();
     IElement ElementFromHandle(IntPtr hwnd);
-    void _5();
+    IElement ElementFromPoint(Point at);
     IElement GetFocusedElement();
     void _7();
     IElement ElementFromHandleBuildCache(IntPtr hwnd, ICache cache);

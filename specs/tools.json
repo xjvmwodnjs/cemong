@@ -143,7 +143,11 @@
           "steps": {
             "type": "array",
             "maxItems": 8,
-            "items": {"type": "object", "required": ["do"], "properties": {"do": {"type": "string", "enum": ["click", "double", "type", "add", "choose", "check", "uncheck", "key", "scroll", "wait"], "description": "click 누르기, double 두 번 눌러 열기, type 칸의 글을 이것으로 바꾸기, add 있는 글 뒤에 이어 적기, choose 목록에서 고르기, check·uncheck 체크, key 키 누르기, scroll 넘기기, wait 기다리기"}, "target": {"type": "string", "description": "화면에 나온 번호(#12) 또는 이름. key와 scroll은 없어도 된다."}, "text": {"type": "string", "maxLength": 4000, "description": "type·add는 적을 글, choose는 고를 항목 이름, key는 키(tab, ctrl+s 등), scroll은 화면 수(아래 1, 위 -1), wait는 나타나길 기다릴 글"}}}
+            "items": {
+              "type": "object",
+              "required": ["do"],
+              "properties": {"do": {"type": "string", "enum": ["click", "double", "type", "add", "choose", "check", "uncheck", "key", "scroll", "wait"], "description": "click 누르기, double 두 번 눌러 열기, type 칸의 글을 이것으로 바꾸기, add 있는 글 뒤에 이어 적기, choose 목록에서 고르기, check·uncheck 체크, key 키 누르기, scroll 넘기기, wait 기다리기"}, "target": {"type": "string", "description": "화면에 나온 번호(#12) 또는 이름. key와 scroll은 없어도 된다."}, "text": {"type": "string", "maxLength": 4000, "description": "type·add는 적을 글(여러 줄이면 줄바꿈을 그대로 넣기. 줄바꿈에 key enter를 쓰지 않기), choose는 고를 항목 이름, key는 키(tab, ctrl+s 등), scroll은 화면 수(아래 1, 위 -1), wait는 나타나길 기다릴 글"}}
+            }
           }
         }
       }

@@ -31,10 +31,10 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       ctx.opened = Boolean(tool.source) && JSON.stringify(checked.args) !== given;
       if (tool.source && vault.masked(checked.args)) { report('failed', '가려진 값이라 못 보내'); return { ok: false, verified: false, summary: '값에 [이름], [이메일]처럼 가려진 표시가 있어 사내 서버로 보낼 수 없다. 저장된 자료에는 개인정보가 없다. 가려진 값 없이 하거나, 꼭 필요하면 사용자에게 그 값을 이번 대화에 직접 적어 달라고 할 것.' }; }
     } else checked.args = vault.plainDeep(checked.args); // 저장하는 도구에는 저장될 모습 그대로 준다. 카드에 보인 글과 남는 글이 같다.
-    // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다.
+    // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다. 맡은 창에서는 "다음"을 여러 번 누를 수 있고, 단계 수로 따로 막는다.
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
-    if (seen.get(key) > 2) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
+    if (seen.get(key) > 2 && !tool.granted) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
     ctx.approved = null;
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {

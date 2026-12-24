@@ -12,7 +12,8 @@ function Wait-Quiet {
   }
   return $false
 }
-function Send-Task($events) {
+function Send-Task($events, [bool]$nudge = $false) {
+  if (!$nudge -and ![CemongTask]::Front()) { return $false } # 보내기 직전에 한 번 더. 다른 창이 앞에 나왔으면 보내지 않는다
   $ok = [CemongDesktop]::Send($events.ToArray())
   $script:sentAt = [Environment]::TickCount
   return $ok
@@ -27,7 +28,7 @@ function Enter-Window {
   if (!(Wait-Quiet)) { return 'busy' }
   if ([CemongTask]::Front()) { return 'ok' }
   # Windows는 방금 입력을 보낸 프로그램에게만 창을 앞으로 가져오게 해 준다. 아무 뜻 없는 키를 한 번 보낸다.
-  $events = New-Events; Add-Key $events @(0xE8); [void](Send-Task $events)
+  $events = New-Events; Add-Key $events @(0xE8); [void](Send-Task $events $true)
   if ([CemongTask]::Raise()) { return 'ok' }
   return 'covered'
 }
@@ -53,22 +54,31 @@ function Invoke-TaskCommand($c) {
     'mouse' {
       $front = Enter-Window
       if ($front -ne 'ok') { return @{ code = $front } }
-      if (![CemongTask]::Owns($c.x, $c.y)) { return @{ code = 'covered' } }
+      $x = $c.x; $y = $c.y
+      if ($c.clicks) { # 기다리는 사이 바뀌거나 움직였을 수 있어 그 요소를 다시 찾는다
+        if (![CemongTask]::Same($c.id)) { return @{ code = 'changed' } }
+        $at = [CemongTask]::Center($c.id); if ($null -eq $at) { return @{ code = 'missing' } }
+        $x = $at[0]; $y = $at[1]
+        if (![CemongTask]::Under($c.id, $x, $y)) { return @{ code = 'covered' } }
+      }
+      if (![CemongTask]::Owns($x, $y)) { return @{ code = 'covered' } }
       $events = New-Events
-      if (![CemongTask]::Borrow($c.x, $c.y)) { return @{ code = 'refused' } }
+      if (![CemongTask]::Borrow($x, $y)) { return @{ code = 'refused' } }
       if ($c.wheel) { $events.Add([CemongDesktop]::MouseEvent(0x800, -120 * $c.wheel)) }
       for ($n = 0; $n -lt $c.clicks; $n++) { $events.Add([CemongDesktop]::MouseEvent(2, 0)); $events.Add([CemongDesktop]::MouseEvent(4, 0)) }
       $sent = Send-Task $events
       Start-Sleep -Milliseconds 80; [CemongTask]::GiveBack()
       return @{ code = $(if ($sent) { 'ok' } else { 'refused' }) }
     }
+    'ready' { return @{ code = Enter-Window } }
     'type' { # 줄바꿈은 Shift+Enter로 보낸다. 그냥 Enter는 메신저나 메일에서 보내기가 될 수 있다
+      if ($c.text.Contains("`n") -and ![CemongTask]::Multi($c.id)) { return @{ code = 'oneline' } }
       $front = Enter-Window
       if ($front -ne 'ok') { return @{ code = $front } }
       if (![CemongTask]::Focus($c.id)) { return @{ code = 'nofocus' } }
       $events = New-Events
       if ($c.clear) { Add-Key $events @(17, 65); Add-Key $events @(46) } elseif ($c.end) { Add-Key $events @(17, 35) }
-      foreach ($unit in $c.text.Replace("`r", '').ToCharArray()) {
+      foreach ($unit in $c.text.Replace("`r", '').Replace("`t", ' ').ToCharArray()) {
         if ($unit -eq "`n") { Add-Key $events @(16, 13); continue }
         $events.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 4)); $events.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 6))
       }
@@ -78,6 +88,7 @@ function Invoke-TaskCommand($c) {
       $front = Enter-Window
       if ($front -ne 'ok') { return @{ code = $front } }
       if ($c.id -and ![CemongTask]::Focus($c.id)) { return @{ code = 'nofocus' } }
+      if ($c.same -and ![CemongTask]::Same([int]$c.id)) { return @{ code = 'changed' } }
       $events = New-Events; Add-Key $events @($c.keys | ForEach-Object { Get-KeyCode $_ })
       return @{ code = $(if (Send-Task $events) { 'ok' } else { 'refused' }) }
     }
@@ -86,6 +97,7 @@ function Invoke-TaskCommand($c) {
 }
 
 function Start-Task {
+  [CemongTask]::UsePhysicalPixels() # 화면 배율이 100%가 아니면 좌표가 줄어든 채로 와서 엉뚱한 곳을 가리키게 된다
   [Console]::WriteLine('{"code":"ready"}')
   while ($null -ne ($line = [Console]::ReadLine())) {
     try { $result = Invoke-TaskCommand ($line | ConvertFrom-Json) }

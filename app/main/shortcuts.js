@@ -18,11 +18,11 @@ function createShortcuts({ globalShortcut, toggle }) {
   return { apply, close, get: () => ({ ...status }) };
 }
 
-// 맡은 창을 돕는 동안에만 Esc를 "멈춰"로 쓴다. 돌려주는 함수를 부르면 Esc가 원래대로 돌아간다.
+// 맡은 창을 돕는 동안에만 Esc를 "멈춰"로 쓴다. 돌려주는 함수를 부르면 Esc가 원래대로 돌아간다. 못 쓰면 null.
 const holdEscape = (globalShortcut) => (stop) => {
   let on = false;
-  try { on = globalShortcut.register('Escape', stop); } catch { /* 다른 프로그램이 쓰고 있으면 말풍선의 멈추기로 멈춘다 */ }
-  return () => { if (on) globalShortcut.unregister('Escape'); on = false; };
+  try { on = globalShortcut.register('Escape', stop); } catch { /* 다른 프로그램이 쓰고 있으면 대화창의 멈추기로 멈춘다 */ }
+  return !on ? null : () => { if (on) globalShortcut.unregister('Escape'); on = false; };
 };
 
 module.exports = { holdEscape, ACCELERATORS, createShortcuts };

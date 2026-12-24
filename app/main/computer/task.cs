@@ -22,6 +22,8 @@ public static class CemongTask {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Spot spot);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out Spot spot);
@@ -29,14 +31,17 @@ public static class CemongTask {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr result);
   [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr hwnd);
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref ThreadInfo info);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
   [StructLayout(LayoutKind.Sequential)] struct Spot { public int x, y; }
   [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct ThreadInfo { public int size, flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public Rect caretRect; }
   [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint size, time; }
 
   public class Item {
     public int id; public string name; public string type; public string value; public string state; public string code; public string help;
-    public bool enabled; public bool password; public bool writable; public bool focus; public double[] rect;
+    public bool enabled; public bool password; public bool writable; public bool focus; public bool aside; public double[] rect;
   }
   public class Screen {
     public string title; public string site; public string[] windows; public List<Item> items = new List<Item>(); public List<string> text = new List<string>(); public bool more; public double[] rect;
@@ -46,11 +51,16 @@ public static class CemongTask {
   static readonly HashSet<string> Controls = new HashSet<string> { "Button", "SplitButton", "Edit", "ComboBox", "MenuItem", "TabItem", "CheckBox", "Hyperlink", "ListItem", "TreeItem", "RadioButton", "DataItem", "Slider", "Spinner" };
   // UI Automation이 정한 번호들
   const int RuntimeId = 30000, Rect_ = 30001, ControlType = 30003, Name = 30005, HasFocus = 30008, IsEnabled = 30010, AutomationId = 30011, HelpText = 30013, IsPassword = 30019, WindowHandle = 30020, IsOffscreen = 30022,
-    CanInvoke = 30031, ValueText = 30045, ValueReadOnly = 30046, ExpandState = 30070, Selected = 30079, ToggleState = 30086, DefaultAction = 30100, AriaRole = 30101;
+    CanInvoke = 30031, ValueText = 30045, ValueReadOnly = 30046, ExpandState = 30070, Selected = 30079, ToggleState = 30086, DefaultAction = 30100, AriaRole = 30101, AriaProperties = 30102;
   const int InvokeP = 10000, ValueP = 10002, ScrollP = 10004, ExpandP = 10005, SelectP = 10010, TextP = 10014, ToggleP = 10015, LegacyP = 10018;
   static readonly string[] Types = { "Button", "Calendar", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem", "ProgressBar", "RadioButton", "ScrollBar", "Slider", "Spinner", "StatusBar", "Tab", "TabItem",
     "Text", "ToolBar", "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton", "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator" };
   public class Missing : Exception { }
+
+  // 창을 하나라도 만지기 전에 불러야 한다. 프로세스 전체와 이 스레드 둘 다 모니터마다의 진짜 점 좌표를 쓴다.
+  public static void UsePhysicalPixels() {
+    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { SetProcessDPIAware(); }
+  }
 
   static readonly IAutomation ui = Open();
   static readonly ICache tree = Wanted(7), single = Wanted(1); // 7 = 자신과 아래 전부
@@ -63,10 +73,13 @@ public static class CemongTask {
     return a;
   }
   static readonly HashSet<int> done = new HashSet<int>();
-  static IntPtr main; static uint owner; static bool browser; static int next;
+  static readonly Dictionary<int, string> seen = new Dictionary<int, string>(); // 규칙(guard.js)에 물어볼 때의 모습. 하기 직전에 견준다
+  static readonly List<KeyValuePair<double[], string>> spots = new List<KeyValuePair<double[], string>>(); // 글이 놓인 자리
+  static readonly HashSet<int> asides = new HashSet<int>(); // 브라우저가 페이지 밖에 스스로 띄운 창(알림, 권한, 파일 고르기)에 있는 것
+  static IntPtr main; static uint owner; static bool browser; static int next; static IElement page; static bool away;
 
   public static bool Bind(IntPtr window, bool isBrowser) {
-    main = window; browser = isBrowser; live.Clear(); numbers.Clear(); next = 0;
+    main = window; browser = isBrowser; live.Clear(); numbers.Clear(); seen.Clear(); next = 0; page = null;
     GetWindowThreadProcessId(window, out owner);
     return owner != 0 && IsWindowVisible(window);
   }
@@ -85,7 +98,10 @@ public static class CemongTask {
     uint pid; GetWindowThreadProcessId(h, out pid);
     if (pid != owner) return false;
     if (GetAncestor(h, 3) == main || GetAncestor(h, 2) == main) return true;
-    return ClassOf(GetAncestor(h, 2)) == "#32768"; // Windows의 기본 메뉴는 주인 창을 알려 주지 않는다
+    // Windows의 기본 메뉴는 주인 창을 알려 주지 않는다. 지금 메뉴를 펼친 창이 어느 것인지 그 스레드에 묻는다.
+    if (ClassOf(GetAncestor(h, 2)) != "#32768") return false;
+    var info = new ThreadInfo(); info.size = Marshal.SizeOf(typeof(ThreadInfo));
+    return GetGUIThreadInfo(GetWindowThreadProcessId(main, out pid), ref info) && info.menuOwner != IntPtr.Zero && (GetAncestor(info.menuOwner, 3) == main || GetAncestor(info.menuOwner, 2) == main);
   }
   static List<IntPtr> Windows() {
     var list = new List<IntPtr>();
@@ -122,7 +138,7 @@ public static class CemongTask {
 
   public static Screen Look() {
     var screen = new Screen { title = Title(main) };
-    live.Clear();
+    live.Clear(); spots.Clear(); asides.Clear();
     var titles = new List<string>(); int nodes = 0, chars = 0;
     done.Clear();
     foreach (var h in Windows()) {
@@ -130,7 +146,8 @@ public static class CemongTask {
       if (h != main) { var t = Title(h); if (t != "") titles.Add(t); }
       IElement root;
       try { root = ui.ElementFromHandleBuildCache(h, tree); } catch (COMException) { if (h == main) throw; continue; } // 읽는 사이에 닫힌 대화상자
-      if (h == main && browser) { root = Page(root, screen.title); if (root == null) continue; screen.site = Cached(root, ValueText) as string ?? ""; }
+      if (h == main && browser) { page = root = Page(root, screen.title); if (root == null) continue; screen.site = Cached(root, ValueText) as string ?? ""; }
+      away = browser && h != main;
       Walk(root, screen, "", "", false, ref nodes, ref chars);
     }
     screen.windows = titles.ToArray();
@@ -166,8 +183,9 @@ public static class CemongTask {
       if (press && name == "") name = Label(e);
       var control = Controls.Contains(type) || (type == "Document" && false.Equals(Cached(e, ValueReadOnly))) || (press && name != "");
       if (control) {
-        if (s.items.Count < MaxItems) { var item = Describe(e); item.id = Number(e); item.name = name; live[item.id] = e; s.items.Add(item); } else s.more = true;
+        if (s.items.Count < MaxItems) { var item = Describe(e); item.id = Number(e); item.name = name; item.aside = away; if (away) asides.Add(item.id); live[item.id] = e; s.items.Add(item); } else s.more = true;
       } else if (type == "Text" && name != "" && name != above) {
+        if (spots.Count < 1500) spots.Add(new KeyValuePair<double[], string>(Box(e), name));
         if (chars < MaxText) { s.text.Add(name); chars += name.Length; } else s.more = true;
       }
     }
@@ -207,11 +225,27 @@ public static class CemongTask {
     return false;
   }
   // 누르기 직전의 모습. 그사이 이름이 "저장"에서 "삭제"로 바뀌었을 수 있다.
-  public static Item Fresh(int id) { var e = Get(id); if (!Inside(e)) throw new Missing(); var item = Describe(e.BuildUpdatedCache(single)); item.id = id; if (item.name == "" && !Controls.Contains(item.type)) item.name = Label(e.BuildUpdatedCache(tree)); return item; }
+  public static Item Fresh(int id) { var e = Get(id); if (!Inside(e)) throw new Missing(); var item = Describe(e.BuildUpdatedCache(single)); item.id = id; if (item.name == "" && !Controls.Contains(item.type)) item.name = Label(e.BuildUpdatedCache(tree)); item.aside = asides.Contains(id); seen[id] = Sign(item); return item; }
+  static string Sign(Item i) { return i.type + "\n" + i.name + "\n" + i.code + "\n" + i.help + "\n" + i.password; }
+  // 규칙에 물어본 뒤로 그대로인가. 사람이 손을 멈추길 기다리는 몇 초 사이에 단추가 바뀔 수 있다.
+  public static bool Same(int id) {
+    string was; if (!seen.TryGetValue(id, out was)) return false;
+    if (id != 0) return Sign(Fresh(id)) == was;
+    var e = Get(0); var now = Focused(); return now != null && ui.CompareElements(e, live[0]) != 0 && Sign(now) == was;
+  }
+  // 브라우저에서는 지금 보는 페이지 안이거나, 따로 뜬 대화상자여야 한다. Tab으로 주소창에 나가 있으면 아니다.
+  static bool OnPage(IElement e) { return page != null && Above(e, page); }
+  static bool OnPopup(IElement e) {
+    var walker = ui.RawViewWalker();
+    for (var at = e; at != null; at = walker.GetParentElement(at)) {
+      var h = Now(at, WindowHandle); if (h is int && (int)h != 0 && Mine(new IntPtr((int)h)) && GetAncestor(new IntPtr((int)h), 2) != main) return true;
+    }
+    return false;
+  }
   public static Item Focused() {
     var e = ui.GetFocusedElement();
-    if (e == null || !Inside(e)) return null;
-    e = e.BuildUpdatedCache(single); var item = Describe(e); live.Remove(0); item.id = 0; live[0] = e; // 0은 "지금 골라진 것"
+    if (e == null || !Inside(e) || (browser && !OnPage(e) && !OnPopup(e))) return null;
+    e = e.BuildUpdatedCache(single); var item = Describe(e); item.id = 0; item.aside = browser && !OnPage(e); live[0] = e; seen[0] = Sign(item); // 0은 "지금 골라진 것"
     return item;
   }
   // 단추를 둘러싼 가장 작은 묶음의 글. "확인"이 무엇을 확인하는 단추인지 알아보는 데 쓴다.
@@ -225,7 +259,19 @@ public static class CemongTask {
       found = words.ToString();
       if (type == "Window" || found.Length > 200 || (Now(at, AriaRole) as string ?? "").EndsWith("dialog")) break;
     }
-    return Clip(found, 600);
+    return Clip(found == "" ? Nearby(id) : found, 600);
+  }
+  // 묶음 없이 페이지에 바로 놓인 단추는 가까이 있는 글을 대신 본다. 위쪽을 더 멀리 본다.
+  static string Nearby(int id) {
+    var box = Box(Get(id).BuildUpdatedCache(single)); if (box == null) return "";
+    var unit = Math.Max(20, Math.Min(80, box[3] - box[1])); var near = new List<KeyValuePair<double, string>>();
+    foreach (var s in spots) {
+      var r = s.Key; if (r[2] < box[0] - unit * 15 || r[0] > box[2] + unit * 15 || r[3] < box[1] - unit * 12 || r[1] > box[3] + unit * 3) continue;
+      near.Add(new KeyValuePair<double, string>(Math.Abs((r[1] + r[3] - box[1] - box[3]) / 2), s.Value));
+    }
+    near.Sort(delegate(KeyValuePair<double, string> a, KeyValuePair<double, string> b) { return a.Key.CompareTo(b.Key); });
+    var found = new StringBuilder(); foreach (var n in near) { if (found.Length > 500) break; found.Append(n.Value).Append(' '); }
+    return found.ToString();
   }
 
   // 응답이 늦는 명령(누르면 대화상자가 뜨는 단추 등)은 기다리지 않고 넘어간다.
@@ -239,6 +285,7 @@ public static class CemongTask {
 
   // how: click(고르거나 누르기), open(두 번 누르기에 해당), on/off(체크). "mouse"를 돌려주면 마우스가 필요하다.
   public static string Act(int id, string how) {
+    if (!Same(id)) return "changed";
     var e = Get(id);
     if (false.Equals(Now(e, IsEnabled))) return "disabled";
     var type = TypeName(Now(e, ControlType)); var toggle = Pattern<IToggle>(e, ToggleP); var select = Pattern<ISelectionItem>(e, SelectP);
@@ -273,6 +320,13 @@ public static class CemongTask {
     var text = Pattern<IText>(e, TextP); if (text != null) return text.DocumentRange().GetText(20000);
     return value == null ? null : value.Value() ?? "";
   }
+  // 여러 줄을 적는 칸인가. 한 줄 칸에서 줄바꿈 키는 양식을 보내 버릴 수 있다.
+  public static bool Multi(int id) {
+    var e = Get(id); if (TypeName(Now(e, ControlType)) == "Document") return true;
+    if ((Now(e, AriaProperties) as string ?? "").Contains("multiline=true")) return true;
+    var own = Now(e, WindowHandle); if (!(own is int) || (int)own == 0) return false;
+    var h = new IntPtr((int)own); return ClassOf(h).ToUpperInvariant().Contains("EDIT") && (GetWindowLong(h, -16) & 4) != 0; // ES_MULTILINE
+  }
   public static bool SetText(int id, string text) {
     var value = Pattern<IValue>(Get(id), ValueP);
     return value != null && value.IsReadOnly() == 0 && Later(delegate { value.SetValue(text); }) == "ok";
@@ -291,11 +345,13 @@ public static class CemongTask {
     var e = Get(id); var own = Now(e, WindowHandle);
     if (own is int && (int)own != 0 && ClassOf(new IntPtr((int)own)).ToUpperInvariant().Contains("COMBOBOX")) return ChooseClassic(new IntPtr((int)own), option);
     var expand = Pattern<IExpand>(e, ExpandP); var opened = false;
-    var kinds = ui.CreateOrCondition(ui.CreatePropertyCondition(ControlType, 50007), ui.CreatePropertyCondition(ControlType, 50011));
+    var rows = ui.CreatePropertyCondition(ControlType, 50007); var kinds = ui.CreateOrCondition(rows, ui.CreatePropertyCondition(ControlType, 50011));
+    var old = new HashSet<IntPtr>(Windows()); // 이 칸을 펼치기 전부터 떠 있던 창과 메뉴는 이 칸의 목록이 아니다
     for (int round = 0; round < 8; round += 1) {
       IElement hit = null; int same = 0; options.Clear();
       foreach (var h in Windows()) {
-        var list = (h == main ? e : ui.ElementFromHandle(h)).FindAll(4, kinds);
+        if (h != main && old.Contains(h)) continue;
+        var list = h == main ? e.FindAll(4, kinds) : ui.ElementFromHandle(h).FindAll(4, rows);
         for (int n = 0, all = list.Length(); n < all; n += 1) { var x = list.GetElement(n); var name = Clip(Now(x, Name) as string, 160); options.Add(name); if (name == option) { hit = x; same += 1; } }
         if (hit != null) break;
       }
@@ -346,6 +402,18 @@ public static class CemongTask {
 
   public static string Json(Screen s) { return new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 8000000 }.Serialize(s); }
   public static bool Owns(double x, double y) { return Mine(WindowFromPoint(new Spot { x = (int)Math.Round(x), y = (int)Math.Round(y) })); }
+  // 지금 그 요소의 한가운데. 화면 밖이거나 없으면 null.
+  public static double[] Center(int id) { var box = Box(Get(id).BuildUpdatedCache(single)); return box == null ? null : new[] { (box[0] + box[2]) / 2, (box[1] + box[3]) / 2 }; }
+  // 맡은 창 안에서 다른 것이 그 자리를 덮고 있지 않은가. 다른 프로그램이 덮었는지는 Owns가 본다(CE몽의 표시 창은 눌림을 통과시킨다).
+  public static bool Under(int id, double x, double y) {
+    var e = Get(id); var hit = ui.ElementFromPoint(new Point { x = (int)Math.Round(x), y = (int)Math.Round(y) });
+    return hit == null || !Inside(hit) || Above(hit, e) || Above(e, hit);
+  }
+  static bool Above(IElement from, IElement to) {
+    var walker = ui.RawViewWalker();
+    for (var at = from; at != null; at = walker.GetParentElement(at)) if (ui.CompareElements(at, to) != 0) return true;
+    return false;
+  }
   // 마우스를 잠깐 빌렸다가 있던 자리로 돌려놓는다. 모니터가 여러 대여도 화면 좌표 그대로 쓴다.
   static Spot before;
   public static bool Borrow(double x, double y) { GetCursorPos(out before); return SetCursorPos((int)Math.Round(x), (int)Math.Round(y)); }
