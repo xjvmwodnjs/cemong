@@ -46,7 +46,7 @@ function decode(line) {
     || (e.in !== undefined && !isValidId(e.in)) || typeof e.body !== 'string' || typeof e.sum !== 'string') return { broken: true };
   const gone = e.set === undefined || e.set === null;
   if (!gone && (typeof e.set !== 'object' || Array.isArray(e.set) || bodyOf(e.salt, e.set) !== e.body)) return { broken: true }; // 내용이 앱 밖에서 바뀜
-  return { event: { id: e.id, clock: e.clock, at: e.at, by: gone ? '' : String(e.by || '').slice(0, 40), op: e.op, on: e.on, in: e.in || '', set: gone ? null : e.set, salt: e.salt || '', body: e.body, sum: e.sum } };
+  return { event: { id: e.id, clock: e.clock, at: e.at, by: gone ? '' : String(e.by || '').slice(0, 40), op: e.op, on: e.on, in: e.in || '', set: gone ? null : e.set, over: !gone || !e.over ? '' : isValidId(e.over) ? e.over : '1', salt: e.salt || '', body: e.body, sum: e.sum } };
 }
 
 // 파일의 한 토막을 차례로 읽는다. 끝에 줄바꿈이 없는 토막은 아직 쓰는 중이므로 남겨 둔다.
@@ -70,19 +70,24 @@ function readLines(bytes, { name, prev = seed(name) } = {}) {
   return out;
 }
 
+// 쓰다 끊긴 반쪽 줄인지. 다 적힌 줄은 내용이 이상해도(앱 밖에서 고침, 더 새 버전) 글자 모양은 맞다.
+function isTorn(raw) { try { JSON.parse(raw); return false; } catch { return true; } }
+
 // 준 번호의 내용만 지운 새 파일을 만든다. 줄 수와 사슬은 그대로다. 길이가 우연히 같으면 다른 PC가 못 알아채므로 한 칸 늘린다.
-function eraseIn(bytes, ids, day) {
+// over에 든 번호는 기간이 다 돼 지운 것이라고 함께 적는다. 신고 줄이면 어느 글을 보고 한 신고였는지(번호)를 남긴다. 고쳐 쓰려고 옛 줄을 지운 것과 헷갈리면 남의 글까지 따라 지우게 된다.
+function eraseIn(bytes, ids, day, over = new Map()) {
   let count = 0;
   const text = bytes.toString('utf8');
   const lines = text.split('\n').map((raw) => {
     if (!raw.trim()) return raw;
+    if (isTorn(raw)) { count += 1; return ''; } // 반쪽 줄에도 지울 글이 들어 있을 수 있다
     const { event } = decode(raw);
     if (!event || !event.set || !ids.has(event.id)) return raw;
     count += 1;
-    const made = JSON.stringify({ v: VERSION, id: event.id, clock: event.clock, at: event.at, op: event.op, on: event.on, ...(event.in ? { in: event.in } : {}), gone: day, body: event.body, sum: event.sum });
+    const made = JSON.stringify({ v: VERSION, id: event.id, clock: event.clock, at: event.at, op: event.op, on: event.on, ...(event.in ? { in: event.in } : {}), gone: day, ...(over.get(event.id) ? { over: over.get(event.id) === '1' ? true : over.get(event.id) } : {}), body: event.body, sum: event.sum });
     return Buffer.byteLength(made) === Buffer.byteLength(raw) ? `${made} ` : made;
   });
   return { bytes: Buffer.from(lines.join('\n')), count };
 }
 
-module.exports = { VERSION, segmentName, parseName, canonical, newSalt, bodyOf, seed, sumOf, encode, decode, readLines, eraseIn, hash };
+module.exports = { VERSION, segmentName, parseName, canonical, newSalt, bodyOf, seed, sumOf, encode, decode, readLines, eraseIn, isTorn, hash };

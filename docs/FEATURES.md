@@ -99,6 +99,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `ctx.polite` `ctx.nickname` `ctx.name` `ctx.me` | 존댓말인지, 부를 이름, 설정에 적은 내 이름(둘 다 없으면 빈 글), 내 번호. 내가 보낸 메일인지는 `ctx.name`이 아니라 `feed.meta.mine`으로 본다 |
 
 - 권한이 꺼져 있으면 읽는 함수는 오류 없이 빈 목록(한 건은 `null`)을, `ctx.read`와 `ctx.ai`는 `{ok:false, error}`를 돌려준다. 따로 `try`로 감싸지 않아도 된다.
+- `createdAt` 같은 때는 세계 표준시다. 날짜로 보일 때는 앞 10글자를 자르지 말고 `ctx.days.key(createdAt)`를 쓴다.
 - 날짜만 있는 기한을 할 일에 넣을 때는 그날 아침 9시로 바꾼다: `new Date(`${기한}T09:00:00`).toISOString()`.
 
 ## 꼭 지킬 것

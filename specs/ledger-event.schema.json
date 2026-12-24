@@ -16,7 +16,11 @@
     "salt": {"type": "string"},
     "body": {"type": "string", "pattern": "^[\\da-f]{32}$", "description": "내용의 지문."},
     "sum": {"type": "string", "pattern": "^[\\da-f]{32}$", "description": "앞줄과 이어지는 표시."},
-    "gone": {"description": "내용을 지운 날. 이때 set, salt, by가 없다.", "type": ["string", "boolean"]}
+    "gone": {"description": "내용을 지운 날. 이때 set, salt, by가 없다.", "type": ["string", "boolean"]},
+    "over": {
+      "anyOf": [{"const": true}, {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])"}],
+      "description": "보존 기간이나 신고 기한이 다 돼 지웠다는 표시. 신고 줄이면 그 신고의 of. 고쳐 쓰려고 옛 줄을 지웠을 때는 없다."
+    }
   },
   "additionalProperties": false,
   "oneOf": [{"required": ["set", "salt"]}, {"required": ["gone"]}],
@@ -118,7 +122,18 @@
     },
     {
       "if": {"properties": {"op": {"const": "record.hide"}}},
-      "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {"why": {"enum": ["privacy", ""]}}}}}
+      "then": {
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "why": {"enum": ["privacy", ""]},
+              "of": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}(?![\\s\\S])", "description": "신고한 사람이 본 글(record.add)의 번호. 그 뒤에 고쳐 쓴 글에는 이 신고가 걸리지 않는다."}
+            }
+          }
+        }
+      }
     },
     {"if": {"properties": {"op": {"const": "record.show"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
     {"if": {"properties": {"op": {"const": "record.thank"}}}, "then": {"properties": {"set": {"type": "object", "additionalProperties": false, "properties": {}}}}},
@@ -130,7 +145,7 @@
     "kind": {"progress": "진행", "decision": "결정", "result": "결과", "meeting": "회의", "note": "메모", "risk": "위험", "ask": "요청", "milestone": "마일스톤"}
   },
   "x-cemong-sources": {
-    "app/main/ledger/schema.js": "a4b9315d41b9556927610a1325398e1f37901007049fe38edab6ce058b9cc787",
-    "app/main/ledger/log.js": "db3ff826b1c7868af9912731291dfeeaa1dd1479c25ed996b9cfa7bf697ec760"
+    "app/main/ledger/schema.js": "eeb08f08d48da2c88bbe57a2e2eaab7f6fa39ebe25b80b857e5c1500a954c34d",
+    "app/main/ledger/log.js": "9556297eb31ff0b9758fa5589cdc85017ffc859c026f14a63438c0d50d668d10"
   }
 }

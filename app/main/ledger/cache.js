@@ -8,8 +8,8 @@ const { readLines, seed, parseName } = require('./log');
 
 const TABLES = `
 CREATE TABLE ev (id TEXT PRIMARY KEY, seg TEXT NOT NULL, author TEXT NOT NULL, clock INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL,
-  op TEXT NOT NULL, target TEXT NOT NULL, scope TEXT NOT NULL, data TEXT, salt TEXT NOT NULL, body TEXT NOT NULL, wait INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX ev_target ON ev(target); CREATE INDEX ev_seg ON ev(seg); CREATE INDEX ev_wait ON ev(wait) WHERE wait = 1; CREATE INDEX ev_clock ON ev(clock);
+  op TEXT NOT NULL, target TEXT NOT NULL, scope TEXT NOT NULL, data TEXT, salt TEXT NOT NULL, body TEXT NOT NULL, wait INTEGER NOT NULL DEFAULT 0, over TEXT NOT NULL DEFAULT '');
+CREATE INDEX ev_target ON ev(target); CREATE INDEX ev_seg ON ev(seg); CREATE INDEX ev_wait ON ev(wait) WHERE wait = 1; CREATE INDEX ev_clock ON ev(clock); CREATE INDEX ev_over ON ev(target) WHERE over <> '';
 CREATE TABLE seg (name TEXT PRIMARY KEY, size INTEGER NOT NULL, tag TEXT NOT NULL, used INTEGER NOT NULL, sum TEXT NOT NULL, lastSize INTEGER NOT NULL, lastHash TEXT NOT NULL,
   broken INTEGER NOT NULL, newer INTEGER NOT NULL, cut INTEGER NOT NULL);
 CREATE TABLE project (id TEXT PRIMARY KEY, data TEXT NOT NULL, updatedAt TEXT NOT NULL);
@@ -17,7 +17,7 @@ CREATE TABLE record (id TEXT PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT N
   mark TEXT, hidden TEXT NOT NULL, title TEXT NOT NULL, find TEXT NOT NULL, updatedAt TEXT NOT NULL, news INTEGER NOT NULL);
 CREATE TABLE doc (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE INDEX record_project ON record(project, day); CREATE INDEX record_day ON record(day, updatedAt); CREATE INDEX record_sum ON record(hidden, project, day, updatedAt, news); CREATE INDEX record_open ON record(status, hidden, project, kind, due, title); CREATE INDEX record_mark ON record(mark) WHERE mark IS NOT NULL; CREATE INDEX record_news ON record(news);
-CREATE TABLE wipe (id TEXT PRIMARY KEY, seg TEXT NOT NULL);
+CREATE TABLE wipe (id TEXT PRIMARY KEY, seg TEXT NOT NULL, over TEXT NOT NULL);
 CREATE TABLE pick (id TEXT PRIMARY KEY, feedId TEXT NOT NULL, state TEXT NOT NULL, data TEXT NOT NULL, createdAt TEXT NOT NULL);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
@@ -52,15 +52,15 @@ function openCache(file) {
     db.exec('BEGIN IMMEDIATE'); depth += 1;
     try { const r = run(); db.exec('COMMIT'); return r; } catch (error) { db.exec('ROLLBACK'); version += 1; throw error; } finally { depth -= 1; }
   }
-  const unpackEvent = (r) => r && { id: r.id, seg: r.seg, author: r.author, clock: r.clock, at: r.at, by: r.by, op: r.op, on: r.target, in: r.scope, set: r.data === null ? null : JSON.parse(r.data), salt: r.salt, body: r.body, wait: r.wait === 1 };
+  const unpackEvent = (r) => r && { id: r.id, seg: r.seg, author: r.author, clock: r.clock, at: r.at, by: r.by, op: r.op, on: r.target, in: r.scope, set: r.data === null ? null : JSON.parse(r.data), salt: r.salt, body: r.body, wait: r.wait === 1, over: r.over };
   const eventsOf = (target) => sql('SELECT * FROM ev WHERE target = ?').all(target).map(unpackEvent);
   const meta = (key, fallback = null) => { const r = sql('SELECT value FROM meta WHERE key = ?').get(key); return r ? JSON.parse(r.value) : fallback; };
   let managers = new Set([...(meta('info')?.managers || []), ...(meta('info')?.former || [])]);
   const setMeta = (key, value) => { sql('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(key, JSON.stringify(value)); };
 
   function putEvent(e, seg, author, wait) {
-    sql('INSERT OR REPLACE INTO ev (id, seg, author, clock, at, by, op, target, scope, data, salt, body, wait) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(e.id, seg, author, e.clock, e.at, e.by || '', e.op, e.on, e.in || '', e.set ? JSON.stringify(e.set) : null, e.salt || '', e.body || '', wait ? 1 : 0);
+    sql('INSERT OR REPLACE INTO ev (id, seg, author, clock, at, by, op, target, scope, data, salt, body, wait, over) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(e.id, seg, author, e.clock, e.at, e.by || '', e.op, e.on, e.in || '', e.set ? JSON.stringify(e.set) : null, e.salt || '', e.body || '', wait ? 1 : 0, e.over || '');
   }
 
   // 바뀐 것만 다시 접는다. news는 이 PC에 도착한 순서라 시계가 어긋난 PC의 기록도 "새 소식"으로 잡힌다.
@@ -118,7 +118,7 @@ function openCache(file) {
         if (old && !old.wait && Boolean(old.set) === Boolean(e.set)) continue;
         if (old && !old.set && e.set) { // 나는 지웠고 저장소에는 남아 있다. 저장소가 옛 백업으로 돌아간 것일 수 있어 내 것은 다시 지운다
           sql('UPDATE ev SET wait = 0 WHERE id = ?').run(e.id);
-          if (mine) sql('INSERT OR REPLACE INTO wipe VALUES (?, ?)').run(e.id, name);
+          if (mine) sql('INSERT OR REPLACE INTO wipe VALUES (?, ?, ?)').run(e.id, name, old.over);
           continue;
         }
         putEvent(e, name, author, false);
@@ -141,20 +141,35 @@ function openCache(file) {
     });
   }
 
-  // 내용을 바로 지우고, 저장소에서 지울 것은 목록에 남긴다.
-  function purge(ids) {
+  // 내용을 바로 지우고, 저장소에서 지울 것은 목록에 남긴다. over는 기간이 다 돼 지우는 것이다(고쳐 쓰려고 지우는 것이 아니라).
+  function purge(ids, { over = false } = {}) {
     return tx(() => {
       const touched = new Set();
       for (const id of ids) {
         const e = unpackEvent(sql('SELECT * FROM ev WHERE id = ?').get(id));
         if (!e || !e.set) continue;
         touched.add(e.on);
+        const mark = over ? e.set.of || '1' : '';
         // 아직 안 보낸 것도 줄은 남긴다. 마침 보내는 중이었다면 되돌아온 내용을 다시 담지 않기 위해서다.
-        sql("UPDATE ev SET data = NULL, by = '', salt = '', wait = 0 WHERE id = ?").run(id);
-        sql('INSERT OR REPLACE INTO wipe VALUES (?, ?)').run(id, e.seg);
+        sql("UPDATE ev SET data = NULL, by = '', salt = '', wait = 0, over = ? WHERE id = ?").run(mark, id);
+        sql('INSERT OR REPLACE INTO wipe VALUES (?, ?, ?)').run(id, e.seg, mark);
       }
       return refold(touched);
     });
+  }
+
+  const gone = (id) => !sql('SELECT 1 FROM project WHERE id = ?').get(id) && Boolean(sql("SELECT 1 FROM ev WHERE target = ? AND over <> '' AND op = 'project.add'").get(id)); // 기간이 지나 지워진 과제
+  // 남이 기간이 다 됐다고 지운 것에 딸린 내 줄. 신고 기한이 다 된 내 기록(신고 뒤에 고쳐 썼으면 남긴다)과, 지워진 과제에 남긴 것이다.
+  function ended(author) {
+    const ids = [];
+    for (const { target, over } of sql("SELECT target, over FROM ev WHERE over <> '' AND op = 'record.hide'").all()) {
+      const r = sql('SELECT data FROM doc WHERE id = ?').get(target);
+      if (r && JSON.parse(r.data).rev === over) ids.push(...eventsOf(target).filter((e) => e.set && e.author === author).map((e) => e.id));
+    }
+    for (const { target } of sql("SELECT DISTINCT target FROM ev WHERE over <> '' AND op = 'project.add'").all()) {
+      if (gone(target)) ids.push(...sql('SELECT id FROM ev WHERE author = ? AND data IS NOT NULL AND (target = ? OR target IN (SELECT id FROM record WHERE project = ? AND author = ?))').all(author, target, target, author).map((r) => r.id));
+    }
+    return [...new Set(ids)];
   }
 
   const visible = "hidden = ''";
@@ -186,18 +201,30 @@ function openCache(file) {
   const bulk = (on) => db.exec(on ? 'PRAGMA synchronous=OFF;' : 'PRAGMA synchronous=NORMAL;');
 
   return {
-    tx, bulk, meta, setMeta, absorb, add, purge, records, eventsOf,
-    setManagers(ids) { const next = new Set(ids); if (next.size === managers.size && [...next].every((v) => managers.has(v))) return null; managers = next; return tx(() => refold(new Set(sql('SELECT DISTINCT target FROM ev').all().map((r) => r.target)))); },
+    tx, bulk, meta, setMeta, absorb, add, purge, gone, ended, records, eventsOf,
+    // 팀 설정과 관리자를 한 묶음으로 바꾼다. 다시 펼치다 실패하면 둘 다 예전대로 두어, 다음에 처음부터 다시 하게 한다.
+    setInfo(info) {
+      const next = new Set([...info.managers, ...(info.former || [])]);
+      const old = managers;
+      try {
+        return tx(() => {
+          setMeta('info', info);
+          if (next.size === old.size && [...next].every((v) => old.has(v))) return null;
+          managers = next;
+          return refold(new Set(sql('SELECT DISTINCT target FROM ev').all().map((r) => r.target)));
+        });
+      } catch (error) { managers = old; throw error; }
+    },
     segment, segments: () => sql('SELECT * FROM seg').all(),
     dropSegment(name) { return tx(() => { const t = new Set(sql('SELECT DISTINCT target FROM ev WHERE seg = ? AND wait = 0').all(name).map((r) => r.target)); sql('DELETE FROM ev WHERE seg = ? AND wait = 0').run(name); sql('DELETE FROM seg WHERE name = ?').run(name); return refold(t); }); },
     projects: () => sql('SELECT data FROM project').all().map((r) => JSON.parse(r.data)),
     project: (id) => { const r = sql('SELECT data FROM project WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
-    gone: (id) => !sql('SELECT 1 FROM project WHERE id = ?').get(id) && Boolean(sql("SELECT 1 FROM ev WHERE target = ? AND op = 'project.add' AND data IS NULL").get(id)), // 보존 기간이 지나 만든 사람이 지운 과제
     record: (id) => { const r = sql('SELECT data FROM doc WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
     // 가려 둔 기록도 찾는다. 빼면 신고돼서 가린 글이 같은 파일이나 메일에서 다시 들어온다.
     byMark: (mark) => { const r = sql('SELECT data FROM record JOIN doc USING (id) WHERE mark = ? LIMIT 1').get(mark); return r ? JSON.parse(r.data) : null; },
     // 과제마다 마지막 기록 날과 열린 일. 목록을 그릴 때 기록을 다 읽지 않게 한다.
     totals: () => sql(`SELECT project, COUNT(*) AS count, MAX(day) AS lastDay, MAX(updatedAt) AS lastAt, MAX(news) AS news FROM record WHERE ${visible} GROUP BY project`).all(),
+    lastAt: () => new Map(sql('SELECT project, MAX(updatedAt) AS at FROM record GROUP BY project').all().map((r) => [r.project, r.at])), // 가려진 것까지 본 마지막 움직임
     open: () => sql(`SELECT project, kind, due, title FROM record WHERE status = 'open' AND ${visible}`).all(), version: () => version,
     waiting: () => sql('SELECT * FROM ev WHERE wait = 1 ORDER BY clock').all().map(unpackEvent),
     waitingCount: () => sql('SELECT COUNT(*) AS n FROM ev WHERE wait = 1').get().n,

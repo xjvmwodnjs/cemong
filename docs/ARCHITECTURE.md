@@ -64,7 +64,7 @@ tests/*.test.js      node:test. Electron 없이 도는 것만
 
 ## 2. 개인 데이터 `store/db.js`
 
-`openStore(filePath)` → 아래 객체. `':memory:'` 가능. 시각은 모두 ISO 문자열, id는 `crypto.randomUUID()`.
+`openStore(filePath)` → 아래 객체. `':memory:'` 가능. 시각은 모두 ISO 문자열(세계 표준시), id는 `crypto.randomUUID()`. 사람이나 AI에게 보일 때는 글자를 자르지 말고 `localTime.js`를 씁니다. 자르면 아침 9시 전의 일이 전날로 보입니다.
 
 ```js
 store.feeds.add({title, source, kind, text, meta}) -> feed   // kind: 'text'|'file'|'mail'|'chat'. text 최대 200,000자

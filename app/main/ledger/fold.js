@@ -47,13 +47,14 @@ function foldRecord(events, { managers = new Set() } = {}) {
       if (state && state.author !== e.author) continue;
       // 같은 사람이 다시 적은 것은 고쳐 쓴 새 기록이다(개인정보를 뺀 뒤). 앞의 신고도 함께 풀린다.
       const { created, ...set } = e.set;
-      state = { id: e.on, author: e.author, by: e.by, createdAt: created || e.at, updatedAt: e.at, hidden: '', hiddenAt: null, changes: [], ...Object.fromEntries(RECORD_FIELDS.filter((k) => Object.hasOwn(set, k)).map((k) => [k, set[k]])) };
+      state = { id: e.on, rev: e.id, author: e.author, by: e.by, createdAt: created || e.at, updatedAt: e.at, hidden: '', hiddenAt: null, changes: [], ...Object.fromEntries(RECORD_FIELDS.filter((k) => Object.hasOwn(set, k)).map((k) => [k, set[k]])) };
       continue;
     }
     if (!state) continue;
     const own = e.author === state.author;
     const boss = own || managers.has(e.author);
     if (e.op === 'record.set') apply(state, e, own ? RECORD_FIELDS : managers.has(e.author) ? ['status', 'project', 'kind', 'tags'] : KINDS[state.kind]?.track ? ['status'] : []);
+    else if (e.op === 'record.hide' && e.set.of && e.set.of !== state.rev) continue; // 고쳐 쓰기 전의 글을 보고 한 신고
     else if (e.op === 'record.hide' && (boss || e.set.why === 'privacy')) { state.hidden = e.set.why === 'privacy' ? 'privacy' : 'hidden'; state.hiddenAt = e.at; }
     else if (e.op === 'record.show' && boss) { state.hidden = ''; state.hiddenAt = null; }
     else if (e.op === 'record.erase' && boss) return null;

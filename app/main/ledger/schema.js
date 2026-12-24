@@ -17,7 +17,7 @@ const PROJECT_FIELDS = ['name', 'aliases', 'customer', 'goal', 'stage', 'due', '
 const RECORD_FIELDS = ['project', 'kind', 'title', 'text', 'day', 'due', 'status', 'tags', 'from', 'reply', 'mark'];
 const OPS = {
   'project.add': PROJECT_FIELDS, 'project.set': PROJECT_FIELDS, 'project.merge': ['into'], 'project.hide': [], 'project.show': [],
-  'record.add': [...RECORD_FIELDS, 'created'], 'record.set': RECORD_FIELDS, 'record.hide': ['why'], 'record.show': [], 'record.thank': [], 'record.erase': []
+  'record.add': [...RECORD_FIELDS, 'created'], 'record.set': RECORD_FIELDS, 'record.hide': ['why', 'of'], 'record.show': [], 'record.thank': [], 'record.erase': []
 };
 
 // 글자 수를 자를 때 이모지 가운데를 끊지 않는다.

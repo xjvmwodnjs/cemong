@@ -1,7 +1,7 @@
 'use strict';
 // 저장소와 내 PC 사본을 맞춘다. 남의 파일은 늘어난 꼬리만 읽고, 내 것은 못 보낸 사건만 붙인다. 붙인 뒤에는 다시 읽어 확인한다.
 const { setImmediate: breathe } = require('node:timers/promises');
-const { encode, decode, seed, readLines, eraseIn, parseName, segmentName, hash } = require('./log');
+const { encode, seed, readLines, eraseIn, isTorn, parseName, segmentName, hash } = require('./log');
 
 const monthOf = (date, back = 0) => { const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
 const merge = (into, more) => { for (const k of ['projects', 'records']) for (const id of more?.[k] || []) into[k].add(id); return into; };
@@ -36,7 +36,8 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
     }
   }
 
-  async function pull(storage, changed, full) {
+  // there는 팀 설정이 남아 있다는 뜻이다. 파일이 하나도 없어도 같은 저장소라고 믿을 수 있다.
+  async function pull(storage, changed, full, there) {
     const from = full ? '' : monthOf(now(), 1);
     const listed = await storage.list({ from });
     const me = getAuthor();
@@ -46,11 +47,11 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
     if (many) cache.bulk(true);
     try { await readAll(storage, todo, changed, me); } finally { if (many) cache.bulk(false); }
     // 저장소에서 사라진 남의 파일은 사본에서도 뺀다. 목록이 통째로 비었으면 저장소를 잘못 고른 것일 수 있어 그대로 둔다.
-    if (full && listed.length) {
+    if (full && (listed.length || there)) {
       const now2 = new Set(listed.map((s) => s.name));
       for (const [name, seg] of known) {
         if (now2.has(name)) continue;
-        if (parseName(name).author !== me) merge(changed, cache.dropSegment(name)); else if (seg.size) merge(changed, lostMine(name));
+        if (parseName(name).author === me) { if (seg.size) merge(changed, lostMine(name)); } else if (listed.length) merge(changed, cache.dropSegment(name));
       }
     }
     return { listed, got: todo.length };
@@ -58,39 +59,52 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
 
   // 내 파일이 저장소에서 사라졌다. 내 PC에 있는 것을 모두 다시 보낼 것으로 돌린다.
   const lostMine = (name) => cache.absorb(name, Buffer.alloc(0), { size: 0, tag: '', from: 0, mine: true });
+  async function reread(storage, name, changed) {
+    const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
+    merge(changed, fresh ? cache.absorb(name, await storage.read(name, 0), { ...fresh, from: 0, mine: true }) : lostMine(name));
+  }
+  // 쓰다 끊긴 내 파일의 끝을 고친다. 줄바꿈만 빠졌으면 붙이고(다시 보내면 같은 줄이 두 번 쌓인다), 반쪽 줄이면 잘라 낸다(두면 나중에 지운 글이 거기 남는다).
+  async function mend(storage, name, changed) {
+    const seg = cache.segment(name);
+    if (!seg || seg.used >= seg.size) return false;
+    const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
+    const bytes = fresh ? await storage.read(name, 0) : Buffer.alloc(0);
+    const end = bytes.lastIndexOf(10) + 1;
+    // 그사이 바뀌었으면 저장소가 받지 않는다. 어느 쪽이든 다시 읽는다.
+    if (end < bytes.length) await (isTorn(bytes.toString('utf8', end)) ? storage.replace(name, bytes.subarray(0, end), fresh.tag) : storage.append(name, Buffer.from('\n'), bytes.length));
+    await reread(storage, name, changed);
+    return true;
+  }
+  const BUSY = '저장소의 내 파일이 계속 바뀌고 있어. 잠시 뒤에 다시 해 볼게.';
 
   async function push(storage, changed) {
     const me = getAuthor();
-    const mine = () => cache.waiting().filter((e) => e.author === me);
+    const upto = cache.waiting().at(-1)?.clock || 0; // 보내는 사이에 새로 적은 것은 다음 차례에 보낸다. 안 그러면 끝나지 않을 수 있다
+    const mine = () => cache.waiting().filter((e) => e.author === me && e.clock <= upto);
     let sent = 0;
+    for (const s of cache.segments()) if (s.used < s.size && parseName(s.name).author === me) await mend(storage, s.name, changed);
     for (const name of new Set(mine().map((e) => segmentName(me, e.at)))) {
       for (let round = 0; ; round += 1) {
+        if (await mend(storage, name, changed)) { if (round >= 3) throw new Error(BUSY); continue; }
         const seg = cache.segment(name);
         const size = seg?.size || 0;
         let sum = seg?.sum || seed(name);
         const todo = mine().filter((e) => segmentName(me, e.at) === name).slice(0, 400); // 다시 읽는 사이 올라간 것은 빠지고, 다시 보낼 것은 들어온다
         if (!todo.length) break;
-        // 줄은 다 적혔는데 줄바꿈만 빠졌으면 줄바꿈만 붙인다. 그냥 다시 보내면 같은 줄이 두 번 쌓인다.
-        if (seg && seg.used < size && round < 3 && decode((await storage.read(name, seg.used)).toString('utf8')).event) {
-          const r = await storage.append(name, Buffer.from('\n'), size);
-          if (r.ok) { merge(changed, cache.absorb(name, await storage.read(name, 0), { size: r.size, tag: r.tag || '', from: 0, mine: true })); continue; }
-        }
         const lines = [];
         let bulk = 0;
         for (const e of todo) { const made = encode(e, sum); lines.push(made.line); sum = made.sum; bulk += Buffer.byteLength(made.line); if (bulk > MAX_PUSH) break; } // 남은 것은 다음 바퀴에
-        // 쓰다 끊긴 반쪽 줄이 있으면 줄을 바꾸고 시작한다. 반쪽 줄은 읽을 때 건너뛴다.
-        const bytes = Buffer.from((seg && seg.used < size ? '\n' : '') + lines.join(''));
+        const bytes = Buffer.from(lines.join(''));
         const r = await storage.append(name, bytes, size);
         if (r.moved || !r.ok) {
-          if (round >= 3) throw new Error('저장소의 내 파일이 계속 바뀌고 있어. 잠시 뒤에 다시 해 볼게.');
-          const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
-          merge(changed, fresh ? cache.absorb(name, await storage.read(name, 0), { ...fresh, from: 0, mine: true }) : lostMine(name));
+          if (round >= 3) throw new Error(BUSY);
+          await reread(storage, name, changed);
           continue;
         }
         const back = await storage.read(name, size);
         if (!back.equals(bytes)) throw new Error('저장소에 적은 내용을 다시 읽어 보니 달라. 저장소 상태를 확인해 줘.');
         const got = readLines(back, { name, prev: seg?.sum || seed(name) });
-        cache.absorb(name, back, { size: r.size, tag: r.tag || '', from: seg ? seg.used + (seg.used < size ? size - seg.used : 0) : 0, mine: true });
+        cache.absorb(name, back, { size: r.size, tag: r.tag || '', from: size, mine: true });
         cache.sent(got.events.map((e) => e.id));
         sent += got.events.length;
         round = -1;
@@ -102,13 +116,14 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
   // 지우기로 한 내용을 저장소의 내 파일에서 진짜로 없앤다.
   async function erase(storage, changed) {
     const groups = new Map();
-    for (const w of cache.wipes()) groups.set(w.seg, [...(groups.get(w.seg) || []), w.id]);
+    const over = new Map();
+    for (const w of cache.wipes()) { if (groups.has(w.seg)) groups.get(w.seg).push(w.id); else groups.set(w.seg, [w.id]); over.set(w.id, w.over); }
     for (const [name, ids] of groups) {
       for (let round = 0; ; round += 1) {
         const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
         if (!fresh) { cache.wiped(ids); break; }
         const bytes = await storage.read(name, 0);
-        const made = eraseIn(bytes, new Set(ids), now().toISOString().slice(0, 10));
+        const made = eraseIn(bytes, new Set(ids), now().toISOString().slice(0, 10), over);
         if (made.count) {
           const r = await storage.replace(name, made.bytes, fresh.tag);
           if (!r.ok) { if (round >= 3) throw new Error('저장소의 내 파일이 계속 바뀌어서 지우지 못했어. 잠시 뒤에 다시 해 볼게.'); continue; }
@@ -122,19 +137,21 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
     }
   }
 
-  async function info(storage) {
+  async function info(storage, changed) { // 팀 설정이 남아 있는지 돌려준다
     const text = await storage.readInfo();
     let value = null;
     try { value = JSON.parse(text || 'null'); } catch { /* 깨진 설정 */ }
     // 파일이 사라지거나 깨졌으면 마지막으로 본 설정을 그대로 쓴다. 비었다고 보면 관리자가 지운 기록이 잠깐 되살아난다.
-    if (!value && cache.meta('info')?.managers.length) return null;
+    const there = Boolean(text?.trim());
+    cache.setMeta('infoBroken', there && !value);
+    if (!value && cache.meta('info')?.managers.length) return there;
     const idList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []);
     const ids = idList(value?.managers);
     const former = idList(value?.former).filter((v) => !ids.includes(v)); // 물러난 관리자. 예전에 지우고 가린 것이 되살아나지 않게 기억한다
     const keep = Number.isInteger(value?.keepMonths) && value.keepMonths >= 0 && value.keepMonths <= 240 ? value.keepMonths : 0;
     const next = { schema: 1, name: typeof value?.name === 'string' ? value.name.slice(0, 60) : '', managers: ids, keepMonths: keep, ...(former.length ? { former } : {}) };
-    cache.setMeta('info', next);
-    return cache.setManagers([...ids, ...former]);
+    merge(changed, cache.setInfo(next));
+    return there;
   }
 
   // 한 번에 하나만 돈다. 도는 중에 또 부르면 끝난 뒤 한 번 더 돈다(방금 적은 것이 빠지지 않게).
@@ -148,11 +165,15 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
       try {
         const day = now().toISOString().slice(0, 10);
         const full = options.full === true || cache.meta('fullDay') !== day || !cache.segments().length;
-        merge(changed, await info(storage));
-        const { got } = await pull(storage, changed, full);
+        const there = await info(storage, changed);
+        const { got } = await pull(storage, changed, full, there);
         if (full) cache.setMeta('fullDay', day);
+        merge(changed, cache.purge(cache.ended(getAuthor()), { over: true })); // 올리기 전에 뺀다. 남이 지운 글이 잠깐이라도 되살아나지 않게
+        // 새로 쓴 것을 먼저 올리고 옛 줄을 지운다. 사이에 끊겨도 다른 사람에게 과제가 사라진 것으로 보이지 않는다. 못 올려도 지우기는 한다.
+        let stuck = null;
+        const sent = await push(storage, changed).catch((error) => { stuck = error; return 0; });
         await erase(storage, changed);
-        const sent = await push(storage, changed);
+        if (stuck) throw stuck;
         last = { ok: true, at: now().toISOString(), error: '' };
         cache.setMeta('syncedAt', last.at);
         return { ok: true, changed, sent, got };

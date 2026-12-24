@@ -18,7 +18,7 @@ function ledgerEventSchema() {
   const project = { name: text(LIMITS.name, 1), aliases: list(text(LIMITS.alias), LIMITS.aliases), customer: text(LIMITS.customer), goal: text(LIMITS.goal), stage: { enum: Object.keys(STAGES) }, due: orNull(date), tags: list(text(LIMITS.tag), LIMITS.tags) };
   const record = { project: id, kind: { enum: Object.keys(KINDS) }, title: text(LIMITS.title, 1), text: text(LIMITS.text), day: date, due: orNull(date), status: { enum: ['', 'open', 'done'] }, tags: list(text(LIMITS.tag), LIMITS.tags),
     from: { enum: SOURCES }, reply: id, mark: { type: 'string', pattern: '^[\\da-f]{16}$' }, created: kst };
-  const other = { into: { type: 'string' }, why: { enum: ['privacy', ''] } };
+  const other = { into: { type: 'string' }, why: { enum: ['privacy', ''] }, of: { ...id, description: '신고한 사람이 본 글(record.add)의 번호. 그 뒤에 고쳐 쓴 글에는 이 신고가 걸리지 않는다.' } };
   const all = { ...project, ...record, ...other };
   return {
     description: '과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고 자기 파일에만 덧붙입니다.',
@@ -28,7 +28,8 @@ function ledgerEventSchema() {
       v: { const: VERSION }, id: { ...id, description: '사건 번호.' }, clock: { type: 'integer', minimum: 1, description: '지금까지 본 가장 큰 값 다음 수. 순서를 정하는 데 쓴다.' }, at: kst,
       op: { enum: Object.keys(OPS) }, on: { ...id, description: '바뀐 과제나 기록의 번호.' }, in: { ...id, description: '기록이 속한 과제 번호.' },
       by: { ...text(40), description: '올린 사람이 정한 별명. 실명은 적지 않는다.' }, set: { type: 'object', description: '바뀐 칸과 새 값.' }, salt: { type: 'string' },
-      body: { ...print, description: '내용의 지문.' }, sum: { ...print, description: '앞줄과 이어지는 표시.' }, gone: { description: '내용을 지운 날. 이때 set, salt, by가 없다.', type: ['string', 'boolean'] }
+      body: { ...print, description: '내용의 지문.' }, sum: { ...print, description: '앞줄과 이어지는 표시.' }, gone: { description: '내용을 지운 날. 이때 set, salt, by가 없다.', type: ['string', 'boolean'] },
+      over: { anyOf: [{ const: true }, id], description: '보존 기간이나 신고 기한이 다 돼 지웠다는 표시. 신고 줄이면 그 신고의 of. 고쳐 쓰려고 옛 줄을 지웠을 때는 없다.' }
     },
     additionalProperties: false,
     oneOf: [{ required: ['set', 'salt'] }, { required: ['gone'] }],

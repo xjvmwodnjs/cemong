@@ -40,7 +40,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const errors = refused ? [refused.replace('팀 폴더에 올릴', '과제 장부에 남길')] : [];
     const n = normalizeRecord(washed, { partial, today: today() });
     if (n.value.project && !project(n.value.project)) errors.push('그 과제를 찾지 못했어. 다시 골라 줘.');
-    return done(n, hits, errors);
+    return { ...done(n, hits, errors), refused: Boolean(refused) };
   }
   function prepareProject(input, { partial = false } = {}) {
     const hits = new Map();
@@ -78,8 +78,8 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   }
   const changedNow = (changed) => { if (changed && (changed.projects.size || changed.records.size)) onChange(changed); };
   const jobs = new Set();
-  function run(options) { // 뒷정리로 이어지는 일까지 한 건으로 센다. 저장소를 닫을 때 모두 끝나기를 기다린다
-    const job = work(options);
+  const run = (options) => hold(work(options)); // 뒷정리로 이어지는 일까지 한 건이다
+  function hold(job) { // 저장소를 닫을 때 모두 끝나기를 기다린다
     const end = () => jobs.delete(job);
     jobs.add(job); job.then(end, end);
     return job;
@@ -250,7 +250,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     const old = record(id);
     return old ? write([event(op, id, set, old.project)]) : fail('그 기록을 찾지 못했어.');
   }
-  const report = (id) => mark(id, 'record.hide', { why: 'privacy' }); // 누르는 즉시 모두에게 안 보이고, 쓴 사람에게 알려 준다
+  const report = (id) => mark(id, 'record.hide', { why: 'privacy', of: record(id)?.rev }); // 누르는 즉시 모두에게 안 보이고, 쓴 사람에게 알려 준다
   const thank = (id) => { const r = record(id); return !r || r.author === me() || r.thankedBy.includes(me()) ? fail('이미 고맙다고 했거나 내 기록이야.') : mark(id, 'record.thank', {}); };
   const showAgain = (id) => { const r = record(id); return r && (r.author === me() || boss()) ? mark(id, 'record.show', {}) : fail('쓴 사람이나 관리자만 다시 보이게 할 수 있어.'); };
 
@@ -279,12 +279,14 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
     return { on: Boolean(storage), kind: storage?.id || '', where: storage?.where || '', name: info.name || '', ok: s.ok, at: s.at, error: s.error, waiting: cache.waitingCount(), erasing: cache.wipes().length, broken: h.broken, newer: h.newer, cut: h.cut, records: h.records, bytes: h.bytes, alias: aliasOf(getConfig()), manager: boss(), keepMonths: info.keepMonths || 0 };
   }
   // 팀 전체 설정(이름, 관리자, 보존 기간). 아직 관리자가 없으면 처음 정하는 사람이 관리자가 된다.
-  async function setInfo(patch) {
+  const setInfo = (patch) => hold(saveInfo(patch));
+  async function saveInfo(patch) {
     const storage = getStorage();
     if (!storage) return fail(NO_STORE);
     const seen = await run();
     if (!seen.ok) return fail(seen.error);
     const old = cache.meta('info') || { name: '', managers: [], keepMonths: 0 };
+    if (cache.meta('infoBroken') && !old.managers.length) return fail('팀 설정 파일이 깨져 있어. 관리자의 CE몽에서 팀 설정을 한 번 저장하면 고쳐져.');
     if (old.managers.length && !boss()) return fail('팀 설정은 관리자만 바꿀 수 있어.');
     const managers = Array.isArray(patch.managers) ? [...new Set(patch.managers.map((v) => String(v).trim()).filter((v) => /^[A-Za-z0-9_-]{4,64}$/.test(v)))].slice(0, 50) : old.managers;
     const months = patch.keepMonths === undefined ? old.keepMonths : Math.trunc(Number(patch.keepMonths));

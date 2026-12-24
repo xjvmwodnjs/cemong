@@ -153,7 +153,7 @@ test('쓰다 끊긴 반쪽 줄이 있어도 앞뒤 기록이 모두 읽힌다', 
   assert.equal((await a.ledger.addRecord({ project, title: '끊긴 뒤 기록' })).verified, true);
   await b.ledger.sync({ full: true });
   assert.equal(b.ledger.open(project).records[0].title, '끊긴 뒤 기록');
-  assert.equal(b.ledger.status().broken, 1);
+  assert.equal(b.ledger.status().broken, 0, '반쪽 줄은 쓴 사람의 PC가 잘라 낸다');
 });
 
 test('앱 밖에서 내용을 고친 줄은 읽지 않고, 더 새 버전이 쓴 줄은 세어 둔다', async (t) => {

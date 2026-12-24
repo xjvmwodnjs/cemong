@@ -4,12 +4,12 @@ const { KINDS, PROJECT_FIELDS } = require('./schema');
 
 const REPORT_DAYS = 14; // 개인정보가 보인다는 신고를 받고 이만큼 고치지 않으면 내용을 지운다
 
-// 달력으로 센다. 31일이 없는 달이면 그 달의 마지막 날이다.
+// 달력으로 센다. 31일이 없는 달이면 그 달의 마지막 날이다. PC마다 시간대가 달라도 같은 때가 되게 세계 표준시로 센다.
 function addMonths(iso, months) {
   const d = new Date(iso);
-  const day = d.getDate();
-  d.setDate(1); d.setMonth(d.getMonth() + months);
-  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  const day = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + months);
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
   return d;
 }
 
@@ -24,7 +24,7 @@ function expired({ cache, root, now, keepMonths = 0, author }) {
   const out = { ids: [...reported.flatMap((r) => events(r.id)), ...erased.flat()], reports: reported.length, erased: erased.length, projects: 0, records: 0 };
   if (!(keepMonths > 0)) return out;
   // 끝난 과제에서 마지막 움직임이 그만큼 지난 것. 진행 중인 과제는 오래돼도 남긴다. 합친 과제는 한 덩어리로 본다.
-  const heard = new Map(cache.totals().map((t) => [t.project, t.lastAt]));
+  const heard = cache.lastAt();
   const all = cache.projects().map((p) => ({ p, top: root(p.id) || p }));
   const last = new Map();
   for (const { p, top } of all) last.set(top.id, [last.get(top.id) || '', p.updatedAt, heard.get(p.id) || ''].sort().at(-1));
@@ -77,31 +77,30 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
   }
   function tidyUp(changed, first) {
     const drop = [];
+    let over = []; // 기간이 다 된 것
     const redo = [];
     // 관리자가 지운 내 기록, 오래 고치지 않은 신고
     for (const id of first ? [] : changed.records) {
       const events = cache.eventsOf(id);
       if (events.some((e) => e.op === 'record.erase' && e.author !== me()) && !cache.record(id)) drop.push(...own(id).map((e) => e.id));
     }
-    // 만든 사람이 보존 기간에 따라 지운 과제. 과제가 없어졌으니 거기 남긴 내 글도 함께 지운다.
-    for (const id of changed.projects) {
-      if (!cache.gone(id)) continue;
-      drop.push(...own(id).map((e) => e.id), ...cache.records({ projects: [id], author: me(), hidden: true, limit: 100000 }).items.flatMap((r) => own(r.id).map((e) => e.id)));
-    }
     // 하루에 한 번이면 되는 일
     if (cache.meta('keptDay') !== today()) {
-      drop.push(...expired({ cache, root, now, keepMonths: cache.meta('info')?.keepMonths, author: me() }).ids);
+      over = expired({ cache, root, now, keepMonths: cache.meta('info')?.keepMonths, author: me() }).ids;
       // 개인정보 규칙이 강해졌으면 내가 적은 것을 새 규칙으로 다시 보고, 걸리는 것은 새로 쓴다. 고치기 전의 옛 글까지 본다.
       if (cache.meta('guard') !== guard) {
-        const gone = new Set(drop);
+        const gone = new Set([...drop, ...over]);
         for (const r of cache.records({ author: me(), hidden: true, limit: 1000000 }).items) {
           const mine = own(r.id);
           if (mine.some((e) => gone.has(e.id))) continue; // 어차피 지울 것
+          // 개인정보에 걸린 것만 손댄다. 과제를 못 찾는 것(치웠거나 아직 못 받음)은 지울 까닭이 아니다.
           const p = wash(r);
-          if (p.ok && !p.removed && !mine.some((e) => wash(e.set, true).removed)) continue;
+          if (![p, ...mine.map((e) => wash(e.set, true))].some((w) => w.removed || w.refused)) continue;
           drop.push(...mine.map((e) => e.id));
-          if (p.ok) redo.push(event('record.add', r.id, { ...p.value, status: r.status || p.value.status }, p.value.project));
-          if (p.ok && r.hidden) redo.push(event('record.hide', r.id, { why: r.hidden }, r.project)); // 다시 적어도 신고는 풀리지 않는다
+          if (p.refused) continue;
+          const made = event('record.add', r.id, { ...p.value, status: r.status || p.value.status }, p.value.project);
+          redo.push(made);
+          if (r.hidden) redo.push(event('record.hide', r.id, { why: r.hidden, of: made.id }, r.project)); // 다시 적어도 신고는 풀리지 않는다
         }
         for (const p of cache.projects()) {
           const dirty = own(p.id).filter((e) => !gone.has(e.id) && washProject(e.set).removed);
@@ -116,8 +115,8 @@ function createHousekeeping({ cache, me, now, today, wash, washProject, event, r
       }
       cache.setMeta('keptDay', today());
     }
-    return [drop.length ? cache.purge(drop) : null, redo.length ? cache.add(redo, me()) : null].filter(Boolean);
+    return [over.length ? cache.purge(over, { over: true }) : null, drop.length ? cache.purge(drop) : null, redo.length ? cache.add(redo, me()) : null].filter(Boolean);
   }
   return { after };
 }
-module.exports = { createHousekeeping, expired, REPORT_DAYS };
+module.exports = { createHousekeeping, expired, addMonths, REPORT_DAYS };

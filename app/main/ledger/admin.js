@@ -208,7 +208,7 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
       if (!due.ids.length) return done([...lines, '지울 것이 없어.']);
       if (!yes) return done([...lines, `떠난 사람이 남긴 것까지 저장소에서 내용을 지워. 되돌릴 수 없어. ${YES}`]);
       needBoss(ledger);
-      cache.purge([...new Set(due.ids)]);
+      cache.purge([...new Set(due.ids)], { over: true });
       const r = await ledger.sync();
       const left = cache.wipes().length;
       return left ? done([...lines, `${left}줄을 지우지 못했어: ${r.error || '저장소가 받아 주지 않아.'}`, '다른 사람의 파일을 고칠 수 있는 권한이 있는 PC에서 다시 해 줘.'], false) : done([...lines, '내용을 지우고 다시 읽어 확인했어.']);
