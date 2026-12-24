@@ -93,12 +93,14 @@ memory.list / search / get / remove
 
 - 자료는 `feeder.addText`나 `feeder.addFile`로만 넣습니다. 저장은 `store`로만 합니다. 저장된 값은 준 값과 다를 수 있으니 **돌려받은 값**을 씁니다.
 - AI에게 보내는 글은 `llm/client.js`나 `opencode/engine.js`를 지납니다. 다른 길을 만들지 않습니다.
+- 도구에 들어오는 값은 저장될 모습 그대로입니다(`[이름]`). 사내 서버·클립보드·창처럼 진짜 값이 있어야 하는 도구만 되돌려 받습니다. 이 PC에서 파일을 찾는 도구는 `inPc: true`를 적습니다.
 - 사람을 구분해야 하면 이름 대신 `feed.meta.from`(소속)과 `feed.meta.mine`(내가 보냄)을 봅니다.
 
 | 파일 | 맡은 일 |
 |---|---|
 | `rules.js` | 번호·주소·비밀값의 모양 |
 | `names.js`, `words.js` | 사람 이름 찾기, 이름처럼 생긴 업무 낱말 |
+| `layout.js` | 표의 칸(머리글이 "성명"이면 그 아래 칸), 대화록의 줄머리("이름: 말") |
 | `clean.js` | 글에서 빼기 `clean(text, options) -> {text, hits, names}` |
 | `intake.js` | 사적인 자료인지, 보낸 사람을 소속으로, 일정 다듬기 |
 | `vault.js` | AI와 주고받을 때의 번호표(메모리에만) |

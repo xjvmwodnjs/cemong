@@ -373,7 +373,7 @@
     },
     app: {
       open: async (screen) => { console.info('[mock-api] app.open:', screen); return { ok: true }; },
-      info: async () => ({ ok: true, name: 'CE몽', version: '0.6.0', mock: true, privacy: { removed: { 이름: 12, 전화번호: 3 }, refused: 1 } }),
+      info: async () => ({ ok: true, name: 'CE몽', version: '0.7.0', mock: true, privacy: { removed: { 이름: 12, 전화번호: 3 }, refused: 1 } }),
       exportData: async () => ({ ok: true, path: 'C:\\work\\cemong-backup.json' }),
       wipeData: async () => { todos = []; feeds = []; memories = []; chatMessages = []; emit('data:changed', { kind: 'all' }); return { ok: true }; },
       close: async () => ({ ok: true }),

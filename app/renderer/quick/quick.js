@@ -185,7 +185,7 @@
 
       slowTimer = setTimeout(() => { slowTimer = null; if (isStreaming) { slowHint.classList.remove('hidden'); scheduleResize(); } }, slowMs);
       const res = await api.chat.send(clip ? { text: text, session: helpers.QUICK_SESSION, clip: clip } : { text: text, session: helpers.QUICK_SESSION });
-      if (res && res.ok === false) handleChatEvent({ type: 'error', message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
+      if (res && res.ok === false) handleChatEvent({ type: 'error', private: res.private, message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
     }
 
     // 클립보드 미리보기 확인 시 "자료로 먹이기"는 AI 없이 바로 먹이고, 나머지는 main 세션으로 보낸다.
@@ -242,7 +242,7 @@
         awaitingMine = false;
         setStreaming(false);
         ui.clear(answerBody);
-        const retryBtn = lastSentText ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText, lastClip) }) : null;
+        const retryBtn = lastSentText && !ev.private ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText, lastClip) }) : null;
         answerBody.appendChild(ui.el('div', { className: 'quick-error-box' }, ui.el('span', { text: ev.message || '답변을 못 받았어. 다시 해볼래?' }), retryBtn));
         answerFoot.classList.add('hidden');
         scheduleResize();

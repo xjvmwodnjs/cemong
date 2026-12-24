@@ -254,7 +254,7 @@
         clearTurnTimers(turn);
         if (turn.statusBar && turn.statusBar.parentNode) turn.statusBar.parentNode.removeChild(turn.statusBar);
         const retryPayload = turn.sentPayload || (opts.getLastSent ? opts.getLastSent() : null);
-        turn.bubble.appendChild(actions.buildErrorBlock(ev.message, retryPayload, opts));
+        turn.bubble.appendChild(actions.buildErrorBlock(ev.message, ev.private ? null : retryPayload, opts));
         currentTurn = null;
         if (opts.onStreaming) opts.onStreaming(false);
         if (opts.onScroll) opts.onScroll();

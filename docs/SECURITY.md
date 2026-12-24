@@ -42,17 +42,18 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 |---|---|---|
 | 1. 받을지 정하기 | 급여·인사·건강·가족·채용·노조 같은 사적인 자료는 받지 않음. 자동 가져오기는 제목만 보고 본문을 부르지도 않음. 사적인 일정은 "개인 일정" | `app/main/privacy/intake.js`, `app/main/sync/index.js` |
 | 2. 빼기 | 이름, 연락처, 주소, 각종 번호, 비밀값을 종류 이름으로 바꿈. 보낸 사람은 소속만, 받는 사람·첨부 이름·파일 위치·원본은 버림 | `app/main/privacy/clean.js`, `rules.js`, `names.js`, `app/main/ingest/feed.js` |
-| 3. 저장 직전의 문 | 자료·할 일·기억·대화·상태 값의 모든 쓰기가 같은 규칙을 다시 지남. 앞 단계를 잊은 코드가 있어도 여기서 걸림. 글이 아닌 자료는 오류 | `app/main/store/guard.js`, `app/main/store/db.js` |
-| 4. AI로 나가는 문 | 이름·메일 주소·전화번호는 `[이름 1]` 같은 번호표로, 나머지는 종류로 바꿔 보냄. 창·클립보드·사내 서버에서 읽은 결과도 같음. 번호표의 원래 값은 메모리에만 있고 앱을 끄면 사라짐 | `app/main/privacy/vault.js`, `app/main/agent/turn.js`, `app/main/llm/client.js`, `app/main/opencode/engine.js` |
+| 3. 저장 직전의 문 | 자료·할 일·기억·대화·상태 값의 모든 쓰기가 같은 규칙을 다시 지남. 급여 명세서를 옮긴 글 같은 사적인 서류는 통째로 빠짐. `password`, `phone`, `birthDate`처럼 칸 이름만으로 뜻을 아는 값은 숫자여도 지움. 앞 단계를 잊은 코드가 있어도 여기서 걸림. 글이 아닌 자료는 오류 | `app/main/store/guard.js`, `app/main/store/db.js` |
+| 4. AI로 나가는 문 | 이름·메일 주소·전화번호는 `[이름 1]` 같은 번호표로, 나머지는 종류로 바꿔 보냄. 창·클립보드·사내 서버에서 읽은 결과도 같음. 번호표의 원래 값은 메모리에만 있고 앱을 끄면 사라짐. 사적인 서류는 짧아도 보내지 않음. 남이 쓴 글을 읽은 뒤에는, 번호표를 되돌려 사내 서버에 묻는 조회도 승인 카드를 띄움 | `app/main/privacy/vault.js`, `app/main/agent/turn.js`, `app/main/llm/client.js`, `app/main/opencode/engine.js` |
 | 5. 팀에 나가는 문 | 같은 규칙에 사내 주소와 `redactPatterns`를 더함. 사적인 내용은 올리지 못함 | `app/main/team/redact.js`, `app/main/team/service.js` |
-| 6. 이미 쌓인 것 | 규칙 버전이 오르면 처음 켤 때 한 번 전부 다시 훑고, 고치기 전 글이 든 백업과 파일의 빈자리까지 지움 | `app/main/store/scrub.js`, `app/main/store/open.js` |
+| 6. 이미 쌓인 것 | 규칙 버전이 오르면 처음 켤 때 한 번 전부 다시 훑고, 새 백업을 만들고 확인한 뒤 고치기 전 글이 든 백업과 파일의 빈자리까지 지움. 다 못 지우면 다음에 켤 때 이어서 함 | `app/main/store/scrub.js`, `app/main/store/open.js` |
 | 7. 스스로 점검 | 지어낸 개인정보를 넣어 저장 파일·AI로 가는 글·팀에 올릴 글에 남는지 봄. 하나라도 남으면 실패 | `app/main/privacy/check.js`, 설정 → 진단, `landing.cmd` |
 
-확인 방법: `landing.cmd --only=pc`의 "개인정보 방어선", `tests/privacy.test.js`(모든 길로 넣고 DB 파일의 바이트까지 확인), `tests/privacy-rules.test.js`(지어낸 개인정보 문장과 업무 문장 묶음).
+확인 방법: `landing.cmd --only=pc`의 "개인정보 방어선", `tests/privacy.test.js`(모든 길로 넣고 DB 파일의 바이트까지 확인), `tests/privacy-rules.test.js`(지어낸 개인정보 문장과 업무 문장 묶음), `tests/privacy-bypass.test.js`(다른 회사 AI에게 뚫어 보라고 시켜 나온 길).
 
 **남는 위험**
 
 - 이름은 모양이 없어 완벽히 찾을 수 없습니다. 성과 직함 없이 적힌 드문 이름, 붙여 쓴 이름, 글자 인식이 틀린 이름은 놓칠 수 있습니다. 회사가 정한 번호 모양은 `redactPatterns`에 `"everywhere": true`로 넣으면 내 PC에 저장할 때도 가립니다.
+- 시·구 없이 도로 이름과 번호만 적힌 주소("하늘로 77")는 "기준으로 77" 같은 업무 글과 구별되지 않아 가리지 않습니다. 층이나 호가 붙으면 가립니다.
 - 업무 내용으로 사람을 짐작할 수 있는 경우("지난주 출장 간 담당자")까지 막지는 못합니다.
 - 켜 있는 동안 메모리와 대화 화면에는 방금 한 말의 이름이 있습니다.
 - 팀 이슈의 올린 사람 칸에는 설정에 적은 이름이 들어갑니다. 실명을 쓰지 않으려면 설정의 이름을 호칭으로 바꿉니다.

@@ -83,7 +83,10 @@ function registerIpc(d) {
   // 자료
   on('feed:addText', async (p) => {
     const r = await feeder.addText({ text: String(p.text || ''), title: p.title, source: p.source || '붙여넣기', kind: p.kind || 'text' });
-    if (!r.ok) return r;
+    if (!r.ok) { // 캐릭터에게 끌어다 놓은 글은 알려 줄 창이 없어 말풍선으로 말한다
+      if (p.source === 'drop') { bus.emit('feed_leave'); say({ event: 'task_failed', text: r.error, ttlMs: 8000 }); }
+      return r;
+    }
     actions.fed([r]);
     return { ok: true, item: r.feed, duplicate: r.duplicate };
   });

@@ -243,7 +243,7 @@
     if (feedsToSend.length > 0) req.feedIds = feedsToSend.map((f) => f.id);
     const res = await api.chat.send(req);
     if (res && res.ok === false) {
-      streamCtrl.handleEvent({ type: 'error', message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
+      streamCtrl.handleEvent({ type: 'error', private: res.private, message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
     }
   }
 
