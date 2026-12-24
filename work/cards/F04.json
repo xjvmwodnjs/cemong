@@ -1,0 +1,67 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F04",
+ "title": "답 기다리는 일",
+ "feature": "waiting",
+ "size": "M",
+ "order": 4,
+ "why": "내가 할 일보다 남의 답을 기다리는 일이 더 잘 잊힌다.",
+ "result": "\"고객A 답 금요일까지 기다려 줘\"라고 하면 적어 두고, 늦어지면 알려주고, 그 사람에게서 자료가 오면 답이 왔는지 물어본다.",
+ "make": {
+  "about": "남의 답을 기다리는 일을 적어 두고, 늦어지거나 답이 온 것 같으면 알려줘.",
+  "on": true,
+  "needs": ["feed"],
+  "box": {"items":"{ id, title, who, until(YYYY-MM-DD), told(알려준 날) }"},
+  "tools": [
+   {"name":"waiting_add","label":"기다리는 일 적기","risk":"personal","confirmAfterReading":true,"description":"다른 사람의 답이나 자료를 기다리는 일을 적어 둔다(\"고객A한테 메일 보냈는데 금요일까지 답 기다려 줘\"). 내가 할 일이면 todo_add를 쓴다.","parameters":{"type":"object","required":["title","who"],"properties":{"title":{"type":"string","description":"무엇을 기다리는지. 예: 샘플 일정 회신"},"who":{"type":"string","description":"누구의 답인지. 예: 고객A"},"until":{"type":"string","description":"언제까지 기다릴지 YYYY-MM-DD. 없으면 3일 뒤"}}},"does":"상자 items에 적는다. until이 없으면 ctx.days.add(3), 읽을 수 없는 날짜면 ok: false로 다시 불러 달라고 한다. summary에 누구의 무엇을 며칠까지(ctx.days.label) 기다리는지 적는다."},
+   {"name":"waiting_list","label":"기다리는 일 보기","risk":"read","description":"답을 기다리는 일 목록을 본다.","does":"상자 items를 { id, title, who, until, left: 남은 날 } 목록으로 돌려준다."}
+  ],
+  "rules": [
+   {"id":"late","when":{"at":"10:00","days":"weekday"},"does":"until이 지났고(오늘 포함 전날까지가 아니라 until < 오늘) 오늘 아직 안 알려준 것을 모아 알림 하나로. told에 오늘을 적는다. card는 아래 list와 같은 카드. 없으면 null."},
+   {"id":"arrived","when":{"event":"feed_added"},"does":"들어온 자료의 meta.from, 제목, 본문 앞 500자 가운데 who가 들어 있는 기다리는 일이 있으면 \"답이 온 것 같아\" 알림. buttons: 왔어(came, value: 항목 id), 아직(dismiss). 없으면 null."}
+  ],
+  "cards": [
+   {"id":"list","order":30,"does":"기다리는 일 목록, until이 가까운 순. sub에 누구와 남은 날(늦었으면 며칠 지남, tone warn). 버튼 왔어(came), 3일 더(more), 재촉 초안(nudge). 없으면 null."}
+  ],
+  "actions": {"came":"상자에서 지우고 잘됐다고 말한다.","more":"until을 오늘부터 3일 뒤로 미루고 바뀐 목록을 card로.","nudge":"ctx.ai.text(tone polite)로 부담 주지 않는 확인 메일 초안을 쓴다. 카드에 글을 보여주고 copy에도 넣는다. 실패하면 error를 text로."}
+ },
+ "rules": ["없어진 항목의 버튼을 눌러도 오류 없이 이미 정리했다고 말한다.","who가 두 글자보다 짧으면 자료와 맞춰 보지 않는다(아무 글에나 걸린다)."],
+ "tests": [
+  { "name": "적어 두고, 늦으면 하루 한 번 알려준다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"tool":"waiting_add","args":{"title":"샘플 일정 회신","who":"고객A","until":"2026-12-25"},"expect":{"ok":true,"text":["고객A","12월 25일"]}},
+    {"at":"2026-12-25T10:00","expect":{"silent":true}},
+    {"at":"2026-12-28T10:00","expect":{"spoken":true,"text":"샘플 일정 회신","buttons":["came","more","nudge"]}},
+    {"wait":"10m","expect":{"silent":true}},
+    {"press":"more","item":0,"expect":{"ok":true}},
+    {"at":"2026-12-29T10:00","expect":{"silent":true}}
+   ] },
+  { "name": "그 사람에게서 자료가 오면 물어본다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"tool":"waiting_add","args":{"title":"샘플 일정 회신","who":"고객A"},"expect":{"ok":true,"text":"12월 27일"}},
+    {"feed":{"title":"다른 이야기","text":"안녕하세요","kind":"mail","meta":{"from":"고객B 담당","date":"2026-12-24T09:10"},"at":"2026-12-24T09:10"},"expect":{"silent":true}},
+    {"feed":{"title":"RE: 일정","text":"확인했습니다","kind":"mail","meta":{"from":"고객A 담당","date":"2026-12-24T09:20"},"at":"2026-12-24T09:20"},"expect":{"spoken":true,"text":"샘플 일정 회신","buttons":["왔어"]}},
+    {"press":"왔어","expect":{"ok":true}},
+    {"card":"list","expect":{"card":false}}
+   ] },
+  { "name": "재촉 메일 초안을 써 준다",
+   "given": {"now":"2026-12-24T09:00","ai":["안녕하세요, 지난번 문의드린 일정 확인 부탁드립니다.",{"error":"붐벼"}]},
+   "do": [
+    {"tool":"waiting_add","args":{"title":"일정 회신","who":"고객A"}},
+    {"card":"list","expect":{"items":1}},
+    {"press":"nudge","item":0,"expect":{"ok":true,"copy":"확인 부탁드립니다","aiAsk":["정중한","일정 회신"]}},
+    {"card":"list"},
+    {"press":"nudge","item":0,"expect":{"text":"붐벼"}}
+   ] },
+  { "name": "날짜가 이상하면 다시 묻고, 메일을 읽은 뒤에는 승인을 받는다",
+   "given": {"now":"2026-12-24T09:00"},
+   "do": [
+    {"tool":"waiting_add","args":{"title":"x","who":"고객A","until":"금요일"},"expect":{"ok":false}},
+    {"tool":"waiting_add","args":{"title":"x","who":"고객A"},"afterReading":true,"approve":false,"expect":{"ok":false,"approvals":1}},
+    {"tool":"waiting_list","expect":{"ok":true,"notText":"고객A"}}
+   ] }
+ ]
+}

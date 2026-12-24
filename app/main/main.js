@@ -356,11 +356,11 @@ function start() {
     care.visit();
   });
   powerMonitor.on('resume', focus.resume);
-  const cameBack = () => features.emit('came_back');
-  powerMonitor.on('unlock-screen', cameBack);
-  let backupTimer = null;
-  let warmTimer = null;
-  let prepareTimer = null;
+  let away = 0;
+  const leave = () => { away = Date.now(); };
+  const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
+  powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
+  let [backupTimer, warmTimer, prepareTimer] = [null, null, null];
   if (!SMOKE) {
     scheduler.start();
     setTimeout(checkUpdate, 20000);
@@ -389,7 +389,7 @@ function start() {
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
     clearInterval(backupTimer); clearTimeout(warmTimer); clearTimeout(prepareTimer); bubble.close();
-    powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
+    powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });

@@ -62,7 +62,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       if (text) {
         const from = plain(v.from).slice(0, 200);
         const head = [from && `보낸 사람: ${from}`, toIso(v.at) && `시각: ${toIso(v.at)}`].filter(Boolean).join('\n');
-        const saved = await feeder.addText({ text: head ? `${head}\n\n${text}` : text, title: plain(v.title).slice(0, 200) || text.slice(0, 60), source: r.label, kind: r.kind, meta: { sync: r.id, externalId: v.id, from, at: toIso(v.at), url: plain(v.url).slice(0, 1000) } });
+        const saved = await feeder.addText({ text: head ? `${head}\n\n${text}` : text, title: plain(v.title).slice(0, 200) || text.slice(0, 60), source: r.label, kind: r.kind, meta: { sync: r.id, externalId: v.id, from, date: toIso(v.at), url: plain(v.url).slice(0, 1000) } });
         if (saved.ok && !saved.duplicate) added.push(saved.feed);
       }
       seen.add(v.id);
