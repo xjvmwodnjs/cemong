@@ -1,0 +1,200 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const { root, source, json } = require('../scripts/specs-source');
+const { catalogs } = require('../scripts/specs-runtime');
+
+const lineLimits = {
+  'app/main/diagnose.js': 502,
+  'app/main/install.js': 557,
+  'app/main/integrations/index.js': 486,
+  'app/main/team/knowledge.js': 440,
+  'app/main/team/store.js': 428,
+  'app/renderer/settings/settings-connections.js': 641,
+  'app/renderer/team/team.js': 435,
+  'scripts/fake-corp.js': 688,
+  'scripts/soak.js': 580,
+  'tests/integrations-oauth.test.js': 1080
+};
+
+const electronFiles = new Set([
+  'app/main/main.js', 'app/main/windows.js', 'app/main/tray.js',
+  'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
+  'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
+  'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js'
+]);
+
+// 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.
+const urlExceptions = {
+  'app/main/demo.js': ['example.com'],
+  'app/renderer/chat/chat-today.js': ['www.w3.org'],
+  'app/renderer/shared/ui.js': ['www.w3.org'],
+  'scripts/specs.js': ['json-schema.org'],
+  'tests/approval.test.js': ['example.com', 'portal.example.internal.example.com', 'example.internal'],
+  'tests/diagnose.test.js': ['test.com'],
+  'tests/llm.test.js': ['a.internal', 'a.internal.evil.com', 'a'],
+  'tests/log-mask.test.js': ['app.example.com', 'a.example.com'],
+  'tests/main-05.test.js': ['example.internal'],
+  'tests/recovery.test.js': ['example.com', 'test.com'],
+  'tests/team-redact.test.js': ['host.example.local', 'host.example.corp', '192.0.2.1', '[2001:db8::1]'],
+  'tests/opencode.test.js': ['10.0.0.1'],
+  'specs/connections.schema.json': ['json-schema.org'],
+  'specs/eval-case.schema.json': ['json-schema.org'],
+  'specs/pack.schema.json': ['json-schema.org'],
+  'specs/policy.schema.json': ['json-schema.org'],
+  'specs/team-issue.schema.json': ['json-schema.org']
+};
+
+const credentialPatterns = [
+  /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/,
+  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/,
+  /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/,
+  /\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{18,}|xox[baprs]-[A-Za-z0-9-]{15,}|AIza[A-Za-z0-9_-]{35})\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  /\b(?:basic|bearer) (?!resource_metadata=)[A-Za-z0-9+/_=-]{16,}(?![\w+/_=-])/i,
+  /(?:["']?(?:api[-_]?key|client[-_]?secret|access[-_]?token|password)["']?\s*[:=]\s*["'])[A-Za-z0-9+/_=-]{16,}["']/i
+];
+
+const secretFixtures = {
+  'tests/integrations-b.test.js': ['Bearer pasted-literal-1'],
+  'tests/integrations.test.js': ['Bearer imported-literal'],
+  'tests/memory.test.js': ['Bearer abcdef1234567890'],
+  'tests/recovery.test.js': ['Bearer abcdefgh1234567890']
+};
+
+const coverage = {
+  ui_find: ['tests/screen-tools.test.js', 'ui_find는 승인한 창만 읽고'],
+  clipboard_read: ['tests/desktop-tools.test.js', '복사한 글 읽기는'],
+  draft_copy: ['tests/desktop-tools.test.js', '초안 복사는'],
+  window_read: ['tests/desktop-tools.test.js', '지금 창 읽기는'],
+  files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
+  files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
+  team_knowledge_share: ['tests/knowledge.test.js', '팀 지식 도구: 미연결 처리'],
+  team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고']
+};
+
+// 팀 저장소 시험은 실제 소스와 같은 폴더에 잠깐 가짜 공유 폴더를 만든다.
+const repoFiles = execFileSync('git', [
+  'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(exclude,glob)tests/.team-*/**'
+], { cwd: root, encoding: 'utf8' })
+  .split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));
+const sourceFiles = [...new Set(repoFiles)].filter((file) => /\.(?:[cm]?[jt]sx?|css|html|ps1|psm1|cmd|bat|sh|json|svg)$/i.test(file));
+const jsFiles = sourceFiles.filter((file) => /\.[cm]?[jt]sx?$/.test(file));
+const codeOnly = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*/gm, '');
+const show = (errors, fix) => assert.deepEqual(errors, [], fix + '\n' + errors.join('\n'));
+
+test('한 소스 파일은 400줄까지 둔다', () => {
+  const errors = [];
+  for (const file of sourceFiles.filter((f) => f !== 'package-lock.json' && (!f.endsWith('.json') || f.startsWith('specs/')))) {
+    const lines = source(file).replace(/\n$/, '').split('\n').length;
+    const limit = lineLimits[file] ?? 400;
+    if (lines > limit) errors.push(file + ' ' + lines + '줄 (상한 ' + limit + '줄)');
+  }
+  show(errors, '기능이 맞닿은 부분을 별도 파일로 옮겨 줄 수를 줄여 줘.');
+});
+
+test('허용한 진입점에서만 Electron을 직접 불러온다', () => {
+  const pattern = /(?:\b(?:require(?:\.resolve)?|import)\s*\(\s*|\b(?:import|from)\s*)['"](?:node:)?electron(?:\/[^'"]*)?['"]/;
+  const errors = jsFiles.filter((file) => !electronFiles.has(file) && pattern.test(codeOnly(source(file))));
+  show(errors, 'Electron에 의존하는 호출은 허용한 진입점에서 가져와 필요한 기능만 인자로 넘겨 줘.');
+});
+
+test('화면 코드에는 HTML 삽입과 코드 실행, 인라인 스타일과 스크립트를 두지 않는다', () => {
+  const screen = sourceFiles.filter((file) => /^app\/(?:renderer|preload|assets\/characters)\//.test(file));
+  const errors = [];
+  const banned = /\b(?:innerHTML|outerHTML|insertAdjacentHTML|eval)\b|\bnew\s+Function\b|\.setAttribute\s*\(\s*['"]style['"]/i;
+  for (const file of screen.filter((f) => jsFiles.includes(f))) {
+    if (banned.test(codeOnly(source(file)))) errors.push(file + ' · HTML 삽입, 인라인 스타일 또는 코드 실행');
+  }
+  for (const file of screen.filter((f) => f.endsWith('.html'))) {
+    const content = source(file).replace(/<!--[\s\S]*?-->/g, '');
+    if (/<style\b|<[^>]+\s(?:style|on[a-z]+)\s*=|(?:href|src)\s*=\s*['"]?\s*javascript:/i.test(content)) {
+      errors.push(file + ' · 인라인 스타일 또는 이벤트');
+    }
+    const scripts = [...content.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+    if (scripts.length !== (content.match(/<script\b/gi) || []).length ||
+        scripts.some(([, attrs, body]) => !/\bsrc\s*=\s*(['"])[\w./-]+\.js\1/i.test(attrs) || body.trim())) {
+      errors.push(file + ' · 인라인 스크립트 또는 로컬 파일이 아닌 스크립트');
+    }
+  }
+  show(errors, '텍스트와 DOM API를 쓰고 스타일과 스크립트는 로컬 파일로 옮겨 줘.');
+});
+
+test('모든 화면의 CSP가 로컬 리소스만 허용한다', () => {
+  const errors = [];
+  const html = sourceFiles.filter((file) => /^app\/renderer\/.+\.html$/.test(file));
+  assert.ok(html.length, '화면 HTML을 찾지 못했어.');
+  for (const file of html) {
+    const content = source(file).replace(/<!--[\s\S]*?-->/g, '');
+    const meta = [...content.matchAll(/<meta\b[^>]*http-equiv\s*=\s*(['"])Content-Security-Policy\1[^>]*>/gi)];
+    const rule = meta[0]?.[0].match(/\bcontent\s*=\s*(["'])(.*?)\1/i)?.[2];
+    const directives = (rule || '').split(';').map((value) => value.trim().split(/\s+/)).filter(([key]) => key);
+    const actual = Object.fromEntries(directives.map(([key, ...values]) => [key, values.join(' ')]));
+    const expected = file.endsWith('/overlay/index.html')
+      ? { 'default-src': "'none'", 'script-src': "'self'", 'style-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'" }
+      : { 'default-src': "'none'", 'script-src': "'self'", 'style-src': "'self'", 'img-src': "'self' data:" };
+    if (meta.length !== 1 || directives.length !== Object.keys(actual).length ||
+        Object.entries(expected).some(([key, value]) => actual[key] !== value) ||
+        Object.values(actual).some((value) => !/^'(?:none|self)'(?: data:)?$/.test(value))) errors.push(file);
+  }
+  show(errors, 'CSP meta를 한 개 두고 기본 접속을 막아 줘. 스크립트와 스타일은 같은 로컬 출처만 허용해 줘.');
+});
+
+test('package.json의 런타임 npm 의존성은 비어 있다', () => {
+  const pkg = json('package.json');
+  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies']) {
+    assert.deepEqual(Object.keys(pkg[key] || {}), [], key + ' 항목을 없애고 Node나 Electron 내장 기능을 써 줘.');
+  }
+});
+
+function isAllowedHost(host, file) {
+  return /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(host) ||
+    /\.(?:test|invalid|example)$/.test(host) ||
+    /^[\w-]+(?:\.[\w-]+)*\.example\.internal$/.test(host) ||
+    (urlExceptions[file] || []).includes(host);
+}
+
+function violations(file, text) {
+  const errors = [];
+  for (const [i, line] of text.split('\n').entries()) {
+    const hosts = /^package-lock\.json$/.test(file) ? [] : [
+      ...[...line.matchAll(/\b(?:https?|wss?|ftps?):\/\/([^/\s"'?#+\\)\x60<>;,]+)/gi)].map(([, authority]) =>
+        authority.replace(/^.*@/, '').replace(/:\d*$/, '').replace(/:\$\{.*$/, '').replace(/\.$/, '').toLowerCase()),
+      ...[...line.matchAll(/\b(?:[a-z0-9-]+\.)+(?:internal|corp|lan|local|intranet)\b(?![\w.-])/gi)].map(([host]) => host.toLowerCase())
+    ];
+    if (hosts.some((host) => !isAllowedHost(host, file))) errors.push(file + ':' + (i + 1) + ' · 허용 목록 밖 주소');
+    const clean = (secretFixtures[file] || []).reduce((line, value) => line.split(value).join(''), line);
+    if (credentialPatterns.some((pattern) => pattern.test(clean))) errors.push(file + ':' + (i + 1) + ' · 비밀값과 비슷한 문자열');
+  }
+  return errors;
+}
+
+test('소스의 인터넷 주소, 사내 도메인과 비밀값 모양을 확인한다', () => {
+  const errors = sourceFiles.filter((file) => file !== 'tests/rules.test.js')
+    .flatMap((file) => violations(file, source(file)));
+  show(errors, '실제 주소와 비밀값을 지워 줘. 사내 예시는 *.example.internal을 쓰고 비밀값은 설정에서 따로 넣어 줘.');
+  assert.equal(violations('sample.js', ['https://unlisted.example.org', 'intranet.sample.corp',
+    'const example = "ghp_' + 'a'.repeat(36) + '";'].join('\n')).length, 3, '주소와 비밀 형태를 각각 잡아야 해.');
+});
+
+test('승인이 필요한 도구에는 미리보기와 실제 동작 시험을 둔다', () => {
+  const { common, packs } = catalogs();
+  const errors = [];
+  const tools = [...common.values(), ...packs.flatMap((pack) => pack.tools || [])];
+  for (const tool of tools.filter((item) => ['write', 'external', 'sensitive'].includes(item.risk))) {
+    if (typeof tool.preview !== 'function') errors.push(tool.name + ' · 승인 전 preview 함수가 필요해.');
+    const proof = coverage[tool.name];
+    if (!proof || !source(proof[0]).includes(proof[1]) || !source(proof[0]).includes(tool.name)) {
+      errors.push(tool.name + ' · 동작 시험을 만든 뒤 coverage 표에 시험 파일과 시험 제목을 적어 줘.');
+    }
+  }
+  const dynamic = json('specs/tools.json').dynamic;
+  if (!dynamic.preview || !source('tests/integrations.test.js').includes("test('connections use the approval gate")) {
+    errors.push('사내 연결 도구 · 승인 미리보기와 연결 실행 시험을 확인해 줘.');
+  }
+  show(errors, '도구 승인 화면에서 실제 대상과 내용을 보여 주고 동작 시험을 넣어 줘.');
+});

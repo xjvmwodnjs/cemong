@@ -1,0 +1,140 @@
+{
+  "description": "PC와 팀 폴더에 저장하는 항목 및 내 데이터 전부 삭제의 적용 범위를 정리합니다.",
+  "wipeEntry": {"channel": "app:wipeData", "sources": ["app/main/ipc.js", "app/main/main.js"]},
+  "wipeValues": {"clearRows": "파일은 두고 데이터와 색인 행을 비웁니다.", "remove": "파일이나 폴더를 지웁니다.", "keep": "전체 삭제에서 그대로 둡니다.", "partial": "대화 세션 정리를 시도하며 파일 자체에는 삭제를 보장하지 않습니다."},
+  "personal": {
+    "root": "<appData>/CEmong",
+    "entries": [
+      {"path": "settings.json", "description": "사용자가 바꾼 설정과 개인 연결 동의.", "wipe": "keep", "sources": ["app/main/config.js", "app/main/main.js"]},
+      {"path": "settings.json.bak", "description": "마지막으로 정상 저장한 설정 사본.", "wipe": "remove", "sources": ["app/main/config.js"]},
+      {"path": "settings.json.broken-*", "description": "깨진 설정의 조사용 사본.", "wipe": "remove", "sources": ["app/main/config.js"]},
+      {"path": "settings.json.tmp 및 settings.json.bak.tmp", "description": "설정과 사본을 바꿔 쓰기 위한 임시 파일.", "wipe": "keep", "sources": ["app/main/config.js"]},
+      {"path": "cemong.db", "description": "개인 데이터 SQLite 저장소.", "wipe": "clearRows", "sources": ["app/main/store/db.js"]},
+      {"path": "cemong.db-wal 및 cemong.db-shm", "description": "SQLite가 관리하는 변경 기록과 공유 메모리 파일.", "wipe": "keep", "sources": ["app/main/store/db.js", "app/main/store/open.js"]},
+      {"path": "backups/", "description": "날짜별 SQLite 사본과 백업용 임시 파일.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
+      {"path": "cemong.broken-*.db 및 SQLite 부속 파일", "description": "손상된 DB와 옆에 있던 파일의 조사용 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
+      {"path": "cemong.db.restore-*.tmp", "description": "정상 백업을 복원할 때 잠깐 쓰는 사본.", "wipe": "remove", "sources": ["app/main/store/open.js"]},
+      {"path": "key.bin", "description": "직접 연결 AI의 암호화된 키.", "wipe": "remove", "sources": ["app/main/secrets.js"]},
+      {"path": "key.bin.connections 및 .tmp·.broken", "description": "사내 연결과 로그인에 쓰는 암호화 값 및 임시·손상 파일.", "wipe": "remove", "sources": ["app/main/secrets.js"]},
+      {"path": "connections.json", "description": "개인 REST와 MCP 연결 정의.", "wipe": "keep", "sources": ["app/main/integrations/index.js", "app/main/main.js"]},
+      {"path": "logs/", "description": "가림을 적용한 날짜별 진단 로그.", "wipe": "remove", "sources": ["app/main/log.js", "app/main/main.js"]},
+      {"path": "engine-state.json", "description": "정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보.", "wipe": "partial", "sources": ["app/main/opencode/engine.js", "app/main/main.js"]},
+      {"path": "opencode/", "description": "OpenCode를 실행하는 작업 폴더.", "wipe": "keep", "sources": ["app/main/opencode/engine.js"]},
+      {"path": "doctor-report.txt", "description": "실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.", "wipe": "keep", "sources": ["app/main/diagnose.js"]},
+      {"path": "Electron 기본 프로필 캐시", "description": "Electron이 관리하는 기본 세션과 실행 캐시.", "wipe": "keep", "sources": ["app/main/main.js"]}
+    ],
+    "database": {
+      "source": "app/main/store/db.js",
+      "version": 2,
+      "versionPragma": "user_version",
+      "tables": [
+        {
+          "name": "chat",
+          "description": "개인 세션의 대화와 부가 정보.",
+          "kind": "table",
+          "columns": [
+            {"name": "id", "type": "TEXT", "notNull": false, "primaryKey": true},
+            {"name": "session", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "role", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "content", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "extra", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "createdAt", "type": "TEXT", "notNull": true, "primaryKey": false}
+          ],
+          "wipe": "clearRows"
+        },
+        {
+          "name": "feed_search",
+          "description": "먹인 자료의 본문 검색 색인.",
+          "kind": "virtual",
+          "columns": [{"name": "title", "type": "", "notNull": false, "primaryKey": false}, {"name": "text", "type": "", "notNull": false, "primaryKey": false}],
+          "indexes": "feeds",
+          "wipe": "clearRows"
+        },
+        {
+          "name": "feeds",
+          "description": "먹인 자료의 이름과 정제한 본문 및 메타데이터.",
+          "kind": "table",
+          "columns": [
+            {"name": "id", "type": "TEXT", "notNull": false, "primaryKey": true},
+            {"name": "title", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "source", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "kind", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "text", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "meta", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "createdAt", "type": "TEXT", "notNull": true, "primaryKey": false}
+          ],
+          "wipe": "clearRows"
+        },
+        {
+          "name": "kv",
+          "description": "메일 확인, 알림, 집중과 캐릭터 성장 등에 쓰는 작은 상태 값.",
+          "kind": "table",
+          "columns": [{"name": "key", "type": "TEXT", "notNull": false, "primaryKey": true}, {"name": "value", "type": "TEXT", "notNull": true, "primaryKey": false}],
+          "wipe": "clearRows"
+        },
+        {
+          "name": "memories",
+          "description": "개인 기억과 업무 이력.",
+          "kind": "table",
+          "columns": [
+            {"name": "id", "type": "TEXT", "notNull": false, "primaryKey": true},
+            {"name": "text", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "category", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "createdAt", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "title", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "ref", "type": "TEXT", "notNull": false, "primaryKey": false},
+            {"name": "updatedAt", "type": "TEXT", "notNull": true, "primaryKey": false}
+          ],
+          "wipe": "clearRows"
+        },
+        {
+          "name": "memory_search",
+          "description": "개인 기억의 본문 검색 색인.",
+          "kind": "virtual",
+          "columns": [{"name": "title", "type": "", "notNull": false, "primaryKey": false}, {"name": "text", "type": "", "notNull": false, "primaryKey": false}],
+          "indexes": "memories",
+          "wipe": "clearRows"
+        },
+        {
+          "name": "todos",
+          "description": "개인 할 일과 기한, 상태, 알림 기록.",
+          "kind": "table",
+          "columns": [
+            {"name": "id", "type": "TEXT", "notNull": false, "primaryKey": true},
+            {"name": "title", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "note", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "due", "type": "TEXT", "notNull": false, "primaryKey": false},
+            {"name": "customer", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "status", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "feedId", "type": "TEXT", "notNull": false, "primaryKey": false},
+            {"name": "remindedAt", "type": "TEXT", "notNull": false, "primaryKey": false},
+            {"name": "createdAt", "type": "TEXT", "notNull": true, "primaryKey": false},
+            {"name": "doneAt", "type": "TEXT", "notNull": false, "primaryKey": false}
+          ],
+          "wipe": "clearRows"
+        }
+      ]
+    }
+  },
+  "shared": {
+    "root": "<설정 team.dir>",
+    "configVersion": 1,
+    "knowledgeVersion": 1,
+    "issueSchema": "team-issue.schema.json",
+    "entries": [
+      {"path": "team.json", "description": "팀 이름과 고객·분류 목록.", "wipe": "keep", "sources": ["app/main/team/store.js"]},
+      {"path": "issues/<authorId>/<issueId>.json", "description": "작성자가 공유한 이슈 하나와 변경 기록.", "wipe": "keep", "sources": ["app/main/team/store.js"]},
+      {"path": "knowledge/<authorId>/<id>.json", "description": "작성자가 공유한 팀 지식 하나.", "wipe": "keep", "sources": ["app/main/team/knowledge.js"]},
+      {"path": "issues 및 knowledge 아래 .*.tmp", "description": "이슈와 지식 파일 교체에 쓰는 임시 파일.", "wipe": "keep", "sources": ["app/main/team/store.js", "app/main/team/knowledge.js"]},
+      {"path": "releases/latest.json", "description": "최신 배포 버전, 변경 안내, 배포 경로.", "wipe": "keep", "sources": ["app/main/main.js"]}
+    ]
+  },
+  "other": [
+    {"path": "<앱 또는 실행 파일 폴더>/policy.json", "description": "팀 기본 설정, 고정 설정과 가림 규칙.", "wipe": "keep", "sources": ["app/main/main.js"]},
+    {"path": "<정책 옆>/connections.json", "description": "팀 REST와 MCP 연결 정의.", "wipe": "keep", "sources": ["app/main/main.js"]},
+    {"path": "<설치 폴더> 및 <설치 폴더>.prev", "description": "배포 파일과 이전 버전 복원본.", "wipe": "keep", "sources": ["app/main/install.js"]},
+    {"path": "<사용자가 고른 경로>", "description": "개인 데이터 내보내기 사본과 승인 후 도구로 저장한 문서.", "wipe": "keep", "sources": ["app/main/ipc.js", "app/main/agent/tools/files.js"]},
+    {"path": "<임시 폴더>/cemong-demo-* 및 cemong-doctor-*", "description": "연습 실행과 진단에 쓰며 각 실행에서 정리하는 임시 프로필.", "wipe": "keep", "sources": ["app/main/main.js", "app/main/demo.js"]},
+    {"path": "<사용자 OpenCode 설정과 로그인 저장소>", "description": "OpenCode가 별도로 관리하는 설정과 로그인 정보.", "wipe": "keep", "sources": ["app/main/opencode/engine.js"]}
+  ]
+}

@@ -386,4 +386,4 @@ function loadConnections(teamFiles, file) {
   return { entries, errors, secretNotices };
 }
 
-module.exports = { loadConnections, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token, secureUrl };
+module.exports = { loadConnections, normalize, hash, canonicalTools, validCommand, validParameters, safeSegment, isSecretName, token, secureUrl };

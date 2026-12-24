@@ -1,0 +1,66 @@
+{
+  "description": "CE몽이 지원하는 OpenCode 실행 파일, 명령, 통신 형식과 실행 환경을 정리합니다.",
+  "executables": ["opencode-cli.exe", "opencode.exe"],
+  "agents": ["cemong", "cemong_text"],
+  "versions": [
+    {"version": "1.19.6", "transports": ["cli"], "evidence": "app/main/opencode/locate.js", "verification": "버전 분기 모의 시험"},
+    {"version": "2.2.7", "transports": ["server", "cli"], "evidence": "app/main/opencode/locate.js", "verification": "버전 분기 모의 시험"},
+    {"version": "2.3.2", "transports": ["server", "cli"], "evidence": "tests/specs.test.js", "verification": "버전 분기 모의 시험"}
+  ],
+  "commands": {
+    "inspect": ["--version"],
+    "models": {"v1": ["models"], "v2": ["models", "--standalone"]},
+    "run": {
+      "v1": ["run", "--print-logs", "--log-level", "ERROR", "--format", "json", "--agent", "<agent>", "--model", "<model>"],
+      "v2": ["run", "--standalone", "--archived", "--format", "json", "--agent", "<agent>", "--model", "<model>"],
+      "resume": ["--session", "<sessionId>"],
+      "newSession": ["--title", "CE몽"],
+      "promptInput": "stdin UTF-8"
+    },
+    "remove": {"v1": ["session", "delete", "<sessionId>"], "v2": ["session", "delete", "--standalone", "<sessionId>"]},
+    "serve": ["serve", "--hostname", "127.0.0.1", "--port", "0"]
+  },
+  "transport": {"auto": "1.x는 명령줄, 2.x는 전용 서버를 먼저 시도하고 실패하면 명령줄을 씁니다.", "server": "2.x 이상에서만 선택할 수 있습니다."},
+  "server": {
+    "address": "http://127.0.0.1:<자동 포트>",
+    "routes": ["/api/event", "/api/session", "/api/session/${id}/interrupt", "/api/session/${id}/prompt", "/api/session/${sessionId}", "/api/session/active"],
+    "events": [
+      "server.connected",
+      "session.execution.failed",
+      "session.execution.interrupted",
+      "session.execution.succeeded",
+      "session.reasoning.started",
+      "session.retry.scheduled",
+      "session.step.ended",
+      "session.step.started",
+      "session.text.delta",
+      "session.text.ended"
+    ]
+  },
+  "cli": {"format": "JSONL", "events": ["error", "reasoning", "retry", "step_finish", "step_start", "text"]},
+  "environment": {
+    "added": {
+      "OPENCODE_CONFIG_CONTENT": "<CE몽 설정 JSON>",
+      "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+      "OPENCODE_CONFIG_PROJECT_DISABLE": "1",
+      "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+      "OPENCODE_DISABLE_AUTOUPDATE": "1",
+      "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+      "OPENCODE_DISABLE_MODELS_FETCH": "1",
+      "NO_PROXY": "127.0.0.1,localhost",
+      "no_proxy": "127.0.0.1,localhost"
+    },
+    "conditional": {"OPENCODE_DISABLE_MODELS_FETCH": "OPENCODE_MODELS_URL이 없을 때 추가합니다."},
+    "serverOnly": {"OPENCODE_PASSWORD": "<실행 때 만든 암호>", "OPENCODE_SERVER_PASSWORD": "<실행 때 만든 암호>"},
+    "removed": ["PWD", "ELECTRON_RUN_AS_NODE", "OPENCODE_SERVER", "OPENCODE_PERMISSION", "OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD", "OPENCODE_SERVER_USERNAME"]
+  },
+  "toolServer": {"host": "127.0.0.1", "port": 0, "path": "/mcp", "methods": ["initialize", "ping", "tools/list", "tools/call"], "source": "app/main/opencode/mcpServer.js"},
+  "sources": [
+    "app/main/opencode/locate.js",
+    "app/main/opencode/engine.js",
+    "app/main/opencode/settings.js",
+    "app/main/opencode/cli.js",
+    "app/main/opencode/server.js",
+    "app/main/opencode/mcpServer.js"
+  ]
+}
