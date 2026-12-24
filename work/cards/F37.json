@@ -1,0 +1,201 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F37",
+ "title": "닫기 전 확인",
+ "feature": "issue-close",
+ "size": "S",
+ "order": 37,
+ "why": "이슈를 닫은 뒤 \"그래서 원인이 뭐였지?\"를 다시 묻게 된다.",
+ "result": "\"이 이슈 닫아도 돼?\"라고 물으면 요약, 원인, 답변, 다음 할 일 가운데 빠진 것을 알려 준다.",
+ "make": {
+  "about": "이슈를 닫기 전에 적어 둘 것이 빠졌는지 봐 줘.",
+  "on": true,
+  "needs": [
+   "team"
+  ],
+  "tools": [
+   {
+    "name": "issue_ready",
+    "label": "닫기 전 확인",
+    "risk": "read",
+    "description": "이슈를 닫아도 되는지, 기록에서 빠진 것이 있는지 본다(\"재부팅 이슈 닫아도 돼?\", \"이거 마무리해도 될까?\").",
+    "parameters": {
+     "type": "object",
+     "required": [
+      "issue"
+     ],
+     "properties": {
+      "issue": {
+       "type": "string",
+       "description": "이슈 제목의 낱말이나 번호"
+      }
+     }
+    },
+    "does": "번호가 같거나 제목에 issue가 들어 있는 닫히지 않은 이슈 가운데 가장 최근에 바뀐 것. data에 { 제목, 빠진것: [], 있는것: [] }. 보는 것 네 가지: 요약(20자 이상), 원인(요약이나 다음 할 일에 \"원인\"), 고객 답변(요약이나 다음 할 일에 \"회신\" 또는 \"답변\"), 남은 일 없음(다음 할 일이 비어 있으면 있는것).\nsummary: 다 있으면 \"닫아도 돼 보여\", 아니면 \"빠진 것 n개\"와 이름들. 여럿이면 몇 개 더 있는지도(\"1개 더\"). 닫힌 것만 맞으면 ok: true와 \"이미 닫힌 이슈\", 아무것도 없으면 ok: false."
+   }
+  ]
+ },
+ "rules": [
+  "상태를 바꾸지 않는다. 닫는 것은 팀 화면에서 사람이 한다.",
+  "글자로만 보는 것이라 사람이 한 번 더 확인하라고 summary에 적는다. AI를 부르지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "빠진 것을 알려 준다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "k1",
+      "title": "장비 재부팅",
+      "customer": "고객A",
+      "status": "open",
+      "severity": "low",
+      "summary": "밤에 재부팅",
+      "nextAction": "로그 받기",
+      "createdAt": "2026-12-01T09:00",
+      "updatedAt": "2026-12-01T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_ready",
+     "args": {
+      "issue": "재부팅"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "빠진 것 4개",
+       "원인",
+       "고객 답변",
+       "확인"
+      ],
+      "aiCalls": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "다 적혀 있으면 닫아도 된다고 한다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "k2",
+      "title": "샘플 지연",
+      "customer": "고객A",
+      "status": "waiting",
+      "severity": "low",
+      "summary": "원인은 운송 지연. 12월 23일 고객에게 새 일정을 회신함",
+      "nextAction": "",
+      "createdAt": "2026-12-01T09:00",
+      "updatedAt": "2026-12-01T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_ready",
+     "args": {
+      "issue": "k2"
+     },
+     "expect": {
+      "ok": true,
+      "text": "닫아도 돼 보여",
+      "notText": "빠진 것"
+     }
+    }
+   ]
+  },
+  {
+   "name": "이미 닫힌 것과 없는 것을 구별한다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "k3",
+      "title": "지난 일",
+      "customer": "고객A",
+      "status": "closed",
+      "severity": "low",
+      "summary": "s",
+      "nextAction": "",
+      "createdAt": "2026-12-01T09:00",
+      "updatedAt": "2026-12-01T09:00",
+      "closedAt": "2026-12-02T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_ready",
+     "args": {
+      "issue": "지난"
+     },
+     "expect": {
+      "ok": true,
+      "text": "이미 닫"
+     }
+    },
+    {
+     "tool": "issue_ready",
+     "args": {
+      "issue": "없는 것"
+     },
+     "expect": {
+      "ok": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "여럿이면 최근 것을 보고 더 있다고 알린다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "p0",
+      "title": "포장 하나",
+      "customer": "고객A",
+      "status": "open",
+      "severity": "low",
+      "summary": "s",
+      "nextAction": "",
+      "createdAt": "2026-12-01T09:00",
+      "updatedAt": "2026-12-01T09:00"
+     },
+     {
+      "id": "p1",
+      "title": "포장 둘째",
+      "customer": "고객A",
+      "status": "open",
+      "severity": "low",
+      "summary": "s",
+      "nextAction": "",
+      "createdAt": "2026-12-01T09:00",
+      "updatedAt": "2026-12-11T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_ready",
+     "args": {
+      "issue": "포장"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "포장 둘째",
+       "1개 더",
+       "빠진 것 3개"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

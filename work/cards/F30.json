@@ -1,0 +1,242 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F30",
+ "title": "이슈 이야기 한 장",
+ "feature": "issue-story",
+ "size": "M",
+ "order": 30,
+ "why": "오래된 이슈는 처음부터 무슨 일이 있었는지 다시 찾는 데 시간이 든다.",
+ "result": "\"재부팅 이슈 처음부터 정리해 줘\"라고 하면 이슈, 관련 자료, 할 일을 날짜순으로 모아 답한다.",
+ "make": {
+  "about": "이슈 하나에 얽힌 자료와 할 일을 날짜순으로 모아 줘.",
+  "on": true,
+  "needs": [
+   "team",
+   "feed"
+  ],
+  "tools": [
+   {
+    "name": "issue_story",
+    "label": "이슈 흐름 모으기",
+    "risk": "read",
+    "description": "이슈 하나가 처음부터 지금까지 어떻게 흘러왔는지 날짜순으로 모은다(\"재부팅 이슈 처음부터 정리해 줘\", \"이 이슈 어디까지 됐어?\"). 이슈 목록만 필요하면 team_issues를 쓴다.",
+    "parameters": {
+     "type": "object",
+     "required": [
+      "issue"
+     ],
+     "properties": {
+      "issue": {
+       "type": "string",
+       "description": "이슈 제목의 낱말이나 번호"
+      }
+     }
+    },
+    "does": "번호가 같거나 제목에 issue가 들어 있는 팀 이슈 가운데 가장 최근에 바뀐 것 하나(번호가 같은 것이 먼저). 관련 자료는 제목이나 본문에 이슈 제목의 낱말(두 글자 이상)이 두 개 이상 들어 있는 것(낱말이 하나뿐인 제목이면 하나) 10개까지, 할 일은 제목에 같은 규칙.\ndata에 { 이슈: { 제목, 고객, 상태, 요약, 다음 }, 흐름: [{ 때, 곳, 글 }] }. 흐름은 이슈 등록과 닫힘, 자료(제목과 앞 150자를 ctx.quote로), 할 일을 오래된 것부터.\nsummary에 제목과 흐름이 몇 개인지. 맞는 이슈가 여럿이면 몇 개 더 있는지도. 없으면 ok: false로 제목의 낱말을 다시 물어보라고 한다."
+   }
+  ]
+ },
+ "rules": [
+  "AI를 부르지 않는다. 정리는 대화하는 AI가 한다.",
+  "원인이나 결론을 짐작해서 적지 않는다.",
+  "자료의 때는 meta.date, 없으면 createdAt. 글은 ctx.days.label 모양으로 적는다."
+ ],
+ "tests": [
+  {
+   "name": "이슈, 자료, 할 일을 날짜순으로 모은다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "k1",
+      "title": "장비 야간 재부팅",
+      "customer": "고객A",
+      "status": "open",
+      "severity": "high",
+      "summary": "밤마다 재부팅",
+      "nextAction": "로그 확인",
+      "createdAt": "2026-12-20T09:00",
+      "updatedAt": "2026-12-21T09:00"
+     }
+    ],
+    "feeds": [
+     {
+      "title": "재부팅 로그",
+      "text": "야간 11시에 재부팅된 장비 로그입니다",
+      "kind": "mail",
+      "meta": {
+       "from": "고객A",
+       "date": "2026-12-22T09:00"
+      },
+      "at": "2026-12-22T09:00"
+     },
+     {
+      "title": "식단",
+      "text": "야간 식당 안내",
+      "kind": "mail",
+      "meta": {
+       "from": "총무",
+       "date": "2026-12-22T10:00"
+      },
+      "at": "2026-12-22T10:00"
+     }
+    ],
+    "todos": [
+     {
+      "title": "장비 재부팅 원인 회신"
+     },
+     {
+      "title": "장보기"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_story",
+     "args": {
+      "issue": "재부팅"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "장비 야간 재부팅",
+       "로그 확인",
+       "12월 20일",
+       "재부팅 로그",
+       "장비 재부팅 원인 회신",
+       "3개"
+      ],
+      "notText": [
+       "식당",
+       "장보기"
+      ],
+      "aiCalls": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "여럿이면 최근에 바뀐 것을 고르고 더 있다고 알린다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "a",
+      "title": "샘플 지연",
+      "customer": "고객A",
+      "status": "closed",
+      "severity": "low",
+      "summary": "예전 것",
+      "createdAt": "2026-11-01T09:00",
+      "updatedAt": "2026-11-05T09:00",
+      "closedAt": "2026-11-05T09:00"
+     },
+     {
+      "id": "b",
+      "title": "샘플 파손",
+      "customer": "고객B",
+      "status": "open",
+      "severity": "mid",
+      "summary": "새것",
+      "createdAt": "2026-12-10T09:00",
+      "updatedAt": "2026-12-20T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_story",
+     "args": {
+      "issue": "샘플"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "샘플 파손",
+       "1개 더"
+      ],
+      "notText": "예전 것"
+     }
+    },
+    {
+     "tool": "issue_story",
+     "args": {
+      "issue": "a"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "샘플 지연",
+       "닫",
+       "11월 5일"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "없으면 다시 물어보게 한다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": []
+   },
+   "do": [
+    {
+     "tool": "issue_story",
+     "args": {
+      "issue": "없는 것"
+     },
+     "expect": {
+      "ok": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "제목이 한 낱말이어도 관련 자료를 찾는다",
+   "given": {
+    "now": "2026-12-24T10:00",
+    "issues": [
+     {
+      "id": "z",
+      "title": "누유",
+      "customer": "고객C",
+      "status": "open",
+      "severity": "mid",
+      "summary": "s",
+      "createdAt": "2026-12-10T09:00",
+      "updatedAt": "2026-12-10T09:00"
+     }
+    ],
+    "feeds": [
+     {
+      "title": "사진",
+      "text": "누유 사진입니다",
+      "kind": "mail",
+      "meta": {
+       "from": "고객C",
+       "date": "2026-12-11T09:00"
+      },
+      "at": "2026-12-11T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "tool": "issue_story",
+     "args": {
+      "issue": "누유"
+     },
+     "expect": {
+      "ok": true,
+      "text": [
+       "누유 사진입니다",
+       "2개"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

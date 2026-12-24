@@ -1,0 +1,225 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F35",
+ "title": "오늘의 영어 표현",
+ "feature": "daily-phrase",
+ "size": "M",
+ "order": 35,
+ "why": "고객 영문 메일에 좋은 표현이 많지만 지나치고 만다.",
+ "result": "최근에 받은 영문 메일에서 업무에 쓸 만한 표현을 하루 하나 골라 뜻과 함께 보여준다. 원하는 사람만 켠다.",
+ "make": {
+  "about": "받은 영문 메일에서 쓸 만한 표현을 하루 하나 알려줘.",
+  "on": false,
+  "needs": [
+   "feed"
+  ],
+  "box": {
+   "said": "{ id: 표현(소문자) }"
+  },
+  "rules": [
+   {
+    "id": "pick",
+    "when": {
+     "at": "13:10",
+     "days": "weekday"
+    },
+    "ai": true,
+    "does": "최근 3일 안에 온 kind mail 가운데 본문 앞 500자의 글자(한글과 영문만 센다)에서 영문이 절반을 넘는 것을 최신부터 3통. 없으면 null. ctx.ai.json으로 { phrase, meaning, example }을 받는다(이미 알려준 표현은 빼 달라고 ask에 적는다). phrase가 그 메일들 본문에 실제로 있고(대소문자 무시) said에 없으면 said에 적고 알림: text에 표현, card는 title 오늘의 영어 표현, text 표현과 뜻, items에 예문, copy 예문. 아니면 null."
+   }
+  ]
+ },
+ "rules": [
+  "AI는 하루 한 번만 부른다. 실패하면 조용히 넘긴다.",
+  "고객 이름, 숫자, 회사 이름이 든 문장은 예문에 넣지 말라고 ask에 적는다.",
+  "메일 글은 materials에 넣는다."
+ ],
+ "tests": [
+  {
+   "name": "영문 메일에서 하나 골라 준다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "ai": [
+     {
+      "phrase": "at your earliest convenience",
+      "meaning": "편하신 가장 빠른 때에",
+      "example": "Please reply at your earliest convenience."
+     }
+    ],
+    "feeds": [
+     {
+      "title": "Schedule",
+      "text": "Hello, please share the plan At your earliest convenience. Thanks.",
+      "kind": "mail",
+      "meta": {
+       "from": "Customer A",
+       "date": "2026-12-23T09:00"
+      },
+      "at": "2026-12-23T09:00"
+     },
+     {
+      "title": "식단",
+      "text": "이번 주 식단입니다",
+      "kind": "mail",
+      "meta": {
+       "from": "총무",
+       "date": "2026-12-23T10:00"
+      },
+      "at": "2026-12-23T10:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T13:20",
+     "expect": {
+      "spoken": true,
+      "text": [
+       "at your earliest convenience",
+       "가장 빠른 때"
+      ],
+      "title": "오늘의 영어 표현",
+      "items": 1,
+      "copy": "Please reply",
+      "aiCalls": 1,
+      "aiAsk": [
+       "<자료",
+       "share the plan"
+      ],
+      "aiNotAsk": "식단"
+     }
+    }
+   ]
+  },
+  {
+   "name": "메일에 없는 표현을 지어내면 보여주지 않는다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "ai": [
+     {
+      "phrase": "made up words",
+      "meaning": "없는 말",
+      "example": "x"
+     }
+    ],
+    "feeds": [
+     {
+      "title": "Hi",
+      "text": "Please find the attached file for your review.",
+      "kind": "mail",
+      "meta": {
+       "from": "C",
+       "date": "2026-12-23T09:00"
+      },
+      "at": "2026-12-23T09:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T13:20",
+     "expect": {
+      "silent": true,
+      "aiCalls": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "같은 표현은 다시 알리지 않는다",
+   "given": {
+    "now": "2026-12-22T09:00",
+    "ai": [
+     {
+      "phrase": "for your review",
+      "meaning": "검토하시도록",
+      "example": "Here is the file for your review."
+     },
+     {
+      "phrase": "For your review",
+      "meaning": "검토하시도록",
+      "example": "x"
+     }
+    ],
+    "feeds": [
+     {
+      "title": "Hi",
+      "text": "Please find the attached file For Your Review.",
+      "kind": "mail",
+      "meta": {
+       "from": "C",
+       "date": "2026-12-22T08:00"
+      },
+      "at": "2026-12-22T08:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-22T13:20",
+     "expect": {
+      "spoken": true
+     }
+    },
+    {
+     "at": "2026-12-23T13:20",
+     "expect": {
+      "silent": true,
+      "aiCalls": 2,
+      "aiAsk": "for your review"
+     }
+    }
+   ]
+  },
+  {
+   "name": "영문 메일이 없거나 AI가 막히면 조용하다",
+   "given": {
+    "now": "2026-12-24T09:00",
+    "ai": [
+     {
+      "error": "붐벼"
+     }
+    ],
+    "feeds": [
+     {
+      "title": "공지",
+      "text": "한글 메일입니다 ABC",
+      "kind": "mail",
+      "meta": {
+       "from": "총무",
+       "date": "2026-12-24T08:00"
+      },
+      "at": "2026-12-24T08:00"
+     }
+    ]
+   },
+   "do": [
+    {
+     "at": "2026-12-24T13:20",
+     "expect": {
+      "silent": true,
+      "aiCalls": 0
+     }
+    },
+    {
+     "feed": {
+      "title": "Hello",
+      "text": "Please check the result again.",
+      "kind": "mail",
+      "meta": {
+       "from": "C",
+       "date": "2026-12-24T14:00"
+      }
+     }
+    },
+    {
+     "at": "2026-12-25T13:20",
+     "expect": {
+      "silent": true,
+      "aiCalls": 1
+     }
+    }
+   ]
+  }
+ ]
+}

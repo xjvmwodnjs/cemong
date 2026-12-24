@@ -30,7 +30,7 @@
 - npm 패키지, 프레임워크, 빌드 도구, 외부 URL 추가
 - OpenCode 로그인 파일(`auth.json` 등)이나 키를 읽거나 옮기기, 사용자의 OpenCode 설정 파일 고치기
 - `opencode/settings.js`에서 OpenCode 기본 도구(명령 실행, 파일 수정, 웹) 켜기, `allowedProviders` 검사 건너뛰기
-- `agent/gate.js`의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
+- `agent/gate.js`와 `agent/known.js`(조회 도구에 넘기는 값의 출처 판단)의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
 - 사용자 몰래 모으는 기능(화면 녹화, 키 기록, 활동 시간, 사람별 실적). 메신저 수집은 팀 정책(`locked.sync.chat`)이 허용했을 때만 켜지는 지금 방식을 바꾸지 않는다
 - 존재를 확인하지 않은 사내 API 주소나 필드 이름을 지어내기. 모르면 사용자에게 문서를 달라고 한다
 - 승인 카드에 보여준 대상과 다른 대상에 실행하기 (`preview`의 `bind`와 `ctx.approved`를 쓴다)

@@ -1,0 +1,327 @@
+{
+ "kind": "feature",
+ "needs": [],
+ "id": "F29",
+ "title": "자주 쓰는 답",
+ "feature": "replies",
+ "size": "M",
+ "order": 29,
+ "why": "비슷한 문의에 매번 처음부터 답을 쓴다.",
+ "result": "한 번 쓴 답을 저장해 두면, 비슷한 메일이 왔을 때 꺼내서 바로 복사할 수 있게 보여준다.",
+ "make": {
+  "about": "자주 쓰는 답을 저장해 두면 비슷한 메일이 왔을 때 꺼내 줘.",
+  "on": true,
+  "needs": [
+   "feed"
+  ],
+  "box": {
+   "replies": "{ id, title, text, words: [낱말] }"
+  },
+  "tools": [
+   {
+    "name": "reply_save",
+    "label": "자주 쓰는 답 저장",
+    "risk": "personal",
+    "confirmAfterReading": true,
+    "description": "다음에도 쓸 답장을 저장한다(\"이 답장 저장해 두고 비슷한 거 오면 꺼내 줘\"). words에는 그런 메일에 들어 있을 낱말을 적는다.",
+    "parameters": {
+     "type": "object",
+     "required": [
+      "title",
+      "text",
+      "words"
+     ],
+     "properties": {
+      "title": {
+       "type": "string",
+       "description": "짧은 이름. 예: 샘플 일정 안내"
+      },
+      "text": {
+       "type": "string",
+       "description": "저장할 답장 글 전체"
+      },
+      "words": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "이런 메일을 알아볼 낱말 2~5개. 예: 샘플, 입고일"
+      }
+     }
+    },
+    "does": "상자 replies에 적고 다시 읽어 확인한다. 같은 title이 있으면 새로 만들지 않고 고친다. words는 두 글자 이상만 5개까지 남기고, 남은 것이 2개보다 적으면 ok: false로 낱말을 더 달라고 한다. 이미 30개면 ok: false로 안 쓰는 것을 지우자고 한다. summary에 제목."
+   },
+   {
+    "name": "reply_find",
+    "label": "자주 쓰는 답 찾기",
+    "risk": "read",
+    "description": "저장해 둔 답장을 찾는다(\"지난번 샘플 일정 답장 어떻게 썼지?\").",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "query": {
+       "type": "string",
+       "description": "제목이나 글의 낱말. 비우면 전부"
+      }
+     }
+    },
+    "does": "제목, 글, 낱말 가운데 query가 들어 있는 것을 최근 고친 순서로 3개까지 { 제목, 글 }로. 없으면 ok: true와 \"저장한 답이 없어\"."
+   }
+  ],
+  "rules": [
+   {
+    "id": "arrived",
+    "when": {
+     "event": "feed_added"
+    },
+    "does": "들어온 것이 kind mail이고, 제목과 본문 앞 1000자에 저장한 답의 words가 두 개 이상 들어 있으면 가장 많이 맞는 것 하나로 알림: text에 답의 제목, card는 title 답의 제목, text 답 글(앞 1000자), copy 답 글 전체, note 고객 이름과 날짜를 확인하라는 말. 없으면 null."
+   }
+  ],
+  "cards": [
+   {
+    "id": "list",
+    "order": 80,
+    "does": "저장한 답이 있으면 최근 고친 순서로 목록. text 제목, sub 낱말들, 버튼 보기(show)와 지우기(remove). 없으면 null."
+   }
+  ],
+  "actions": {
+   "show": "value의 답을 card로(title, text, copy). 없어졌으면 그렇게 말한다.",
+   "remove": "지우고 남은 목록을 card로. 남은 것이 없으면 text만."
+  }
+ },
+ "rules": [
+  "대소문자는 무시하고 찾는다.",
+  "메일 글은 AI에게 보내지 않는다. AI를 부르지 않는다.",
+  "고객에게 갈 글이므로 저장한 글을 고치거나 CE몽 말투를 섞지 않는다."
+ ],
+ "tests": [
+  {
+   "name": "저장하고, 비슷한 메일이 오면 꺼내 준다",
+   "given": {
+    "now": "2026-12-24T10:00"
+   },
+   "do": [
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "샘플 일정 안내",
+      "text": "안녕하세요. 샘플은 [날짜]에 입고됩니다.",
+      "words": [
+       "샘플",
+       "입고일",
+       "일정"
+      ]
+     },
+     "expect": {
+      "ok": true,
+      "text": "샘플 일정 안내"
+     }
+    },
+    {
+     "feed": {
+      "title": "문의",
+      "text": "샘플 입고일을 알려 주세요",
+      "kind": "mail",
+      "meta": {
+       "from": "고객A"
+      }
+     },
+     "expect": {
+      "spoken": true,
+      "title": "샘플 일정 안내",
+      "copy": "[날짜]에 입고됩니다",
+      "aiCalls": 0
+     }
+    },
+    {
+     "feed": {
+      "title": "샘플 사진",
+      "text": "첨부합니다",
+      "kind": "mail",
+      "meta": {
+       "from": "고객B"
+      }
+     },
+     "expect": {
+      "silent": true
+     }
+    },
+    {
+     "feed": {
+      "title": "메모",
+      "text": "샘플 입고일 일정",
+      "kind": "text"
+     },
+     "expect": {
+      "silent": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "같은 이름은 고치고, 메일을 읽은 뒤에는 확인받는다",
+   "given": {
+    "now": "2026-12-24T10:00"
+   },
+   "do": [
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "안내",
+      "text": "처음 글",
+      "words": [
+       "가나",
+       "다라"
+      ]
+     },
+     "expect": {
+      "ok": true,
+      "approvals": 0
+     }
+    },
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "안내",
+      "text": "고친 글",
+      "words": [
+       "가나",
+       "다라"
+      ]
+     },
+     "afterReading": true,
+     "expect": {
+      "ok": true,
+      "approvals": 1
+     }
+    },
+    {
+     "card": "list",
+     "expect": {
+      "items": 1,
+      "text": [
+       "안내",
+       "가나"
+      ]
+     }
+    },
+    {
+     "press": "보기",
+     "item": 0,
+     "expect": {
+      "ok": true,
+      "copy": "고친 글"
+     }
+    }
+   ]
+  },
+  {
+   "name": "낱말이 모자라면 다시 묻고, 없으면 조용하다",
+   "given": {
+    "now": "2026-12-24T10:00"
+   },
+   "do": [
+    {
+     "card": "list",
+     "expect": {
+      "card": false
+     }
+    },
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "안내",
+      "text": "글",
+      "words": [
+       "가",
+       "나다"
+      ]
+     },
+     "expect": {
+      "ok": false
+     }
+    },
+    {
+     "tool": "reply_find",
+     "args": {
+      "query": "안내"
+     },
+     "expect": {
+      "ok": true,
+      "text": "저장한 답이 없어"
+     }
+    }
+   ]
+  },
+  {
+   "name": "지우면 목록에서 사라지고, 다시 눌러도 괜찮다",
+   "given": {
+    "now": "2026-12-24T10:00"
+   },
+   "do": [
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "택배 안내",
+      "text": "택배 글",
+      "words": [
+       "택배",
+       "송장"
+      ]
+     },
+     "expect": {
+      "ok": true
+     }
+    },
+    {
+     "tool": "reply_save",
+     "args": {
+      "title": "점검 안내",
+      "text": "점검 글",
+      "words": [
+       "점검",
+       "시간"
+      ]
+     },
+     "expect": {
+      "ok": true
+     }
+    },
+    {
+     "tool": "reply_find",
+     "args": {
+      "query": "송장"
+     },
+     "expect": {
+      "ok": true,
+      "text": "택배 글",
+      "notText": "점검 글"
+     }
+    },
+    {
+     "card": "list",
+     "expect": {
+      "items": 2
+     }
+    },
+    {
+     "press": "지우기",
+     "item": "택배 안내",
+     "expect": {
+      "ok": true,
+      "items": 1,
+      "notText": "택배"
+     }
+    },
+    {
+     "press": "show",
+     "value": "없는번호",
+     "expect": {
+      "ok": true,
+      "text": "없"
+     }
+    }
+   ]
+  }
+ ]
+}
