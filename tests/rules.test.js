@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
-const { execFileSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { root, source, json } = require('../scripts/specs-source');
 const { catalogs } = require('../scripts/specs-runtime');
@@ -78,10 +78,19 @@ const coverage = {
 };
 
 // 팀 저장소 시험은 실제 소스와 같은 폴더에 잠깐 가짜 공유 폴더를 만든다.
-const repoFiles = execFileSync('git', [
-  'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(exclude,glob)tests/.team-*/**'
-], { cwd: root, encoding: 'utf8' })
-  .split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));
+// 전달받은 키트에는 git이 없을 수 있다. 그때는 만들어진 것과 각자 채우는 파일을 뺀 폴더를 훑는다.
+const generated = /^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local)\/|^(?:policy|connections)\.json$|^landing-report\.|^tests\/\.team-/;
+function repoList() {
+  const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  if (git.status === 0 && git.stdout && fs.existsSync(path.join(root, '.git'))) return git.stdout.split('\0').filter((file) => file && fs.existsSync(path.join(root, file)));
+  const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+    const file = dir + entry.name + (entry.isDirectory() ? '/' : '');
+    if (generated.test(file)) return [];
+    return entry.isDirectory() ? walk(file) : [file];
+  });
+  return walk('');
+}
+const repoFiles = repoList().filter((file) => !generated.test(file));
 const sourceFiles = [...new Set(repoFiles)].filter((file) => /\.(?:[cm]?[jt]sx?|css|html|ps1|psm1|cmd|bat|sh|json|svg)$/i.test(file));
 const jsFiles = sourceFiles.filter((file) => /\.[cm]?[jt]sx?$/.test(file));
 const codeOnly = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*/gm, '');

@@ -19,6 +19,7 @@ const {
   buildManifest,
   buildApp,
   buildKit,
+  KIT_MANIFEST,
   signExecutable
 } = require('../scripts/package');
 
@@ -276,6 +277,8 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   // 최소 가짜 레포 구성
   fs.mkdirSync(path.join(fakeRoot, 'app', 'main', 'store'), { recursive: true });
   fs.mkdirSync(path.join(fakeRoot, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(fakeRoot, 'specs'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '../app/assets/characters/sprout'), path.join(fakeRoot, 'app/assets/characters/sprout'), { recursive: true });
   fs.mkdirSync(path.join(fakeRoot, 'tests'), { recursive: true });
   fs.mkdirSync(path.join(fakeRoot, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(fakeRoot, 'package.json'), JSON.stringify({ name: 'cemong', productName: 'CEmong', version: '0.3.9', main: 'app/main/main.js' }));
@@ -286,8 +289,8 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   fs.writeFileSync(path.join(fakeRoot, 'docs', 'DEPLOY.md'), '# deploy');
   fs.writeFileSync(path.join(fakeRoot, '.gitignore'), 'node_modules/\npolicy.json\n');
   for (const f of [
-    'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
+    'README.md', 'landing.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd', 'soak.cmd'
   ]) {
     fs.writeFileSync(path.join(fakeRoot, f), `@rem ${f}\r\n`);
@@ -310,6 +313,7 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
     }
   });
   assert.equal(signedOut, outApp);
+  assert.ok(fs.existsSync(path.join(outApp, 'resources/app/app/assets/characters/sprout/idle.webp')), '배포본에 캐릭터 그림이 들어 있다');
   assert.equal(fs.existsSync(path.join(outApp, 'locales', 'ko.pak')), true);
   assert.equal(fs.existsSync(path.join(outApp, 'locales', 'fr.pak')), false);
   const manifest = JSON.parse(fs.readFileSync(path.join(outApp, 'manifest.json'), 'utf8'));
@@ -342,6 +346,8 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   const kit1 = path.join(tmp, 'dist-kit-1');
   buildKit({ root: fakeRoot, runtime: fakeRuntime, outDir: kit1 });
   assert.equal(fs.existsSync(path.join(kit1, 'rollback.cmd')), true);
+  const kitManifest = JSON.parse(fs.readFileSync(path.join(kit1, KIT_MANIFEST), 'utf8'));
+  for (const file of ['landing.cmd', 'package-lock.json', '.gitattributes', 'AGENTS.md', 'runtime/electron.exe', 'app/assets/characters/sprout/idle.webp']) assert.ok(kitManifest.files[file], file);
   assert.equal(fs.existsSync(path.join(kit1, 'soak.cmd')), true);
   assert.equal(fs.existsSync(path.join(kit1, 'docs', 'DEPLOY.md')), true);
   assert.equal(fs.existsSync(path.join(kit1, 'eval')), false);

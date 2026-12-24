@@ -16,6 +16,7 @@ const MANIFEST_EXCLUDES = Object.freeze(new Set([
   'connections.json',
   'doctor-report.txt'
 ]));
+const KIT_MANIFEST = 'kit-manifest.json'; // landing.cmd가 받은 파일이 온전한지 볼 때 쓴다
 
 const keepRuntime = (src) => !(path.basename(path.dirname(src)) === 'locales' && !LOCALES.has(path.basename(src)));
 const copy = (from, to, filter) => fs.cpSync(from, to, { recursive: true, filter });
@@ -108,7 +109,7 @@ function buildApp({
   fs.renameSync(path.join(out, 'electron.exe'), exePath);
   fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
   const dest = path.join(out, 'resources', 'app');
-  copy(path.join(root, 'app'), path.join(dest, 'app'), (s) => !s.includes(`${path.sep}assets${path.sep}character`));
+  copy(path.join(root, 'app'), path.join(dest, 'app'));
   fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, main: pkg.main }, null, 2));
 
   const policy = path.join(root, 'policy.json');
@@ -145,12 +146,14 @@ function buildApp({
 function buildKit({
   root = path.join(__dirname, '..'),
   runtime = findRuntime(root),
-  outDir
+  outDir,
+  now = () => new Date()
 } = {}) {
   if (!runtime) throw new Error('실행기를 찾을 수 없어: runtime/electron.exe');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const out = outDir || path.join(root, 'dist', 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
-  for (const d of ['app', 'docs', 'tests', 'scripts']) {
+  for (const d of ['app', 'docs', 'specs', 'tests', 'scripts']) {
     copy(path.join(root, d), path.join(out, d));
   }
   // eval/ 폴더는 다른 작업이 만드는 중일 수 있어 있을 때만 포함한다.
@@ -160,8 +163,8 @@ function buildKit({
   if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'), (src) => !evalPrivate.has(path.normalize(src)));
 
   const kitFiles = [
-    'package.json', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
+    'README.md', 'landing.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd'
   ];
   for (const f of kitFiles) {
@@ -178,6 +181,8 @@ function buildKit({
   fs.writeFileSync(path.join(out, '.gitignore'), `${ignore.join('\n')}\nruntime/\n`);
   fs.copyFileSync(path.join(root, 'docs', 'GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
+  const manifest = buildManifest(out, { name: `${pkg.productName || pkg.name}_DevKit`, version: pkg.version, dbSchemaVersion: readDbSchemaVersion(root), now });
+  fs.writeFileSync(path.join(out, KIT_MANIFEST), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
   return out;
 }
 
@@ -192,6 +197,7 @@ if (require.main === module) {
 
 module.exports = {
   MANIFEST_EXCLUDES,
+  KIT_MANIFEST,
   readDbSchemaVersion,
   collectFiles,
   buildManifest,
