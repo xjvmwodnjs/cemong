@@ -59,7 +59,7 @@ test('도구의 인자를 보고 목록과 한 건 읽기를 나누고, 날짜 �
   assert.deepEqual(how.args, { fromDate: '{sinceYmdHms}', toDate: '{nowYmd}', pageSize: 10 });
   assert.deepEqual(how.page, { arg: 'pageNo', start: 1, step: 1 });
   assert.equal(how.one.tool.name, 'getMail');
-  const { rule, missing } = buildRule({ id: 'mail', label: '받은 메일', kind: 'mail', prefix: 'api_mail_', how, listValue: { list: [{ mailId: '1', subject: '가', regDt: '20261224090000' }] }, oneValue: { data: { mailId: '1', content: '본문' } } });
+  const { rule, missing } = buildRule({ id: 'mail', label: '받은 메일', kind: 'mail', nameOf: (t) => `api_mail_${t.name}`, how, listValue: { list: [{ mailId: '1', subject: '가', regDt: '20261224090000' }] }, oneValue: { data: { mailId: '1', content: '본문' } } });
   assert.deepEqual(missing, []);
   assert.deepEqual(rule.detail, { from: 'api_mail_getMail', args: { mailId: '{id}' }, map: { text: 'data.content' } });
   assert.equal(readRule(rule).items, 'list');

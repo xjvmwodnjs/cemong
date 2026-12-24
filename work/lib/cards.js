@@ -3,12 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { checkScenario } = require('./scenario');
+const { fieldAt } = require('../../scripts/align/fields');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DIR = path.join(ROOT, 'work', 'cards');
 const STATE = path.join(ROOT, 'work', 'state.json');
 const KINDS = { feature: '기능', connect: '사내 연결', improve: '다듬기' };
-const FIELDS = ['id', 'title', 'kind', 'feature', 'size', 'order', 'needs', 'human', 'why', 'result', 'files', 'read', 'steps', 'make', 'commands', 'rules', 'tests', 'verify', 'more'];
+const FIELDS = ['id', 'title', 'kind', 'feature', 'size', 'order', 'needs', 'human', 'align', 'why', 'result', 'files', 'read', 'steps', 'make', 'commands', 'rules', 'tests', 'verify', 'more'];
 
 function checkCardFile(c, name) {
   const bad = [];
@@ -18,6 +19,12 @@ function checkCardFile(c, name) {
   for (const k of ['title', 'why', 'result']) if (!c[k]) bad.push(`${k}가 비어 있어.`);
   if (!Object.hasOwn(KINDS, c.kind)) bad.push(`kind는 ${Object.keys(KINDS).join(', ')} 중 하나야.`);
   for (const k of ['needs', 'human', 'files', 'read', 'steps', 'rules', 'verify', 'more']) list(k);
+  // align은 human과 짝이다. 맞춤표의 어느 칸이 그 질문의 답인지 '사내 AI/모델'처럼 적는다(여럿이면 +로 잇고, 없으면 빈 글).
+  if (c.align !== undefined) {
+    list('align');
+    if (c.align.length !== (c.human || []).length) bad.push('align은 human과 개수가 같아야 해.');
+    for (const place of c.align.flatMap((x) => String(x).split('+').map((y) => y.trim()).filter(Boolean))) if (!fieldAt(place)) bad.push(`맞춤표에 없는 칸: ${place}`);
+  }
   if (!c.files?.length && !c.feature) bad.push('files에 고칠 수 있는 파일을 적어 줘.');
   if (c.feature && !/^[a-z][a-z0-9-]{1,30}$/.test(c.feature)) bad.push('feature는 영문 소문자 폴더 이름이야.');
   if (c.make && !c.make.about) bad.push('make.about에 설정 화면에 보일 설명을 적어 줘.');

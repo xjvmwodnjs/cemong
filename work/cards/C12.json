@@ -10,11 +10,13 @@
   "어디까지 읽어도 되는지 보안 담당의 답은? (나와의 대화만 / 내가 고른 방만. 누가, 언제)",
   "대화방 사람들에게 알렸는지, 알릴 방법은?"
  ],
+ "align": ["연결 메신저/주소+연결 메신저/방식+연결 메신저/API 문서", "확인받은 것/메신저 읽기", ""],
  "why": "메신저로 온 부탁이 가장 잘 묻힌다. 다만 다른 사람의 말이 들어 있어 먼저 허락을 받아야 한다.",
  "result": "허락받은 방의 새 메시지만 자료로 들어오고, 부탁받은 일이 후보로 뜬다.",
  "files": ["connections.json","policy.json"],
  "read": ["docs/INTEGRATIONS.md의 \"자동으로 가져오기\"","docs/PRIVACY.md"],
  "steps": [
+  "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
   "connections.json에 id가 chat인 항목을 만든다. 허락받은 방만 읽도록 방 번호를 query에 고정한다.",
   "sync에 kind가 chat인 항목을 만든다.",
   "보안 담당의 답이 있을 때만 policy.json의 locked.sync.chat을 true로 적는다. 이 값이 없으면 앱이 메신저 수집을 켜 주지 않는다.",

@@ -6,11 +6,13 @@
  "size": "S",
  "order": 118,
  "human": ["사내 LLM API 주소와 모델 이름은?","팀이 함께 쓰는 분당 횟수는?","개인 OpenCode 대신 이 API를 써도 되는 때는?"],
+ "align": ["사내 AI/예비 API 주소+사내 AI/예비 모델", "", ""],
  "why": "OpenCode가 멈춘 날에도 대화가 끊기지 않게 예비 길을 둔다.",
  "result": "설정에서 연결 방식을 \"사내 API\"로 바꾸면 대화가 된다. 평소에는 쓰지 않는다.",
  "files": ["policy.json"],
  "read": ["docs/OPENCODE_SETUP.md","docs/LANDING.md 4절"],
  "steps": [
+  "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
   "policy.json의 defaults.llm.baseUrl과 defaults.llm.model을 적고, locked.llm.baseUrl에도 같은 주소를 적는다.",
   "사람에게 부탁한다: 설정에서 연결 방식을 사내 API로 바꾸고 키를 넣어 대화한 뒤 다시 OpenCode로 돌려놓는다."
  ],

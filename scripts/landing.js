@@ -11,6 +11,7 @@ const { kitGate, pcGate } = require('./landing/pc');
 const { filesGate, loadLanding, exportPolicy, writePolicy } = require('./landing/files');
 const { connectionsGate } = require('./landing/network');
 const { teamGate } = require('./landing/team');
+const { readSheet } = require('./align/sheet');
 
 const ROOT = path.resolve(__dirname, '..');
 const PASS_RATE = 0.8; // docs/EVAL.md의 기준(35문항 중 28개)
@@ -24,16 +25,16 @@ const HELP = `사내 착륙 점검
   landing.cmd --export-policy  지금 이 PC의 설정으로 팀용 policy.json 만들기
 결과는 landing-report.md와 landing-report.json에 저장돼요.`;
 
-// 기계가 볼 수 없어 사람이 확인하고 이름을 남길 일
+// 기계가 볼 수 없어 사람이 확인하고 남길 일. 넷째 값은 맞춤표 [확인받은 것]의 칸 이름이다.
 const MANUAL = [
-  ['보안 담당', '서명 없는 실행 파일과 데이터 흐름을 검토했다', 'docs/SECURITY.md'],
-  ['AI 운영 담당', '다른 프로그램이 사내 OpenCode를 불러 써도 된다', 'docs/OPENCODE_SETUP.md'],
-  ['AI 운영 담당', '분당 호출 한도가 쓸 사람 수에 맞는다', 'policy.json의 opencode.maxCallsPerMinute'],
-  ['팀장', '무엇을 보고 저장하는지 팀원에게 알렸다', 'docs/PRIVACY.md'],
-  ['시험하는 사람', '실제 메일 파일 3개를 끌어다 놓아 요약이 나온다', 'docs/CHECKLIST.md'],
-  ['시험하는 사람', '캐릭터를 끌고, 빠른 창 단축키를 누르고, 승인·거절을 직접 눌러 봤다', 'docs/CHECKLIST.md'],
-  ['시험하는 사람', '모니터 배율 125·150%와 모니터 2대에서 제자리에 보인다', 'docs/CHECKLIST.md'],
-  ['팀장', '2~3명이 2주 먼저 써 보기로 했다', 'docs/DEPLOY.md']
+  ['보안 담당', '서명 없는 실행 파일과 데이터 흐름을 검토했다', 'docs/SECURITY.md', '실행 파일과 데이터 흐름'],
+  ['AI 운영 담당', '다른 프로그램이 사내 OpenCode를 불러 써도 된다', 'docs/OPENCODE_SETUP.md', 'OpenCode 불러 쓰기'],
+  ['AI 운영 담당', '분당 호출 한도가 쓸 사람 수에 맞는다', 'policy.json의 opencode.maxCallsPerMinute', '분당 한도'],
+  ['팀장', '무엇을 보고 저장하는지 팀원에게 알렸다', 'docs/PRIVACY.md', '팀원에게 알림'],
+  ['시험하는 사람', '실제 메일 파일 3개를 끌어다 놓아 요약이 나온다', 'docs/CHECKLIST.md', '메일 파일 시험'],
+  ['시험하는 사람', '캐릭터를 끌고, 빠른 창 단축키를 누르고, 승인·거절을 직접 눌러 봤다', 'docs/CHECKLIST.md', '캐릭터와 승인 시험'],
+  ['시험하는 사람', '모니터 배율 125·150%와 모니터 2대에서 제자리에 보인다', 'docs/CHECKLIST.md', '모니터 시험'],
+  ['팀장', '2~3명이 2주 먼저 써 보기로 했다', 'docs/DEPLOY.md', '먼저 써 볼 사람']
 ];
 
 function readArgs(argv) {
@@ -147,7 +148,12 @@ function verdict(items) {
   return { ready: true, line: '모두 정상', next: '사람이 확인할 일을 마치고 2~3명부터 시작해요.' };
 }
 
-function report({ items, facts, gates }, { version, at }) {
+// 맞춤표에 적어 둔 답. 표가 없거나 읽지 못하면 빈칸으로 둔다.
+function confirmed(dir) {
+  try { return readSheet(dir)?.values['확인받은 것'] || {}; } catch { return {}; }
+}
+
+function report({ items, facts, gates }, { version, at, answers = {} }) {
   const v = verdict(items);
   const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   const notRun = Object.keys(GATES).filter((id) => !gates.includes(id)).map((id) => GATES[id][0]);
@@ -158,11 +164,11 @@ function report({ items, facts, gates }, { version, at }) {
     `- 다음 할 일: ${v.next}`, ...(notRun.length ? [`- 이번에 안 본 관문: ${notRun.join(', ')}`] : []), '',
     '| 관문 | 항목 | 결과 | 내용 | 할 일 |', '|---|---|---|---|---|',
     ...items.map((i) => `| ${i.stage} | ${cell(i.label)} | ${TAG[i.status]} | ${cell(i.detail)} | ${cell(i.fix || '')} |`), '',
-    '## 사람이 확인할 일', '', '확인한 사람이 이름과 날짜를 적어요. 모두 채워지면 나눠줘도 좋아요.', '',
-    ...MANUAL.map(([who, what, where]) => `- [ ] **${who}** · ${what} (${where}) — 이름/날짜: `), '',
+    '## 사람이 확인할 일', '', '맞춤표(align/맞춤표.txt)의 [확인받은 것]에 맡은 일과 날짜를 적으면 여기에 옮겨져요. 모두 채워지면 나눠줘도 좋아요.', '',
+    ...MANUAL.map(([who, what, where, key]) => `- [${answers[key] ? 'x' : ' '}] **${who}** · ${what} (${where}) — 맡은 일/날짜: ${answers[key] ? cell(answers[key].text) : ''}`), '',
     '이 보고서에는 대화 내용과 비밀값이 들어 있지 않아요. 사용자 폴더 이름과 연락처 모양은 가렸어요.', ''
   ].join('\n');
-  return { md, json: { schema: 1, version, at, ready: v.ready, next: v.next, facts, gates, items, manual: MANUAL.map(([who, what, where]) => ({ who, what, where, done: false })) } };
+  return { md, json: { schema: 1, version, at, ready: v.ready, next: v.next, facts, gates, items, manual: MANUAL.map(([who, what, where, key]) => ({ who, what, where, done: Boolean(answers[key]), ...(answers[key] ? { date: answers[key].date } : {}) })) } };
 }
 
 function save({ md, json }, dirs) {
@@ -195,7 +201,7 @@ async function main(argv) {
     onItem: (i) => console.log(`  [${TAG[i.status]}] ${i.label}: ${i.detail}${i.fix ? `\n         → ${i.fix}` : ''}`)
   });
   const at = new Date().toLocaleString('sv-SE').slice(0, 16);
-  const file = save(report(result, { version, at }), [options.reportDir, options.dir, options.dataDir]);
+  const file = save(report(result, { version, at, answers: confirmed(options.dir) }), [options.reportDir, options.dir, options.dataDir]);
   const v = verdict(result.items);
   console.log(`\n결과: ${v.line}\n다음 할 일: ${v.next}\n${file ? `보고서: ${file}` : '보고서를 저장하지 못했어요. 위 내용을 복사해요.'}`);
   return v.ready ? 0 : 1;

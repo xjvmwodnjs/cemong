@@ -1,0 +1,10 @@
+{"swagger":"2.0","info":{"title":"메일 API"},"host":"mail-api.example","basePath":"/mail/v2","schemes":["https"],
+"securityDefinitions":{"k":{"type":"apiKey","in":"header","name":"X-Api-Key"}},
+"paths":{
+"/messages":{"get":{"operationId":"getMessageList","summary":"받은 메일 목록","parameters":[{"name":"fromDt","in":"query","type":"string","required":true,"description":"yyyyMMddHHmmss"},{"name":"pageNo","in":"query","type":"integer"},{"name":"pageSize","in":"query","type":"integer","maximum":50},{"name":"X-System-Id","in":"header","type":"string","required":true}],"responses":{"200":{"description":"ok","schema":{"$ref":"#/definitions/ListRes"}}}},
+ "post":{"operationId":"sendMessage","summary":"메일 보내기","parameters":[{"in":"body","name":"b","schema":{"type":"object","required":["to"],"properties":{"to":{"type":"string"},"subject":{"type":"string"}}}}],"responses":{}}},
+"/messages/{msgId}":{"get":{"operationId":"getMessage","summary":"메일 상세","parameters":[{"name":"msgId","in":"path","type":"string","required":true}],"responses":{"200":{"description":"ok","schema":{"type":"object","properties":{"result":{"$ref":"#/definitions/Mail"}}}}}},"delete":{"operationId":"deleteMessage","summary":"삭제","parameters":[{"name":"msgId","in":"path","type":"string","required":true}],"responses":{}}},
+"/health":{"get":{"operationId":"health","summary":"상태","responses":{"200":{"description":"ok"}}}},
+"/files":{"post":{"operationId":"upload","summary":"올리기","consumes":["multipart/form-data"],"parameters":[{"in":"formData","name":"f","type":"file"}],"responses":{}}}},
+"definitions":{"Mail":{"type":"object","properties":{"msgId":{"type":"string"},"threadId":{"type":"string"},"subject":{"type":"string"},"senderName":{"type":"string"},"rcvDt":{"type":"string","description":"yyyyMMddHHmmss"},"contents":{"type":"string"}}},
+"ListRes":{"type":"object","properties":{"code":{"type":"string"},"list":{"type":"array","items":{"type":"object","properties":{"msgId":{"type":"string"},"threadId":{"type":"string"},"subject":{"type":"string"},"senderName":{"type":"string"},"rcvDt":{"type":"string"}}}}}}}}

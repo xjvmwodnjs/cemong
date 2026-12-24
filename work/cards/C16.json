@@ -10,6 +10,7 @@
   "보안 담당이 docs/SECURITY.md를 보고 낸 답은? (누가, 언제)",
   "먼저 써 볼 사람 2~3명은?"
  ],
+ "align": ["", "확인받은 것/실행 파일과 데이터 흐름", ""],
  "why": "개발 폴더가 아니라 설치할 수 있는 묶음으로 나눠야 업데이트와 되돌리기가 된다.",
  "result": "받은 사람은 install.cmd 하나로 설치하고, 문제가 있으면 rollback.cmd로 되돌린다.",
  "files": ["policy.json","connections.json"],

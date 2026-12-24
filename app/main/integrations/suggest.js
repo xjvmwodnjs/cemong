@@ -5,16 +5,16 @@ const { FIELDS, PATH } = require('../sync/rules');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const flat = (s) => String(s).toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
-// 앞에 있을수록 먼저 고른다. 이름 끝이 이 말로 끝나면 된다(mailSubject → subject).
+// 앞에 있을수록 먼저 고른다. 뒤쪽은 사내 시스템에서 흔한 줄임말이다(nm 이름, dt 일시, ttl·sj 제목, cn·cntn 내용). 이름 끝이 이 말로 끝나면 된다(mailSubject → subject).
 const NAMES = {
   id: ['id', 'uid', 'key', 'no', 'seq', 'number', '번호', '아이디'],
-  title: ['subject', 'title', '제목', 'summary', 'topic', 'name'],
-  from: ['sendername', 'fromname', 'fromemailaddressname', 'sender', 'from', 'authorname', 'writername', 'author', 'writer', 'creator', '보낸사람', '작성자'],
-  at: ['receivedat', 'receiveddatetime', 'receiveddate', 'receivedtime', 'recvdate', 'recvdt', 'rcvdt', 'received', 'sentat', 'sentdatetime', 'sentdate', 'senddt', 'sendtime', 'createdat', 'created', 'createddate', 'regdate', 'regdt', 'date', 'datetime', 'timestamp', 'time', 'updatedat', 'updated', '날짜', '일시'],
-  text: ['bodycontent', 'bodytext', 'plaintext', 'body', 'contents', 'content', 'text', 'message', '본문', '내용', 'description', 'detail'],
-  start: ['startdatetime', 'startat', 'starttime', 'startdate', 'startdt', 'begindt', 'start', 'begin', 'from', '시작'],
-  end: ['enddatetime', 'endat', 'endtime', 'enddate', 'enddt', 'end', 'finish', 'to', '끝', '종료'],
-  place: ['locationdisplayname', 'location', 'place', 'room', 'roomname', '장소', '회의실'],
+  title: ['subject', 'title', '제목', 'summary', 'topic', 'ttl', 'titl', 'sj', 'name'],
+  from: ['sendername', 'fromname', 'fromemailaddressname', 'sender', 'from', 'authorname', 'writername', 'author', 'writer', 'creator', '보낸사람', '작성자', 'sendnm', 'sendernm', 'sndrnm', 'fromnm', 'writernm', 'wrtrnm', 'regnm', 'rgstrnm'],
+  at: ['receivedat', 'receiveddatetime', 'receiveddate', 'receivedtime', 'recvdate', 'recvdt', 'rcvdt', 'received', 'sentat', 'sentdatetime', 'sentdate', 'senddt', 'sendtime', 'createdat', 'created', 'createddate', 'regdate', 'regdt', 'date', 'datetime', 'timestamp', 'time', 'updatedat', 'updated', '날짜', '일시', 'rgstdt', 'crtdt', 'snddt'],
+  text: ['bodycontent', 'bodytext', 'plaintext', 'body', 'contents', 'content', 'text', 'message', '본문', '내용', 'description', 'detail', 'cntn', 'cntnt', 'cont', 'cn'],
+  start: ['startdatetime', 'startat', 'starttime', 'startdate', 'startdt', 'begindt', 'start', 'begin', 'from', '시작', 'strtdt', 'stdt', 'bgndt'],
+  end: ['enddatetime', 'endat', 'endtime', 'enddate', 'enddt', 'end', 'finish', 'to', '끝', '종료', 'eddt', 'fnshdt'],
+  place: ['locationdisplayname', 'location', 'place', 'room', 'roomname', '장소', '회의실', 'plcnm', 'roomnm'],
   people: ['attendees', 'participants', 'members', '참석자'],
   url: ['weblink', 'permalink', 'link', 'url', 'href', '주소']
 };
@@ -148,15 +148,15 @@ function plan(tools, kind) {
   return { list: list.t, args: list.args, page: list.page, one: one ? { tool: one.t, arg: one.need[0].name } : null };
 }
 
-// 목록 응답(과 한 건 응답)으로 sync 항목 하나를 만든다. 빠진 칸은 missing에 적는다.
-function buildRule({ id, label, kind, prefix, how, listValue, oneValue }) {
+// 목록 응답(과 한 건 응답)으로 sync 항목 하나를 만든다. nameOf는 앱에서 부르는 도구 이름을 준다. 빠진 칸은 missing에 적는다.
+function buildRule({ id, label, kind, nameOf = (t) => t.name, how, listValue, oneValue }) {
   const got = suggestList(listValue, kind);
   if (!got) return { rule: null, missing: ['목록'] };
   const map = Object.fromEntries(Object.entries(got.map).filter(([k]) => k !== 'text' || !how.one || map2(oneValue, kind).text === undefined));
-  const rule = { id, label, kind, from: `${prefix}${how.list.name}`, ...(Object.keys(how.args).length ? { args: how.args } : {}), ...(got.items ? { items: got.items } : {}), map };
+  const rule = { id, label, kind, from: nameOf(how.list), ...(Object.keys(how.args).length ? { args: how.args } : {}), ...(got.items ? { items: got.items } : {}), map };
   if (kind !== 'event' && !map.text && how.one) {
     const place = map2(oneValue, kind).text;
-    if (place) rule.detail = { from: `${prefix}${how.one.tool.name}`, args: { [how.one.arg]: '{id}' }, map: { text: place } };
+    if (place) rule.detail = { from: nameOf(how.one.tool), args: { [how.one.arg]: '{id}' }, map: { text: place } };
   }
   if (how.page?.cursor) { if (got.next) rule.page = { arg: how.page.arg, next: got.next }; } else if (how.page) rule.page = how.page;
   const must = kind === 'event' ? ['id', 'title', 'start'] : ['id', 'title'];

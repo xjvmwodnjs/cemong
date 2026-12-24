@@ -2,6 +2,7 @@
 // 연결을 맞추는 동안 쓰는 점검(work.cmd try). 켜 둔 읽기 도구를 한 번 부르고, 값 대신 모양만 보여준다.
 const { shape } = require('./shape');
 const { allGone } = require('./transport');
+const { fitSync } = require('./fit');
 
 const LIMIT_MS = 60000;
 
@@ -9,6 +10,10 @@ async function look({ integrations, sync, config, spec }) {
   const { name, args } = JSON.parse(Buffer.from(spec, 'base64url').toString('utf8'));
   if (name.startsWith('ledger:')) return lookLedger({ integrations, config, name: name.slice(7), args });
   const signal = AbortSignal.timeout(LIMIT_MS);
+  if (name.startsWith('fit:')) {
+    const { ok, rule, lines } = await fitSync({ integrations, id: name.slice(4), ...args, signal });
+    return { ok, lines: [...lines, ...(rule ? [`SYNC ${JSON.stringify(rule)}`] : [])] }; // align.cmd가 이 줄을 읽어 저장한다
+  }
   if (name.startsWith('sync:')) {
     const r = await sync.preview(name.slice(5), signal);
     if (!r.fields) return { ok: false, lines: [`막힘: ${r.error}`] };

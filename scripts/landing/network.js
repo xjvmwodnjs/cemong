@@ -24,11 +24,16 @@ function knock(address, { timeoutMs = 8000, ca = authorities() } = {}) {
 }
 
 // 응답을 사람이 할 일로 바꾼다. 401이나 404도 길은 열린 것이다.
-function explain(r, { proxied = false } = {}) {
+function explain(r, { proxied = false, auth = 'none' } = {}) {
   if (r.status) {
     const schemes = r.auth.toLowerCase();
     if (r.status === 407) return fail('프록시가 로그인을 요구함', '이 주소를 프록시 예외로 두거나, 로그인 없는 경로를 네트워크 담당자에게 요청해요.');
-    if (r.status === 401 && /negotiate|ntlm/.test(schemes) && !/bearer|basic/.test(schemes)) return fail('Windows 통합 로그인(Kerberos/NTLM)만 받음', 'CE몽은 이 방식을 아직 못 써요. API 키나 OAuth를 받는 주소가 있는지 담당자에게 물어봐요.');
+    if (r.status === 401 && /negotiate|ntlm/.test(schemes) && !/bearer|basic/.test(schemes)) {
+      return auth === 'windows' ? ok(`길이 열려 있음(응답 401, ${r.ms}ms) · 앱이 Windows 로그인으로 들어가요`)
+        : fail('이 서버는 Windows 로그인(Kerberos/NTLM)만 받음', '맞춤표의 "로그인"을 Windows로 바꾸고 align.cmd apply를 해요(connections.json이면 "auth": { "type": "windows" }).');
+    }
+    // 반대로 Windows 로그인으로 적었는데 서버가 다른 방식만 받는 경우
+    if (r.status === 401 && auth === 'windows' && schemes && !/negotiate|ntlm/.test(schemes)) return fail(`이 서버는 Windows 로그인을 받지 않음(${schemes.split(/[\s,]/)[0]})`, '키나 회사 로그인으로 바꿔야 해요. 담당자에게 로그인 방식을 다시 물어봐요.');
     if (r.status >= 500) return warn(`길은 열렸지만 서버 오류(${r.status})`, '주소의 뒷부분이나 그 시스템의 상태를 확인해요.');
     return ok(`길이 열려 있음(응답 ${r.status}, ${r.ms}ms)${r.status === 401 || r.status === 403 ? ' · 키나 로그인은 앱에서 넣어요' : ''}`);
   }
@@ -49,7 +54,7 @@ async function connectionsGate({ check, landing, proxied }) {
     await check(`link_${e.id}`, `연결 "${e.label || e.id}"`, async () => {
       if (!e.origin) return validCommand(e.command) ? ok('내 PC 프로그램. 처음 켤 때 앱이 동의를 받아요') : fail('실행 파일 위치가 맞지 않음', 'command에 .exe의 전체 경로를 적어요.');
       const base = e.kind === 'api' ? e.baseUrl : e.url;
-      return explain(await knock(e.kind === 'api' && e.test ? `${base.replace(/\/$/, '')}${e.test}` : base), { proxied });
+      return explain(await knock(e.kind === 'api' && e.test ? `${base.replace(/\/$/, '')}${e.test}` : base), { proxied, auth: e.auth?.type });
     }, 15000);
   }
 }

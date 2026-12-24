@@ -13,6 +13,7 @@
   "서버 주소와 로그인 방식은?",
   "서버가 만든 여섯 가지 길의 API 문서는?"
  ],
+ "align": ["", "연결 팀 보관함/주소+연결 팀 보관함/로그인", ""],
  "why": "사람별 권한, 자동 백업, 접속 기록이 필요해지면 공유 폴더보다 사내 서버가 낫다.",
  "result": "팀 보관함이 사내 서버에 쌓이고, 쓰는 사람에게는 달라지는 것이 없다.",
  "files": [
@@ -26,6 +27,7 @@
   "docs/INTEGRATIONS.md"
  ],
  "steps": [
+  "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
   "서버 담당자에게 specs/ledger-storage.json(약속)과 scripts/fake-storage.js(가장 작은 본보기)를 건넨다. 여섯 가지 일만 되면 되고 값의 이름은 달라도 된다.",
   "connections.example.json의 team_ledger를 connections.json으로 옮기고 baseUrl, auth, path, 값 이름을 API 문서대로 고친다. id와 for, 도구 이름 여섯 개는 그대로 둔다.",
   "policy.json의 defaults.ledger.store를 \"api\"로 적고, connections.allowedHosts에 서버의 호스트를 더한다.",

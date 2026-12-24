@@ -1,0 +1,25 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "이슈 API <b>v1</b>" },
+  "servers": [{ "url": "/issue/api/{ver}", "variables": { "ver": { "default": "v1" } } }],
+  "components": {
+    "securitySchemes": { "sso": { "type": "openIdConnect", "openIdConnectUrl": "https://login.example/realms/a/.well-known/openid-configuration" } },
+    "parameters": { "Page": { "name": "page.no", "in": "query", "schema": { "type": "integer", "minimum": 0 } } },
+    "schemas": {
+      "Base": { "type": "object", "required": ["issueKey"], "properties": { "issueKey": { "type": "string", "example": "진짜번호-1" }, "projectId": { "type": "string" } } },
+      "Issue": { "allOf": [{ "$ref": "#/components/schemas/Base" }, { "type": "object", "properties": { "summary": { "type": "string" }, "description": { "type": "string" }, "updatedAt": { "type": "string", "format": "date-time" }, "parent": { "$ref": "#/components/schemas/Issue" } } }] }
+    }
+  },
+  "paths": {
+    "/issues": {
+      "parameters": [{ "$ref": "#/components/parameters/Page" }],
+      "get": { "operationId": "listIssues", "summary": "이슈 목록", "parameters": [{ "name": "updatedFrom", "in": "query", "schema": { "type": "string", "format": "date" } }, { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 100 } }], "responses": { "200": { "content": { "application/json": { "schema": { "type": "object", "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/Issue" } } } } } } } } },
+      "post": { "operationId": "createIssue", "summary": "이슈 만들기", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Issue" } } } }, "responses": {} }
+    },
+    "/issues/search": { "post": { "operationId": "searchIssues", "summary": "이슈 검색", "requestBody": { "content": { "application/json": { "schema": { "type": "object", "required": ["keyword"], "properties": { "keyword": { "type": "string" }, "page.no": { "type": "integer" } } } } } }, "responses": {} } },
+    "/issues/{issue-key}": { "get": { "summary": "이슈 상세", "parameters": [{ "name": "issue-key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Issue" } } } } } } },
+    "/issues/{issue-key}/cancel": { "get": { "operationId": "cancelIssue", "summary": "이슈 취소", "parameters": [{ "name": "issue-key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": {} } },
+    "/export": { "post": { "operationId": "upload", "requestBody": { "content": { "multipart/form-data": { "schema": {} } } }, "responses": {} } },
+    "/legacy": { "post": { "operationId": "saveMemo", "requestBody": { "content": { "application/x-www-form-urlencoded": { "schema": { "type": "object", "properties": { "memo": { "type": "string" } } } } } }, "responses": {} } }
+  }
+}
