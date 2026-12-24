@@ -10,11 +10,14 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
   for (const e of loaded.errors) console.error('[feature]', e.id, e.reason);
 
   // 스스로 찾아보기. 대화창의 대화와 섞이지 않게 따로 열고, 끝나면 흔적을 지운다. 사용자가 말을 걸면 물러났다가 나중에 다시 한다.
-  async function look({ ask, feature }) {
+  async function look({ ask, feature, signal }) {
     const session = `feature:${feature}`;
     const entry = agent.launch({ text: ask, session, unattended: true, send() {} });
     if (!entry.ok) return { ok: false, code: 'busy', error: entry.error };
+    const halt = () => agent.stopBackground(entry);
+    signal?.addEventListener('abort', halt, { once: true });
     const r = await entry.done;
+    signal?.removeEventListener('abort', halt);
     store.chat.clear(session);
     agent.forget(session);
     if (r.stopped) return { ok: false, code: 'busy', error: '대화하는 동안 잠깐 멈췄어.' };
@@ -28,7 +31,7 @@ function createFeatures({ dir, taken, store, memory, calendar, knowledge, bus, g
     return turn.call({ id: `feature-${randomUUID()}`, name, arguments: JSON.stringify(args) });
   }
   return createFeatureHost({
-    ...loaded, store, memory, calendar, getConfig, getClient, bus, limiter, say, look, useTool, askChat, aiReady,
+    ...loaded, store, memory, calendar, getConfig, getClient, bus, limiter, say, look, useTool, askChat: (text) => { agent.fromButton(text); askChat(text); }, aiReady,
     readRaw: (name, args, o) => integrations.readRaw(name, args, o),
     team: {
       issues: async (filter) => { const t = teamService.team(); return t ? t.list(filter || {}) : []; },

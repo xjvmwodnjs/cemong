@@ -46,7 +46,8 @@ test('목록과 본문을 나눠 읽고, 같은 메일은 한 번만, 남은 것
   assert.equal(lists[1].args.since, since, '다 못 읽었으면 시작 시각을 옮기지 않는다');
   s.later(10);
   await s.sync.poll();
-  assert.equal(s.calls.at(-1).args.since, new Date(+s.now() - 10 * 60000).toISOString());
+  assert.equal(s.calls.at(-1).args.since, new Date(+s.now() - 20 * 60000).toISOString(), '지난번 시각에서 10분을 겹쳐 읽는다');
+  assert.equal(s.store.feeds.list({}).length, 3, '겹쳐 읽어도 두 번 넣지 않는다');
 });
 
 test('본문을 읽다가 끊겨도 읽은 것은 남기고 다음에 이어 간다', async (t) => {
@@ -110,6 +111,37 @@ test('미리보기는 저장하지 않고 어느 칸이 비었는지 알려 준�
   assert.equal(wrong.looked, 0);
   assert.match((await s.sync.preview('place')).error, /data\.list/);
   assert.match((await s.sync.preview('none')).error, /inbox/);
+});
+
+test('여러 쪽으로 나뉜 목록을 끝까지 읽고, 한 번에 넣을 수보다 많으면 다음에 이어 간다', async (t) => {
+  const many = Array.from({ length: 5 }, (_, i) => ({ mailId: i + 1, subject: `제목 ${i + 1}` }));
+  const body = (args) => ({ ok: true, value: { body: `본문 ${args.mailId}` } });
+  const byToken = { read: (name, args) => { if (name !== 'api_mail_list') return body(args); const at = Number(args.cursor || 0); return { ok: true, value: { data: { messages: many.slice(at, at + 2), next: at + 2 < many.length ? String(at + 2) : null } } }; } };
+  const s = setup(t, [{ ...MAIL, limit: 10, page: { arg: 'cursor', next: 'data.next' } }], byToken);
+  assert.equal((await s.sync.poll()).added.length, 5);
+  assert.deepEqual(s.calls.filter((c) => c.name === 'api_mail_list').map((c) => c.args.cursor), [undefined, '2', '4']);
+
+  const few = setup(t, [{ ...MAIL, limit: 2, page: { arg: 'cursor', next: 'data.next' } }], byToken);
+  const got = [];
+  for (let i = 0; i < 3; i += 1) { got.push((await few.sync.poll()).added.length); few.later(10); }
+  assert.deepEqual(got, [2, 2, 1]);
+
+  const byNumber = setup(t, [{ ...MAIL, limit: 10, page: { arg: 'offset', start: 0, step: 2 } }], { read: (name, args) => (name === 'api_mail_list' ? { ok: true, value: { data: { messages: many.slice(args.offset, args.offset + 2) } } } : body(args)) });
+  assert.equal((await byNumber.sync.poll()).added.length, 5);
+
+  const full = setup(t, [{ ...MAIL, args: { size: 5 } }], { on: [], read: (name, args) => (name === 'api_mail_list' ? mails(5) : body(args)) });
+  assert.match((await full.sync.preview('inbox')).note, /5개까지만/);
+});
+
+test('본문이 같아도 번호가 다른 메일은 따로 넣는다', async (t) => {
+  const s = setup(t, [{ ...MAIL, limit: 5, map: { id: 'mailId', title: 'subject' } }], { read: (name) => (name === 'api_mail_list' ? mails(2) : { ok: true, value: { body: '확인했습니다' } }) });
+  assert.deepEqual((await s.sync.poll()).added.map((f) => f.title), ['제목 1', '제목 2']);
+});
+
+test('메신저 도구를 메일이라고 적으면 받지 않는다', () => {
+  assert.throws(() => readRule({ ...MAIL, from: 'api_chat_list' }), /chat으로/);
+  assert.throws(() => readRule({ ...MAIL, detail: { ...MAIL.detail, from: 'mcp_messenger_read' } }), /chat으로/);
+  assert.throws(() => readRule({ ...MAIL, page: { arg: 'cursor', next: 'a b' } }), /page/);
 });
 
 test('시각을 숫자로 두는 곳에는 숫자로 넘긴다', async (t) => {

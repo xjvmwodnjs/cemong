@@ -8,14 +8,15 @@ const { createDays, key: dayKey } = require('./days');
 const { minutes } = require('../proactive/limiter');
 const { createCalendar } = require('../sync/calendar');
 const { isPolite } = require('../care/voices');
+const { choose } = require('./speak');
 
 const RULE_MS = 5 * 60000;
 const CARD_MS = 2000;
 const INBOX = 20;
 const FAILED = '앗, 이건 하다가 막혔어. 조금 뒤에 다시 해줄래?|앗, 이건 하다가 막혔어요. 조금 뒤에 다시 해주실래요?';
+const STOPPED = '기능이 꺼졌거나 시간이 지나 멈춘 일이야.';
 const ONLY_PERSON = '이 자리에서는 바꿀 수 없어. 버튼을 보여주고, 사람이 누르면 actions에서 해 줘.';
-// "반말|존댓말" 가운데 지금 말투를 고르고 {이름} 자리를 값으로 채운다.
-const choose = (config, pair, values = {}) => { const [casual, formal = casual] = pair.split('|'); return (isPolite(config) ? formal : casual).replace(/\{([\w가-힣]+)\}/g, (all, k) => (Object.hasOwn(values, k) ? String(values[k]) : all)); };
+const NO_BUTTON = '지금은 쓸 수 없는 버튼이야. 기능이 켜져 있는지 봐줘.|지금은 쓸 수 없는 버튼이에요. 기능이 켜져 있는지 봐 주세요.';
 const within = (ms, work) => { let timer; return Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${ms / 1000}초가 지나 멈췄어.`)), ms); })]).finally(() => clearTimeout(timer)); };
 
 function createFeatureHost({ features = [], errors = [], store, memory, calendar = createCalendar({ store }), getConfig, getClient, bus, limiter, say = () => {}, show = () => {}, askChat = () => {},
@@ -27,6 +28,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
   const tokens = new Map(); // 말풍선 버튼 → 실제 값. 말풍선에는 짧은 번호만 싣는다.
   const queue = [];
   let draining = null;
+  let running = null; // 지금 도는 규칙. 기능을 끄면 여기서 멈춘다.
   let closed = false;
   const life = new AbortController();
   const inbox = createBox({ store, feature: 'host', now })('inbox');
@@ -38,9 +40,10 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
 
   // mode: rule(스스로) card(화면 그리기) press(사람이 누름) tool(대화 중 AI가 부름)
   // saw는 남이 쓴 글(자료, 일정, 팀, 사내 연결)을 읽은 순간 불린다. 기능을 만드는 사람이 잊어도 그 뒤의 승인 확인이 걸리게 하려는 것이다.
-  function context(f, mode, { ai = false, write = false, saw = () => {}, extra = {} } = {}) {
+  // on이 거짓이면(기능을 껐거나 시간이 지난 일) 늦게 돌아온 코드가 저장하거나 말하지 못한다.
+  function context(f, mode, { ai = false, write = false, saw = () => {}, on = () => !closed, extra = {} } = {}) {
     const signal = extra.signal ? AbortSignal.any([life.signal, extra.signal]) : life.signal;
-    const guard = (fn) => (...args) => { if (!write) throw new Error(ONLY_PERSON); return fn(...args); };
+    const guard = (fn) => (...args) => { if (!write) throw new Error(ONLY_PERSON); if (!on()) throw new Error(STOPPED); return fn(...args); };
     const caps = getConfig().capabilities;
     const need = (cap, fn, empty) => (...args) => (caps[cap] === true ? fn(...args) : empty);
     const noted = (v) => { if (Array.isArray(v) ? v.length : v) saw(); return v; };
@@ -48,10 +51,10 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     const todoChanged = () => bus.emit('data', { kind: 'todo' });
     return {
       ...extra, signal, mode, now, days, quote,
-      box: createBox({ store, feature: f.id, now }),
+      box: createBox({ store, feature: f.id, now, on }),
       me: getConfig().user.id, polite: isPolite(getConfig()), name: getConfig().user.name || '', nickname: getConfig().user.nickname || getConfig().user.name || '',
       speak: (pair, values) => choose(getConfig(), pair, values),
-      ai: createAi({ feature: f.id, getClient, look: (...args) => { saw(); return look(...args); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && !closed }),
+      ai: createAi({ feature: f.id, getClient, look: (...args) => { saw(); return look(...args); }, store, getConfig, now, signal, ready: aiReady, allowed: () => ai && on() }),
       todos: {
         list: need('todo', (o) => store.todos.list(o), []), get: need('todo', (id) => store.todos.get(id), null),
         add: guard((t) => { const made = store.todos.add(t); todoChanged(); bus.emit('todo_added'); return made; }),
@@ -70,7 +73,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
       read: other('connections', (name, args = {}) => readRaw(name, args, { signal }), { ok: false, error: '사내 연결이 꺼져 있어.' }),
       // 다른 도구를 승인 절차까지 거쳐 부른다(파일 저장, 팀 공유 등). {ok, verified, summary}
       use: guard((name, args = {}) => { saw(); return useTool(name, args, { signal }); }),
-      say: (notice) => speak(f, notice)
+      say: (notice) => (on() ? speak(f, notice) : { spoken: false })
     };
   }
 
@@ -99,16 +102,28 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
   }
 
   const blame = (f, where, e) => { if (!life.signal.aborted) console.error('[feature]', f.id, where, e.message); };
+  // 기능 코드를 정해진 시간 안에서만 돌린다. 끝났거나 시간이 지났거나 기능을 끄면 그 뒤로는 아무것도 하지 못한다.
+  async function timed(f, mode, ms, options, fn) {
+    const stop = new AbortController();
+    const on = () => !closed && !stop.signal.aborted && enabled(f);
+    try { return await within(ms, Promise.resolve(fn(context(f, mode, { ...options, on, extra: { signal: stop.signal } }), { on, stop }))); }
+    finally { stop.abort(); }
+  }
   async function runRule({ f, rule, payload }) {
     if (!enabled(f)) return;
     try {
-      const out = await within(timers.ruleMs, Promise.resolve(rule.run(context(f, 'rule', { ai: rule.ai === true }), payload)));
-      if (out && out.text && !closed) speak(f, out);
-    } catch (e) { blame(f, `rules.${rule.id}`, e); }
+      await timed(f, 'rule', timers.ruleMs, { ai: rule.ai === true }, async (ctx, { on, stop }) => {
+        running = { f, stop };
+        const out = await rule.run(ctx, payload);
+        if (out && out.text && on()) speak(f, out);
+      });
+    } catch (e) { if (enabled(f)) blame(f, `rules.${rule.id}`, e); } finally { running = null; }
   }
+  const halt = () => { if (running && !enabled(running.f)) running.stop.abort(); };
+  // 넣었으면 true. 자리가 없어 못 넣은 일은 부른 쪽이 "했다"고 적지 않고 다음에 다시 넣는다.
   function push(f, rule, payload) {
-    if (!rule.when.event && queue.some((j) => j.rule === rule)) return;
-    if (queue.length < 100) queue.push({ f, rule, payload });
+    if (!rule.when.event && queue.some((j) => j.rule === rule)) return true;
+    return queue.length < 100 && queue.push({ f, rule, payload }) > 0;
   }
   // 한 번에 하나씩. AI를 쓰는 규칙은 사용자의 대화가 끝날 때까지 기다린다.
   function drain() {
@@ -140,6 +155,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     get: (name) => host.tools().find((t) => t.name === name) || null,
     emit(event, payload = {}) { each('event', (f, rule) => { if (rule.when.event === event) push(f, rule, payload); }); return drain(); },
     tick() {
+      halt();
       const d = now();
       const t = d.getHours() * 60 + d.getMinutes();
       each('at', (f, rule) => {
@@ -147,14 +163,12 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
         const k = `feature:${f.id}:ran:${rule.id}`;
         // 늦게 켠 날 저녁에 아침 일을 하지 않도록 90분까지만 뒤늦게 한다.
         if (late < 0 || late > 90 || !onDay(rule.when, d) || store.kv.get(k, '') === dayKey(d)) return;
-        store.kv.set(k, dayKey(d));
-        push(f, rule, {});
+        if (push(f, rule, {})) store.kv.set(k, dayKey(d));
       });
       each('every', (f, rule) => {
         const k = `${f.id}:${rule.id}`;
         if (d - (lastEvery.get(k) || 0) < rule.when.every * 60000) return;
-        lastEvery.set(k, +d);
-        push(f, rule, {});
+        if (push(f, rule, {})) lastEvery.set(k, +d);
       });
       return drain();
     },
@@ -162,7 +176,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     async cards() {
       const list = await Promise.all(features.filter(enabled).flatMap((f) => (f.cards || []).map(async (c) => {
         try {
-          const raw = await within(timers.cardMs, Promise.resolve(c.build(context(f, 'card'))));
+          const raw = await timed(f, 'card', timers.cardMs, {}, (ctx) => c.build(ctx));
           return raw ? { feature: f.id, id: c.id, order: c.order, ...checkCard(raw, Object.keys(f.actions || {})) } : null;
         } catch (e) { blame(f, `cards.${c.id}`, e); return null; }
       })));
@@ -176,9 +190,9 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
       if (button === 'dismiss') { if (news) host.drop(news); return { ok: true, text: '', card: null }; }
       if (button === 'ask') { askChat(String(value)); return { ok: true, text: '', card: null }; }
       const fn = f && Object.hasOwn(f.actions || {}, button) && enabled(f) ? f.actions[button] : null;
-      if (!fn) return { ok: false, error: '지금은 쓸 수 없는 버튼이야. 기능이 켜져 있는지 봐줘.' };
+      if (!fn) return { ok: false, error: choose(getConfig(), NO_BUTTON) };
       try {
-        const out = clean(await within(timers.ruleMs, Promise.resolve(fn(context(f, 'press', { ai: true, write: true }), String(value)))), f);
+        const out = clean(await timed(f, 'press', timers.ruleMs, { ai: true, write: true }, (ctx) => fn(ctx, String(value))), f);
         const n = news && inbox.get(news);
         if (n && out.card) inbox.put({ ...n, card: out.card, seen: true });
         changed();
@@ -205,6 +219,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
       const f = byId.get(id);
       if (!f || typeof on !== 'boolean') return null;
       const c = getConfig().features;
+      if (!on && running?.f === f) running.stop.abort();
       return { features: { on: on && !f.on ? [...new Set([...c.on, id])] : c.on.filter((x) => x !== id), off: on ? c.off.filter((x) => x !== id) : [...new Set([...c.off, id])] } };
     },
     idle: () => draining || Promise.resolve(),

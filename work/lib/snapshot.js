@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const SKIP = /^TEAM-[A-Z]+\.md$|^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.snapshot|work\/answers|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new)\.json$|^landing-report\.|^tests\/\.team-|^work\/state\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
+const SKIP = /^TEAM-[A-Z]+\.md$|^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.(?:snapshot|undo)|work\/answers|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new)\.json$|^landing-report\.|^tests\/\.team-|^work\/state\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
 const BIG = 1000000;
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // 줄 끝만 바뀐 것은 바뀐 것으로 보지 않는다. 편집기마다 줄 끝이 다르다.
@@ -21,10 +21,14 @@ function walk(root, own = [], dir = '') {
   });
 }
 const home = (root) => path.join(root, 'work', '.snapshot');
+// 카드 밖의 설정 파일은 막지 않되, 하는 동안 바뀌었으면 사람에게 알려 준다. 내용은 남기지 않고 표시만 견준다.
+const SETTINGS = ['connections.json', 'policy.json'];
+const settingsOf = (root) => Object.fromEntries(SETTINGS.map((f) => { try { return [f, digest(path.join(root, f))]; } catch { return [f, '']; } }));
 
 function take(root, own = []) {
   const base = home(root);
   fs.rmSync(base, { recursive: true, force: true });
+  fs.mkdirSync(base, { recursive: true });
   const files = {};
   for (const rel of walk(root, own)) {
     const from = path.join(root, rel);
@@ -32,7 +36,7 @@ function take(root, own = []) {
     files[rel] = { sha: digest(from), keep };
     if (keep) { const to = path.join(base, 'files', rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); }
   }
-  fs.writeFileSync(path.join(base, 'index.json'), JSON.stringify({ own, files }));
+  fs.writeFileSync(path.join(base, 'index.json'), JSON.stringify({ own, files, settings: settingsOf(root) }));
 }
 const index = (root) => { try { return JSON.parse(fs.readFileSync(path.join(home(root), 'index.json'), 'utf8')); } catch { return null; } };
 
@@ -47,8 +51,36 @@ function changes(root) {
   return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
+// 카드를 하는 동안 바뀐 설정 파일(카드에 적힌 것은 빼고).
+function settings(root) {
+  const saved = index(root);
+  const now = settingsOf(root);
+  return saved?.settings ? SETTINGS.filter((f) => !covers(saved.own, f) && saved.settings[f] !== now[f]) : [];
+}
+// 고칠 수 있는 파일은 카드를 시작한 때의 약속을 따른다. 하는 도중에 카드를 고쳐 넓힐 수 없다.
+const scope = (root) => index(root)?.own || null;
+
+// 되돌리기 전의 모습을 따로 남긴다. 카드를 하는 동안 사람이 만들거나 고친 파일이 함께 사라지지 않게 하기 위해서다.
+const KEEP = 5;
+function backup(root, list) {
+  const base = path.join(root, 'work', '.undo');
+  const dir = path.join(base, new Date().toISOString().replace(/[:.]/g, '-'));
+  let count = 0;
+  for (const { file, how } of list) {
+    if (how === '지움') continue;
+    const to = path.join(dir, file);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(root, file), to);
+    count += 1;
+  }
+  if (!count) return '';
+  for (const old of fs.readdirSync(base).sort().slice(0, -KEEP)) fs.rmSync(path.join(base, old), { recursive: true, force: true });
+  return path.relative(root, dir).replace(/\\/g, '/');
+}
+
 function restore(root, only = () => true) {
   const list = (changes(root) || []).filter((c) => only(c.file));
+  const kept = backup(root, list);
   const missed = [];
   for (const { file, how } of list) {
     const to = path.join(root, file);
@@ -58,9 +90,9 @@ function restore(root, only = () => true) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(from, to);
   }
-  return { count: list.length - missed.length, missed };
+  return { count: list.length - missed.length, missed, kept };
 }
 const clear = (root) => fs.rmSync(home(root), { recursive: true, force: true });
 // 확인한 뒤 또 고쳤는지 알아보는 표시.
 const stamp = (root) => sha(JSON.stringify((changes(root) || []).map((c) => [c.file, c.how, c.how === '지움' ? '' : digest(path.join(root, c.file))])));
-module.exports = { take, changes, restore, clear, stamp };
+module.exports = { take, changes, restore, clear, stamp, settings, scope };

@@ -7,7 +7,9 @@ const { extractText } = require('./text');
 function createFeeder({ store, bus, getConfig }) {
   // 원본의 내용으로 중복을 확인하고 저장소에는 정제된 본문만 남긴다.
   function save({ text, title, source, kind, meta = {} }) {
-    const hash = createHash('sha256').update(text).digest('hex');
+    // 자동으로 가져온 것은 원본 번호까지 본다. "확인했습니다"처럼 본문이 같은 다른 메일을 하나로 여기지 않기 위해서다.
+    const own = meta.sync && meta.externalId ? `${meta.sync}\n${meta.externalId}\n` : '';
+    const hash = createHash('sha256').update(own + text).digest('hex');
     const existing = store.feeds.list({ hash, limit: 1 })[0];
     if (existing) return { ok: true, feed: existing, duplicate: true };
     const feed = store.feeds.add({ text, title, source, kind, meta: { ...meta, hash } });

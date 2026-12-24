@@ -1,10 +1,21 @@
 'use strict';
 // 기능이 AI를 부르는 유일한 길. 하루 횟수를 지키고, 자료를 남이 쓴 글로 감싸고, 정해진 모양의 답만 돌려준다.
 const { validateArgs } = require('../agent/registry');
+const { isPolite } = require('../care/voices');
+const { choose } = require('./speak');
 const TONE = { work: '업무 문서에 맞는 담백한 문체로 쓴다.', polite: '고객에게 보낼 수 있는 정중한 존댓말로 쓴다.', plain: '짧고 쉬운 말로 쓴다.' };
 const quote = (title, body) => `<자료 제목="${String(title || '자료').replace(/["<>]/g, ' ').slice(0, 120)}">\n${String(body || '').slice(0, 12000).replace(/<\/?자료/g, '(자료')}\n</자료>`;
 const day = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-const SPENT = { ok: false, code: 'budget', error: '오늘 AI를 부를 수 있는 만큼 다 썼어. 내일 다시 해볼게!' };
+// 기능이 res.error를 그대로 보여줘도 말투가 맞도록 여기서 골라 준다.
+const WORDS = {
+  budget: '오늘 AI를 부를 수 있는 만큼 다 썼어. 내일 다시 해볼게!|오늘 AI를 부를 수 있는 만큼 다 썼어요. 내일 다시 해볼게요!',
+  not_allowed: '이 자리에서는 AI를 부르지 않기로 했어.|이 자리에서는 AI를 부르지 않기로 했어요.',
+  not_ready: 'AI가 아직 연결되지 않았어. 설정에서 먼저 연결해 줘.|AI가 아직 연결되지 않았어요. 설정에서 먼저 연결해 주세요.',
+  failed: 'AI가 지금 답을 못 줬어. 조금 뒤에 다시 해볼게.|AI가 지금 답을 못 줬어요. 조금 뒤에 다시 해볼게요.',
+  busy: '지금은 다른 대화를 하고 있어. 끝나면 다시 해볼게.|지금은 다른 대화를 하고 있어요. 끝나면 다시 해볼게요.',
+  empty: '빈 답이 왔어. 다시 해볼까?|빈 답이 왔어요. 다시 해볼까요?',
+  shape: '답을 알아보지 못했어. 다시 해볼까?|답을 알아보지 못했어요. 다시 해볼까요?'
+};
 
 function parseJson(raw) {
   const body = String(raw).replace(/^[\s\S]*?```(?:json)?\s*/i, (m) => (m.includes('```') ? '' : m)).replace(/```[\s\S]*$/, '');
@@ -23,13 +34,15 @@ function createAi({ feature, getClient, look, store, getConfig, now, allowed, si
     store.kv.set('features:ai', { day: today, count: count + 1 });
     return true;
   }
+  // 자세한 까닭(detail)은 반말로 적혀 있어, 존댓말을 쓰는 사람에게는 정해 둔 말로 바꿔 준다.
+  const bad = (code, detail) => ({ ok: false, code, error: detail && !isPolite(getConfig()) ? detail : choose(getConfig(), WORDS[code] || WORDS.failed) });
   async function call(run) {
-    if (!allowed()) return { ok: false, code: 'not_allowed', error: '이 자리에서는 AI를 부르지 않기로 했어.' }; // 규칙에 ai: true가 없거나 카드를 그리는 중
-    if (!ready()) return { ok: false, code: 'not_ready', error: 'AI가 아직 연결되지 않았어. 설정에서 먼저 연결해 줘.' };
-    if (!spend()) return SPENT;
+    if (!allowed()) return bad('not_allowed'); // 규칙에 ai: true가 없거나, 카드를 그리는 중이거나, 이미 멈춘 일
+    if (!ready()) return bad('not_ready');
+    if (!spend()) return bad('budget');
     try { return await run(); } catch (e) {
       if (signal?.aborted) throw e;
-      return { ok: false, code: 'failed', error: e.name === 'LlmError' ? e.message : 'AI가 지금 답을 못 줬어. 조금 뒤에 다시 해볼게.' };
+      return bad('failed', e.name === 'LlmError' ? e.message : '');
     }
   }
   const compose = ({ ask, materials = [], tone = 'plain', maxChars = 1200 }, extra = '') => [
@@ -44,7 +57,7 @@ function createAi({ feature, getClient, look, store, getConfig, now, allowed, si
     // 글 한 덩어리. {ok, text}
     text: (o) => call(async () => {
       const out = (await send(compose(o))).trim();
-      return out ? { ok: true, text: out.slice(0, (o.maxChars || 1200) * 2) } : { ok: false, code: 'empty', error: '빈 답이 왔어. 다시 해볼까?' };
+      return out ? { ok: true, text: out.slice(0, (o.maxChars || 1200) * 2) } : bad('empty');
     }),
     // 정해진 모양의 값. schema는 도구의 parameters와 같은 형식. 모양이 틀리면 한 번만 고쳐 달라고 한다. {ok, value}
     json: (o) => call(async () => {
@@ -57,10 +70,10 @@ function createAi({ feature, getClient, look, store, getConfig, now, allowed, si
       const first = await send(compose(o, shape));
       let r = read(first);
       if (!r.ok && spend()) r = read(await send(`${compose(o, shape)}\n\n방금 답은 모양이 틀렸다(${r.error}). JSON 객체만 다시 쓴다.\n${first.slice(0, 4000)}`));
-      return r.ok ? { ok: true, value: r.args } : { ok: false, code: 'shape', error: '답을 알아보지 못했어. 다시 해볼까?' };
+      return r.ok ? { ok: true, value: r.args } : bad('shape');
     }),
     // 할 일, 자료, 팀 이슈, 사내 연결을 스스로 찾아보고 답한다. 읽기 도구만 쓴다. {ok, text}
-    look: ({ ask }) => call(() => look({ ask, feature, signal })),
+    look: ({ ask }) => call(async () => { const r = await look({ ask, feature, signal }); return r.ok ? r : bad(r.code || 'failed', r.error); }),
     left: () => { const u = store.kv.get('features:ai', {}); return Math.max(0, getConfig().features.aiPerDay - (u.day === day(now()) ? u.count : 0)); }
   };
 }

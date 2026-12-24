@@ -41,6 +41,9 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
+  // 기능 버튼이 대신 적은 말에는 메일 제목처럼 남이 쓴 글이 섞일 수 있다. 직접 친 말과 구분해, 뒤이은 저장은 한 번 확인받는다.
+  const written = new Set();
+  function fromButton(text) { written.add(String(text).trim()); if (written.size > 20) written.delete(written.values().next().value); }
   async function prepare() {
     if (smoke || policyBroken() || isMock() || !useOpenCode()) return;
     if (!preparing) preparing = Promise.resolve().then(() => openCode.prepare()).catch(() => {}).finally(() => { preparing = null; });
@@ -48,11 +51,13 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   }
   function busy() { return Boolean(running) || direct.busy() || openCode.busy(); }
   function stop() { const stopped = direct.stop(); return openCode.stop() || stopped; }
-  function launch(params) {
+  function launch(given) {
+    const params = written.has(String(given.text || '').trim()) ? { ...given, outside: true } : given;
     if (policyBroken()) return { ok: false, error: policyError };
     const yielding = background && !params.unattended ? background : null; // 사람이 먼저다
     if (busy() && !yielding) return { ok: false, busy: true, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     if (yielding) { background = null; stop(); }
+    if (params.outside) written.delete(params.text.trim());
     const me = running = {};
     if (!params.unattended) onTalk();
     const done = (async () => {
@@ -71,8 +76,10 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     if (params.unattended) background = done;
     return { ok: true, done };
   }
+  // 예약한 일만 멈춘다. 그사이 사람이 말을 걸어 자리가 바뀌었으면 건드리지 않는다.
+  function stopBackground(entry) { return background === entry.done && stop(); }
   return {
-    prepare, busy, launch,
+    prepare, busy, launch, fromButton, stopBackground,
     run(params) { const entry = launch(params); return entry.done || Promise.resolve(entry); },
     stop,
     forget: (session) => openCode.forget(session),

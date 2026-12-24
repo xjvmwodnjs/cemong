@@ -27,6 +27,9 @@ function resolveMonthDay(month, day, ctx) {
 
 function parseDue(sentence, ctx) {
   const s = String(sentence || '');
+  // 연도까지 적힌 날짜는 그대로 믿는다. 있을 수 없는 날짜면 비워 둔다.
+  const full = /(?:^|\D)(\d{4})\s*(?:[-./]|년)\s*(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})(?!\d)/.exec(s);
+  if (full) return ctx.days.key(`${full[1]}-${pad2(full[2])}-${pad2(full[3])}`);
   const mdKor = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s);
   if (mdKor) return resolveMonthDay(Number(mdKor[1]), Number(mdKor[2]), ctx);
 

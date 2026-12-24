@@ -9,5 +9,5 @@
     "came_back": "{ minutes }",
     "focus_done": "{ minutes }"
   },
-  "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 20000, "value": 2000}
+  "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 200000, "value": 2000}
 }

@@ -46,14 +46,14 @@ function trimToolResults(messages, budget) {
 function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, instant, now = () => new Date() }) {
   let running = null;
 
-  async function run({ text, session = 'main', send, feedIds, clip: copied, unattended = false }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied, unattended = false, outside = false }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     const controller = new AbortController();
     running = controller;
     const config = getConfig();
-    const ctx = { ...baseCtx, session, unattended, signal: controller.signal, now };
+    const ctx = { ...baseCtx, session, unattended, tainted: outside, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx });
     try {
       const local = copied ? null : await instant?.run({ text, session, send, feedIds, signal: controller.signal });

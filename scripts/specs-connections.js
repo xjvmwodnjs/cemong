@@ -34,7 +34,8 @@ function syncDefs() {
     syncMap: map({ enum: ['id', ...new Set(Object.values(FIELDS).flat())] }, ref('syncPlace')),
     sync: object({
       id: { ...text, pattern: '^[a-z0-9][a-z0-9-]{0,40}$' }, label: text, kind: { enum: Object.keys(KINDS) }, ...reads, items: ref('syncPlace'),
-      detail: object(reads, ['from', 'map'], { additionalProperties: false }), everyMin: whole('everyMin'), limit: whole('limit'), firstDays: whole('firstDays')
+      detail: object(reads, ['from', 'map'], { additionalProperties: false }), everyMin: whole('everyMin'), limit: whole('limit'), firstDays: whole('firstDays'),
+      page: object({ arg: { ...text, pattern: '^\\w{1,60}$' }, next: ref('syncPlace'), start: { type: 'integer', minimum: 0, default: 1 }, step: { type: 'integer', minimum: 1, default: 1 } }, ['arg'], { additionalProperties: false })
     }, ['id', 'kind', 'from', 'map'], { additionalProperties: false, 'x-cemong-fields': FIELDS })
   };
 }

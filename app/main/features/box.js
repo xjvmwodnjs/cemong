@@ -4,12 +4,14 @@ const crypto = require('node:crypto');
 const MAX_ITEMS = 1000;
 const MAX_CHARS = 1000000;
 
-function createBox({ store, feature, now = () => new Date() }) {
+function createBox({ store, feature, now = () => new Date(), on = () => true }) {
   return (name) => {
     if (!/^[a-z][a-z0-9-]{0,30}$/.test(name || '')) throw new Error('상자 이름은 영문 소문자로 적어 줘.');
     const key = `feature:${feature}:${name}`;
     const read = () => store.kv.get(key, {});
+    const live = () => { if (!on()) throw new Error('기능이 꺼졌거나 시간이 지나 멈춘 일이라 저장하지 않아.'); };
     const write = (all) => {
+      live();
       const ids = Object.keys(all);
       // 넘치면 오래 안 바뀐 것부터 버린다. 기능 하나가 저장소를 가득 채우지 못하게 한다.
       if (ids.length > MAX_ITEMS) for (const id of ids.sort((a, b) => all[a].updatedAt.localeCompare(all[b].updatedAt)).slice(0, ids.length - MAX_ITEMS)) delete all[id];
@@ -29,7 +31,7 @@ function createBox({ store, feature, now = () => new Date() }) {
         return structuredClone(all[id]);
       },
       remove(id) { const all = read(); if (!Object.hasOwn(all, id)) return false; delete all[id]; write(all); return true; },
-      clear: () => store.kv.set(key, {})
+      clear() { live(); store.kv.set(key, {}); }
     };
   };
 }

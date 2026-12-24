@@ -6,6 +6,9 @@ const { createCalendar } = require('./calendar');
 const { htmlToText } = require('../ingest/mime');
 
 const SEEN = 2000;
+const PAGES = 30;
+// 서버 시계가 조금 늦거나 메일이 늦게 배달돼도 놓치지 않게 조금 겹쳐 읽는다. 이미 넣은 것은 seen이 거른다.
+const OVERLAP_MS = 10 * 60000;
 const NEED_POLICY = '메신저는 팀 정책에서 허용해야 켤 수 있어.';
 const plain = (v) => { const s = v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v); return /<(?:html|body|div|p|br|table|span)\b[^>]*>/i.test(s) ? htmlToText(s) : s; };
 const pad = (n) => String(n).padStart(2, '0');
@@ -39,13 +42,34 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
   }
   const pick = (map, value) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, at(value, p)]).filter(([, v]) => v !== undefined && v !== null));
 
+  // 목록을 끝까지 읽는다. enough가 참이면 이번에 넣을 만큼 모인 것이라 멈추고, 남은 것은 다음에 읽는다(rest).
+  async function readAll(r, d, signal, enough) {
+    const rows = new Map();
+    let mark = r.page?.start;
+    for (let i = 0; i < PAGES; i += 1) {
+      signal?.throwIfAborted();
+      const got = await readRaw(r.from, { ...fill(r.args, r, d), ...(mark === undefined ? {} : { [r.page.arg]: mark }) }, { signal });
+      if (!got.ok) throw new Error(got.error || '연결에서 읽지 못했어.');
+      const list = at(got.value, r.items);
+      if (!Array.isArray(list)) throw new Error('결과에서 목록을 못 찾았어. items를 확인해 줘.');
+      const found = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
+      if (list.length && !found.length) throw new Error('결과에서 id 칸을 못 찾았어. map.id를 확인해 줘.');
+      const before = rows.size;
+      for (const v of found) { const id = String(v.id).slice(0, 300); if (!rows.has(id)) rows.set(id, { ...v, id }); }
+      const all = [...rows.values()];
+      if (!r.page) return { rows: all, rest: false };
+      const next = r.page.next ? at(got.value, r.page.next) : mark + r.page.step;
+      // 다음 표시가 없거나, 새로 나온 것이 없으면 마지막 쪽이다.
+      if (next === undefined || next === null || next === '' || next === false || next === mark || rows.size === before) return { rows: all, rest: false };
+      if (enough(all)) return { rows: all, rest: true };
+      mark = next;
+    }
+    return { rows: [...rows.values()], rest: true };
+  }
+
   async function pull(r, d, signal) {
-    const got = await readRaw(r.from, fill(r.args, r, d), { signal });
-    if (!got.ok) throw new Error(got.error || '연결에서 읽지 못했어.');
-    const list = at(got.value, r.items);
-    if (!Array.isArray(list)) throw new Error(`결과에서 목록을 못 찾았어. items를 확인해 줘.`);
-    const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '').map((v) => ({ ...v, id: String(v.id).slice(0, 300) }));
-    if (list.length && !rows.length) throw new Error('결과에서 id 칸을 못 찾았어. map.id를 확인해 줘.');
+    const done = new Set(state(r.id).seen);
+    const { rows, rest } = await readAll(r, d, signal, (all) => (r.kind === 'event' ? all.length >= 200 : all.filter((v) => !done.has(v.id)).length > r.limit));
     if (r.kind === 'event') {
       calendar.replace(r.id, rows.slice(0, 200).map((v) => ({ id: `${r.id}:${v.id}`, title: plain(v.title).slice(0, 200), start: toIso(v.start), end: toIso(v.end), place: plain(v.place).slice(0, 200), people: plain(v.people).slice(0, 500), text: plain(v.text).slice(0, 4000) })).filter((v) => v.title && v.start));
       return { added: [], seen: state(r.id).seen, more: false };
@@ -70,7 +94,8 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       }
       seen.add(v.id);
     }
-    return { added, seen: [...seen], more: fresh.length > r.limit };
+    if (rest && !fresh.length) throw Object.assign(new Error(`목록이 너무 길어 ${PAGES}쪽까지만 봤어. 조회 기간을 줄이거나 limit을 늘려 줘.`), { added, seen });
+    return { added, seen: [...seen], more: rest || fresh.length > r.limit };
   }
 
   // 연결을 맞추는 사람이 보는 시험. 자료로 저장하지 않고, 칸마다 몇 건이 채워졌는지만 센다.
@@ -80,11 +105,15 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
     if (!r) return { ok: false, error: errors.length ? `sync '${errors[0].id}': ${errors[0].reason}` : `connections.json의 sync에 '${id}'가 없어. 있는 것: ${rules.map((x) => x.id).join(', ') || '없음'}` };
     if (!allowed(r)) return { ok: false, error: NEED_POLICY };
     const d = now();
-    const got = await readRaw(r.from, fill(r.args, r, d), { signal });
+    const got = await readRaw(r.from, { ...fill(r.args, r, d), ...(r.page?.start === undefined ? {} : { [r.page.arg]: r.page.start }) }, { signal });
     if (!got.ok) return { ok: false, error: got.error };
     const list = at(got.value, r.items);
     if (!Array.isArray(list)) return { ok: false, error: `items '${r.items || '(맨 위)'}' 자리에 목록이 없어. work.cmd try ${r.from} 으로 모양을 봐 줘.` };
     const rows = list.map((v) => pick(r.map, v)).filter((v) => v.id !== undefined && v.id !== '');
+    // 한 번에 20개처럼 꽉 채워 오면 뒤에 더 있을 수 있다. 그런 날 빠지지 않게 미리 알려 준다.
+    const full = list.length >= 5 && Object.values(r.args).some((v) => Number(v) === list.length);
+    const note = !r.page && full ? `한 번에 ${list.length}개까지만 오는 것 같아. 더 많은 날 빠지지 않게 page를 적어 줘(docs/INTEGRATIONS.md).`
+      : r.page?.next && list.length && !at(got.value, r.page.next) ? `page.next '${r.page.next}' 자리가 비어 있어. 마지막 쪽이라 그런 것이면 괜찮아.` : '';
     let detail = '';
     if (r.detail && rows[0]) {
       const one = await readRaw(r.detail.from, fill(r.detail.args, r, d, rows[0]), { signal });
@@ -97,7 +126,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
     const fields = [...new Set([...Object.keys(r.map), ...Object.keys(r.detail?.map || {})])].map((k) => ({ name: k, filled: rows.filter((v) => good(k, v[k])).length }));
     const must = r.kind === 'event' ? ['id', 'title', 'start'] : ['id', 'text'];
     const bad = fields.filter((f) => must.includes(f.name) && rows.length && !f.filled).map((f) => f.name);
-    return { ok: !detail && !bad.length, label: r.label, total: list.length, looked: rows.length, fields, error: detail || (bad.length ? `꼭 필요한 칸이 비어 있어: ${bad.join(', ')}` : '') };
+    return { ok: !detail && !bad.length, note, label: r.label, total: list.length, looked: rows.length, fields, error: detail || (bad.length ? `꼭 필요한 칸이 비어 있어: ${bad.join(', ')}` : '') };
   }
 
   async function poll({ signal, only } = {}) {
@@ -109,7 +138,7 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
       try {
         const got = await pull(r, d, signal);
         // 다 못 읽었으면 since를 옮기지 않는다. 다음에 남은 것부터 이어서 읽는다.
-        save(r.id, { last: +d, seen: got.seen.slice(-SEEN), error: '', count: got.added.length, ...(got.more ? {} : { since: d.toISOString() }) });
+        save(r.id, { last: +d, seen: got.seen.slice(-SEEN), error: '', count: got.added.length, ...(got.more ? {} : { since: new Date(+d - OVERLAP_MS).toISOString() }) });
         result.added.push(...got.added);
       } catch (e) {
         if (signal?.aborted) break;

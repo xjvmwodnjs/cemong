@@ -32,6 +32,7 @@ function createWorld(features, given = {}) {
   const store = openStore(':memory:', { now, onTodoDone: (todo) => { if (begun) host.emit('todo_done', { todo }); } });
   const memory = createMemory({ store, now });
   let approve = true;
+  let busy = false; // 사용자가 대화하는 중
   const gate = createGate({ bus, send: (e) => { if (e.type === 'approval') { log.approvals.push(e); gate.respond(e.id, approve ? 'once' : 'deny'); } } });
   // 적어 둔 답을 차례로 준다. { error } 는 AI가 실패한 상황이다.
   function reply(text, kind) {
@@ -45,7 +46,7 @@ function createWorld(features, given = {}) {
   const limiter = createLimiter({ getConfig });
   const reads = given.reads || {};
   host = createFeatureHost({
-    features, store, memory, getConfig, getClient: () => client, bus, limiter, now, timers: { ruleMs: 5000, cardMs: 2000 },
+    features, store, memory, getConfig, getClient: () => client, bus, limiter, now, isBusy: () => busy, timers: { ruleMs: 5000, cardMs: 2000 },
     say: (b) => log.said.push(b), askChat: (t) => log.chats.push(t),
     look: async ({ ask }) => { try { return { ok: true, text: reply(ask, 'look') }; } catch (e) { if (e.overrun) log.errors.push(e.message); return { ok: false, code: 'failed', error: e.message }; } },
     useTool: async (name, args) => { log.used.push({ name, args }); return given.use?.[name] || { ok: true, verified: true, summary: '했어.' }; },
@@ -61,7 +62,7 @@ function createWorld(features, given = {}) {
   for (const m of given.memories || []) memory.save(m);
   begun = true;
   return { config, store, host, log, registry, gate, bus, memory, now, addFeed, addTodo, answers,
-    set clock(d) { clock = d; }, get clock() { return clock; }, set approve(v) { approve = v; },
+    set clock(d) { clock = d; }, get clock() { return clock; }, set approve(v) { approve = v; }, set busy(v) { busy = v; },
     close: () => { host.close(); store.close(); } };
 }
 

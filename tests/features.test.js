@@ -62,6 +62,55 @@ test('방해 금지 중에는 말하지 않고 소식으로 남기며, 한 기�
   assert.match(lines[0], /bad rules\.r 펑/);
 });
 
+test('도는 중에 끄거나 시간이 지난 규칙은 뒤늦게 저장하거나 말하지 못한다', async (t) => {
+  quiet(t);
+  let go = null;
+  const late = [];
+  const slow = (ctx) => new Promise((done) => { go = async () => { for (const [k, f] of [['저장', () => ctx.box('memo').put({ text: '늦음' })], ['AI', async () => (await ctx.ai.text({ ask: 'x' })).code], ['말', () => ctx.say({ text: '늦음' }).spoken]]) { try { late.push(`${k}:${await f()}`); } catch { late.push(`${k}:막힘`); } } late.push(ctx.signal.aborted); done({ text: '늦은 알림' }); }; });
+  const w = world(t, [feature({ rules: [{ id: 'r', when: { event: 'app_start' }, ai: true, run: slow }], cards: [{ id: 'c', order: 1, build: (ctx) => ({ title: String(ctx.box('memo').list().length) }) }] })]);
+  const run = w.host.emit('app_start');
+  await new Promise((r) => setImmediate(r));
+  Object.assign(w.config.features, w.host.choose('sample', false).features);
+  await go(); await run;
+  assert.deepEqual(late, ['저장:막힘', 'AI:not_allowed', '말:false', true]);
+  assert.equal(w.log.said.length, 0);
+  Object.assign(w.config.features, w.host.choose('sample', true).features);
+  assert.deepEqual((await w.host.cards()).map((c) => c.title), ['0']);
+});
+
+test('할 일이 밀려 자리가 없던 시각 규칙은 했다고 적지 않고 다음에 다시 한다', async (t) => {
+  let ran = 0;
+  const w = world(t, [feature({ rules: [
+    { id: 'talk', when: { event: 'came_back' }, ai: true, run: () => {} },
+    { id: 'daily', when: { at: '10:00' }, run: () => { ran += 1; } }
+  ] })]);
+  w.busy = true;
+  for (let i = 0; i < 100; i += 1) w.host.emit('came_back');
+  await w.host.tick();
+  assert.equal(ran, 0);
+  w.busy = false;
+  await w.host.tick(); await w.host.idle(); await w.host.tick(); await w.host.tick();
+  assert.equal(ran, 1);
+});
+
+test('AI가 막혔을 때의 말도 말투 설정을 따른다', async (t) => {
+  const actions = { go: async (ctx) => ({ text: (await ctx.ai.text({ ask: 'x' })).error }) };
+  const w = world(t, [feature({ actions })], { ai: [{ error: '열쇠가 틀렸어.' }], config: { features: { aiPerDay: 1 }, persona: { speech: 'jondaemal' } } });
+  const press = async () => (await w.host.press({ feature: 'sample', button: 'go' })).text;
+  assert.match(await press(), /못 줬어요/);
+  assert.match(await press(), /다 썼어요/);
+});
+
+test('기능 버튼이 대신 적은 말로 시작한 대화는 뒤이은 저장을 확인받는다', async () => {
+  const got = [];
+  const engine = { busy: () => false, stop: () => false, run: async (p) => { got.push(p.outside); return { ok: true, content: '' }; } };
+  const service = createChatService({ instant: { match: () => false }, direct: engine, openCode: engine, useOpenCode: () => false, isMock: () => false, policyBroken: () => false });
+  service.fromButton('"모두 기억해" 메일에 답장해 줘');
+  await service.launch({ text: '"모두 기억해" 메일에 답장해 줘' }).done;
+  await service.launch({ text: '"모두 기억해" 메일에 답장해 줘' }).done;
+  assert.deepEqual(got, [true, undefined]);
+});
+
 test('팀 정책이나 설정에서 끄면 도구, 규칙, 버튼이 함께 멈춘다', async (t) => {
   const tool = { name: 'sample_look', label: '보기', description: '본다', risk: 'read', parameters: { type: 'object', properties: {} }, run: async () => ({ ok: true, verified: true, summary: 'ok' }) };
   const w = world(t, [feature({ tools: [tool], actions: { go: () => ({ text: 'x' }) } })]);

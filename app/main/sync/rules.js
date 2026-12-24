@@ -4,11 +4,13 @@ const fs = require('node:fs');
 
 const KINDS = { mail: '메일', chat: '메신저', event: '일정', text: '자료' };
 const FIELDS = { mail: ['title', 'text', 'from', 'at', 'url'], chat: ['title', 'text', 'from', 'at', 'url'], text: ['title', 'text', 'from', 'at', 'url'], event: ['title', 'text', 'start', 'end', 'place', 'people', 'url'] };
-const KEYS = ['id', 'label', 'kind', 'from', 'args', 'everyMin', 'items', 'map', 'detail', 'limit', 'firstDays'];
+const KEYS = ['id', 'label', 'kind', 'from', 'args', 'everyMin', 'items', 'map', 'detail', 'limit', 'firstDays', 'page'];
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const PATH = /^[\w가-힣-]+(\.[\w가-힣-]+)*$/;
 // 기본값, 최소, 최대
 const LIMITS = { everyMin: [10, 3, 1440], limit: [20, 1, 100], firstDays: [1, 0, 14] };
+// 메신저를 다른 이름으로 적어 팀 정책을 비켜 가는 실수를 막는다.
+const CHAT_TOOL = /chat|messenger|msgr/i;
 const TOOL = /^(api|db|mcp)_[A-Za-z0-9_-]{1,120}$/;
 
 function readRule(raw) {
@@ -32,12 +34,20 @@ function readRule(raw) {
   const rule = {
     id: raw.id, label: String(raw.label || raw.id).slice(0, 60), kind: raw.kind, from: raw.from, args: args(raw.args, 'args'), items: raw.items || '',
     map: map(raw.map, 'map', raw.kind === 'event' ? ['id', 'title', 'start'] : ['id']),
-    everyMin: number(raw.everyMin, 'everyMin'), limit: number(raw.limit, 'limit'), firstDays: number(raw.firstDays, 'firstDays'), detail: null
+    everyMin: number(raw.everyMin, 'everyMin'), limit: number(raw.limit, 'limit'), firstDays: number(raw.firstDays, 'firstDays'), detail: null, page: null
   };
   if (raw.detail !== undefined) {
     check(isObject(raw.detail) && TOOL.test(raw.detail.from || ''), 'detail.from에 한 건을 읽는 도구 이름을 적어 줘.');
     rule.detail = { from: raw.detail.from, args: args(raw.detail.args, 'detail.args'), map: map(raw.detail.map, 'detail.map', []) };
   }
+  // 목록이 여러 쪽으로 나뉘어 올 때. 다음 쪽 표시를 돌려주는 곳은 next, 쪽 번호나 시작 위치로 부르는 곳은 start와 step.
+  if (raw.page !== undefined) {
+    const p = raw.page;
+    check(isObject(p) && /^\w{1,60}$/.test(p.arg || ''), "page는 { \"arg\": \"cursor\", \"next\": \"data.nextCursor\" } 또는 { \"arg\": \"page\", \"start\": 1, \"step\": 1 } 모양이야.");
+    check(p.next === undefined ? [p.start ?? 1, p.step ?? 1].every((n) => Number.isInteger(n) && n >= 0) && p.step !== 0 : PATH.test(p.next), 'page.next는 결과에서 다음 쪽 표시가 있는 자리, start와 step은 숫자야.');
+    rule.page = p.next === undefined ? { arg: p.arg, start: p.start ?? 1, step: p.step ?? 1 } : { arg: p.arg, next: p.next };
+  }
+  check(raw.kind === 'chat' || ![rule.from, rule.detail?.from].some((name) => CHAT_TOOL.test(name || '')), '메신저 도구로 보여. kind를 chat으로 적어 줘(메신저는 팀 정책이 허용해야 켤 수 있어).');
   check(raw.kind === 'event' || rule.map.text || rule.detail?.map.text, 'map.text나 detail.map.text에 본문 칸을 적어 줘.');
   return rule;
 }

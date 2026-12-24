@@ -38,7 +38,18 @@
         },
         "everyMin": {"type": "integer", "minimum": 3, "maximum": 1440, "default": 10},
         "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
-        "firstDays": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1}
+        "firstDays": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1},
+        "page": {
+          "type": "object",
+          "properties": {
+            "arg": {"type": "string", "pattern": "^\\w{1,60}$"},
+            "next": {"$ref": "#/$defs/syncPlace"},
+            "start": {"type": "integer", "minimum": 0, "default": 1},
+            "step": {"type": "integer", "minimum": 1, "default": 1}
+          },
+          "required": ["arg"],
+          "additionalProperties": false
+        }
       },
       "required": ["id", "kind", "from", "map"],
       "additionalProperties": false,
@@ -354,6 +365,6 @@
     "app/main/integrations/db.js": "45687d8c1b4bbb9b9d2210d4b55e73bdb1b3f51dd9d2e9dfa9bffed968631334",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
     "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
-    "app/main/sync/rules.js": "2298f5208a105efdc4b3f3d1e318079b00e3614d7f83cecd79d8ab9587c4b505"
+    "app/main/sync/rules.js": "a723be365d1a71b9ff91a10872518b5954750902134625715674a5e00112a245"
   }
 }

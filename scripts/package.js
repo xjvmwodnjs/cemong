@@ -162,7 +162,7 @@ function buildKit({
   const evalPrivate = new Set([path.join(evalDir, 'results'), path.join(evalDir, 'cases', 'local')]);
   if (fs.existsSync(evalDir)) copy(evalDir, path.join(out, 'eval'), (src) => !evalPrivate.has(path.normalize(src)));
   // 작업 카드와 사내 OpenCode용 일꾼 설정. 사람이 적은 답과 하던 카드의 임시 저장은 넣지 않는다.
-  const workPrivate = new Set(['.snapshot', 'answers'].map((d) => path.join(root, 'work', d)));
+  const workPrivate = new Set(['.snapshot', '.undo', 'answers'].map((d) => path.join(root, 'work', d)));
   if (fs.existsSync(path.join(root, 'work'))) copy(path.join(root, 'work'), path.join(out, 'work'), (src) => !workPrivate.has(path.normalize(src)));
   for (const d of ['agents', 'commands']) if (fs.existsSync(path.join(root, '.opencode', d))) copy(path.join(root, '.opencode', d), path.join(out, '.opencode', d));
 

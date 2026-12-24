@@ -60,6 +60,35 @@ test('팀 설정 파일은 그 카드의 파일일 때만 바뀐 것으로 보�
   assert.ok(!allows({ files: ['connections.json'] }, 'policy.json'));
 });
 
+test('카드 밖의 설정 파일이 바뀌면 알려 주고, 고칠 수 있는 범위는 시작한 때로 고정된다', (t) => {
+  const dir = folder(t);
+  write(dir, 'connections.json', { a: 1 });
+  snapshot.take(dir, ['app/features/x/**']);
+  assert.deepEqual(snapshot.settings(dir), []);
+  write(dir, 'connections.json', { a: 2 }); write(dir, 'policy.json', {});
+  assert.deepEqual(snapshot.settings(dir), ['connections.json', 'policy.json']);
+  assert.deepEqual(snapshot.scope(dir), ['app/features/x/**']);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'work/.snapshot/index.json'), 'utf8'), /"a"/, '설정 내용은 남기지 않는다');
+  snapshot.take(dir, ['connections.json']);
+  write(dir, 'connections.json', { a: 3 });
+  assert.deepEqual(snapshot.settings(dir), [], '카드의 파일은 바뀐 파일 목록에 나오므로 두 번 알리지 않는다');
+});
+
+test('되돌리기 전의 모습을 남겨 사람이 만든 파일을 잃지 않는다', (t) => {
+  const dir = folder(t);
+  write(dir, 'app/a.js', '처음');
+  snapshot.take(dir);
+  write(dir, 'app/a.js', '고침'); write(dir, '메모.txt', '사람이 적은 것');
+  const r = snapshot.restore(dir);
+  assert.equal(r.count, 2);
+  assert.match(fs.readFileSync(path.join(dir, r.kept, '메모.txt'), 'utf8'), /사람이 적은 것/);
+  assert.match(fs.readFileSync(path.join(dir, r.kept, 'app/a.js'), 'utf8'), /고침/);
+  assert.equal(fs.existsSync(path.join(dir, '메모.txt')), false);
+  assert.deepEqual(snapshot.changes(dir), [], '남긴 사본은 바뀐 파일로 세지 않는다');
+  for (let i = 0; i < 6; i += 1) { write(dir, 'app/a.js', String(i)); snapshot.restore(dir); }
+  assert.ok(fs.readdirSync(path.join(dir, 'work/.undo')).length <= 5);
+});
+
 test('연결 카드의 약속: 이름, 읽기 도구, 수집, 정책 칸을 확인한다', (t) => {
   const dir = folder(t);
   assert.match(expect(['connection', 'mail', 'read=1'], dir)[0], /아직 없어/);

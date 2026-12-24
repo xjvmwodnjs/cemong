@@ -7,7 +7,7 @@
 1. `work.cmd next` → 카드 내용이 나오고 뼈대 파일이 생긴다. 맡은 번호가 있으면 `work.cmd start F12`. PowerShell에서는 `.\work.cmd`로 적는다.
 2. 뼈대의 함수 안을 채운다. 이름, 권한, 때는 카드가 정한 것이라 바꾸지 않는다.
 3. `work.cmd check` → `[고칠 것]`이 없을 때까지 고친다. 시험은 고치지 않는다.
-4. `work.cmd done`. 엉키면 `work.cmd undo`로 시작할 때로 돌아간다.
+4. `work.cmd done`. 엉키면 `work.cmd undo`로 시작할 때로 돌아간다(되돌리기 전 모습은 `work/.undo/`에 남는다).
 
 ## 기능의 모양
 

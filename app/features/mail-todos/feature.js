@@ -32,6 +32,8 @@ function dueToIso(due) {
   return due ? new Date(`${due}T09:00:00`).toISOString() : null;
 }
 
+const SHOWN = 8; // 카드에 한 번에 보이는 수. 눈으로 보지 못한 후보를 한꺼번에 넣지 않으려고 "모두 넣기"도 이만큼만 넣는다.
+
 function buildListCard(ctx) {
   const items = ctx.box('items').list();
   if (!items.length) return null;
@@ -152,7 +154,7 @@ module.exports = {
     },
     async addAll(ctx) {
       const box = ctx.box('items');
-      const items = box.list();
+      const items = box.list({ limit: SHOWN });
       if (!items.length) return { text: ctx.speak('넣을 후보가 없어.|넣을 후보가 없어요.') };
       for (const item of items) {
         ctx.todos.add({
@@ -162,10 +164,10 @@ module.exports = {
           note: item.from ? `보낸 사람: ${item.from}` : ''
         });
       }
-      box.clear();
-      return {
-        text: ctx.speak('후보 {n}개를 모두 할 일에 넣었어.|후보 {n}개를 모두 할 일에 넣었어요.', { n: items.length })
-      };
+      for (const item of items) box.remove(item.id);
+      const card = buildListCard(ctx);
+      const text = ctx.speak('후보 {n}개를 모두 할 일에 넣었어.|후보 {n}개를 모두 할 일에 넣었어요.', { n: items.length });
+      return card ? { text, card } : { text };
     }
   }
 };

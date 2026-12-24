@@ -19,7 +19,7 @@
   "cards": [
    {"id":"list","order":20,"does":"상자 items가 있으면 후보 목록. 항목마다 제목, sub에 보낸 사람과 기한, 버튼 넣기(add)와 넘기기(skip). 항목이 두 개 이상이면 카드 버튼에 모두 넣기(addAll). 없으면 null."}
   ],
-  "actions": {"add":"후보 하나를 할 일로 넣고(feedId도 함께) 상자에서 지운다. 남은 목록을 card로, 없으면 text만.","skip":"후보 하나를 지운다. 남은 목록을 card로.","addAll":"후보를 모두 할 일로 넣는다."}
+  "actions": {"add":"후보 하나를 할 일로 넣고(feedId도 함께) 상자에서 지운다. 남은 목록을 card로, 없으면 text만.","skip":"후보 하나를 지운다. 남은 목록을 card로.","addAll":"지금 카드에 보이는 후보(앞에서 8개)를 모두 할 일로 넣고 상자에서 지운다. 남은 것이 있으면 card로 다시 보여준다. 보지 못한 후보를 몰래 넣지 않기 위해서다."}
  },
  "rules": [
   "AI가 준 mail 번호가 범위를 벗어나면 그 후보는 버린다.",
@@ -57,6 +57,13 @@
     {"wait":"20m","expect":{"items":2,"notText":"회신 "}},
     {"press":"addAll","expect":{"ok":true,"todos":{"open":3,"has":["보고서 쓰기","자료 받기"]}}},
     {"card":"list","expect":{"card":false}}
+   ] },
+  { "name": "모두 넣기는 눈에 보이는 것만 넣는다",
+   "given": {"now":"2026-12-24T10:00","ai":[{"tasks":[{"mail":1,"title":"부탁 1","due":""},{"mail":1,"title":"부탁 2","due":""},{"mail":2,"title":"부탁 3","due":""},{"mail":2,"title":"부탁 4","due":""},{"mail":3,"title":"부탁 5","due":""},{"mail":3,"title":"부탁 6","due":""},{"mail":4,"title":"부탁 7","due":""},{"mail":4,"title":"부탁 8","due":""},{"mail":5,"title":"부탁 9","due":""}]}],"feeds":[{"title":"메일 1","text":"부탁이 있어요 1","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:01"},{"title":"메일 2","text":"부탁이 있어요 2","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:02"},{"title":"메일 3","text":"부탁이 있어요 3","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:03"},{"title":"메일 4","text":"부탁이 있어요 4","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:04"},{"title":"메일 5","text":"부탁이 있어요 5","kind":"mail","meta":{"from":"고객A","date":"2026-12-24T09:00"},"at":"2026-12-24T09:05"}]},
+   "do": [
+    {"wait":"20m","expect":{"items":8}},
+    {"press":"addAll","expect":{"ok":true,"todos":{"open":8},"items":1}},
+    {"press":"add","item":0,"expect":{"ok":true,"todos":{"open":9}}}
    ] }
  ]
 }

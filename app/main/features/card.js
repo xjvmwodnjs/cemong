@@ -1,7 +1,7 @@
 'use strict';
 // 카드: 기능이 화면에 보여 줄 내용을 담는 단 하나의 모양. 기능은 HTML을 만들지 않고 이 모양만 돌려준다.
 // 길이와 개수를 여기서 자르므로, 어떤 기능이 만들든 화면이 넘치거나 깨지지 않는다.
-const LIMIT = { title: 40, text: 1200, item: 160, note: 160, label: 14, items: 8, buttons: 3, copy: 20000, value: 2000 };
+const LIMIT = { title: 40, text: 1200, item: 160, note: 160, label: 14, items: 8, buttons: 3, copy: 200000, value: 2000 };
 const TONES = ['', 'good', 'warn'];
 const isObject = (v) => Boolean(v) && Object.getPrototypeOf(v) === Object.prototype;
 

@@ -15,6 +15,7 @@ const HELP = ['작업 카드 도구', '  work.cmd list            카드 목록�
   '  work.cmd show F05        카드 내용 다시 보기', '  work.cmd check           다 됐는지 확인', '  work.cmd done            확인을 지난 카드를 끝냄', '  work.cmd undo [파일]     시작할 때로 되돌리기',
   '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기(답을 적을 파일도 만든다)',
   '  work.cmd try 도구 [값]   사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기'];
+const kept = (r) => (r.kept ? `\n되돌리기 전 모습은 ${r.kept}에 남겨 뒀어. 사람이 만든 파일이 섞였으면 거기서 꺼내면 돼.` : '');
 const need = (text) => { say(text); process.exitCode = 1; };
 
 function statusOf(c, state) {
@@ -96,17 +97,18 @@ const commands = {
     if (!c) return need('하는 중인 카드가 없어.');
     if (!state.checked || state.checked !== snapshot.stamp(ROOT)) return need('확인을 지난 뒤에 끝낼 수 있어. work.cmd check 를 먼저 돌려 줘(확인한 뒤 또 고쳤어도 다시).');
     const files = snapshot.changes(ROOT).map((x) => `${x.file} (${x.how})`);
-    writeState({ done: { ...state.done, [c.id]: { at: new Date().toISOString().slice(0, 10) } }, current: null });
+    const settings = snapshot.settings(ROOT);
+    writeState({ done: { ...state.done, [c.id]: { at: new Date().toISOString().slice(0, 10), ...(settings.length ? { settings } : {}) } }, current: null });
     snapshot.clear(ROOT);
-    say(`${c.id} ${c.title} 끝!\n바뀐 파일:\n${files.map((f) => `  ${f}`).join('\n')}\n\ngit을 쓰고 있으면 이 파일들과 work/state.json을 커밋해 줘. 제목: ${c.id} ${c.title}\n다음 카드: work.cmd next`);
+    say(`${c.id} ${c.title} 끝!\n바뀐 파일:\n${files.map((f) => `  ${f}`).join('\n')}${settings.length ? `\n사람이 볼 것: 하는 동안 ${settings.join(', ')}도 바뀌었어. 직접 고친 것이 맞는지 봐 줘.` : ''}\n\ngit을 쓰고 있으면 이 파일들과 work/state.json을 커밋해 줘. 제목: ${c.id} ${c.title}\n다음 카드: work.cmd next`);
   },
   undo(cards, state, _c, arg) {
     if (!state.current) return need('하는 중인 카드가 없어.');
-    if (arg) { const f = arg.replace(/\\/g, '/'); const r = snapshot.restore(ROOT, (x) => x === f); return say(r.count ? `${f}를 되돌렸어.` : '그 파일은 바뀐 것이 없어.'); }
+    if (arg) { const f = arg.replace(/\\/g, '/'); const r = snapshot.restore(ROOT, (x) => x === f); return say(r.count ? `${f}를 되돌렸어.${kept(r)}` : '그 파일은 바뀐 것이 없어.'); }
     const r = snapshot.restore(ROOT);
     writeState({ done: state.done, current: null });
     snapshot.clear(ROOT);
-    say(`파일 ${r.count}개를 시작할 때로 되돌렸어. ${r.missed.length ? `큰 파일은 직접 되돌려 줘: ${r.missed.join(', ')}` : ''}`);
+    say(`파일 ${r.count}개를 시작할 때로 되돌렸어. ${r.missed.length ? `큰 파일은 직접 되돌려 줘: ${r.missed.join(', ')}` : ''}${kept(r)}`);
   },
   people(cards, state) {
     const mine = cards.filter((c) => c.human?.length && !state.done[c.id]);

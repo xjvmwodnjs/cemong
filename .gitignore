@@ -12,4 +12,5 @@ connections.json
 /landing-report.*
 /policy.new.json
 work/.snapshot/
+work/.undo/
 work/answers/
