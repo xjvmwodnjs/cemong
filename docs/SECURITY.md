@@ -19,6 +19,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 |---|---|---|---|---|
 | 대화, 먹인 자료(메일·문서·붙여넣은 글) | 사용자가 말하거나 자료를 줄 때 | 내 PC의 OpenCode → 허용된 사내 AI | 대화 자체는 별도 승인 없음(도구는 4절) | `specs/network.json`, `app/main/opencode/engine.js` |
 | 지금 창 글자, 클립보드 | 기능을 켜고 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안" | `specs/tools.json`, `app/preload/preload.js` |
+| 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
 | 직접 API(예비 연결) | `engine.kind`가 `api`일 때 | 정책이 정한 사내 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/netGuard.js`, `app/main/main.js` |
 | 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번(읽기 도구는 읽은 뒤 확인) | `app/main/integrations/index.js`, `specs/tools.json` |
@@ -49,13 +50,13 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 ## 4. 권한 표 (도구 위험 분류)
 
-도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 25개(공통 23 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
+도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 26개(공통 24 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
 
 | 분류 | 승인 시점 | 개수 | 예 |
 |---|---|---|---|
 | read | 없음 | 11 | 먹은 자료 찾기, 할 일 보기, 팀 이슈 보기 |
 | personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 5 | 할 일 추가, 기억 저장, 업무 절차 저장 |
-| sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 4 | 클립보드 읽기, 지금 창 글자, 파일 읽기 |
+| sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
 | write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
 | external | 항상 매번 | 2 | 팀 지식 공유, 팀 이슈 공유 |
 | control | 항상 매번 | 1 | PC 도와주기(클릭·입력·앱 열기) |
@@ -127,7 +128,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **팀 폴더 권한**: "본인 것만 수정"은 앱의 규칙입니다. 확실히 막으려면 공유 폴더 권한을 사람별로 설정해야 합니다(`docs/PRIVACY.md`).
 - **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
 - **OAuth 자동 등록**: 인증 서버가 자동 등록을 받으면 앱이 스스로 등록합니다(PKCE S256 필수). clientId 사전 등록이 필요한 정책이면 연결 파일에 clientId를 적습니다(`app/main/integrations/oauth.js`, `connections.example.json`).
-- **PC 조작의 알려진 한계**: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가리지 못해 거절합니다. 암호칸 안쪽은 읽지 않습니다(`docs/ARCHITECTURE.md` 11절, `app/main/computer/elements.ps1`).
+- **PC 조작의 알려진 한계**: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가리지 못해 거절합니다. 암호칸 안쪽은 읽지 않습니다(`docs/ARCHITECTURE.md` 11절, `app/main/computer/elements.ps1`). 화면 글자 인식은 승인받은 창 하나를 그 순간 한 번만 메모리에서 찍어 글자만 남기고, 최소화된 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다(`app/main/computer/ocr.ps1`).
 
 ## 8. 보안 담당자 확인 목록
 

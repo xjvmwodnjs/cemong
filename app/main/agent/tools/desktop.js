@@ -1,5 +1,6 @@
 'use strict';
-// 클립보드, 지금 보고 있는 창, PC 조작. 화면을 통째로 찍지 않고 허락받은 순간의 글자만 읽는다.
+// 클립보드, 지금 보고 있는 창, PC 조작. 기본은 접근성 글자만 읽고,
+// 접근성으로 안 나오는 창은 승인받은 그 창을 그 순간 한 번만 메모리에서 찍어 글자만 읽는다(그림은 남기지 않는다).
 const { canOpen, validateAction } = require('../../computer/modes');
 const { validGuide } = require('../../overlay');
 const quote = (title, text) => `<자료 제목="${String(title).replace(/["<>]/g, ' ')}">\n${text.replace(/<\/?자료/g, '(자료')}\n</자료>`;
@@ -35,6 +36,9 @@ function rankElements(elements, query) {
     .sort((a, b) => a.rank - b.rank || Number(b.element.enabled) - Number(a.element.enabled))
     .slice(0, 20).map(({ element }) => element);
 }
+
+// 비밀번호 관리 프로그램으로 보이는 창은 그림으로도 읽지 않는다.
+const vault = /keypass|keepass|1password|bitwarden|lastpass|dashlane|password\s*manager|비밀번호\s*(관리|보관함|저장소)|자격\s*증명\s*(관리|저장소)/iu;
 
 module.exports = [
   {
@@ -76,6 +80,38 @@ module.exports = [
     async run(_a, { computer }) {
       const list = await computer.listWindows();
       return Array.isArray(list) ? { ok: true, verified: true, summary: `창 ${list.length}개가 열려 있어.`, data: list } : { ok: false, verified: false, summary: list?.error || list?.reason || '창 목록을 못 봤어.' };
+    }
+  },
+  {
+    name: 'screen_read', label: '화면 글자 인식으로 읽기', risk: 'sensitive', askEveryTime: true, // 승인한 그 창을 그 순간 한 번만 찍어야 해서
+    capability: 'window',
+    description: '창 제목 하나를 정확히 받아 그 창을 그 순간 한 번만 찍고 Windows 내장 글자 인식으로 글자를 읽는다. 접근성으로는 안 읽히는 원격 화면, 그림, 스캔 문서에 쓴다. window_read로 글자가 안 나올 때만 쓴다. 그림은 저장하지 않고 글자만 남긴다.',
+    parameters: {
+      type: 'object', required: ['title'],
+      properties: { title: { type: 'string', minLength: 1, description: 'windows_list에 보인 정확한 창 제목' } }
+    },
+    async preview({ title }, { computer, signal }) {
+      const target = await uniqueWindow(computer, title, signal);
+      // CE몽 자기 창(제목이 CE몽)과 비밀번호 관리 창은 거절한다. 도우미가 자기 프로세스 창도 목록에서 뺀다.
+      if (target.title === 'CE몽' || vault.test(target.title)) {
+        throw new Error('이 창은 화면 글자 인식으로 읽지 않아. 비밀번호가 보이는 창은 사용자가 직접 복사해 줘.');
+      }
+      return {
+        title: '이 창을 한 번 찍어서 글자만 읽어도 될까?',
+        body: [`창: ${target.title}`, target.app && `앱: ${target.app}`,
+          '이 순간 한 번만 찍어서 글자만 읽고, 그림은 저장하지 않아.'].filter(Boolean).join('\n'),
+        confirmLabel: '한 번만 읽어줘',
+        bind: { handle: target.handle, title: target.title }
+      };
+    },
+    async run({ title }, { computer, approved, signal }) {
+      if (!approved?.handle || approved.title !== title) return fail('이 호출에서 승인한 창이 없어. 창을 지정해 다시 승인해 줘.');
+      const current = await uniqueWindow(computer, title, signal);
+      if (current.handle !== approved.handle) return fail('승인한 창이 바뀌어서 읽기를 멈췄어. 창을 다시 확인해 줘.');
+      const r = await computer.readWindowImage({ handle: approved.handle, title: approved.title, signal });
+      if (!r?.text) return { ok: false, verified: false, summary: '인식된 글자가 없어. 창에 글자가 보이는지 확인해 줘.' };
+      // 결과는 window_read처럼 자료 경계로 감싸고 12,000자에서 자른다.
+      return { ok: true, verified: true, summary: `${r.title} 창 글자를 인식했어.`, data: quote(r.title, r.text.slice(0, 12000)) };
     }
   },
   {

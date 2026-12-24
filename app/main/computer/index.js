@@ -54,6 +54,15 @@ function createComputer({ getConfig, adapters }) {
     return inspect('findElements', options);
   }
 
+  // 화면 글자 인식은 Windows 어댑터만 지원한다. 다른 어댑터는 친근하게 안내한다.
+  async function readWindowImage(options) {
+    const { adapter } = selection();
+    if (adapter && typeof adapter.readWindowImage !== 'function') {
+      throw new Error('이 어댑터는 화면 글자 인식이 안 돼. 설정에서 Windows 어댑터를 골라 줘.');
+    }
+    return inspect('readWindowImage', options);
+  }
+
   // 입력값, 상시 금지, 모드 순으로 검사한 뒤 한 번에 한 동작만 실행한다.
   // signal: 대화의 멈추기. handle: 승인할 때 본 창 번호.
   async function perform(raw, { signal, handle = null, requireBound = false } = {}) {
@@ -101,7 +110,7 @@ function createComputer({ getConfig, adapters }) {
     return stopping;
   }
 
-  return { status, listWindows, readActiveWindow, findElements, perform, stop };
+  return { status, listWindows, readActiveWindow, findElements, readWindowImage, perform, stop };
 }
 
 module.exports = { createComputer };

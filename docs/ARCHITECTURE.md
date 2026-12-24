@@ -35,7 +35,7 @@ app/main/            Electron 메인 프로세스 (Node)
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식)
-  computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 openDiveAdapter.js
+  computer/  modes.js index.js windowsAdapter.js helper.ps1 elements.ps1 ocr.ps1 openDiveAdapter.js
   overlay.js 화면에 고리와 안내 글 띄우기
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
 app/preload/preload.js   window.cemong API
@@ -282,6 +282,8 @@ adapter = { id, async available()->{ok, reason}, async listWindows()->[{handle,t
             async perform(action)->{ok, verified, summary}, async stop() }
 ```
 
-도구 세 가지로 나뉩니다. `ui_find`(승인한 창 하나에서 버튼·입력칸 찾기) → `screen_guide`(그 자리에 고리와 글 띄우기, 클릭하지 않음) → `computer_action`(승인 후 한 동작). `computer_action`의 `expect`에 적은 글자가 **입력 뒤 같은 창에 새로** 나타나야 `verified`입니다. 화면을 그림으로 찍지 않고 Windows 접근성 정보의 이름과 위치만 읽으며, 암호칸 안쪽은 읽지 않습니다.
+도구 세 가지로 나뉩니다. `ui_find`(승인한 창 하나에서 버튼·입력칸 찾기) → `screen_guide`(그 자리에 고리와 글 띄우기, 클릭하지 않음) → `computer_action`(승인 후 한 동작). `computer_action`의 `expect`에 적은 글자가 **입력 뒤 같은 창에 새로** 나타나야 `verified`입니다. 기본은 Windows 접근성 정보의 이름과 위치만 읽으며, 암호칸 안쪽은 읽지 않습니다.
+
+접근성으로 글자가 안 나오는 창(원격 화면, 그림, 스캔 문서)은 `screen_read` 도구가 승인받은 창 **하나**를 그 순간 **한 번만** 메모리에서 찍어 이 PC의 Windows 내장 OCR(`Windows.Media.Ocr`, `computer/ocr.ps1`)로 글자만 뽑습니다. 그림은 파일·클립보드·로그에 남기지 않고 프로세스가 끝나면 사라지며, 자동·연속 촬영은 없습니다. 한국어 우선, 없으면 사용자 언어입니다. 최소화된 창은 거절하고, 승인할 때 본 창 제목과 번호가 같은지 찍기 직전에 확인합니다. CE몽 자기 창과 비밀번호 관리 프로그램으로 보이는 창은 거절합니다.
 
 기본값은 `off`. `guide`는 말로 안내만, `background`는 앱 열기·창 전환까지, `drive`는 클릭·입력까지이며 동작마다 승인합니다. 입력 직전에 승인한 창이 맨 앞인지, 누를 자리가 그 창인지 다시 확인합니다. 웹 주소는 `computer.urlHosts`에 적힌 사이트만 엽니다. 알려진 제한: 본창과 제목이 같은 대화상자, 일부 앱의 별도 팝업 메뉴는 대상을 확실히 가릴 수 없어 거절합니다.
