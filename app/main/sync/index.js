@@ -32,7 +32,10 @@ function createSync({ files, store, feeder, getConfig, policy = () => ({}), read
   function fill(args, r, d, item = {}) {
     const day = (n) => dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
     const words = { since: state(r.id).since || new Date(+d - r.firstDays * 86400000).toISOString(), now: d.toISOString(), today: day(0), tomorrow: day(1), nextweek: day(7), id: item.id };
-    return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\{(since|now|today|tomorrow|nextweek|id)\}/g, (all, w) => (words[w] === undefined ? all : String(words[w]))) : v]));
+    // 시각을 숫자로 적어 두는 DB와 API가 많다. 칸이 {sinceMs} 하나뿐이면 글자가 아니라 숫자로 넘긴다.
+    for (const w of ['since', 'now']) { words[`${w}Ms`] = +new Date(words[w]); words[`${w}Sec`] = Math.floor(words[`${w}Ms`] / 1000); }
+    const number = (v) => words[/^\{((?:since|now)(?:Ms|Sec))\}$/.exec(v)?.[1]];
+    return Object.fromEntries(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? number(v) ?? v.replace(/\{((?:since|now)(?:Ms|Sec)?|today|tomorrow|nextweek|id)\}/g, (all, w) => (words[w] === undefined ? all : String(words[w]))) : v]));
   }
   const pick = (map, value) => Object.fromEntries(Object.entries(map).map(([k, p]) => [k, at(value, p)]).filter(([, v]) => v !== undefined && v !== null));
 

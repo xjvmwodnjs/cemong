@@ -315,7 +315,7 @@ API 문서에서 네 가지만 찾으면 됩니다.
 |---|---|
 | `kind` | `mail` 메일, `event` 일정, `chat` 메신저, `text` 그 밖의 글 |
 | `from` | 부를 읽기 도구. `api_연결id_도구`, `mcp_연결id_도구`, `db_연결id_조회` |
-| `args` | 도구에 넘길 값. `{since}` 지난번 가져온 시각, `{now}` `{today}` `{tomorrow}` `{nextweek}`, `detail`에서는 `{id}` |
+| `args` | 도구에 넘길 값. `{since}` 지난번 가져온 시각(`2026-12-24T00:00:00.000Z` 모양), 시각을 숫자로 두는 곳이면 `{sinceMs}`(밀리초)나 `{sinceSec}`(초), `{now}` `{today}` `{tomorrow}` `{nextweek}`, `detail`에서는 `{id}` |
 | `items` | 결과에서 목록이 있는 자리. 맨 위가 목록이면 적지 않음 |
 | `map` | CE몽의 칸 이름 → 결과의 자리. `id`는 꼭 필요하고, 메일·메신저는 `text`(본문), 일정은 `title`과 `start`도 필요 |
 | `detail` | 목록에 본문이 없을 때 한 건씩 읽을 도구 |

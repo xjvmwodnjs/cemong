@@ -111,3 +111,12 @@ test('미리보기는 저장하지 않고 어느 칸이 비었는지 알려 준�
   assert.match((await s.sync.preview('place')).error, /data\.list/);
   assert.match((await s.sync.preview('none')).error, /inbox/);
 });
+
+test('시각을 숫자로 두는 곳에는 숫자로 넘긴다', async (t) => {
+  const s = setup(t, [{ ...MAIL, args: { ms: '{sinceMs}', sec: '{sinceSec}', text: 'at>{sinceMs}', iso: '{since}' } }], { on: [], read: (name, args) => (name === 'api_mail_list' ? mails(1) : { ok: true, value: { body: `본문 ${args.mailId}` } }) });
+  await s.sync.preview('inbox');
+  const { ms, sec, text, iso } = s.calls[0].args;
+  assert.equal(ms, +new Date(iso));
+  assert.equal(sec, Math.floor(ms / 1000));
+  assert.equal(text, `at>${ms}`);
+});
