@@ -17,7 +17,7 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, now = () => new Date(), onChange = () => {}, onLetters = () => {}, waitMs = 6000 }) {
   const me = () => getConfig().user.id;
   const today = () => dayKey(now());
-  const sync = createLedgerSync({ cache, getStorage, getAuthor: me, now });
+  const sync = createLedgerSync({ cache, getStorage, getAuthor: me, now, overdue: () => keeper.overdue() });
   const boss = () => (cache.meta('info')?.managers || []).includes(me());
 
   // --- 방어선: 글자 칸마다 개인정보를 빼고, 사적인 내용이면 거절한다 ---

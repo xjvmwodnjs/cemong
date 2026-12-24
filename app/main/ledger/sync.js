@@ -8,7 +8,7 @@ const merge = (into, more) => { for (const k of ['projects', 'records']) for (co
 
 const MAX_PUSH = 800000; // 한 번에 올리는 바이트. 사내 API가 받는 크기(2MB)보다 넉넉히 작게 둔다
 
-function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date() }) {
+function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date(), overdue = () => [] }) {
   let running = null;
   let last = { ok: null, at: null, error: '' };
 
@@ -58,7 +58,13 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
   }
 
   // 내 파일이 저장소에서 사라졌다. 내 PC에 있는 것을 모두 다시 보낼 것으로 돌린다.
-  const lostMine = (name) => cache.absorb(name, Buffer.alloc(0), { size: 0, tag: '', from: 0, mine: true });
+  let lost = false;
+  const lostMine = (name) => { lost = true; return cache.absorb(name, Buffer.alloc(0), { size: 0, tag: '', from: 0, mine: true }); };
+  // 올리기 전에 뺀다. 남이 지웠거나 기간이 다 된 글이 잠깐이라도 되살아나지 않게 하려는 것이다.
+  function settle(changed) {
+    merge(changed, cache.purge([...new Set([...cache.ended(getAuthor()), ...(lost ? overdue() : [])])], { over: true }));
+    lost = false;
+  }
   async function reread(storage, name, changed) {
     const fresh = (await storage.list({ from: parseName(name).month })).find((s) => s.name === name);
     merge(changed, fresh ? cache.absorb(name, await storage.read(name, 0), { ...fresh, from: 0, mine: true }) : lostMine(name));
@@ -99,6 +105,7 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
         if (r.moved || !r.ok) {
           if (round >= 3) throw new Error(BUSY);
           await reread(storage, name, changed);
+          settle(changed);
           continue;
         }
         const back = await storage.read(name, size);
@@ -168,7 +175,7 @@ function createLedgerSync({ cache, getStorage, getAuthor, now = () => new Date()
         const there = await info(storage, changed);
         const { got } = await pull(storage, changed, full, there);
         if (full) cache.setMeta('fullDay', day);
-        merge(changed, cache.purge(cache.ended(getAuthor()), { over: true })); // 올리기 전에 뺀다. 남이 지운 글이 잠깐이라도 되살아나지 않게
+        settle(changed);
         // 새로 쓴 것을 먼저 올리고 옛 줄을 지운다. 사이에 끊겨도 다른 사람에게 과제가 사라진 것으로 보이지 않는다. 못 올려도 지우기는 한다.
         let stuck = null;
         const sent = await push(storage, changed).catch((error) => { stuck = error; return 0; });

@@ -245,3 +245,62 @@ test('이미 고쳐 쓴 글에는 옛 글을 보고 한 신고가 걸리지 않�
   await a.ledger.sync();
   assert.equal(a.ledger.record(r.id), null);
 });
+
+test('관리자가 직접 지웠거나 보존 기간이 지난 글도, 파일이 사라진 뒤에 잠깐이라도 다시 올리지 않는다', async (t) => {
+  const { a, b, project, fileOf, keep, clock, raw, boss } = await pair(t);
+  keep(6);
+  const seen = [];
+  const { append } = a.storage;
+  a.storage.append = async (name, bytes, at) => { seen.push(bytes.toString()); return append(name, bytes, at); };
+  const gone = await a.ledger.addRecord({ project, title: '관리자가 지울 글' });
+  const old = await a.ledger.addProject({ name: '오래전에 끝난 과제' });
+  await a.ledger.addRecord({ project: old.id, title: '오래된 과제의 글' });
+  await a.ledger.setProject(old.id, { stage: 'done' });
+  const lead = b.ledger; // 관리자의 앱
+  fs.writeFileSync(path.join(path.dirname(path.dirname(path.dirname(fileOf('ua')))), 'ledger.json'), JSON.stringify({ schema: 1, name: '우리 팀', managers: ['boss1', 'ub'], keepMonths: 6 }));
+  await lead.sync();
+  assert.equal((await lead.eraseRecord(gone.id)).ok, true);
+  a.box.offline = true;
+  clock.days(200);
+  await a.ledger.addRecord({ project, title: '끊긴 동안 새로 적은 글' });
+  assert.equal((await boss.run('keep', { yes: true })).ok, true);
+  assert.doesNotMatch(raw(), /관리자가 지울 글|오래전에 끝난|오래된 과제의 글/);
+  fs.rmSync(path.dirname(fileOf('ua')), { recursive: true });
+  a.cache.setMeta('keptDay', a.ledger.today()); // 하루 한 번 하는 정리는 이미 한 날
+  seen.length = 0;
+  a.box.offline = false;
+  await a.ledger.sync({ full: true });
+  assert.match(seen.join(''), /끊긴 동안 새로 적은 글/);
+  assert.doesNotMatch(seen.join('') + raw(), /관리자가 지울 글|오래전에 끝난|오래된 과제의 글/);
+});
+
+test('예전 모양의 사본은 새로 만들어 저장소에서 다시 받는다', (t) => {
+  const { openCache } = require('../app/main/ledger/cache');
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cemong-old-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'a.db');
+  const db = new DatabaseSync(file);
+  db.exec('CREATE TABLE ev (id TEXT PRIMARY KEY, seg TEXT NOT NULL); PRAGMA user_version=1;');
+  db.close();
+  const cache = openCache(file);
+  assert.deepEqual([cache.waiting(), cache.ended('ua')], [[], []]);
+  cache.close();
+});
+
+test('관리자가 지우는 것과 쓴 사람이 고쳐 쓰는 것이 겹치면 언제나 지워진다', async (t) => {
+  const { a, b, project, dir, raw } = await pair(t);
+  fs.writeFileSync(`${dir}/ledger/ledger.json`, JSON.stringify({ schema: 1, name: '', managers: ['ub'], keepMonths: 0 }));
+  for (const late of ['고친 뒤 지움', '지운 뒤 고침']) {
+    const r = await a.ledger.addRecord({ project, title: '옛 제목' });
+    await b.ledger.sync();
+    a.box.offline = true; b.box.offline = true;
+    if (late === '지운 뒤 고침') for (let i = 0; i < 3; i += 1) await a.ledger.setProject(project, { goal: `시계를 앞세움 ${i}` });
+    await a.ledger.rewriteRecord(r.id, { title: '고쳐 쓴 제목' });
+    await b.ledger.eraseRecord(r.id);
+    a.box.offline = false; b.box.offline = false;
+    for (const p of [a, b, a, b]) await p.ledger.sync();
+    for (const p of [a, b]) assert.equal(p.ledger.record(r.id), null, late);
+    assert.doesNotMatch(raw(), /고쳐 쓴 제목|옛 제목/, late);
+  }
+});

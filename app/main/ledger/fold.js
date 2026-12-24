@@ -40,6 +40,9 @@ function foldRecord(events, { managers = new Set() } = {}) {
   const sorted = [...events].sort(order);
   const thanks = new Set();
   let state = null;
+  // 관리자가 지운 기록은 순서와 상관없이 지워진 것이다. 쓴 사람이 같은 때에 고쳐 썼어도 되살아나지 않는다.
+  const writer = sorted.find((e) => e.op === 'record.add')?.author;
+  if (sorted.some((e) => e.op === 'record.erase' && e.set && (managers.has(e.author) || e.author === writer))) return null;
   for (const e of sorted) {
     if (!e.set) continue;
     if (e.op === 'record.thank') { thanks.add(e.author); continue; }
@@ -57,7 +60,6 @@ function foldRecord(events, { managers = new Set() } = {}) {
     else if (e.op === 'record.hide' && e.set.of && e.set.of !== state.rev) continue; // 고쳐 쓰기 전의 글을 보고 한 신고
     else if (e.op === 'record.hide' && (boss || e.set.why === 'privacy')) { state.hidden = e.set.why === 'privacy' ? 'privacy' : 'hidden'; state.hiddenAt = e.at; }
     else if (e.op === 'record.show' && boss) { state.hidden = ''; state.hiddenAt = null; }
-    else if (e.op === 'record.erase' && boss) return null;
   }
   if (!state) return null;
   thanks.delete(state.author);

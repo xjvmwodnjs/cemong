@@ -177,8 +177,8 @@ DB나 문서함에 직접 붙이려면 `app/main/ledger/storage/_template.js`를
 이 코드를 고친 뒤에는 `test.cmd`만으로 끝내지 않습니다. 네 PC가 무작위로 적고 끊기고 파일을 잃는 시험(`tests/ledger-storm.test.js`)을 더 많이 돌립니다. 실패하면 씨앗 번호가 나오고, 같은 번호로 그대로 다시 볼 수 있습니다.
 
 ```bat
-set CEMONG_STORM=1000,300,150
+set CEMONG_STORM=1000,50,150
 test.cmd
 ```
 
-숫자는 시작 번호, 몇 번, 한 번에 몇 걸음입니다. 끝나면 `set CEMONG_STORM=`으로 지웁니다.
+숫자는 시작 번호, 몇 번, 한 번에 몇 걸음입니다. 시험 하나가 2분을 넘기면 멈추므로 50번쯤씩 시작 번호를 바꿔 가며 돌립니다. 끝나면 `set CEMONG_STORM=`으로 지웁니다.

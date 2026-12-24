@@ -1,5 +1,5 @@
 'use strict';
-// 네 PC가 무작위로 적고, 고치고, 지우고, 합치고, 치우고, 신고하고, 끊기고, 파일을 잃고, 규칙이 새로워진다. 씨앗이 같으면 늘 같은 순서라 실패하면 그대로 다시 볼 수 있다.
+// 네 PC가 무작위로 적고, 고치고, 지우고, 합치고, 치우고, 신고하고, 관리자가 지우고, 끊기고, 파일을 잃고, 규칙이 새로워진다. 씨앗이 같으면 늘 같은 순서라 실패하면 그대로 다시 볼 수 있다.
 // 마지막에 모두 이어지면 지켜야 할 것: 모두 같은 모습, 두 번 적힌 줄 없음, 지운 글 없음, 지우지 않은 글은 모두 남음.
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -28,6 +28,7 @@ async function storm(t, seed, steps) {
     cut.set(p.id, 1);
   }
   await people[0].ledger.addProject({ name: '과제 처음' });
+  if (seed % 3) fs.writeFileSync(path.join(team.dir, 'ledger', 'ledger.json'), JSON.stringify({ schema: 1, name: '', managers: ['ua'], keepMonths: 0 })); // 세 번에 한 번은 관리자가 없는 팀
   for (const p of people) await p.ledger.sync();
   const alive = new Map(); // 글 → 기록 번호
   const dead = new Set();
@@ -50,6 +51,7 @@ async function storm(t, seed, steps) {
     else if (what === 20) { const seen = p.cache.records({ limit: 1000 }).items; if (seen.length) { const x = pick(seen); if (roll(3)) await p.ledger.thank(x.id); else if ((await p.ledger.report(x.id)).ok && alive.delete(x.title)) flagged.add(x.id); } }
     else if (what === 21 && projects.length > 2) { if ((await p.ledger.hideProject(pick(projects).id)).ok) put = true; }
     else if (what === 22) { p.cache.setMeta('guard', 0); p.cache.setMeta('keptDay', ''); await p.ledger.sync(); }
+    else if (what === 23) { const seen = people[0].cache.records({ limit: 1000 }).items.filter((x) => x.author !== 'ua'); if (seen.length && people[0].ledger.status().manager) { const x = pick(seen); if ((await people[0].ledger.eraseRecord(x.id)).ok) for (const [word, v] of alive) if (v.id === x.id) { alive.delete(word); dead.add(word); } } }
     else if (what === 14 && roll(3) === 0) { const f = team.files(); if (f.length > 1) fs.rmSync(pick(f)); }
     else await p.ledger.sync({ full: roll(4) === 0 });
   }
