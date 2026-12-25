@@ -192,3 +192,12 @@ test('팀이 함께 쓰는 외운 일: 모양이 틀린 것은 빼고 알린다'
   assert.deepEqual(r.items, [{ name: '주간 비품', steps: [{ open: 'excel' }, { app: 'excel', title: '대장', do: 'type', target: 'B3', ask: '수량' }] }]); assert.equal(r.problems.length, 3);
   assert.deepEqual(site.readLearned(path.join(__dirname, '없음.json')), { items: [], problems: [] });
 });
+
+test('창을 오가는 순서는 창이 바뀌는 자리에 창 이름을 보여 주고, 한 창뿐이면 붙이지 않는다', () => {
+  const step = (title, target) => ({ app: 'excel', title, do: 'type', target, text: '1' }); const store = openStore(':memory:');
+  const jobs = [{ name: '오가기', steps: [step('대장.xlsx - Excel', 'B2'), step('대장.xlsx - Excel', 'B3'), step('요청서 쓰기', '제목')] }, { name: '한 창', steps: [step('요청서 쓰기', '제목')] }];
+  const learned = createLearned({ store, mask: (t) => t, team: () => jobs.map((j) => ({ ...j, team: true })), taken: () => false });
+  assert.deepEqual(learned.view(learned.find('오가기')).steps.map((s) => s.includes(' 창에서 ') && s.split(' 창에서 ')[0]), ['대장.xlsx', false, '요청서 쓰기']);
+  assert.deepEqual(learned.view(learned.find('한 창')).steps, ['"제목"에 "1" 적기']);
+  store.close?.();
+});

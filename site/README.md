@@ -7,6 +7,7 @@
 | 새 기능 | `site/features/(이름)/feature.js` |
 | 우리 팀 업무 묶음 | `site/packs/(이름)/pack.js` |
 | 우리 팀 낱말(바로 답하는 말, 사람만 누르는 단추, 프로그램 별명) | `site/words.json` |
+| 팀이 함께 쓸 외운 일(화면에서 하는 순서) | `site/learned.json` |
 | 우리 팀 지시문 | `site/prompt.txt` |
 | 새 파일 형식 읽기 | `site/connectors/(이름).js` |
 | 위의 것들의 시험 | `site/tests/(이름).test.js` |

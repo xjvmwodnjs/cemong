@@ -129,7 +129,10 @@ function createLearned({ store, mask = (t) => t, taken = () => false, team = () 
   }
 
   const asked = (r) => r.steps.filter((s) => s.ask).map((s) => ({ label: s.ask, last: s.last ?? '', ...(s.options ? { options: s.options } : {}), long: s.do === 'add' || s.do === 'cells' }));
-  const view = (r) => ({ name: r.name, team: r.team === true, steps: r.steps.map(sayStep), fields: asked(r), windows: [...new Set(r.steps.filter((s) => s.title).map((s) => s.title))] });
+  const windows = (r) => [...new Set(r.steps.filter((s) => s.title).map((s) => s.title))];
+  // 창을 오가는 순서면 창이 바뀌는 자리에 창 이름을 붙인다. 하나뿐이면 군더더기다.
+  const lines = (r) => { const many = windows(r).length > 1; let at = null; return r.steps.map((s) => { const move = many && s.title && s.title !== at; if (s.title) at = s.title; return `${move ? `${s.title.replace(/ - [^-]{1,20}$/, '').slice(0, 30)} 창에서 ` : ''}${sayStep(s)}`; }); };
+  const view = (r) => ({ name: r.name, team: r.team === true, steps: lines(r), fields: asked(r), windows: windows(r) });
   // 방금 끝난 말에서 외울 만한 순서가 나왔는가. 이미 외운 것과 같으면 권하지 않는다.
   function fresh() {
     if (rec?.turn !== heard.turn || rec.steps.length < 2) return '';
@@ -141,7 +144,7 @@ function createLearned({ store, mask = (t) => t, taken = () => false, team = () 
     const said = norm(text); const r = list().filter((x) => norm(x.name).length > 2 && said.includes(norm(x.name))).sort((a, b) => b.name.length - a.name.length)[0];
     if (!r) return null;
     const steps = r.steps.map((s, i) => `${i + 1}. ${s.title ? `[${s.title}] ` : ''}${sayStep(s)}`).join('\n').replace(/<\/?자료/g, '(자료');
-    return { name: r.name, windows: [...new Set(r.steps.filter((s) => s.title).map((s) => s.title))], text: `사용자가 "${r.name}"${josa(r.name, '이라고', '라고')} 이름 붙여 외워 둔 순서다. 이 일을 시킨 것이면 이번 말에서 바꾸라고 한 것만 바꾸고 이 순서와 칸 이름 그대로 할 것. "할 때마다 물어볼 값"이 이번 말에 없으면 하기 전에 사용자에게 물을 것.\n<자료 제목="외운 일">\n${steps}\n</자료>` };
+    return { name: r.name, windows: windows(r), text: `사용자가 "${r.name}"${josa(r.name, '이라고', '라고')} 이름 붙여 외워 둔 순서다. 이 일을 시킨 것이면 이번 말에서 바꾸라고 한 것만 바꾸고 이 순서와 칸 이름 그대로 할 것. "할 때마다 물어볼 값"이 이번 말에 없으면 하기 전에 사용자에게 물을 것.\n<자료 제목="외운 일">\n${steps}\n</자료>` };
   }
 
   return { watch, reset() { rec = null; heard = { said: '', turn: heard.turn + 1 }; }, heard(said) { heard = { said: String(said ?? ''), turn: heard.turn + 1 }; }, draft, save, remove, list, find, view, fresh, recall, asked,

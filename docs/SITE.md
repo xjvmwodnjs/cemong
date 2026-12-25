@@ -14,6 +14,7 @@ CE몽은 두 부분입니다.
 | 새 기능 | `site/features/(이름)/feature.js`. 약속은 `docs/FEATURES.md` |
 | 우리 팀 업무 묶음 | `site/packs/(이름)/pack.js`. 약속은 `docs/PACKS.md` |
 | 우리 팀 낱말 | `site/words.json` |
+| 팀이 함께 쓸 외운 일 | `site/learned.json`. 아래 설명 |
 | 우리 팀 지시문 | `site/prompt.txt`. 열 줄 안쪽. `#!`로 시작하는 줄은 메모라 AI에게 보내지 않음 |
 | 새 파일 형식 읽기 | `site/connectors/(이름).js`. 모양은 `app/main/connectors/_template.js` |
 | 위의 것들의 시험 | `site/tests/(이름).test.js` |
@@ -29,6 +30,29 @@ CE몽은 두 부분입니다.
 | `kinds` | 자료에서 기록의 종류를 짐작할 때 볼 우리 팀 낱말 | `"risk": ["빨간불"]` |
 | `final` | 화면을 대신 만질 때 절대 누르면 안 되는 우리 화면의 단추 이름 | `["상신올리기"]` |
 | `apps` | 프로그램의 별명 → 실행 파일 이름 | `"업무창": "acmework"` |
+
+### site/learned.json
+
+한 사람이 화면에서 해 보고 외운 순서를 모두에게 나눠 줍니다. 손으로 쓰지 말고, 앱에서 한 번 시켜 외운 뒤 설정 첫 화면의 그 이름 아래 "팀에 나눌 글로 복사"를 눌러 나온 글을 붙여 넣습니다. 지난번에 적은 값은 들어가지 않습니다.
+
+```json
+{ "jobs": [
+  { "name": "주간 신청", "steps": [
+    { "app": "acmework", "title": "비품 신청", "do": "type", "target": "품명", "text": "복사용지" },
+    { "app": "acmework", "title": "비품 신청", "do": "type", "target": "수량", "ask": "수량" },
+    { "app": "acmework", "title": "비품 신청", "do": "click", "target": "임시 저장" }
+  ] }
+] }
+```
+
+| 칸 | 뜻 |
+|---|---|
+| `app`, `title` | 실행 파일 이름과 창 제목. 다른 PC에서도 제목이 같아야 찾습니다 |
+| `do`, `target` | 할 일(`click double type add cells choose check uncheck key scroll wait`)과 칸이나 단추의 이름 |
+| `text` 또는 `ask` | 늘 같은 값, 또는 할 때마다 물어볼 칸의 이름 |
+| `open` | 이 단계는 프로그램을 여는 것. 다른 칸 없이 이것만 적음 |
+
+사람만 누르는 단추(보내기, 결재, 삭제)는 여기에 적어도 누르지 않고 자리만 짚습니다. 모양이 틀리면 그 일은 빠지고, `core.cmd status`가 몇 번째 단계인지 알려 줍니다.
 
 ## 틀이 이상할 때
 
