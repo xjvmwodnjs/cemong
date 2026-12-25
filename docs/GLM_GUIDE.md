@@ -59,7 +59,7 @@
 | 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. 맞춤표에 적고 `align.cmd apply`를 하면 `connections.json`(연결 파일)이 만들어지고 동적 도구가 생긴다. 주소가 무엇인지 모르면 사용자가 준 주소로만 `scout.cmd (주소)`. 문서 파일이 없으면 길 목록(`docs/ALIGN.md`의 "문서가 없을 때"). API 문서(JSON)가 있으면 `align.cmd api 문서.json`부터. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |
 | 메일·일정·메신저가 저절로 들어오게 | 연결을 켠 뒤 앱을 끄고 `align.cmd fit mail`이 `connections.json`의 `sync`를 만든다. 코드는 고치지 않는다(`docs/INTEGRATIONS.md`의 "자동으로 가져오기") |
 | 파일로만 들어오는 자료 | `app/main/connectors/_template.js`를 `site/connectors/이름.js`로 복사. 자동 등록됨 |
-| 우리 팀 낱말, 화면에서 절대 누르면 안 되는 단추 이름, 프로그램 별명 | `site/words.json`의 네 칸(`docs/SITE.md`) |
+| 우리 팀 낱말, 화면에서 절대 누르면 안 되는 단추 이름, 프로그램 별명, 고객이 있는 도시, 회사가 쉬는 날 | `site/words.json`의 여섯 칸(`docs/SITE.md`) |
 | AI에게 늘 알려 줄 우리 팀 규칙 | `site/prompt.txt`. 열 줄 안쪽 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 → `scripts/specs-text.js`에 한국어 설명 추가 → 규격 다시 만들기 |
 | 가려야 할 번호 모양(과제 번호 등) | 코드가 아니라 `policy.json`의 `redactPatterns`(카드 C03). 내 PC에서도 가리려면 `"everywhere": true` |

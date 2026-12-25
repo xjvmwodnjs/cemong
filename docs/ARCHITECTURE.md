@@ -19,14 +19,16 @@
 app/main/            Electron 메인 프로세스 (Node)
   main.js            시작점, 부품 조립
   windows.js tray.js ipc.js
-  bus.js petState.js bubble.js  이벤트 → 캐릭터 상태, 말풍선 순서
+  bus.js petState.js bubble.js bubblePress.js  이벤트 → 캐릭터 상태, 말풍선 순서와 단추
+  holidays.js        우리나라 공휴일과 대체공휴일 셈
   shortcuts.js       빠른 창 단축키
   config.js secrets.js netGuard.js packs.js(업무 묶음 검사 및 조립)
   opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js process.js abort.js errors.js
   llm/       persona.js(말투) mock.js(연습 모드) client.js(OpenCode 대신 사내 LLM API로)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
-             instant.js(AI 없이 바로 답하기) prefetch.js(물어본 자료를 미리 붙이기)
+             instant.js(AI 없이 바로 답하기. instant/에 날짜, 시차·근무일) prefetch.js(물어본 자료를 미리 붙이기)
   care/      today.js(오늘 화면) focus.js(집중) growth.js(자라기) voices.js(친구마다 다른 말투) lines.js(짧은 말) services.js(묶어서 제공)
+             cozy.js(아래 것들을 잇는 자리) undo.js(되돌리기) wardrobe.js(옷장) play.js(놀이·점심·숨 고르기) postcard.js(마음 엽서) ipc.js
   breath.js  긴 일을 나눠 하며 숨 고르기(14절)
   store/     db.js(개인 SQLite) schema.js(표) open.js(열기·복구) backup.js keeper.js(뒤에서 확인·백업) dump.js(전체 내보내기) backupWorker.js exportWorker.js
   memory/    index.js(개인 기억 층)
@@ -42,7 +44,7 @@ app/main/            Electron 메인 프로세스 (Node)
              llmCall.js llmConfig.js(대화에 쓰는 사내 LLM API, for: "llm")
              rawRead.js(수집·기능이 쓰는 읽기) tryOut.js shape.js(work.cmd try: 내용 없이 모양만) format.js
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
-  proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기)
+  proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기) habits.js(되풀이하는 일 알아채기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(바뀐 폴더만 읽기, 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
@@ -50,6 +52,7 @@ app/main/            Electron 메인 프로세스 (Node)
              tables.js(표를 줄과 칸으로) pick.js(부른 이름이 화면의 무엇인가) fill.js(엑셀 여러 칸 채우기) words.js(한도와 말)
              direct.js(카드 없이 바로 해도 되는가) asks.js(그 창에 해 달라는 말인가) command.js(뜻이 하나인 화면 말은 AI 없이)
              learned.js(한 순서를 외우기) replay.js(외운 일을 다시 하기) dates.js(오늘 날짜) opener.js(프로그램 열기)
+             selection.js(다른 창에서 골라 둔 글)
   josa.js    받침에 맞는 조사
   powershell.js PowerShell을 부르는 단 하나의 자리(실행 정책, 막힌 까닭)
   overlay.js 화면에 고리와 안내 글 띄우기
@@ -199,7 +202,7 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - **도구는 CE몽 것만.** OpenCode의 명령 실행, 파일 수정, 웹 접속은 권한 설정으로 모두 끕니다. CE몽 도구는 전부 `turn.js`와 `gate.js`를 지납니다. OpenCode 쪽 자동 승인 설정과 상관없이 CE몽 승인 카드가 뜹니다.
 - **연결 방식**(`opencode.transport`): `auto`는 2.x면 전용 로컬 서버(글자가 실시간으로 옴), 1.x거나 서버가 안 뜨면 `opencode run --format json`(답이 한꺼번에 옴). 사용자가 켜 둔 OpenCode와는 따로 돕니다.
 - **확인한 버전**: 1.19.6(명령줄), 2.2.7과 2.3.2(서버, 명령줄). 공개 배포판으로 확인했고 사내 배포판은 확인하지 못했습니다. 다른 버전이나 사내 배포판은 `landing.cmd`가 같은 항목을 그 자리에서 확인합니다.
-- **AI를 부르지 않는 답**: 인사, 날짜·시각, 사칙연산, 할 일 추가·목록, 도움말, 자란 정도는 `agent/instant.js`가 바로 답합니다. 뜻이 조금이라도 애매하면 AI에게 넘깁니다. 자료 이름을 말하거나 "방금 준 자료"라고 하면 `prefetch.js`가 본문을 처음부터 붙여 도구 왕복을 줄입니다. 이때도 자료는 남이 쓴 글로 취급합니다.
+- **AI를 부르지 않는 답**: 인사, 날짜·시각, 시차, 근무일과 공휴일, 사칙연산, 할 일 추가·목록, 되돌리기, 옷장, 엽서, 점심 고르기, 도움말, 자란 정도는 `agent/instant.js`가 바로 답합니다. 묶음 하나는 `{kinds, match(말, 지금), run(뜻, {say, now})}` 모양이고 `care/cozy.js`의 `kits`에 더합니다. 뜻이 조금이라도 애매하면 AI에게 넘깁니다. 자료 이름을 말하거나 "방금 준 자료"라고 하면 `prefetch.js`가 본문을 처음부터 붙여 도구 왕복을 줄입니다. 이때도 자료는 남이 쓴 글로 취급합니다.
 - **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
 - **세션**: 대화를 이어 쓰다가 20번마다 새로 만들고, 다 쓴 것과 멈춘 것은 OpenCode 기록에서 지웁니다. 대화 원본은 CE몽 DB에 있습니다.
 - **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
@@ -292,6 +295,8 @@ module.exports = [{
 | feed_hover (자료를 끌어올 때) | hungry |
 | feed_added | munch (3.6초) |
 | todo_added (할 일을 넣었을 때) | nod (1.2초. 집중 시간·방해 금지 중에는 보내도 바꾸지 않는다) |
+| dressed / trick_dance / trick_heart / trick_song | show / dance / heart / hum (잠깐 뒤 idle) |
+| breathe → breathe_end 또는 breathed | breathe (1분) → 그만두면 idle, 다 하면 stretch |
 | drag_start → falling → dropped / shaken | held → fall → land / dizzy |
 | petted, cheer | pat, cheer |
 
@@ -313,7 +318,9 @@ cemong.todo.list({status}) / add(todo) / update(id,patch) / remove(id)
 cemong.memory.list() / add({text, kind}) / remove(id)
 cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
 cemong.today.get() / focus.get() / start({minutes,label}) / stop() / care.get() / pat()   // 오늘 화면, 집중, 자란 정도와 쓰다듬기
-cemong.quick.open() / close() / resize(height) / clipboard()   // 빠른 창(단축키)
+cemong.chat.suggest()                   // 이어 쓰기 추천의 재료(외운 일, 자주 하는 말, 이름 붙인 시간대)
+cemong.undo.run(id) / wardrobe.get() / wear(id) / postcard.art({character,pose,props}) / copy(그림) / save(그림)
+cemong.quick.open() / close() / resize(height) / clipboard() / picked()   // 빠른 창(단축키). 뒤의 둘은 사람이 단추를 누른 직후에만 됨
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
 cemong.ledger.status() / projects(filter) / open(id) / search(filter) / preview(item) / add(items) / set(id,patch) / rewrite(id,patch) / erase(id) / report(id)   // 팀 보관함
 cemong.ledger.complete(글) / parse(줄) / addLine(줄) / basket() / take(items) / brief(id) / weekly({from,to}) / exportFile(o) / mine() / eraseMine() …           // 빠른 창의 #, 담을 거리, 보고
@@ -355,9 +362,9 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   engine:{kind:'opencode'|'api'},
   opencode:{path, model:'제공자/모델', allowedProviders:[], transport:'auto'|'server'|'cli', maxCallsPerMinute:0, timeoutSec:180},
   llm:{baseUrl, model, temperature, maxTokens, timeoutSec, maxContextChars, toolMode:'auto'|'native'|'text'},
-  pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
+  pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', dress:'auto', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
   shortcut:{enabled:true, quick:'Control+Alt+M'}, care:{enabled:true}, packs:{enabled:['ce']},
-  proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3},
+  proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3, habits:true},
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
