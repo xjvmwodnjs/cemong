@@ -10,6 +10,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
+| `setup.cmd` | **여기부터.** 회사에 앉히는 일을 한 걸음씩 알려 줌. 지금 할 일 하나와 그 명령만 보여 주고, 끝난 것은 스스로 알아봄 |
 | `demo.cmd` | 연습 모드. 사내 AI 없이 가상 데이터로 모든 화면을 볼 수 있음 |
 | `run.cmd` | 진짜로 실행. 처음이면 친구 고르기부터 AI 연결까지 안내가 나옴 |
 | `test.cmd` | 자동 테스트와 화면 점검 |
@@ -18,6 +19,7 @@
 | `landing.cmd` | 사내 착륙 점검. 이 PC, 사내 OpenCode, 팀 폴더, 연결이 준비됐는지 보고 다음 할 일을 알려줌 |
 | `align.cmd` | 사내 맞춤 도구. 맞춤표 한 장에 사내 값을 적으면 팀 설정과 사내 연결 파일을 만들어 줌. `align.cmd forms`는 담당 부서에 낼 신청서 초안을 만듦 |
 | `work.cmd` | 작업 카드 도구. `work.cmd list`로 남은 일을 보고, 사내 AI에게 한 장씩 맡김 |
+| `core.cmd` | 틀을 통째로 새것으로 바꾸거나 되돌리고, 회사 정보 없는 고장 신고서를 만듦(`docs/SITE.md`) |
 | `ledger.cmd` | 팀 보관함(과제 기록) 관리 도구. 상태, 점검, 사본, 과제 목록 들여오기, 내보내기 |
 | `server.cmd` | (선택) 팀 보관함을 공유 폴더 대신 사내 서버에 둘 때 켜는 과제 저장 서버 |
 | `doctor.cmd` | 창 없이 PC 상태를 점검해 결과를 콘솔과 `doctor-report.txt`로 알려줌 |
@@ -26,11 +28,13 @@
 
 ## 사내에서 처음 할 일
 
-주소도 문서도 아직 없으면 `docs/START.md`부터, 있으면 `docs/LANDING.md`를 처음부터 따라갑니다. 채울 값, 물어볼 사람, 단계마다 끝났다는 신호가 적혀 있습니다. 짧게 줄이면 아래와 같습니다.
+`setup.cmd`를 켜고 나오는 대로 하나씩 하면 됩니다. 사내 OpenCode로 이 폴더를 열었으면 `/setup`이라고 해도 같습니다. 못 하는 걸음은 미뤄 두고 다음으로 갈 수 있습니다.
+
+전체를 미리 보고 싶으면, 주소도 문서도 아직 없을 때는 `docs/START.md`부터, 있으면 `docs/LANDING.md`를 처음부터 따라갑니다. 채울 값, 물어볼 사람, 단계마다 끝났다는 신호가 적혀 있습니다. 짧게 줄이면 아래와 같습니다.
 
 1. ZIP을 푼 뒤 `demo.cmd`로 뜨는지, `practice.cmd`로 연결까지 되는지 봅니다. 안 되면 `docs/CHECKLIST.md`의 "안 뜰 때".
 2. `landing.cmd`를 돌리고 "다음 할 일"을 따라갑니다. 사내 AI를 부르지 않습니다.
-3. OpenCode를 설치하고 로그인한 뒤 `run.cmd` → 안내에 따라 모델을 고르고 "연결 확인". 자세한 순서는 `docs/OPENCODE_SETUP.md`. 되면 `landing.cmd --ai`로 사내 AI까지 확인합니다.
+3. OpenCode를 설치하고 로그인한 뒤 `run.cmd` → CE몽이 찾은 AI를 보고 "응, 연결해 줘". 자세한 순서는 `docs/OPENCODE_SETUP.md`. 되면 `landing.cmd --ai`로 사내 AI까지 확인합니다.
 4. `align.cmd`로 맞춤표를 만들어 아는 값을 채우고 `align.cmd apply`. 모르는 값은 `align.cmd ask`가 담당자에게 물어볼 글을 써 줍니다(`docs/ALIGN.md`).
 5. 이 폴더에서 사내 OpenCode(GLM-5.3)를 열고 `/cards`, `/answers`, `/next` 순서로 부릅니다. 맡기는 법은 `docs/WORKER.md`에 있습니다.
 
@@ -51,6 +55,8 @@
 - `docs/START.md` 회사에 아무것도 준비되지 않았을 때 (주소와 담당자를 모르면 여기부터)
 - `docs/LANDING.md` 사내 착륙 안내서 (첫날부터 나눠주기 전까지의 순서)
 - `docs/ALIGN.md` 맞춤표로 사내 값에 맞추는 법
+- `docs/SITE.md` 틀과 사내 것을 나누는 법, 새 틀 넣기, 고장 신고서
+- `docs/OUTSIDE.md` 틀의 고장을 회사 밖에서 외부 AI로 고치는 순서
 - `docs/WORKER.md` 사내 AI에게 작업 카드를 맡기는 법 (이어서 개발할 사람이 볼 문서)
 - `docs/LEDGER.md` 팀 보관함: 과제 기록을 쌓고 따라가고 관리하는 법
 - `docs/SERVER.md` 과제 저장 서버 올리기 (서버 담당자용)
@@ -58,6 +64,7 @@
 - `docs/IDEAS.md` 다음에 만들어 볼 것
 - `docs/SECURITY.md` 보안 검토 자료 (보안 담당자용)
 - `specs/README.md` 기계가 읽는 규격: 정책, 연결, 도구, 사건, 저장, 통신, 구성품 목록
+- `docs/CHANGES.md` 판마다 바뀐 것
 - `docs/ARCHITECTURE.md` 설계 계약서
 - `docs/GLM_GUIDE.md` 이어서 개발할 모델을 위한 지침 (키트에서는 `AGENTS.md`)
 - `docs/OPENCODE_SETUP.md` 팀원용 OpenCode 연결 안내

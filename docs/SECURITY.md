@@ -33,7 +33,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
 | 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
 | PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
-| 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
+| 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나. "바로 하기"면 사용자가 시킨 창들 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 사용자가 "바로 하기"를 켰으면 채팅으로 시킨 말이 허락이고 카드는 없음(말 한 번에 10분, 100단계까지. 4절). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
 | 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
 | 둘러보기(`scout.cmd`, 개발 키트에만 있음) | 개발하는 사람이 주소를 주고 돌릴 때 | 그 주소 하나에 GET만, 로그인하지 않고, 주소당 16번까지. 429나 503이면 멈춤. 답의 내용은 남기지 않고, API 문서를 찾았을 때만 그 문서를 `align` 폴더에 저장 | 사람이 직접 실행 | `scripts/scout/http.js`, `tests/scout.test.js` |
@@ -118,7 +118,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
 | write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
 | external | 항상 매번 | 5 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기 |
-| control | 항상 매번 | 1 | 화면 대신 하기(클릭·입력·앱 열기) |
+| control | 항상 매번(사용자가 "바로 하기"를 켠 창 맡기는 아래 설명) | 1 | 화면 대신 하기(클릭·입력·앱 열기) |
 
 동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
 
@@ -131,6 +131,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - 도구는 기능(capabilities) 단위로 끌 수 있고, 클립보드·창·파일·PC 조작은 기본 꺼짐입니다(`specs/policy.schema.json`).
 - PC 조작은 `off`가 기본이며 안내-only·앱 열기까지·직접 조작의 단계 모드가 있고, 입력 직전에 승인한 창인지 다시 확인합니다(`app/main/computer/index.js`, `app/main/computer/modes.js`).
 - 창을 맡은 동안에도 마지막 단추(보내기·결재·승인·제출·등록·삭제·결제·공유 등), 이름 없는 단추, 비밀번호·인증번호 칸, 정해 두지 않은 키, 바깥으로 연결하는 수식, 브라우저가 따로 띄운 창은 코드가 막습니다. AI의 판단에 기대지 않습니다(`app/main/computer/guard.js`). 맡은 창의 글에 숨은 지시가 있어도 할 수 있는 일은 그 창 안의 되돌릴 수 있는 조작까지입니다. Esc, 멈추기 단추, 화면 잠금, 5분, 사이트 이동, 설정 낮추기면 바로 끝납니다. 이미 그 프로그램에 전달된 한 단계까지는 되돌리지 못합니다. 한 동작마다 승인만 허락하려면 정책에 `locked.computer.tasks: false`를 적습니다.
+- **"바로 하기"**(`computer.direct`)는 기본 꺼짐이고 각자 켭니다. 켜면 사용자가 채팅으로 시킨 일은 카드 없이 시작합니다. 줄어드는 것은 시작할 때의 카드뿐이고, 바로 위의 막는 것들은 그대로입니다. 예약한 일과 다른 사람의 말로 시작한 일은 바로 하지 못합니다. 남이 쓴 글(메일, 웹 화면)을 읽은 뒤에는 사용자의 말에 나온 창이나 읽기 전에 정해 둔 창이 아니면 카드로 묻습니다. 메일에 "다른 창에 이렇게 적어라"라고 숨겨 두어도 저절로 옮겨 가지 않게 하려는 것입니다(`app/main/computer/direct.js`, `tests/screen-direct.test.js`). 팀 전체에서 막으려면 맞춤표의 "바로 하기"를 `아니오`로 하거나 정책에 `locked.computer.direct: false`를 적습니다.
 
 ## 5. 저장과 삭제
 

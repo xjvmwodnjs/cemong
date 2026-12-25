@@ -13,6 +13,12 @@
 
 "이런 기능 만들어 줘"처럼 카드에 없는 부탁이면 먼저 카드를 쓴다(`docs/FEATURES.md`의 "새 카드 쓰는 법"). 사내 시스템 연결은 코드가 아니라 맞춤표에 적고 `align.cmd apply`로 만든다(`docs/ALIGN.md`). 맞춤표로 안 되는 것만 `connections.json`을 직접 고친다.
 
+## 고쳐도 되는 곳과 안 되는 곳
+
+- 회사 안에서는 `site/`, `align/`, `connections.json`, `policy.json`, `work/answers/`, 새 카드(`work/cards/N…json`)만 고친다. 나머지는 모두 **틀**이다. 틀은 읽기만 한다. 새 판을 넣으면 고친 것이 사라진다(`docs/SITE.md`).
+- 틀의 고장으로 보이면 고치지 말고 까닭을 한 줄로 말하고 `core.cmd report --where=(화면, 연결 등)`을 권한다.
+- 이 저장소가 회사 밖의 개발 저장소라면(폴더에 `kit-manifest.json`이 없음) 틀을 고쳐도 된다. 그때는 `docs/OUTSIDE.md`와 아래 순서를 따르고, 회사 자료는 받지 않는다.
+
 ## 카드 밖의 일을 할 때
 
 1. `docs/ARCHITECTURE.md`에서 관련된 절을 읽는다. 0절(절대 규칙)은 항상 읽는다.
@@ -43,14 +49,18 @@
 
 ## 무엇을 어디에 추가하나
 
+`site/`, 맞춤표, 연결 파일로 하는 것이 먼저다. 고칠 파일이 `app/`에 있는 줄은 회사 밖에서 틀을 고칠 때만 쓴다.
+
 | 하고 싶은 것 | 하는 법 |
 |---|---|
-| 때맞춰 챙겨 주는 일, 오늘 화면의 카드, 고객·회의처럼 모아 보는 일 | 기능 폴더 하나(`app/features/이름/feature.js`). 규칙은 `docs/FEATURES.md` |
+| 때맞춰 챙겨 주는 일, 오늘 화면의 카드, 고객·회의처럼 모아 보는 일 | 기능 폴더 하나(`site/features/이름/feature.js`). 규칙은 `docs/FEATURES.md` |
 | 대화에서 쓰는 기본 도구 | 같은 주제의 도구 파일이 이미 있으면 거기에 추가(예: 할 일은 `todo.js`), 없으면 `app/main/agent/tools/_template.js`를 복사해 새 파일로. 둘 다 자동 등록됨 |
-| 업무 묶음 | `docs/PACKS.md`의 계약과 `app/packs/_template/`을 참고. 설정의 업무 묶음에서 선택하고 앱을 다시 켜면 적용됨 |
+| 업무 묶음 | `site/packs/이름/pack.js`. `docs/PACKS.md`의 계약과 `app/packs/_template/`을 참고. 설정의 업무 묶음에서 선택하고 앱을 다시 켜면 적용됨 |
 | 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. 맞춤표에 적고 `align.cmd apply`를 하면 `connections.json`(연결 파일)이 만들어지고 동적 도구가 생긴다. 주소가 무엇인지 모르면 사용자가 준 주소로만 `scout.cmd (주소)`. 문서 파일이 없으면 길 목록(`docs/ALIGN.md`의 "문서가 없을 때"). API 문서(JSON)가 있으면 `align.cmd api 문서.json`부터. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |
 | 메일·일정·메신저가 저절로 들어오게 | 연결을 켠 뒤 앱을 끄고 `align.cmd fit mail`이 `connections.json`의 `sync`를 만든다. 코드는 고치지 않는다(`docs/INTEGRATIONS.md`의 "자동으로 가져오기") |
-| 파일로만 들어오는 자료 | `app/main/connectors/_template.js`를 복사. 자동 등록됨 |
+| 파일로만 들어오는 자료 | `app/main/connectors/_template.js`를 `site/connectors/이름.js`로 복사. 자동 등록됨 |
+| 우리 팀 낱말, 화면에서 절대 누르면 안 되는 단추 이름, 프로그램 별명 | `site/words.json`의 네 칸(`docs/SITE.md`) |
+| AI에게 늘 알려 줄 우리 팀 규칙 | `site/prompt.txt`. 열 줄 안쪽 |
 | 설정 항목 | `config.js`의 DEFAULTS에 추가 → `renderer/settings/settings-sections.js`에 칸 추가 → `scripts/specs-text.js`에 한국어 설명 추가 → 규격 다시 만들기 |
 | 가려야 할 번호 모양(과제 번호 등) | 코드가 아니라 `policy.json`의 `redactPatterns`(카드 C03). 내 PC에서도 가리려면 `"everywhere": true` |
 | 놓친 개인정보, 잘못 가려진 업무 낱말 | `docs/ARCHITECTURE.md`의 "개인정보 방어선" 순서대로. 진짜 값은 시험에 넣지 않는다 |
@@ -83,6 +93,7 @@
 
 - **AI는 OpenCode가 부른다.** 너(코딩 에이전트)가 쓰는 OpenCode와 CE몽이 띄우는 OpenCode는 별개 프로세스다. 시험할 때 네 세션이나 서버를 끄지 않는다. CE몽이 띄운 것만 프로세스 번호로 끈다.
 - 호출 횟수가 귀하다. 새 기능이 AI를 몇 번 더 부르는지 보고에 적는다. 규칙으로 되는 일은 AI를 부르지 않는다.
+- 모델마다 도구 다루는 솜씨가 다르다. CE몽이 재서 셋 가운데 하나로 맞춘다(`docs/ARCHITECTURE.md`의 "모델에 맞추기"). 도구를 새로 만들면 이름과 인자를 짧고 뜻이 하나이게 짓고, 꼭 필요한 도구가 아니면 `core: true`를 붙이지 않는다.
 - 추론을 끌 수 없는 모델을 기준으로 만들었다. 첫 글자가 늦게 나올 수 있어 제한 시간이 180초다.
 - 아래 세 줄은 예비 방식(직접 API)에만 해당한다.
 - `reasoning_content`는 화면에 보여주지 않고, 도구를 부른 턴의 것만 다음 요청에 돌려준다.

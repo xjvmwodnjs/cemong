@@ -4,7 +4,7 @@
 
 ## 묶음 만들기
 
-1. `app/packs/_template/`을 `app/packs/<id>/`로 복사해. 폴더 이름과 `pack.js`의 `id`를 같게 맞춰. ID는 영문 소문자로 시작하고, 뒤에는 영문 소문자, 숫자, 밑줄, 붙임표를 쓸 수 있어. 길이는 1~31자야. 묶음 폴더와 내부 파일에는 심볼릭 링크나 정션을 쓰지 마.
+1. `app/packs/_template/`을 `site/packs/<id>/`로 복사해. 틀에 든 `app/packs/`에는 더하지 마(새 틀을 넣을 때 사라져). 폴더 이름과 `pack.js`의 `id`를 같게 맞춰. ID는 영문 소문자로 시작하고, 뒤에는 영문 소문자, 숫자, 밑줄, 붙임표를 쓸 수 있어. 길이는 1~31자야. 묶음 폴더와 내부 파일에는 심볼릭 링크나 정션을 쓰지 마.
 2. `pack.js`에서 CommonJS로 객체를 내보내. `id`는 꼭 필요해. 나머지는 필요한 항목만 남겨도 돼. 지시문, 시작 버튼, 용어만 필요한 경우 `app/packs/general/pack.js`를 참고해.
 3. 업무 절차는 문자열 `prompt`에 적어. 앱은 이 글을 공통 안전 규칙 뒤에 넣어. `starters`에는 화면에 보일 `label`과 대화로 보낼 `text`를 넣어. `terms`의 `customer`, `issue`는 표시할 용어야. `categories`는 팀 폴더가 연결되기 전 초안에 쓰는 분류 기본값이야. 연결된 폴더에서는 저장 및 승인 검증에도 쓰는 `team.json`의 분류를 따라.
 4. 도구는 `tools`에 추가하고 `app/main/agent/tools/_template.js`와 `registry.js`의 `checkTool` 규칙을 따라. 밖으로 나가는 작업은 기존 승인 흐름을 거쳐. 평일 안내는 `jobs`에 `{ id: 'check-in', at: '09:30', text: '오늘 할 일을 확인해 볼까?' }`처럼 넣어. 날짜마다 한 번, 지정 시각부터 90분 안에 안내해. 스케줄러는 방해 금지, 조용한 시간, 시간당 횟수 제한을 적용해.
@@ -15,7 +15,7 @@
 ## 코딩 에이전트에게 붙여 넣을 지시문
 
 ```text
-docs/GLM_GUIDE.md와 docs/ARCHITECTURE.md를 먼저 읽어. app/packs/_template/을 복사해 요청한 업무 묶음을 app/packs/<id>/pack.js에 CommonJS로 만들어. 폴더 이름과 id를 맞춰. 필요한 prompt, starters, terms, categories만 추가하고 도구와 작업은 필요할 때만 추가해. 기존 승인, 비밀값 가리기, 정책 잠금, 저장 필드 이름을 지켜. 묶음이 비어 있어도 공통 기능이 동작해야 해. 임시 폴더를 쓰고 test.cmd --packs=<id> 결과(마지막 줄 ALL OK)를 보고해. 눈으로 볼 때는 demo.cmd --packs=<id>를 써.
+docs/GLM_GUIDE.md와 docs/ARCHITECTURE.md를 먼저 읽어. app/packs/_template/을 복사해 요청한 업무 묶음을 site/packs/<id>/pack.js에 CommonJS로 만들어. 폴더 이름과 id를 맞춰. 필요한 prompt, starters, terms, categories만 추가하고 도구와 작업은 필요할 때만 추가해. 기존 승인, 비밀값 가리기, 정책 잠금, 저장 필드 이름을 지켜. 묶음이 비어 있어도 공통 기능이 동작해야 해. 임시 폴더를 쓰고 test.cmd --packs=<id> 결과(마지막 줄 ALL OK)를 보고해. 눈으로 볼 때는 demo.cmd --packs=<id>를 써.
 ```
 
 ## 하지 말 것

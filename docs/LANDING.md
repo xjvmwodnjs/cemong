@@ -2,7 +2,7 @@
 
 주소도 문서도 담당자도 아직 모르면 `docs/START.md`를 먼저 봅니다.
 
-받은 키트를 회사 PC에서 처음 켜고, 사내 AI와 시스템에 연결하고, 팀에 나눠주기 전까지의 순서입니다. 각 단계는 `landing.cmd`가 확인해 줍니다.
+받은 키트를 회사 PC에서 처음 켜고, 사내 AI와 시스템에 연결하고, 팀에 나눠주기 전까지의 순서입니다. 각 단계는 `landing.cmd`가 확인해 줍니다. 순서를 외울 필요 없이 `setup.cmd`를 켜면 지금 할 것 하나만 보여 줍니다.
 
 ## 1. 미리 모을 값
 
@@ -34,7 +34,7 @@
 | 1 | 반입 승인을 받은 뒤, ZIP 파일의 속성에서 "차단 해제"를 누르고 새 폴더에 풉니다(예: `C:\tools\CEmong`) | `run.cmd`, `landing.cmd`가 보임 |
 | 2 | `demo.cmd`: 가짜 데이터로 화면을 봅니다. 이어서 `practice.cmd`: 이 PC 안의 가짜 회사로 연결부터 물어보기까지 저절로 해 봅니다 | 캐릭터와 대화창이 뜨고, 연습이 "모두 됐어요"로 끝남 |
 | 3 | `landing.cmd`: AI를 부르지 않고 전부 점검합니다 | "막힌 곳 없음"이거나, 다음 할 일이 한 줄로 나옴 |
-| 4 | OpenCode에 로그인하고 `run.cmd` → 친구 고르기 → 모델 고르기 → **연결 확인** (`docs/OPENCODE_SETUP.md`) | "연결 잘 됐어!" |
+| 4 | OpenCode에 로그인하고 `run.cmd` → 친구 고르기 → CE몽이 찾은 AI를 보고 **응, 연결해 줘** (`docs/OPENCODE_SETUP.md`). 이어서 1~2분 동안 모델에 맞춥니다 | "연결돼 있어" |
 | 5 | `landing.cmd --ai`: 사내 AI로 대화, 도구, 이어 묻기, 멈추기를 확인합니다. AI를 5~8번 부릅니다 | "사내 AI" 항목이 모두 정상 |
 | 6 | `align.cmd`로 맞춤표를 만들어 아는 칸을 채우고 `align.cmd apply` (`docs/ALIGN.md`). 모르는 칸은 `align.cmd ask`로 물어봅니다 | `landing.cmd --only=files` 정상 |
 | 7 | 앱을 다시 켜고 팀 보관함에 과제를 하나 만들어 기록을 남겨 봅니다 (`docs/LEDGER.md` 4절) | `landing.cmd --only=team`과 `ledger.cmd check` 정상 |
@@ -46,7 +46,7 @@
 
 맞춤표 대신 앱에서 고른 설정을 그대로 팀에 나눠주고 싶으면 `landing.cmd --export-policy`로 `policy.json`을 만들 수도 있습니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다.
 
-이미 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`만 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 코드를 고쳤다면 새 폴더에 바로 덮지 말고 고친 부분을 비교해 옮깁니다.
+0.13.0부터는 새 틀 꾸러미를 받아 `core.cmd update (꾸러미.zip)` 하나로 바꿉니다(`docs/SITE.md`). 그보다 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`, `work/answers/`를 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 새로 만든 기능은 `site/features/`로 옮깁니다. 틀의 코드를 고쳤다면 그 부분은 옮기지 말고 `docs/SITE.md`의 "틀이 이상할 때"를 따릅니다.
 
 ## 3. 관문 읽는 법
 
@@ -70,7 +70,7 @@
 
 ## 4. 막혔을 때
 
-1. 보고서의 "다음 할 일" 한 줄을 먼저 합니다.
+1. 보고서의 "다음 할 일" 한 줄을 먼저 합니다. 틀의 고장으로 보이면 `core.cmd report`로 회사 정보 없는 신고서를 만들어 밖에서 고칩니다(`docs/SITE.md`).
 2. `docs/CHECKLIST.md`의 "안 뜰 때" 표를 봅니다.
 3. 그래도 안 되면 `landing-report.md`를 코딩 에이전트에게 주고 아래 "막힌 곳 풀기" 지시문을 붙여 넣습니다.
 
@@ -82,6 +82,7 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 
 | 하고 싶은 것 | 입력 |
 |---|---|
+| 회사에 앉히는 일을 한 걸음씩 | `/setup` |
 | 지금 상태 보기 | `/cards` |
 | 나만 아는 값 알려주기(맞춤표에 적힘) | `/answers` |
 | 다음 일 맡기기 | `/next` |
@@ -91,7 +92,7 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 
 점검에서 막힌 것이 있으면 이렇게 말합니다.
 
-> landing-report.md의 첫 번째 "막힘"만 해결해 줘. 원인을 먼저 설명하고, 설정으로 풀리는지부터 봐. 코드를 고쳐야 하면 시험을 먼저 만들어. 끝나면 landing.cmd --only=(관문 이름)과 test.cmd 결과를 그대로 보여줘.
+> landing-report.md의 첫 번째 "막힘"만 해결해 줘. 원인을 먼저 설명하고, 설정으로 풀리는지부터 봐. 틀의 코드는 고치지 말고, 틀의 고장이면 core.cmd report를 권해 줘. 끝나면 landing.cmd --only=(관문 이름)과 test.cmd 결과를 그대로 보여줘.
 
 사내 저장소에 올릴 때는 이 폴더에서 `git init`부터 합니다. 실행기, 점검 보고서, 채점 결과, 각자 만든 문항은 `.gitignore`로 빠집니다.
 
@@ -103,4 +104,4 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 - 서버 담당: `docs/SERVER.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
 - 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`, `docs/LEDGER.md`
-- 이어서 개발할 사람: `docs/WORKER.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`
+- 이어서 개발할 사람: `docs/WORKER.md`, `docs/SITE.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

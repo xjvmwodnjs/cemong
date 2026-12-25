@@ -13,7 +13,7 @@
 2. `build.cmd`를 실행하면 `dist\CEmong\` 배포 폴더와 `dist\latest.json`이 만들어집니다.
    - 배포 폴더에는 `CEmong.exe`, `install.cmd`, `rollback.cmd`, `doctor.cmd`, `manifest.json`(파일별 SHA-256·버전), 안내 문서(`OPENCODE_SETUP.md`, `PRIVACY.md`, `DEPLOY.md`)가 함께 들어갑니다.
    - `policy.json`과 `connections.json`은 팀이 직접 바꿀 수 있는 파일이므로 `manifest.json`의 무결성 검사 대상에서 제외됩니다.
-3. 사내 개발자에게 소스 키트를 넘길 때는 `node scripts/package.js --kit`으로 `dist\CEmong_DevKit\`을 만듭니다. 실행 파일 반입을 따로 심사받아야 하면 `--kit --slim`으로 실행 파일을 뺀 `dist\CEmong_DevKit_Slim\`을 만들고, 받은 쪽에서 `docs/RUNTIME.txt`대로 실행기를 넣습니다.
+3. 사내 개발자에게 소스 키트를 넘길 때는 `node scripts/package.js --kit`으로 `dist\CEmong_DevKit\`을 만듭니다. 실행 파일 반입을 따로 심사받아야 하면 `--kit --slim`으로 실행 파일을 뺀 `dist\CEmong_DevKit_Slim\`을 만들고, 받은 쪽에서 `docs/RUNTIME.txt`대로 실행기를 넣습니다. 이미 키트가 있는 곳에는 바뀐 틀 파일만 담은 `--core` 꾸러미를 보냅니다(`docs/OUTSIDE.md`).
 
 ---
 
@@ -47,13 +47,13 @@ build.cmd
      knowledge\                 # 팀 지식 폴더(자동 생성)
      ledger\                    # 팀 보관함: 과제 기록(자동 생성, docs/LEDGER.md)
      releases\
-       CEmong-0.12.0\           # dist\CEmong\ 전체 복사
-       latest.json              # {"version":"0.12.0","notes":"시범 배포","path":"CEmong-0.12.0"}
+       CEmong-0.13.0\           # dist\CEmong\ 전체 복사
+       latest.json              # {"version":"0.13.0","notes":"시범 배포","path":"CEmong-0.13.0"}
    ```
 2. 시범 참여자 3~5명에게 안내할 순서:
    - `PRIVACY.md`(무엇을 보고 안 보는지) 먼저 공유
    - `OPENCODE_SETUP.md`에 따라 OpenCode 설치 및 사내 계정 로그인
-   - `releases\CEmong-0.12.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
+   - `releases\CEmong-0.13.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
    - `doctor.cmd` 실행해 빨간 실패 항목이 없는지 확인
 3. 시범 기간에 확인할 것:
    - 사내 OpenCode 호출 한도(`maxCallsPerMinute`)가 적절한지
