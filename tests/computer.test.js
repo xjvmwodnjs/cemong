@@ -1,6 +1,7 @@
 'use strict';
 
 const test = require('node:test');
+const { fileArgs } = require('../app/main/powershell');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
@@ -123,7 +124,7 @@ test('OpenDive 공통 동작을 변환하고 미연결 상태를 알려준다', 
 function mockSpawn(reply, requests) {
   return (exe, args, options) => {
     assert.match(exe, /powershell\.exe$/iu);
-    assert.deepEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-File']);
+    assert.deepEqual(args.slice(0, -1), fileArgs('x').slice(0, -1));
     assert.equal(options.shell, false);
     const child = new EventEmitter();
     child.stdin = new PassThrough();

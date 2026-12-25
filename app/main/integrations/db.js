@@ -9,7 +9,7 @@ const { createRows, SIZES } = require('./dbShape');
 
 const WORKER = path.join(__dirname, 'dbWorker.js');
 const ODBC_PS1 = path.join(__dirname, 'odbc.ps1');
-const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const { EXE: POWERSHELL, fileArgs } = require('../powershell');
 const SQLITE_EXT = /\.(?:db|sqlite|sqlite3)$/i;
 const ENV_NAME = /^(APPDATA|LOCALAPPDATA|USERPROFILE)$/i;
 const ABSOLUTE = /^[a-zA-Z]:[\\/]/;
@@ -218,7 +218,7 @@ function createDbClient({ entry, getSecret, spawn = spawnProcess, timeoutMs = DE
     return new Promise((resolve, reject) => {
       let child;
       try {
-        child = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-File', ODBC_PS1],
+        child = spawn(POWERSHELL, fileArgs(ODBC_PS1),
           { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
       } catch { return reject(dbError('ODBC 조회를 마치지 못했어. PowerShell을 확인해 줘.')); }
       let output = '';

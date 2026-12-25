@@ -17,7 +17,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -43,6 +43,7 @@ function registerIpc(d) {
 
   // 대화
   on('screen:front', () => frontWindow(tasks, config.get()));
+  on('screen:check', () => computer.check());
   on('chat:send', ({ text, session = 'main', feedIds, clip, screen }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };
@@ -77,10 +78,10 @@ function registerIpc(d) {
     if (!Number.isInteger(height) || height < 96 || height > 520) return { ok: false, error: '빠른 창 높이는 96~520 사이로 골라줘.' };
     return windows.resizeQuick(height) ? { ok: true } : { ok: false, error: '빠른 창을 먼저 열어줘.' };
   });
-  on('quick:clipboard', (_p, e) => {
+  on('quick:clipboard', async (_p, e) => {
     const win = windows.get('quick');
     if (!win?.isVisible() || e.sender !== win.webContents) return { ok: false, error: '빠른 창에서 붙여넣기 버튼을 눌러줘.' };
-    const text = clipboard.readText();
+    const text = await clipboard.readText(); // 이 Electron 판부터는 나중에 답한다
     return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000 };
   });
 
@@ -242,7 +243,7 @@ function registerIpc(d) {
   on('app:warm', (name) => { windows.warm(String(name)); });
   on('app:info', () => ({ ok: true, name: 'CE몽', version: app.getVersion(), mock: actions.isMock(), dataDir: app.getPath('userData'), privacy: store.privacy.state() }));
   on('app:close', (_p, event) => BrowserWindow.fromWebContents(event.sender)?.close());
-  on('app:copy', (text) => { clipboard.writeText(String(text)); return { ok: clipboard.readText().length > 0 }; });
+  on('app:copy', async (text) => { await clipboard.writeText(String(text)); return { ok: (await clipboard.readText()).length > 0 }; });
   on('app:exportData', async (_p, event) => {
     const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { defaultPath: 'CE몽_내데이터.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (r.canceled) return { ok: false, canceled: true, error: '내보내기를 그만뒀어.' };

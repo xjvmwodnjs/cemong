@@ -36,6 +36,7 @@ core.cmd update  ← 틀 꾸러미+지문 ←  node scripts/package.js --core
 ## 신고서만으로 모자랄 때
 
 - 틀의 줄 번호가 있으면 대개 그것으로 충분합니다.
+- 내 PC에서는 되는데 회사에서만 안 된다면 PC의 처음 값부터 맞춰 봅니다. 개발 도구가 시험을 돌리면서 제한을 풀어 두기도 합니다. Claude Code의 셸에는 `PSExecutionPolicyPreference=Bypass`가 켜져 있어, 보통 PC에서 막히는 PowerShell 파일이 그 안에서는 됩니다. 그 변수를 지우고 시험을 돌립니다.
 - "흔적"은 마지막 동작의 순서입니다. `screen do=type ok=false code=missing`이면 적으려던 칸을 다시 찾지 못한 것입니다. `code`의 뜻은 `app/main/computer/task.js`의 `SAY`에 있습니다.
 - 사내 응답을 못 읽은 것이면 모양을 받아 `core.cmd sample 모양.json`으로 지어낸 자료를 만들고, 그것으로 시험을 만듭니다.
 - 사내 코드 줄이 "(사내 코드)"로 끼어 있으면 틀이 사내 코드에 준 값이 약속(`docs/SITE.md`, `docs/FEATURES.md`)과 같은지부터 봅니다. 같다면 사내 쪽 일이므로 그렇게 알려 줍니다.

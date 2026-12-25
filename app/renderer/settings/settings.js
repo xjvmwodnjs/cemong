@@ -189,6 +189,7 @@
         }
         return true;
       },
+      screenCheck: () => (api.screen && api.screen.check ? api.screen.check() : Promise.resolve({ ok: true })),
       toast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
     };
   }

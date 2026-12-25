@@ -6,8 +6,8 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { performance } = require('node:perf_hooks');
 const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require('./modes');
 const { createTaskHelper, LATE } = require('./taskHelper');
+const { EXE, fileArgs, BLOCKED: unavailable } = require('../powershell');
 
-const unavailable = 'Windows 도우미를 실행할 수 없어. PowerShell 설치와 실행 정책을 확인해 줘.';
 const late = 'Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.';
 const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.';
 const helper = path.join(__dirname, 'helper.ps1');
@@ -22,10 +22,8 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   let live = null;
   let resting = null;
   let refused = !stay; // 켜 둘 수 없는 PC에서는 예전처럼 한 번 쓰고 끝낸다
-  const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32',
-    'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
-  const start = (script) => spawn(powershell, ['-NoProfile', '-NonInteractive', '-File', script], {
+  const start = (script) => spawn(EXE, fileArgs(script), {
     shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   });
 

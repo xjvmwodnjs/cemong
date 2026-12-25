@@ -1,6 +1,7 @@
 'use strict';
 // 화면 글자 인식(screen_read)이 승인한 창 하나만, 그 순간 한 번만 찍는지 가짜 도우미로 본다.
 const test = require('node:test');
+const { fileArgs } = require('../app/main/powershell');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
@@ -20,7 +21,7 @@ const { DEFAULTS } = require('../app/main/config');
 function mockSpawn(reply, requests) {
   return (exe, args, options) => {
     assert.match(exe, /powershell\.exe$/iu);
-    assert.deepEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-File']);
+    assert.deepEqual(args.slice(0, -1), fileArgs('x').slice(0, -1));
     assert.equal(options.shell, false);
     const child = new EventEmitter();
     child.stdin = new PassThrough();
@@ -29,8 +30,8 @@ function mockSpawn(reply, requests) {
     child.stdin.setEncoding('utf8');
     child.stdin.once('data', (line) => {
       const command = JSON.parse(line);
-      requests.push({ script: path.basename(args[3]), command });
-      const response = reply(command, args[3]);
+      requests.push({ script: path.basename(args.at(-1)), command });
+      const response = reply(command, args.at(-1));
       if (response) queueMicrotask(() => {
         child.stdout.end(JSON.stringify(response) + '\n', 'utf8');
         child.emit('close', 0);

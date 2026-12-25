@@ -130,10 +130,27 @@ test('화면 말은 AI 없이 하고, 못 하면 아무것도 안 한 채 AI에�
   const send = await go("'보내기' 눌러 줘"); assert.equal(send.ok, false); assert.match(send.problem, /직접 눌러 줘/);
   assert.equal(await go("'없는 칸'에 '가' 적어 줘"), null);
   assert.equal(all.tasks.active(), false);
+  const away = make(fakeScreen({ items: [field('제목')], windows: [{ handle: 7, title: '요청', app: 'EXCEL' }] }), { ...on, locked: () => true });
+  assert.match((await createCommands({ tasks: away.tasks, getConfig: away.getConfig }).run([{ do: 'type', target: '제목', text: '가' }], { session: 'main' })).problem, /잠겨 있어서/);
   const ask = createCommands({ tasks: all.tasks, getConfig: () => ({ ...all.getConfig(), computer: { ...all.getConfig().computer, direct: false } }) });
   assert.equal(ask.match("'제목' 칸에 '가' 적어 줘"), null); assert.equal(ask.match('엑셀로 가 줘').kind, 'screen');
   const off = createCommands({ tasks: all.tasks, getConfig: () => ({ capabilities: { computer: false }, computer: { mode: 'off' } }) });
   assert.equal(off.match('메모장 열어 줘').kind, 'screenOff'); assert.equal(off.match('오늘 할 일'), null);
+});
+
+test('모르는 이름도 "○○ 창"이라고 하면 열린 창의 제목에서 찾고, 하나가 아니면 짐작하지 않는다', async () => {
+  assert.deepEqual(parse("경비 시스템 창에서 '조회' 눌러 줘").map((s) => [s.window, s.titled, s.do]), [['경비 시스템', true, 'click']]);
+  assert.deepEqual(parse('경비 시스템 화면으로 가 줘'), [{ go: '경비 시스템', titled: true }]);
+  for (const s of ["경비 시스템에서 '조회' 눌러 줘", '경비 시스템으로 가 줘', '경비 시스템 창 열어 줘']) assert.equal(parse(s), null, s);
+  const windows = [{ handle: 7, title: '경비 시스템 - Chrome', app: 'chrome' }];
+  const model = fakeScreen({ items: [field('제목')], windows });
+  const all = make(model, on); const c = createCommands({ tasks: all.tasks, getConfig: all.getConfig });
+  const go = (text) => c.run(c.match(text).steps, { session: 'main', signal: new AbortController().signal });
+  assert.equal((await go("경비시스템 창에서 '제목' 칸에 '회의비' 적어 줘")).ok, true); assert.equal(model.items[0].value, '회의비');
+  assert.equal(await go("인사 시스템 창에서 '제목' 칸에 '가' 적어 줘"), null); // 앞에 있는 다른 창에 대신 적지 않는다
+  windows.push({ handle: 8, title: '경비 시스템 도움말 - Chrome', app: 'chrome' });
+  assert.equal(await go("경비 시스템 창에서 '제목' 칸에 '나' 적어 줘"), null);
+  assert.equal(model.items[0].value, '회의비');
 });
 
 test('말에 나온 창은 먼저 읽어 첫 물음에 싣고, 고른 창은 그 창만 맡는다', async () => {

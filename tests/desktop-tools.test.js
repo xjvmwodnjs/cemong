@@ -26,7 +26,8 @@ async function use(name, args, { decide = 'once', dirs = [], ...ctx }) {
   const result = await turn.call({ id: '1', name, arguments: JSON.stringify(args) });
   return { result, cards, ctx: full };
 }
-const board = (text = '') => ({ reads: 0, readText() { this.reads += 1; return text; }, writeText(next) { text = next; } });
+// 진짜 Electron처럼 나중에 답한다. 바로 답하는 모의로 시험했다가 진짜 앱에서만 고장 난 적이 있다.
+const board = (text = '') => ({ reads: 0, async readText() { this.reads += 1; return text; }, async writeText(next) { text = next; } });
 
 test('복사한 글 읽기는 물어본 뒤에만 읽고, 거절하면 클립보드를 건드리지 않는다', async () => {
   const clipboard = board('회의는 3시');
@@ -47,11 +48,11 @@ test('초안 복사는 카드에 보여준 글을 그대로 넣고, 들어간 �
   const yes = await use('draft_copy', { text }, { clipboard });
   assert.equal(yes.cards[0].body, text);
   assert.ok(yes.result.ok);
-  assert.equal(clipboard.readText(), text);
+  assert.equal(await clipboard.readText(), text);
   const kept = board('원래 있던 글');
   await use('draft_copy', { text }, { clipboard: kept, decide: 'deny' });
-  assert.equal(kept.readText(), '원래 있던 글');
-  const stuck = { readText: () => '다른 글', writeText() {} };
+  assert.equal(await kept.readText(), '원래 있던 글');
+  const stuck = { readText: async () => '다른 글', async writeText() {} };
   assert.equal((await use('draft_copy', { text }, { clipboard: stuck })).result.ok, false);
 });
 

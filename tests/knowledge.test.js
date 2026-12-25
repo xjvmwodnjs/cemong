@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createKnowledge } = require('../app/main/team/knowledge');
 const { openStore } = require('../app/main/store/db');
@@ -22,7 +23,7 @@ const getTool = (name) => knowledgeTools.find((t) => t.name === name);
 
 // 테스트마다 독립된 팀 공유 폴더와 고정 시각을 만든다.
 async function fixture(t) {
-  const dir = await fs.mkdtemp(path.join(__dirname, '.team-knowledge-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cemong-team-knowledge-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const date = new Date('2026-12-23T09:00:00.000Z');
   const now = () => new Date(date);
@@ -149,7 +150,7 @@ test('팀 지식 도구: 미연결 처리, <자료> 감싸기, 승인 전후 폴
     /연결/
   );
 
-  const root = await fs.mkdtemp(path.join(__dirname, '.team-knowledge-tool-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'cemong-team-knowledge-tool-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
 
   const countFiles = (dir) => {

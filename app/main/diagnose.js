@@ -158,7 +158,7 @@ function createDiagnose({
     models: 15000,
     toolServer: 5000,
     team: 6000,
-    powershell: 6000,
+    powershell: 25000,
     connections: 5000,
     ...timeouts
   };
@@ -401,11 +401,8 @@ function createDiagnose({
       }
       const r = await computer.status();
       if (!r?.ok) {
-        return {
-          status: 'fail',
-          detail: r?.reason || 'PowerShell 도우미를 실행하지 못했어.',
-          fix: 'Windows PowerShell 설치 상태와 스크립트 실행 정책을 확인해 줘.'
-        };
+        const why = await (computer.check?.() ?? {});
+        return { status: 'fail', detail: why.error || r?.reason || 'PowerShell 도우미를 실행하지 못했어.', fix: why.fix || '보안 프로그램이 powershell.exe를 막는지 확인해 줘.' };
       }
       return { status: 'ok', detail: 'PowerShell 도우미 정상 작동' };
     }, 'Windows PowerShell 실행 정책과 보안 프로그램 차단 여부를 확인해 줘.'));

@@ -2,13 +2,13 @@
 // 켜 두고 쓰는 도우미 프로세스. 한 줄 보내고 한 줄 받는다. 맡은 창을 돕는 것(helper.ps1의 task)과 창을 읽고 한 동작씩 하는 것(stay)이 같이 쓴다.
 const path = require('node:path');
 const { spawn: spawnProcess } = require('node:child_process');
+const { EXE, fileArgs, BLOCKED } = require('../powershell');
 const GONE = 'Windows 도우미가 멈췄어. 다시 맡겨 줘.';
 const LATE = '이 창이 응답하지 않아서 멈췄어.';
 
 function createTaskHelper({ spawn = spawnProcess, script = path.join(__dirname, 'helper.ps1'), type = 'task' } = {}) {
-  const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   // task의 -Mta: 기본값(STA)이면 뒤에서 시킨 누르기가 앞의 기다림이 끝날 때까지 실행되지 않는다.
-  const child = spawn(powershell, ['-NoProfile', '-NonInteractive', ...(type === 'task' ? ['-Mta'] : []), '-File', script], { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(EXE, fileArgs(script, { mta: type === 'task' }), { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   let waiting = null; // 한 번에 하나만 묻는다
   let buffer = '';
   let dead = false;
@@ -18,7 +18,7 @@ function createTaskHelper({ spawn = spawnProcess, script = path.join(__dirname, 
 
   function close() {
     if (!dead) { dead = true; child.kill(); }
-    waiting?.reject(new Error(GONE));
+    waiting?.reject(new Error(started ? GONE : BLOCKED)); // 한 번도 대답하지 못했으면 켜지지 않은 것이다
   }
   child.on('error', close);
   child.on('close', close);
@@ -46,7 +46,7 @@ function createTaskHelper({ spawn = spawnProcess, script = path.join(__dirname, 
     });
   }
   const ask = (message, timeout = 8000, signal) => { asked += 1; const mine = turn.then(() => once(message, timeout, signal)).finally(() => { asked -= 1; }); turn = mine.catch(() => {}); return mine; };
-  const ready = ask({ type }, 20000).then((r) => { if (r?.ok === false) { close(); throw new Error(GONE); } started = true; }); // 준비하다 실패하면 켜지지 않은 것이다
+  const ready = ask({ type }, 20000).then((r) => { if (r?.ok === false) { close(); throw new Error(BLOCKED); } started = true; }); // 준비하다 실패하면 켜지지 않은 것이다
   ready.catch(() => {});
   return { ready, ask: async (message, timeout, signal) => { await ready; return ask(message, timeout, signal); }, close, alive: () => !dead, started: () => started, busy: () => started && asked > 0 };
 }

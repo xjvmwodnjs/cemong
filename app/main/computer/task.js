@@ -30,7 +30,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (settings().adapter === 'opendive') throw stop('이 연결로는 창을 맡을 수 없어. 설정에서 Windows를 골라 줘.');
     if (settings().mode !== 'drive') throw stop('지금은 대신 누르지 않는 설정이야. 어디를 누를지 ui_find와 screen_guide로 짚어 줄 것. 대신 누르려면 사용자가 설정의 "화면 대신 하기"를 켜야 한다.');
     if (settings().tasks === false) throw stop('팀 설정이 한 동작씩만 허락해. computer_action을 쓸 것.');
-    if (locked()) throw stop('화면이 잠겨 있어서 아무것도 하지 않았어.');
+    if (locked()) throw stop('화면이 잠겨 있어서 아무것도 하지 않았어.', { final: true });
   }
   function tools() {
     clearTimeout(idle);

@@ -1,6 +1,7 @@
 'use strict';
 
 const { validateAction, checkMode, isAlwaysBlocked, canOpen } = require('./modes');
+const { whyBlocked } = require('../powershell');
 const stopped = { ok: false, verified: false, summary: 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.' };
 
 // 상위 승인 게이트가 호출할 단일 실행 경계를 만든다.
@@ -28,6 +29,14 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     let availability;
     try { availability = await adapter?.available(); } catch {}
     return { mode, adapter: id, stopped: isStopped, ...(availability ?? { ok: false, reason: 'PC 어댑터를 확인할 수 없어. 설정을 확인해 줘.' }) };
+  }
+
+  // 켜자마자 이 PC에서 정말 되는지 본다. 안 되면 까닭과 할 일을 함께 준다.
+  async function check() {
+    const r = await status();
+    if (r.ok) return { ok: true };
+    const why = selection().id === 'windows' ? await whyBlocked() : { detail: r.reason, fix: '' };
+    return { ok: false, error: why.detail, fix: why.fix };
   }
 
   // 창 읽기는 조작과 별개다. '지금 창 읽기'를 켰거나 조작 모드일 때만 허용한다.
@@ -118,7 +127,7 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     return stopping;
   }
 
-  return { status, warm, prepareImage: () => warm('prepareImage'), listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
+  return { status, check, warm, prepareImage: () => warm('prepareImage'), listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
 }
 
 module.exports = { createComputer };

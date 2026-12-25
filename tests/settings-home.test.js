@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise((d
 const GLM = 'corp/glm-5.3';
 const OUT = 'openai/gpt-x';
 
-function open(file, found, { connect = async () => ({ ok: true }), fit = { ok: true, measured: false }, settings = {}, policy = {}, save = async () => true, detail = false } = {}) {
+function open(file, found, { connect = async () => ({ ok: true }), fit = { ok: true, measured: false }, settings = {}, policy = {}, save = async () => true, detail = false, check = { ok: true } } = {}) {
   const { ui } = createMiniDom();
   Object.assign(ui, { petText: (x) => x });
   const log = [];
@@ -30,7 +30,7 @@ function open(file, found, { connect = async () => ({ ok: true }), fit = { ok: t
   for (const name of [].concat(file)) vm.runInNewContext(read(name), { window });
   const queue = Array.isArray(found) ? found : [found];
   const ctx = {
-    settings, policy, toast: (text) => log.push(['toast', text]),
+    screenCheck: async () => check, settings, policy, toast: (text) => log.push(['toast', text]),
     savePatch: async (patch) => { log.push(['save', JSON.parse(JSON.stringify(patch))]); return save(patch); },
     easy: { find: async () => (queue.length > 1 ? queue.shift() : queue[0]), connect: async (model) => { log.push(['connect', model]); return connect(model); }, login: async () => { log.push(['login']); return { ok: true }; } },
     fit: { status: async () => fit, measure: async () => { log.push(['measure']); return { ok: true }; } }, onFit() {},
@@ -110,6 +110,17 @@ test('화면 대신 하기는 세 칸 중 하나이고, 볼 권한까지 함께 
   assert.deepEqual(w.log, [['save', { capabilities: { computer: true }, computer: { mode: 'drive', direct: true } }]]);
   assert.deepEqual(on(), ['말하면 바로 하기']);
   assert.match(w.text(), /보내기·결재·삭제 단추와 비밀번호는 어느 쪽이든 내가 누르지 않아/);
+  assert.match(w.text(), /준비됐어! 채팅에서/);
+  await w.press('안 해');
+  assert.doesNotMatch(w.text(), /준비됐어/);
+});
+
+test('켰는데 이 PC에서 도우미가 막혀 있으면 그 자리에서 까닭과 할 일을 알려 준다', async () => {
+  const s = open('settings-home.js', {}, { settings: {}, check: { ok: false, error: '회사 정책이 막고 있어(AllSigned).', fix: '보안 담당에게 물어봐 줘.' } });
+  const w = s.at(s.window.CEmongSettingsHome.buildScreenChoice(s.ctx));
+  await w.press('물어보고 하기');
+  assert.match(w.text(), /회사 정책이 막고 있어[\s\S]*보안 담당에게 물어봐 줘/);
+  assert.doesNotMatch(w.text(), /준비됐어/);
 });
 
 test('저장하지 못했으면 고르기 전으로 돌아가고, 팀이 막은 칸은 누를 수 없다', async () => {

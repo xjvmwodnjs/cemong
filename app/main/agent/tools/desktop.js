@@ -47,7 +47,7 @@ module.exports = [
     parameters: { type: 'object', properties: {} },
     preview: () => ({ title: '방금 복사한 글을 봐도 될까?', body: '클립보드에 있는 글만 읽어. 저장하지는 않아.', confirmLabel: '봐도 돼' }),
     async run(_a, { clipboard }) {
-      const text = clipboard.readText().slice(0, 10000);
+      const text = (await clipboard.readText()).slice(0, 10000);
       return text ? { ok: true, verified: true, summary: '복사한 글을 읽었어.', data: quote('클립보드', text) } : { ok: false, verified: false, summary: '복사된 글이 없어.' };
     }
   },
@@ -57,8 +57,8 @@ module.exports = [
     parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
     preview: (a) => ({ title: '이 글을 복사해 둘게', body: a.text, confirmLabel: '복사해 줘' }),
     async run(args, { clipboard }) {
-      clipboard.writeText(args.text);
-      const same = clipboard.readText().replace(/\r\n/g, '\n') === args.text.replace(/\r\n/g, '\n');
+      await clipboard.writeText(args.text);
+      const same = (await clipboard.readText()).replace(/\r\n/g, '\n') === args.text.replace(/\r\n/g, '\n');
       return { ok: same, verified: same, summary: same ? '복사해 뒀어. 붙여넣기만 하면 돼!' : '복사가 잘 안 됐어.' };
     }
   },

@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld('cemong', {
     open: () => call('quick:open'), close: () => call('quick:close'), resize: (height) => call('quick:resize', height),
     clipboard: () => (pressed() ? call('quick:clipboard') : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 복사한 글을 읽을 수 있어.' }))
   },
-  screen: { front: () => call('screen:front') },
+  screen: { front: () => call('screen:front'), check: () => call('screen:check') },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
   feed: {
     addText: (p) => call('feed:addText', p),

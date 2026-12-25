@@ -38,6 +38,17 @@
     const patches = SCREEN.map((o) => screenPatch(o, ctx.policy || {}));
     let now = screenNow(ctx.settings);
     const other = ui.el('p', { className: 'field-help' });
+    const state = ui.el('div', { className: 'ai-fit', 'aria-live': 'polite' });
+    // 켜 놓고 정작 시켰을 때 안 되면 까닭을 알기 어렵다. 켜자마자 이 PC에서 되는지 본다. 창은 읽지 않는다.
+    async function tryHelper() {
+      const say = (...lines) => { ui.clear(state); for (const [cls, text] of lines) if (text) state.appendChild(ui.el('p', { className: cls, text: text })); };
+      if (now !== 'ask' && now !== 'direct') { say(); return; }
+      const mine = now;
+      say(['ai-text', '이 PC에서 되는지 보는 중이야...']);
+      const r = await ctx.screenCheck();
+      if (mine !== now) return;
+      if (r && r.ok) say(['ai-text', '준비됐어! 채팅에서 "메모장 열어 줘"처럼 시켜 봐.']); else say(['ai-warn', (r && r.error) || '지금은 확인하지 못했어.'], ['field-help', r && r.fix]);
+    }
     const group = ui.el('div', { className: 'pick-row', role: 'radiogroup', 'aria-label': '화면 대신 하기' });
     const cards = SCREEN.map((o, i) => ui.el('button', {
       type: 'button', className: 'pick-card', role: 'radio', disabled: !patches[i],
@@ -45,13 +56,13 @@
         if (o.id === now) return;
         const before = now;
         now = o.id; mark();
-        if (!await ctx.savePatch(patches[i])) { now = before; mark(); }
+        if (await ctx.savePatch(patches[i])) tryHelper(); else { now = before; mark(); }
       }
     }, ui.el('strong', { text: o.label }), ui.el('span', { text: o.desc })));
     function mark() { cards.forEach((c, i) => { const on = SCREEN[i].id === now; c.classList.toggle('is-on', on); c.setAttribute('aria-checked', String(on)); }); other.textContent = OTHER[now] || ''; }
     mark();
     for (const c of cards) group.appendChild(c);
-    return ui.el('div', null, group, other,
+    return ui.el('div', null, group, other, state,
       ui.el('p', { className: 'field-help', text: '보내기·결재·삭제 단추와 비밀번호는 어느 쪽이든 내가 누르지 않아. 누를 자리를 짚어 줄게.' }),
       patches.includes(null) ? ui.el('p', { className: 'field-help' }, f.lockBadge(), ui.el('span', { text: ' 팀이 정해 둔 것이라 고를 수 없는 칸이 있어.' })) : null);
   }

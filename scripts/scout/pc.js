@@ -2,6 +2,7 @@
 // 이 PC에서 사내 환경의 단서를 모은다. 읽기만 하고, 사용자 이름, 비밀값, 설정 파일의 내용은 가져오지 않는다.
 const fs = require('node:fs');
 const path = require('node:path');
+const { args } = require('../../app/main/powershell');
 const { find, exec, versionOf } = require('../../app/main/opencode/locate');
 
 // klist는 "서비스/서버" 이름만, 프록시는 서버 이름만, 드라이브는 연결된 폴더의 위치만 본다.
@@ -62,7 +63,7 @@ async function lookOpenCode({ env = process.env, exists = fs.existsSync, run = e
 
 async function lookPc({ env, exists, run = exec } = {}) {
   const [{ out }, opencode] = await Promise.all([
-    run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')], { timeoutMs: 30000 }),
+    run('powershell.exe', args('-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')), { timeoutMs: 30000 }),
     lookOpenCode({ env, exists, run }).catch(() => null)
   ]);
   let raw = null;

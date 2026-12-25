@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { EXE, args } = require('../../app/main/powershell');
 const { MANIFEST, STATE, isCore, leadsAway, digest, sha, readManifest, compare, fingerprint } = require('./owner');
 
 const HOME = ['work', '.core'];
@@ -21,8 +22,7 @@ function open(from, temp) {
   if (fs.statSync(from).isFile()) {
     if (!/\.zip$/i.test(from)) throw stop('ZIP 파일이나 푼 폴더를 알려 주세요.');
     fs.rmSync(temp, { recursive: true, force: true });
-    const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const r = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:CORE_ZIP -DestinationPath $env:CORE_OUT -Force'], { windowsHide: true, encoding: 'utf8', env: { ...process.env, CORE_ZIP: from, CORE_OUT: temp } });
+    const r = spawnSync(EXE, args('-Command', 'Expand-Archive -LiteralPath $env:CORE_ZIP -DestinationPath $env:CORE_OUT -Force'), { windowsHide: true, encoding: 'utf8', env: { ...process.env, CORE_ZIP: from, CORE_OUT: temp } });
     if (r.status !== 0) throw stop('ZIP을 풀지 못했어요. 탐색기에서 직접 푼 뒤 그 폴더를 알려 주세요.');
     dir = temp;
   }

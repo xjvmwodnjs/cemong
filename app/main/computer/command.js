@@ -22,6 +22,7 @@ const RULES = [
   [rx(`(?:${WHO}\\s*(?:창|화면)?${EUL}\\s+)?(아래|밑|위)(?:으로|로|쪽으로)\\s*(?:조금|한\\s*번|더)?\\s*${verb('내려|올려|스크롤해|넘겨', '내리|올리|스크롤하|넘기')}`), (m) => ({ window: m[1], do: 'scroll', text: m[2] === '위' ? '-1' : '1' })]
 ];
 const HERE = /^(?:(?:이|지금|현재)\s*)?(?:창|화면)?$/;
+const TITLED = /^\s*(?:창|화면)/; // "경비 시스템 창에서 …". 모르는 이름이라도 창이라고 말했으면 열려 있는 창의 제목에서 찾는다
 const FOLLOW = /^(?:저장해|저장하)/; // "…적고 저장해 줘". 앞에서 하던 창에
 
 // 말 → [{ open }, { go }, { do, target, text, window }]. 하나라도 모르면 null.
@@ -32,19 +33,21 @@ function parse(text) {
     if (out.length >= 6) return null;
     let took = null;
     if (out.length && FOLLOW.test(rest)) { const m = rx(verb('저장해', '저장하')).exec(rest); if (m) took = [{ do: 'key', text: 'ctrl+s' }, m]; }
-    for (const [pattern, make] of took ? [] : RULES) { const m = pattern.exec(rest); if (m) { const step = make(m); if (known(step, out.length > 0)) { took = [step, m]; break; } } }
+    for (const [pattern, make] of took ? [] : RULES) { const m = pattern.exec(rest); if (m) { const step = make(m); if (known(step, out.length > 0, TITLED.test(m[0].slice((m[1] || '').length)))) { took = [step, m]; break; } } }
     if (!took) return null;
     out.push(took[0]); rest = rest.slice(took[1][0].length).trim();
   }
   return out.length ? out : null;
 }
-// 창 이름은 아는 프로그램이거나 "이 창"일 때만. "보고서 열어 줘", "김대리에게 적어 줘"는 AI의 일이다.
-function known(step, later) {
+// 창 이름은 아는 프로그램이거나 "이 창", 또는 "○○ 창"일 때만. "보고서 열어 줘", "김대리에게 적어 줘"는 AI의 일이다.
+function known(step, later, titled) {
   const name = step.open ?? step.go ?? step.window;
-  if (step.open !== undefined || step.go !== undefined) return Boolean(direct.programOf(name));
+  const byTitle = () => { if (!titled || direct.norm(name).length < 2) return false; step.titled = true; return true; };
+  if (step.open !== undefined) return Boolean(direct.programOf(name));
+  if (step.go !== undefined) return Boolean(direct.programOf(name)) || (!HERE.test(name.trim()) && byTitle());
   if (name === undefined) return step.do === 'scroll' || later || step.do !== 'add'; // "'안녕'이라고 써 줘"만으로는 어디에 쓰라는지 모른다
   if (HERE.test(name.trim())) { step.window = undefined; return true; }
-  return Boolean(direct.programOf(name));
+  return Boolean(direct.programOf(name)) || byTitle();
 }
 
 // 사람에게 할 말만 남긴다. 일꾼(AI)에게 하는 안내는 "~할 것."으로 끝난다.
@@ -62,8 +65,16 @@ function createCommands({ tasks, getConfig }) {
     return { kind: 'screen', steps };
   }
   const isOf = (app) => (w) => String(w.app).toLowerCase() === app || direct.names(w.app)[0] === direct.names(app)[0];
-  async function windowOf(name, { signal, open }) {
+  // 제목으로 부른 창은 꼭 하나일 때만. 없거나 여럿이면 짐작하지 않는다.
+  async function byTitle(name) {
+    const said = direct.norm(name);
+    const found = (await tasks.windows({ small: true })).filter((w) => direct.norm(w.title).includes(said));
+    if (found.length !== 1) throw Object.assign(new Error(found.length ? `제목에 "${name}"이(가) 있는 창이 여러 개야.` : `제목에 "${name}"이(가) 있는 창이 없어.`), { friendly: true });
+    return found[0];
+  }
+  async function windowOf(name, { signal, open, titled }) {
     if (!name) return null;
+    if (titled) return byTitle(name);
     const app = direct.programOf(name);
     const found = (await tasks.windows({ small: true })).filter(isOf(app));
     return found[0] ?? (open ? tasks.openApp(app, { signal }) : null);
@@ -77,6 +88,7 @@ function createCommands({ tasks, getConfig }) {
     try {
       for (let i = 0; i < steps.length; i += 1) {
         const s = steps[i];
+        if (s.titled && s.go !== undefined) { last = await byTitle(s.go); await tasks.show(last.handle); done.push(`${s.go} 창 앞으로 가져오기`); continue; }
         if (s.open !== undefined || s.go !== undefined) {
           const app = direct.programOf(s.open ?? s.go); const label = direct.names(app)[0];
           const had = (await tasks.windows({ small: true })).find(isOf(app));
@@ -85,13 +97,13 @@ function createCommands({ tasks, getConfig }) {
           done.push(`${label} ${had ? '앞으로 가져오기' : '열기'}`);
           continue;
         }
-        const w = await windowOf(s.window, { signal, open: true }) ?? last ?? undefined;
+        const w = await windowOf(s.window, { signal, open: true, titled: s.titled }) ?? last ?? undefined;
         const bound = await tasks.prepare(w, { signal });
         if (!tasks.active(session) || tasks.state().handle !== bound.handle) await tasks.begin(bound, { signal, session, direct: true });
         last = bound;
         // 같은 창에서 이어지는 것은 모아서 한다.
         const batch = [s]; while (steps[i + 1]?.do && !steps[i + 1].window && batch.length < 8) batch.push(steps[i += 1]);
-        const r = await tasks.run(batch.map(({ window: _w, body, ...step }) => ({ ...step, ...(step.text ? { text: restore(step.text) } : {}), ...(body ? { target: tasks.body() } : step.target ? { target: restore(step.target) } : {}) })));
+        const r = await tasks.run(batch.map(({ window: _w, titled: _t, body, ...step }) => ({ ...step, ...(step.text ? { text: restore(step.text) } : {}), ...(body ? { target: tasks.body() } : step.target ? { target: restore(step.target) } : {}) })));
         done.push(...r.lines);
         if (!r.ok) return done.length ? { ok: false, done, problem: forPerson(r.problem) } : r.refused ? { ok: false, done, problem: forPerson(r.problem) } : null;
         if (!r.verified) return { ok: false, done, problem: '마지막 것은 됐는지 확인하지 못했어. 화면을 한번 봐 줘.' };
@@ -100,7 +112,7 @@ function createCommands({ tasks, getConfig }) {
     } catch (e) {
       if (signal?.aborted) throw e;
       if (!e.friendly) console.error('[screen]', e);
-      return done.length ? { ok: false, done, problem: forPerson(e.message) } : null;
+      return done.length || e.final ? { ok: false, done, problem: forPerson(e.message) } : null; // final: AI에게 넘겨도 똑같이 막히는 일
     } finally { tasks.stop(); }
   }
   return { match, run };

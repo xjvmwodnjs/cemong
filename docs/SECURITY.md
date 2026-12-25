@@ -43,6 +43,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 **빨라지려고 미리 해 두는 일은 아무것도 보거나 보내지 않습니다.**
 
 - 창 도움(지금 창 읽기 또는 화면 대신 하기)을 켠 사람에게만, 대화창을 열 때 PC 도우미 프로그램(PowerShell)을 미리 켜 두고 5분 쉬면 끕니다. 부탁을 받기 전에는 어떤 창도 읽거나 찍지 않습니다. 글자 인식 준비도 인식 프로그램을 불러 두는 것까지이고, 승인할 때 고른 창을 들어야 한 번 찍습니다. 확인하는 것은 매번 새로 켤 때와 똑같습니다(`app/main/computer/windowsAdapter.js`, `stay.ps1`).
+- PowerShell은 모두 `app/main/powershell.js`를 거쳐 부르고, 그 실행에만 `RemoteSigned`를 적용합니다. 이 PC에 있는 파일은 되고, 인터넷에서 받은 표시가 남은 파일은 서명이 있어야 합니다. PC와 사용자의 실행 정책은 바꾸지 않습니다. 그룹 정책으로 정한 실행 정책은 언제나 이보다 앞섭니다. 막혀 있으면 다른 길로 돌아가지 않고, 까닭과 보안 담당에게 물을 말을 보여 줍니다(`tests/powershell.test.js`).
 - 대화창을 열면 내 PC의 OpenCode에 작업 폴더 이름만 한 번 물어 준비시킵니다(127.0.0.1). AI는 부르지 않습니다(`app/main/opencode/server.js`, `tests/opencode-ready.test.js`).
 - 곧 열 것 같은 창은 보이지 않게 미리 만들어 둡니다. 창이 하는 일은 직접 열 때와 같고, 소식을 읽은 것으로 치지 않습니다(`app/main/windows.js`).
 

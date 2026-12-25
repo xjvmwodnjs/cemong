@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createTeamStore } = require('../app/main/team/store');
@@ -16,7 +17,7 @@ const issue = {
 
 // 각 테스트가 독립된 공유 폴더와 시간을 사용하게 한다.
 async function fixture(t) {
-  const dir = await fs.mkdtemp(path.join(__dirname, '.team-store-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cemong-team-store-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const date = new Date(2026, 11, 23, 9);
   const options = { dir, author, now: () => new Date(date) };

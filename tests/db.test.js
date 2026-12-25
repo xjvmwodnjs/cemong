@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const { fileArgs } = require('../app/main/powershell');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -45,7 +46,7 @@ const odbcEntry = () => ({ id: 'erp', label: '사내 업무 DB', type: 'odbc',
 function mockSpawn(reply, requests) {
   return (exe, args, options) => {
     assert.match(exe, /powershell\.exe$/iu);
-    assert.deepEqual(args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-File']);
+    assert.deepEqual(args.slice(0, -1), fileArgs('x').slice(0, -1));
     assert.equal(options.shell, false);
     assert.equal(options.windowsHide, true);
     assert.ok(!args.join(' ').includes('SELECT'), 'SQL은 명령줄에 남으면 안 돼.');

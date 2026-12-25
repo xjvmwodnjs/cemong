@@ -65,7 +65,9 @@ const offerOf = ({ config, apply }) => ({
 // 입력창의 "화면에서 하기"가 보여 줄 맨 앞 업무 창
 async function frontWindow(tasks, config) {
   if (!usable(config)) return { ok: false, off: true };
-  const w = (await tasks.windows()).find((x) => !x.floating);
+  let list;
+  try { list = await tasks.windows(); } catch (e) { return { ok: false, error: e.message }; } // 도우미가 켜지지 않는 PC
+  const w = list.find((x) => !x.floating);
   if (!w) return { ok: false, error: '열려 있는 창이 없어.' };
   const no = guard.refuseWindow({ title: w.title, app: w.app, site: '' }, { apps: config.computer.apps });
   return no ? { ok: false, error: no } : { ok: true, item: { handle: String(w.handle), title: w.title.slice(0, 80), app: names(w.app)[0] } };

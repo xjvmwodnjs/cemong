@@ -9,6 +9,8 @@ const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { KIT_MANIFEST } = require('../package');
 const { defaultProbeToolServer } = require('../../app/main/diagnose');
+const { createTaskHelper } = require('../../app/main/computer/taskHelper');
+const { whyBlocked } = require('../../app/main/powershell');
 const { checkPrivacy } = require('../../app/main/privacy/check');
 const { ok, warn, fail, skip, some } = require('./checks');
 
@@ -94,10 +96,10 @@ async function pcGate({ check, dataDir, env = process.env }) {
     return r.ok ? ok('정상') : fail(r.error, '보안 프로그램에서 이 폴더의 electron.exe가 127.0.0.1에 여는 연결을 허용해요. 밖에서 들어오는 연결은 필요 없어요.');
   });
   await check('pc_powershell', 'PowerShell 도우미', async () => {
-    const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$ExecutionContext.SessionState.LanguageMode']);
-    if (r.ok && /FullLanguage/.test(r.out)) return ok('사용 가능');
-    return warn(r.ok ? `제한 모드(${r.out.slice(0, 40)})` : '실행이 막혀 있음', '"지금 창 읽기"와 "화면 대신 하기"만 못 써요. 나머지는 그대로 되니 두 기능을 끈 채로 써도 돼요.');
-  }, 20000);
+    // 명령 한 줄이 아니라 진짜 도우미 파일을 켜 본다. 명령은 되는데 파일은 막는 PC가 많다(Windows의 처음 값이 그렇다). 창은 읽지 않는다.
+    const helper = createTaskHelper({ type: 'stay' });
+    try { await helper.ready; return ok('도우미가 켜짐'); } catch { const why = await whyBlocked(); return warn(why.detail, why.fix); } finally { helper.close(); }
+  }, 45000);
   await check('pc_proxy', '회사 프록시', async () => {
     const names = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].filter((k) => env[k] || env[k.toLowerCase()]);
     const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';

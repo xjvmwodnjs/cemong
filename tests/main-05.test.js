@@ -278,7 +278,7 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
   const posted = [];
   registerIpc({
     ipcMain: { handle: (c, fn) => handlers.set(c, fn) },
-    clipboard: { readText: () => { reads += 1; return '가'.repeat(20001); } },
+    clipboard: { readText: async () => { reads += 1; return '가'.repeat(20001); } },
     windows: { pet: () => ({ webContents: 'pet' }), get: () => win, resizeQuick: (h) => h === 520 },
     actions: { quickOpen: (source) => posted.push(source) },
     agent: { launch: (p) => { posted.push(p); return { ok: true, done: Promise.resolve() }; } },
