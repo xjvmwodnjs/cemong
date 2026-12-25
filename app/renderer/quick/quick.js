@@ -173,7 +173,8 @@
     // 빠른 창에서 main 세션으로 질문을 보내고 즉시 대기 점을 보여준다.
     async function sendPrompt(rawText, clip) {
       const text = String(rawText || '').trim();
-      if (!text || isStreaming || !api || !api.chat) return;
+      if (!text || !api || !api.chat) return;
+      if (isStreaming) { if (root.CEmongStopWord && root.CEmongStopWord.isStop(text)) { input.value = ''; api.chat.stop(); } return; }
       clearClipPreview();
       showNotice('');
       clearStreamTimers();
@@ -195,6 +196,7 @@
 
       slowTimer = setTimeout(() => { slowTimer = null; if (isStreaming) { slowHint.classList.remove('hidden'); scheduleResize(); } }, slowMs);
       const res = await api.chat.send(clip ? { text: text, session: helpers.QUICK_SESSION, clip: clip } : { text: text, session: helpers.QUICK_SESSION });
+      if (res && res.stopped) handleChatEvent({ type: 'final', content: '멈췄어.', instant: true });
       if (res && res.ok === false) handleChatEvent({ type: 'error', private: res.private, message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
     }
 

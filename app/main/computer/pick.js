@@ -7,7 +7,8 @@ const label = (i) => `${i.line && i.line !== i.name && i.type !== 'DataItem' ? `
 // 표의 칸("상세"라고 적힌 칸)과 그 안의 단추("상세")가 함께 맞으면 단추를, 열 이름과 입력칸이 함께 맞으면 입력칸을 뜻한 것이다.
 const real = (hits) => { const own = hits.filter((i) => !i.cell); return own.length ? own : hits; };
 
-function match(screen, target, kinds) {
+// exact: 외운 일을 다시 할 때. 이름이 똑같은 것만 고른다. "수량"이 없어졌다고 "지난번 수량"에 적으면 안 된다.
+function match(screen, target, kinds, exact = false) {
   const said = String(target).trim(); const all = screen.items;
   const id = /^#?\d+$/.test(said) ? Number(said.replace('#', '')) : 0;
   const one = id && all.find((i) => i.id === id);
@@ -17,7 +18,7 @@ function match(screen, target, kinds) {
   const same = fits((n) => n === wanted);
   if (same.length || wanted.length < 2) return same;
   const line = inRow(screen, said, norm);
-  return line.length ? line : fits((n) => n.includes(wanted));
+  return line.length || exact ? line : fits((n) => n.includes(wanted));
 }
 // 번호(#12)로 고른 것도 다음에 다시 찾을 수 있는 이름으로. 그 이름으로 찾아 꼭 이것 하나가 나올 때만 준다. 없으면 ''.
 function nameFor(screen, item, kinds) {

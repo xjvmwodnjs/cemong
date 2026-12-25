@@ -201,3 +201,18 @@ test('창을 오가는 순서는 창이 바뀌는 자리에 창 이름을 보여
   assert.deepEqual(learned.view(learned.find('한 창')).steps, ['"제목"에 "1" 적기']);
   store.close?.();
 });
+
+test('외울 때 없던 새 창이 열려도 그 창에 적지 않고 원래 창에서 잇는다', async () => {
+  const windows = [{ handle: 7, title: '신청', app: 'sample' }]; const first = [button('상세'), field('수량')]; const second = [field('수량')];
+  const model = fakeScreen({ title: '신청', items: [], windows, on: { 상세: (m) => { m.text = ['펼침']; } } });
+  Object.defineProperty(model, 'items', { get: () => (model.bound?.handle === 8 ? second : first) });
+  const a = app(model); await a.say("신청 창에서 '상세' 누르고 '수량'에 '3' 적어 줘"); assert.match((await a.say('방금 한 거 수량 고치기로 외워 줘')).content, /외웠어/);
+  first[1].value = ''; model.text = ['접힘']; model.on['상세'] = (m) => { m.text = ['펼침']; windows.push({ handle: 8, title: '신청 상세', app: 'sample' }); };
+  assert.match((await a.say('수량 고치기 해 줘')).content, /다 했어/); assert.deepEqual([first[1].value, second[0].value], ['3', '']);
+});
+
+test('칸 이름이 바뀌었으면 비슷한 칸에 적지 않고 멈춘다', async () => {
+  const model = form(); const a = app(model); await a.say("비품 신청 창에서 '품명'에 '복사용지' 적고 '수량'에 '3' 적어 줘"); await a.say('방금 한 거 용지로 외워 줘'); await a.say('방금 한 거 용지 신청으로 외워 줘');
+  wipe(model); model.items[1].name = '지난번 수량';
+  assert.match((await a.say('용지 신청 해 줘')).content, /여기까지 했어[\s\S]*"수량"이\(가\) 없어/); assert.equal(value(model, '지난번 수량'), '');
+});

@@ -37,7 +37,7 @@ test('이름을 돌려 말해도 막고, 표의 제목처럼 하는 일이 아�
 });
 
 test('비밀번호와 인증번호 칸, 글 칸에서의 Enter, 정해 두지 않은 키는 막는다', () => {
-  for (const f of [field('비밀번호'), field('', '', { code: 'userPassword' }), field('OTP'), field('인증번호'), field('아무 이름', '', { password: true })]) assert.notEqual(guard.refuseWrite(f), '', f.name);
+  for (const f of [field('비밀번호'), field('', '', { code: 'userPassword' }), field('OTP'), field('인증번호'), field('Verification code'), field('One-time code'), field('', '', { code: 'smsCode' }), field('보안 코드'), field('CVC'), field('아무 이름', '', { password: true })]) assert.notEqual(guard.refuseWrite(f), '', f.name);
   assert.equal(guard.refuseWrite(field('제목')), '');
   assert.notEqual(guard.refuseWrite(button('제목')), '');
   for (const keys of [['ctrl', 'v'], ['alt', 'f4'], ['ctrl', 'enter'], ['win', 'r'], ['ctrl', 'w'], ['f9']]) assert.notEqual(guard.refuseKeys(keys, field('제목')), '', keys.join('+'));

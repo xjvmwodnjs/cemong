@@ -244,9 +244,8 @@
     const req = screenCtrl.tag({ text: text, session: sessionId });
     if (feedsToSend.length > 0) req.feedIds = feedsToSend.map((f) => f.id);
     const res = await api.chat.send(req);
-    if (res && res.ok === false) {
-      streamCtrl.handleEvent({ type: 'error', private: res.private, message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
-    }
+    if (res && res.stopped) streamCtrl.handleEvent({ type: 'final', content: '멈췄어.', instant: true }); // 다른 창에서 시킨 일을 멈춘 것
+    if (res && res.ok === false) streamCtrl.handleEvent({ type: 'error', private: res.private, message: res.error || '메시지를 못 보냈어. 잠시 뒤 다시 보내봐.' });
   }
 
   // 줄 서 있던 말을 보낸다. 쓰고 있던 새 글은 건드리지 않고, 메인이 받아 준 뒤에만 줄에서 뺀다.
@@ -272,6 +271,7 @@
     const text = String(rawText || '').trim();
     if (!text) return;
     if (!isStreaming) { sendMessageNow(text, explicitFeeds); return; }
+    if (window.CEmongStopWord.isStop(text)) { chatInput.value = ''; inputCtrl.autoResize(); api.chat.stop(); return; }
     const feedsToQueue = explicitFeeds || attachCtrl.takeReadyFeeds();
     if (attachCtrl.enqueue(text, feedsToQueue)) { chatInput.value = ''; inputCtrl.autoResize(); }
   }

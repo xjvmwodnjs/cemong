@@ -4,6 +4,7 @@ const { createFocus } = require('./focus');
 const { createGrowth } = require('./growth');
 const { createLines } = require('./lines');
 const { createToday } = require('./today');
+const { isStop } = require('../../renderer/shared/stop-word');
 const { createVault } = require('../privacy/vault');
 const { isPrivate, isPrivateDoc } = require('../privacy/intake');
 const PRIVATE_PASTE = '업무가 아닌 사적인 자료(급여·인사·건강·가족 일) 같아서 읽지 않았어. AI에게 보내지도, 저장하지도 않았어.';
@@ -62,6 +63,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     if (policyBroken()) return { ok: false, error: policyError };
     if (isPrivateDoc(typed) || (params.clip && isPrivate({ text: params.clip }))) return { ok: false, private: true, error: PRIVATE_PASTE }; // 짧은 물음("급여 명세서 어디서 봐?")은 막지 않는다
     const yielding = background && !params.unattended ? background : null; // 사람이 먼저다
+    if (busy() && isStop(typed)) { stop(); return { ok: true, stopped: true }; }
     if (busy() && !yielding) return { ok: false, busy: true, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     if (yielding) { background = null; stop(); }
     if (params.outside) written.delete(typed);

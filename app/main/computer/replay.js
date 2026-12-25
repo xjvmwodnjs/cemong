@@ -103,7 +103,7 @@ function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) 
 
   // { ok, lines, problem, hand: 사람이 누를 것, pointed }
   async function play(r, values, { signal, session, restore = (t) => t }) {
-    const lines = []; let opened = null; let ref = null; const today = now();
+    const lines = []; let opened = null; let ref = null; let held = ''; const today = now(); // held: 외운 단계에 맞춰 맡은 창
     const key = (s) => `${s.app}|${s.title}`;
     try {
       for (let i = 0; i < r.steps.length;) {
@@ -116,15 +116,16 @@ function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) 
           lines.push(`${names(s.open)[0]} ${had ? '앞으로 가져오기' : '열기'}`); ref = null; i += 1; continue;
         }
         const batch = [s]; while (batch.length < 8 && r.steps[i + batch.length]?.title && key(r.steps[i + batch.length]) === key(s)) batch.push(r.steps[i + batch.length]);
-        const state = tasks.state(); // 방금 누른 단추가 연 창은 task.js가 이미 따라가 있다
-        if (!(state && tasks.active(session) && (ref === key(s) || same(state, s)))) {
+        // 방금 누른 단추가 연 창은 task.js가 이미 따라가 있다. 외울 때도 새로 열린 창이었던 단계(born)만 그 창에서 잇고, 아니면 원래 창을 다시 찾는다.
+        const state = tasks.active(session) ? tasks.state() : null;
+        if (!(state && (state.handle === held ? ref === key(s) || same(state, s) : s.born && same(state, s)))) {
           const bound = await tasks.prepare(await locate(s, opened, signal), { signal });
           if (s.site && bound.site !== s.site) throw stop('전에 하던 사이트가 아니라서 멈췄어.');
           await tasks.begin(bound, { signal, session, direct: true });
         }
-        ref = key(s); opened = null;
-        const done = await tasks.run(batch.map((b) => ({ do: b.do, ...(b.target ? { target: b.target } : {}), ...(b.hand ? { hand: true } : {}), ...(b.ask ? { text: restore(values.get(b.ask)) } : b.text !== undefined ? { text: unstamp(b.text, today) } : {}) })));
-        lines.push(...done.lines); i += batch.length;
+        ref = key(s); opened = null; held = tasks.state()?.handle ?? '';
+        const done = await tasks.run(batch.map((b) => ({ do: b.do, ...(b.target ? { target: b.target, exact: true } : {}), ...(b.hand ? { hand: true } : {}), ...(b.ask ? { text: restore(values.get(b.ask)) } : b.text !== undefined ? { text: unstamp(b.text, today) } : {}) })), { stay: true });
+        lines.push(...done.lines); i += done.ok ? done.lines.length : batch.length;
         if (!done.ok) {
           const last = i >= r.steps.length && batch.at(-1).hand && done.refused && done.lines.length === batch.length - 1;
           return last ? { ok: true, lines, hand: batch.at(-1).target, pointed: done.pointed } : { ok: false, lines, problem: forPerson(done.problem) };

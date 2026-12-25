@@ -174,11 +174,11 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
 
   // 번호는 방금 본 화면의 것만 통한다. 이름은 똑같은 것, 그다음 품은 것 하나일 때만.
-  async function find(target, kinds) {
+  async function find({ target, exact }, kinds) {
     if (target === undefined || target === '') throw stop('무엇에 할지 target에 번호나 이름이 필요해.');
     let many = [];
     const found = await until(async () => {
-      many = match(task.screen ?? await see(), target, kinds);
+      many = match(task.screen ?? await see(), target, kinds, exact);
       if (many.length) return true;
       await see();
       return false;
@@ -206,7 +206,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
 
   async function press(step) {
     const before = signature(await see());
-    const item = await find(step.target);
+    const item = await find(step);
     const twice = step.do === 'double';
     const had = task.direct ? new Set((await windows({ small: true })).map((w) => String(w.handle))) : null;
     allow((step.hand && '이건 직접 눌러 줘.') || (twice && guard.refuseOpen(task.app)) || guard.refusePress(item, item.around), item);
@@ -236,7 +236,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
   async function write(step) {
     const text = lines(step.text);
-    const item = await find(step.target, new Set(['Edit', 'Document', 'ComboBox', 'Spinner']));
+    const item = await find(step, new Set(['Edit', 'Document', 'ComboBox', 'Spinner']));
     allow(guard.refuseWrite(item, text), item);
     const read = async () => { const r = await ask({ op: 'text', id: item.id }); return r.code === 'ok' && r.text !== null ? lines(r.text) : null; };
     const old = await read() ?? '';
@@ -270,7 +270,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     return { ok: !lost.length, say: `${step.target}부터 ${p.cells.length}칸 적기${lost.length ? `: 확인하지 못한 칸 ${lost.slice(0, 5).map((c) => c.item.name).join(', ')}` : ''}${p.next ? `. 화면에 보이는 데까지만 적었어. 남은 ${p.left}줄은 scroll한 다음 ${p.next}부터 이어서 할 것` : ''}` };
   }
   async function choose(step) {
-    const item = await find(step.target, new Set(['ComboBox']));
+    const item = await find(step, new Set(['ComboBox']));
     if (item.type !== 'ComboBox') throw stop(`"${label(item)}"은(는) 목록에서 고르는 칸이 아니야. click이나 type을 쓸 것.`);
     const wanted = guard.plain(step.text);
     allow(guard.refuseChoose(item, wanted), item);
@@ -285,7 +285,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     return { ok, options: r.options, say: `"${label(item)}"에서 "${wanted}" 고르기${ok ? '' : ': 골랐지만 확인하지 못했어'}` };
   }
   async function tick(step) {
-    const item = await find(step.target, new Set(['CheckBox', 'RadioButton']));
+    const item = await find(step, new Set(['CheckBox', 'RadioButton']));
     allow(guard.refusePress(item, item.around), item);
     const on = step.do === 'check';
     const r = await ask({ op: 'act', id: item.id, how: on ? 'on' : 'off' });
@@ -298,7 +298,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const keys = String(step.text ?? '').toLowerCase().split('+').map((k) => k.trim()).filter(Boolean).map((k) => ({ esc: 'escape', return: 'enter', control: 'ctrl', del: 'delete', pgdn: 'pagedown', pgup: 'pageup' }[k] ?? k));
     const before = signature(await see());
     const spot = step.target === undefined ? await ask({ op: 'focused' }) : null;
-    const item = spot ? spot.item : await find(step.target);
+    const item = spot ? spot.item : await find(step);
     if (guard.entersText(keys, item)) throw stop('글 칸에서 Enter는 보내질 수 있어서 누르지 않아. 줄을 바꾸려던 것이면 type이나 add의 text에 줄바꿈을 넣어 이어서 할 것. 보내려던 것이면 사용자에게 직접 눌러 달라고 할 것.');
     allow(guard.refuseKeys(keys, item, spot ? spot.around : item.around, task.app), item);
     const message = { op: 'keys', keys, same: !guard.isMove(keys), ...(step.target === undefined ? {} : { id: item.id }) };
@@ -314,7 +314,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   async function scroll(step) {
     const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
     const before = signature(await see());
-    const item = step.target === undefined ? null : await find(step.target);
+    const item = step.target === undefined ? null : await find(step);
     const from = item ?? task.screen.items.find((i) => i.type !== 'Hyperlink') ?? task.screen.items[0];
     const r = await ask({ op: 'scroll', id: from?.id ?? 0, pages });
     if (r.code === 'end') return { ok: true, say: `${pages > 0 ? '아래' : '위'}로 더 갈 곳이 없어` };
@@ -334,7 +334,8 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
   function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
   // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], did: [단계마다 한 창과 찾은 이름], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
-  async function run(steps) {
+  // stay: 새 창이 열리면 거기서 끊고 돌려준다. 남은 단계를 어느 창에서 할지는 부른 쪽이 다시 정한다.
+  async function run(steps, { stay = false } = {}) {
     const said = []; const did = []; let at = null; // did는 learned.js가 순서를 외울 때 쓴다
     let doing = {}; let verified = true;
     try {
@@ -353,6 +354,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
         note('screen', { ...doing, ok: r.ok, ms: now() - t0 });
         said.push(`${r.say}${r.ok ? ` (${r.saw ?? '확인함'})` : ''}`);
         verified &&= r.ok;
+        if (stay && r.opened) break;
       }
       return { ok: true, verified, lines: said, did, ...view(steps.length === 0) };
     } catch (e) {

@@ -61,7 +61,7 @@ function registerIpc(d) {
     if (clip !== undefined && (typeof clip !== 'string' || clip.length > 20000)) return { ok: false, error: '복사한 글은 20000자까지 보낼 수 있어.' };
     if (screen !== undefined && !/^[1-9]\d{0,18}$/.test(String(screen))) return { ok: false, error: '창을 다시 골라줘.' };
     const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), ...(screen ? { screen: String(screen) } : {}), send: actions.chatEvent });
-    return result.ok ? { ok: true } : result;
+    return result.ok ? { ok: true, ...(result.stopped ? { stopped: true } : {}) } : result;
   });
   on('chat:prepare', () => { void agent.prepare(); });
   on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards() }));
