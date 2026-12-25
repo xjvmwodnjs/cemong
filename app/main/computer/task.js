@@ -6,7 +6,8 @@ const guard = require('./guard');
 const { createTaskHelper } = require('./taskHelper');
 const { note } = require('../trace');
 const { names, norm } = require('./direct');
-const { match, many: listed, label, rowName } = require('./pick');
+const { createOpener } = require('./opener');
+const { match, many: listed, label, rowName, nameFor } = require('./pick');
 
 const { LIMIT, DO, SAY, DOING } = require('./words'); const { plan } = require('./fill');
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
@@ -184,6 +185,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     }, 2500);
     if (!found) throw stop(`화면에 "${String(target).slice(0, 40)}"이(가) 없어.`);
     if (many.length > 1) throw stop(`"${String(target).slice(0, 40)}"에 맞는 것이 ${many.length}개야. 번호로 고를 것: ${listed(task.screen, many)}`);
+    task.named = nameFor(task.screen, many[0], kinds);
     const r = await ask({ op: 'item', id: many[0].id, around: true });
     if (r.code !== 'ok') { await see(); throw stop(SAY[r.code] ?? '그 자리를 읽지 못했어.'); }
     return { ...r.item, around: r.around, line: rowName(task.screen, many[0]) };
@@ -207,14 +209,14 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const item = await find(step.target);
     const twice = step.do === 'double';
     const had = task.direct ? new Set((await windows({ small: true })).map((w) => String(w.handle))) : null;
-    allow((twice && guard.refuseOpen(task.app)) || guard.refusePress(item, item.around), item);
+    allow((step.hand && '이건 직접 눌러 줘.') || (twice && guard.refuseOpen(task.app)) || guard.refusePress(item, item.around), item);
     const r = await ask({ op: 'act', id: item.id, how: twice ? 'open' : 'click' });
     if (r.code === 'mouse') await byHand({ op: 'mouse', id: item.id, ...middle(item.rect), clicks: twice ? 2 : 1, wheel: 0 }); else done(r.code);
     if (!twice && ['Edit', 'Document'].includes(item.type)) return { ok: true, say: `"${label(item)}" 칸 고르기` };
     let changed = false;
     try { changed = await settle(before); } catch (e) { if (!e.gone || !had) throw e; } // 누르면 닫히고 다른 창이 열리는 화면도 있다
     const opened = had ? await follow(had) : '';
-    if (opened) return { ok: true, saw: SAW, say: `"${label(item)}" ${twice ? '열기' : '누르기'}. 새 창 "${opened}"이(가) 열려서 이제 그 창에서 이어서 함` };
+    if (opened) return { ok: true, saw: SAW, opened: true, say: `"${label(item)}" ${twice ? '열기' : '누르기'}. 새 창 "${opened}"이(가) 열려서 이제 그 창에서 이어서 함` };
     if (!changed) { check(); await see(); }
     return { ok: changed, saw: SAW, say: `"${label(item)}" ${twice ? '열기' : '누르기'}${changed ? '' : ': 눌렀지만 화면은 그대로야. 새 창이 열렸을 수도 있어(그 창은 screen_start로 다시 맡아야 해)'}` };
   }
@@ -280,7 +282,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     done(r.code);
     const ok = await until(async () => { const v = (await ask({ op: 'item', id: item.id })).item?.value; return Boolean(v) && norm(v) === norm(wanted); }, 2000);
     await see();
-    return { ok, say: `"${label(item)}"에서 "${wanted}" 고르기${ok ? '' : ': 골랐지만 확인하지 못했어'}` };
+    return { ok, options: r.options, say: `"${label(item)}"에서 "${wanted}" 고르기${ok ? '' : ': 골랐지만 확인하지 못했어'}` };
   }
   async function tick(step) {
     const item = await find(step.target, new Set(['CheckBox', 'RadioButton']));
@@ -331,9 +333,9 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
 
   // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
   function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
-  // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
+  // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], did: [단계마다 한 창과 찾은 이름], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
   async function run(steps) {
-    const said = [];
+    const said = []; const did = []; let at = null; // did는 learned.js가 순서를 외울 때 쓴다
     let doing = {}; let verified = true;
     try {
       check();
@@ -345,48 +347,26 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
         if (task.look && !['scroll', 'wait'].includes(step.do)) throw stop('이 창은 보기만 하기로 맡았어. 여기에 적거나 누르려면 screen_start를 다시 부를 것.');
         const t0 = now(); doing = { do: step.do, step: said.length + 1, app: String(task.app).toLowerCase() };
         task.doing = `${/^[^#]/.test(String(step.target ?? '')) ? `"${String(step.target).slice(0, 20)}" ` : ''}${DOING[step.do]}`; frame();
+        at = { app: task.app, title: task.title, site: task.site, do: step.do, ...(step.text === undefined ? {} : { text: step.text }), aimed: step.target !== undefined }; task.named = '';
         const r = await how[step.do](step);
+        did.push({ ...at, target: task?.named || (step.do === 'cells' ? step.target : ''), ok: r.ok, ...(r.opened ? { opened: true } : {}), ...(r.options ? { options: r.options } : {}) });
         note('screen', { ...doing, ok: r.ok, ms: now() - t0 });
         said.push(`${r.say}${r.ok ? ` (${r.saw ?? '확인함'})` : ''}`);
         verified &&= r.ok;
       }
-      return { ok: true, verified, lines: said, ...view(steps.length === 0) };
+      return { ok: true, verified, lines: said, did, ...view(steps.length === 0) };
     } catch (e) {
       note('screen', { ...doing, ok: false, code: Object.keys(SAY).find((k) => SAY[k] === e.message) ?? (e.refused ? 'guard' : e.over ? 'over' : e.friendly ? 'stop' : 'error') });
       if (!e.friendly && task) console.error('[screen]', e.message);
       const problem = !task ? ended || '사용자가 멈췄어.' : e.friendly ? e.message : '하다가 막혔어. 화면을 다시 확인할 것.';
+      if (e.refused && at && at.text === undefined) did.push({ ...at, target: task?.named ?? '', ok: false, hand: true });
       if (e.gone) end(SAY.gone);
       const pointed = Boolean(task && e.refused && e.rect) && (await overlay?.show({ rect: e.rect, text: '여기는 직접 해 줘!', ms: 6000 }))?.ok === true;
-      return { ok: false, verified, lines: said, problem, refused: Boolean(e.refused), pointed, over: !task, ...view() };
+      return { ok: false, verified, lines: said, did, problem, refused: Boolean(e.refused), pointed, over: !task, ...view() };
     }
   }
 
-  // 아는 프로그램을 열고 창이 뜰 때까지 기다린다. 무엇을 열어도 되는지는 부르는 쪽(direct.js의 programOf)과 modes.js가 본다.
-  async function openApp(app, { signal } = {}) {
-    need();
-    const no = guard.refuseWindow({ title: app, app, site: '' }, { apps: settings().apps });
-    if (no || !launch) throw stop(no || '프로그램을 열 수 없어.');
-    const had = new Set((await windows({ small: true })).map((w) => String(w.handle)));
-    const r = await launch(app);
-    if (!r?.ok) throw stop(`${names(app)[0]}을(를) 열지 못했어. 사용자에게 직접 열어 달라고 할 것.`);
-    for (const late = now() + 15000; now() < late;) {
-      signal?.throwIfAborted();
-      const w = (await windows()).find((x) => !had.has(String(x.handle)) && names(x.app).includes(names(app)[0]));
-      if (w) return w;
-      await pause(250);
-    }
-    throw stop('열었지만 창이 아직 안 보여. 잠시 뒤에 다시 할 것.');
-  }
-  // 창을 앞으로 가져온다. 아무것도 누르지 않는다.
-  async function show(handle) {
-    need();
-    try {
-      if (task && task.handle !== String(handle)) end();
-      if ((await tools().ask({ op: 'bind', handle: Number(handle), browser: false })).code !== 'ok') throw stop(SAY.gone);
-      const r = await tools().ask({ op: 'show' }, 15000);
-      if (r.code !== 'ok') throw stop(SAY[r.code] ?? '창을 앞으로 가져오지 못했어.');
-    } finally { rest(); }
-  }
+  const { openApp, show } = createOpener({ need, settings, windows, tools, launch, now, pause, rest, release: (handle) => { if (task && task.handle !== String(handle)) end(); } });
 
   // 이름을 말하지 않은 "적어 줘"의 자리. 글을 쓰는 곳이 하나뿐일 때만 정해진다.
   function body() {
@@ -395,6 +375,6 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     return spots?.length === 1 ? `#${spots[0].id}` : '';
   }
 
-  return { windows, openApp, show, body, prepare, begin, run, stop: end, active: (session) => Boolean(task) && (session === undefined || task.session === session), state: () => (task ? { handle: task.handle, title: task.title, app: task.app, site: task.site, steps: task.used.steps, direct: task.direct } : null) };
+  return { windows, openApp, show, body, prepare, begin, run, stop: end, done: () => { end('', true); rest(); }, active: (session) => Boolean(task) && (session === undefined || task.session === session), state: () => (task ? { handle: task.handle, title: task.title, app: task.app, site: task.site, steps: task.used.steps, direct: task.direct } : null) };
 }
 module.exports = { createScreenTasks, DO, LIMIT };

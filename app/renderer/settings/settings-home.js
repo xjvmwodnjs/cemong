@@ -90,7 +90,7 @@
     const link = (text, id) => ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: text, onClick: () => goTo(id) });
     return ui.el('div', { className: 'home' },
       card('sparkles', '사내 AI', root.CEmongSettingsAi.buildEasyAi(ctx)),
-      card('screen', '화면 대신 하기', buildScreenChoice(ctx)),
+      card('screen', '화면 대신 하기', buildScreenChoice(ctx), root.CEmongSettingsLearned.buildLearned(ctx.toast)),
       card('heart', '나와 친구',
         ui.el('div', { className: 'field-grid-2' },
           f.textField(ctx, { path: 'user.nickname', label: ui.petText('{이름}{이/가} 나를 부를 이름'), placeholder: '예: 동료A' }),

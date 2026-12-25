@@ -19,7 +19,12 @@ function match(screen, target, kinds) {
   const line = inRow(screen, said, norm);
   return line.length ? line : fits((n) => n.includes(wanted));
 }
+// 번호(#12)로 고른 것도 다음에 다시 찾을 수 있는 이름으로. 그 이름으로 찾아 꼭 이것 하나가 나올 때만 준다. 없으면 ''.
+function nameFor(screen, item, kinds) {
+  const row = rowName(screen, item);
+  return [item.name, row && row !== item.name && `${row} ${item.name}`, item.code].find((n) => n && !/^#?\d+$/.test(n) && ((hits) => hits.length === 1 && hits[0].id === item.id)(match(screen, n, kinds))) || '';
+}
 function many(screen, hits) {
   return hits.slice(0, 6).map((i) => { const row = rowName(screen, i); return `#${i.id} ${label(i).slice(0, 30)}(${row && row !== i.name ? `"${row}" 줄` : i.type})`; }).join(', ');
 }
-module.exports = { match, many, label, rowName };
+module.exports = { match, many, label, rowName, nameFor };

@@ -5,6 +5,7 @@ const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
+const { sayStep } = require('./computer/learned');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -17,7 +18,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -44,6 +45,12 @@ function registerIpc(d) {
   // 대화
   on('screen:front', () => frontWindow(tasks, config.get()));
   on('screen:check', () => computer.check());
+  // 외운 일(computer/learned.js). 하는 것은 채팅으로만 한다. 여기서는 보고, 이름 붙이고, 지운다.
+  on('learned:list', () => ({ ok: true, items: learned.list().map(learned.view) }));
+  on('learned:draft', (id) => { const r = learned.draft(typeof id === 'string' ? id : undefined); return r.ok ? { ok: true, item: { id: r.id, steps: r.steps.map(sayStep), fields: r.fields } } : r; });
+  on('learned:save', ({ id, name, ask, replace }) => learned.save({ id: String(id ?? ''), name, ask: Array.isArray(ask) ? ask.filter(Number.isInteger).slice(0, 40) : undefined, replace: replace === true }));
+  on('learned:remove', (name) => learned.remove(String(name)));
+  on('learned:copy', async (name) => { const text = learned.copy(String(name)); if (text) await clipboard.writeText(text); return text ? { ok: true } : { ok: false, error: '그런 이름은 외운 적이 없어.' }; });
   on('chat:send', ({ text, session = 'main', feedIds, clip, screen }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };

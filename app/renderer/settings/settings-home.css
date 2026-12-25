@@ -72,3 +72,8 @@
 }
 @media (max-width: 560px) { .pick-row { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .oc-dot.is-wait { animation: none; } }
+
+.learned-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mint-border); }
+.learned-row { padding: 6px 0; font-size: 13px; }
+.learned-row summary { cursor: pointer; }
+.learned-row ol { margin: 6px 0; padding-left: 22px; line-height: 1.7; color: var(--ink-muted); }

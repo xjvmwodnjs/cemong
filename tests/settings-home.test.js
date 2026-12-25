@@ -148,7 +148,7 @@ test('저장하지 못했으면 고르기 전으로 돌아가고, 팀이 막은 
 });
 
 test('첫 화면은 카드 다섯 장이고, 할 일이 있는 회사 시스템만 꺼내 놓는다', async () => {
-  const s = open(['settings-ai.js', 'settings-home.js'], { state: 'demo' });
+  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-home.js'], { state: 'demo' });
   s.ctx.connections.list = async () => ({ items: [{ id: 'mail', label: '메일', enabled: true, wait: true }, { id: 'wiki', label: '위키', enabled: true }, { id: 'llm', purpose: 'llm', enabled: true, wait: true }, { id: 'old', enabled: false, wait: true }] });
   const went = [];
   const w = s.at(s.window.CEmongSettingsHome.buildHome(s.ctx, (id) => went.push(id)));

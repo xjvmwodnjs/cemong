@@ -34,7 +34,7 @@ const commands = {
     const own = fs.existsSync(site.sitePath('features')) ? fs.readdirSync(site.sitePath('features'), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name) : [];
     const loaded = loadFeatures();
     say(`\n사내 것: 기능 ${own.length}개, 낱말 ${site.words().say.size + site.words().final.length + site.words().apps.size}개, 지시문 ${site.prompt().length}자`);
-    const problems = [...loaded.errors.map((e) => `기능 ${e.id}: ${e.reason}`), ...loadPacks({ enabled: [] }).status([]).issues.map((e) => `묶음 ${e.id}: ${e.reason}`), ...site.words().problems];
+    const problems = [...loaded.errors.map((e) => `기능 ${e.id}: ${e.reason}`), ...loadPacks({ enabled: [] }).status([]).issues.map((e) => `묶음 ${e.id}: ${e.reason}`), ...site.words().problems, ...site.learned().problems];
     if (problems.length) need(problems.map((p) => `고칠 것  ${p}`).join('\n')); else say('모두 틀과 잘 맞아요.');
   },
   report(args) {

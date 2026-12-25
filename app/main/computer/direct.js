@@ -92,16 +92,17 @@ function inOrder(text, windows) {
 }
 
 // 말만 보고도 어느 창의 일인지 알 때는 창을 먼저 읽어 첫 물음에 함께 싣는다. AI를 한 번 덜 기다린다.
-async function openScreen({ ctx, config, computer, text }) {
+async function seeScreen({ ctx, config, computer, text }, first) {
   if (!ctx || ctx.unattended || !ctx.asked || !computer?.tasks || !usable(config)) return '';
   const { tasks } = computer;
   let target = null; let others = [];
   if (ctx.screen) target = { handle: ctx.screen.handle };
   else {
-    if (config.computer.direct !== true || ctx.tainted) return '';
+    if (config.computer.direct !== true || (ctx.tainted && !first)) return '';
     const list = await tasks.windows();
-    if (!JOB.test(text) && !list.some((w) => titled(text, w))) return ''; // "엑셀이 뭐야?"에 엑셀 창을 읽지 않는다
-    [target, ...others] = inOrder(text, list);
+    const known = first ? list.filter((w) => norm(w.title) === norm(first)) : [];
+    if (known.length !== 1 && (ctx.tainted || !JOB.test(text)) && !list.some((w) => titled(text, w))) return ''; // "엑셀이 뭐야?"에 엑셀 창을 읽지 않는다
+    [target, ...others] = known.length === 1 ? known : inOrder(text, list);
     if (!target || others.length > 3) return '';
   }
   try {
@@ -115,5 +116,13 @@ async function openScreen({ ctx, config, computer, text }) {
     if (ctx.screen) return `사용자가 고른 창을 맡지 못했다: ${e.friendly ? e.message : '창을 읽지 못함'}`;
     return '';
   }
+}
+// 외운 일의 이름이 나온 말이면 그 순서도 함께 알려 준다(learned.js).
+async function openScreen(p) {
+  const known = p.ctx?.asked && !p.ctx.unattended && usable(p.config) ? p.computer?.recall?.(p.text) : null;
+  // 이름을 불러 시킨 것이면, 그 일의 창들은 사용자가 직접 정한 것이다.
+  const said = known && asks(p.text, (t) => norm(t).includes(norm(known.name)));
+  if (said) p.ctx.plannedScreens = known.windows.slice(0, 4).map(norm).filter((n) => n.length >= 2);
+  return [known?.text, await seeScreen(p, said ? known.windows[0] : '')].filter(Boolean).join('\n\n');
 }
 module.exports = { NICK, offerOf, frontWindow, names, norm, usable, isDirect, programOf, mentions, asks, mayStart, mayLook, remember, openScreen, JOB };

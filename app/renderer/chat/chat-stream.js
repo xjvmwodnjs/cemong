@@ -256,6 +256,8 @@
 
         decorate(turn.row, finalText, ev, { isLast: true, at: new Date().toISOString() });
         if (ev.offer === 'screen' && opts.onOffer) opts.onOffer(turn.row);
+        if (ev.keep && opts.learned) opts.learned.keep(turn.row, lastActionsEl, ev);
+        if (ev.ask && opts.learned) opts.learned.ask(turn.row, ev.ask);
 
         currentTurn = null;
         if (opts.onStreaming) opts.onStreaming(false);

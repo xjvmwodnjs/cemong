@@ -40,7 +40,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -66,14 +66,18 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     if (yielding) { background = null; stop(); }
     if (params.outside) written.delete(typed);
     const me = running = {};
-    if (!params.unattended) onTalk();
+    if (!params.unattended) {
+      onTalk(); learned?.heard(params.outside ? '' : typed);
+      // 화면에서 여러 단계를 했으면 답 아래에 "이 순서 외워 두기"를 붙인다.
+      if (learned) params.send = (e) => { const keep = e.type === 'final' && !e.keep && !e.ask && learned.fresh(); return given.send?.(keep ? { ...e, keep } : e); };
+    }
     const done = (async () => {
       if (yielding) await yielding;
       if (aside) await aside.stop(); // 모델 맞추기를 하던 중이면 비켜 준다
       const { feedIds, clip } = params;
       const plan = !clip && !params.unattended && !params.screen ? instant.match(params.text, feedIds) : null;
       // 남이 쓴 글이 섞였을 수 있는 말로는 화면을 바로 만지지 않는다.
-      const isInstant = plan && !(params.outside && /^screen/.test(plan.kind));
+      const isInstant = plan && !(params.outside && /^(?:screen|learned)/.test(plan.kind));
       let result = null;
       if (isInstant) {
         quick = new AbortController();

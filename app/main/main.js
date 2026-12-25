@@ -34,6 +34,9 @@ const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createScreenTasks } = require('./computer/task');
 const { offerOf } = require('./computer/direct');
+const { createLearned } = require('./computer/learned');
+const { createReplay } = require('./computer/replay');
+const { clean } = require('./privacy/clean');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
 const { describeAction, withPermission } = require('./computer/modes');
@@ -192,7 +195,10 @@ function start() {
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy, copyDir: teamCopy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const border = createOverlay({ BrowserWindow, screen });
-  const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), launch: (target) => computer.perform({ type: 'launch', target }), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
+  const mask = (t) => clean(t, store.privacy.options()).text;
+  const learned = createLearned({ store, mask, onChange: () => bus.emit('data', { kind: 'learned' }), taken: (name) => { const m = instant.match(name); return Boolean(m && m.kind !== 'learned'); } });
+  const plainTasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), launch: (target) => computer.perform({ type: 'launch', target }), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
+  const tasks = learned.watch(plainTasks); // 한 일을 적어 두어 "방금 한 거 외워 줘"를 할 수 있게 한다
   const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside, stay: true }), opendive: createOpenDiveAdapter() } });
   const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
@@ -217,13 +223,13 @@ function start() {
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level });
-  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
@@ -310,7 +316,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe(); vault.clear(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
+      store.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
@@ -330,7 +336,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });

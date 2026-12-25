@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('cemong', {
     clipboard: () => (pressed() ? call('quick:clipboard') : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 복사한 글을 읽을 수 있어.' }))
   },
   screen: { front: () => call('screen:front'), check: () => call('screen:check') },
+  learned: { list: () => call('learned:list'), draft: (id) => call('learned:draft', id), save: (p) => call('learned:save', p), remove: (name) => call('learned:remove', name), copy: (name) => call('learned:copy', name) },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
   feed: {
     addText: (p) => call('feed:addText', p),

@@ -199,7 +199,7 @@
       return true;
     },
     onRetry: (payload) => sendMessageNow(payload.text, payload.feeds || []),
-    getLastSent: () => lastSentPayload, onOffer: (row) => screenCtrl.offer(row, () => sendMessageNow(lastSentPayload.text, lastSentPayload.feeds)),
+    getLastSent: () => lastSentPayload, learned: window.CEmongChatLearned.createLearnedController({ api: api, ui: ui, onSend: (text) => sendOrQueue(text), onScroll: forceScrollToBottom, onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind) }), onOffer: (row) => screenCtrl.offer(row, () => sendMessageNow(lastSentPayload.text, lastSentPayload.feeds)),
     onTurnFinished: (reason) => {
       if (reason === 'final') setTimeout(sendQueued, 0);
     }

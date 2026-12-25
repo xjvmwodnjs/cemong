@@ -29,6 +29,9 @@ function createMiniDom() {
       if (child.parentNode) child.parentNode.removeChild(child);
       child.parentNode = this; this.children.push(child); return child;
     }
+    insertBefore(child, at) { this.appendChild(child); const i = this.children.indexOf(at); if (at && i >= 0) { this.children.pop(); this.children.splice(i, 0, child); } return child; }
+    focus() { doc.activeElement = this; }
+    get firstChild() { return this.children[0] ?? null; }
     removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) { this.children.splice(i, 1); child.parentNode = null; } return child; }
     replaceChildren(...nodes) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; for (const n of nodes) this.appendChild(n); }
     replaceWith(node) { const p = this.parentNode; const i = p.children.indexOf(this); p.appendChild(node); p.children.pop(); p.children[i] = node; this.parentNode = null; }

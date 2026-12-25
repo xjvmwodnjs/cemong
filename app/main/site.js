@@ -27,6 +27,24 @@ function readWords(file = sitePath('words.json')) {
     problems
   };
 }
+// 팀이 함께 쓰는 외운 일(site/learned.json). 설정의 "팀에 나눌 글로 복사"가 주는 모양 그대로다. 잘못된 것은 빼고 알린다.
+const DO = new Set(['click', 'double', 'type', 'add', 'cells', 'choose', 'check', 'uncheck', 'key', 'scroll', 'wait']);
+const word = (v, most) => v === undefined || (typeof v === 'string' && v.length <= most);
+const goodStep = (s) => Boolean(s) && typeof s === 'object' && (typeof s.open === 'string' ? /^[A-Za-z0-9_.-]{1,40}$/.test(s.open)
+  : DO.has(s.do) && Boolean(s.app) && Boolean(s.title) && word(s.app, 60) && word(s.title, 200) && word(s.target, 200) && word(s.text, 300) && word(s.ask, 30) && word(s.site, 200) && (s.options === undefined || (Array.isArray(s.options) && s.options.length <= 20 && s.options.every((o) => typeof o === 'string' && o.length <= 40))));
+function readLearned(file = sitePath('learned.json')) {
+  let raw;
+  try { raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '')); } catch (e) { return { items: [], problems: e.code === 'ENOENT' ? [] : ['site/learned.json을 읽지 못했어. 쉼표와 따옴표를 확인해 줘.'] }; }
+  const items = []; const problems = [];
+  for (const r of Array.isArray(raw?.jobs) ? raw.jobs : []) {
+    const bad = typeof r?.name !== 'string' || !/^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ._-]{1,19}$/.test(r.name) ? '이름은 2~20자' : !Array.isArray(r.steps) || !r.steps.length || r.steps.length > 40 ? '단계는 1~40개' : r.steps.findIndex((s) => !goodStep(s)) + 1;
+    if (bad) problems.push(`site/learned.json의 "${String(r?.name ?? '').slice(0, 20)}": ${typeof bad === 'number' ? `${bad}번째 단계의 모양이 틀렸어` : bad}`);
+    else items.push({ name: r.name.trim(), steps: r.steps.map((s) => (s.open ? { open: s.open, ...(s.had === true ? { had: true } : {}) } : Object.fromEntries(['app', 'title', 'site', 'born', 'do', 'target', 'hand', 'text', 'ask', 'options'].filter((k) => s[k] !== undefined).map((k) => [k, k === 'app' ? s[k].toLowerCase() : s[k]])))) });
+  }
+  return { items, problems };
+}
+let jobs = null;
+const learned = () => (jobs ||= readLearned());
 let cached = null;
 const words = () => (cached ||= readWords());
 
@@ -37,4 +55,4 @@ function prompt(file = sitePath('prompt.txt')) {
   return text.split(/\r?\n/).filter((l) => !l.startsWith('#!')).join('\n').trim().slice(0, PROMPT_LIMIT);
 }
 
-module.exports = { SITE, sitePath, readWords, words, prompt, PROMPT_LIMIT };
+module.exports = { SITE, sitePath, readWords, words, readLearned, learned, prompt, PROMPT_LIMIT };

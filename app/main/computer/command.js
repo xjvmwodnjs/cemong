@@ -55,6 +55,9 @@ function known(step, later, titled) {
 // 사람에게 할 말만 남긴다. 일꾼(AI)에게 하는 안내는 "~할 것."으로 끝난다.
 const forPerson = (message) => String(message || '').split(/(?<=[.!?])\s+/).filter((s) => !/것\.$/.test(s)).join(' ').trim() || '여기서 막혔어.';
 
+// 한 일 한 줄에서 확인 표시와 일꾼에게 하는 말을 뺀다.
+const lineFor = (line) => line.replace(/ \((?:확인함|화면이 바뀐 것을 봄)\)$/, '').replace(/ ?새 창이 열렸을 수도 있어\(.*\)$/, '').replace(/ 화면에 보이는 데까지만 적었어\. 남은 (\d+)줄.*$/, ' 화면에 보이는 데까지만 적었어(남은 $1줄)');
+
 function createCommands({ tasks, getConfig }) {
   function match(text) {
     const config = getConfig();
@@ -115,8 +118,8 @@ function createCommands({ tasks, getConfig }) {
       if (signal?.aborted) throw e;
       if (!e.friendly) console.error('[screen]', e);
       return done.length || e.final ? { ok: false, done, problem: forPerson(e.message) } : null; // final: AI에게 넘겨도 똑같이 막히는 일
-    } finally { tasks.stop(); }
+    } finally { tasks.done(); }
   }
   return { match, run };
 }
-module.exports = { createCommands, parse, forPerson };
+module.exports = { createCommands, parse, forPerson, lineFor };

@@ -33,6 +33,7 @@ function fakeScreen({ title = '요청 등록', app = 'sample', site = null, item
     mouse: (m) => { const i = model.items.find((x) => x.rect[0] < m.x && x.rect[2] > m.x && x.rect[1] < m.y && x.rect[3] > m.y); if (i) act(i); return { code: 'ok' }; },
     type: (m) => { const i = get(m.id); i.value = m.clear ? m.text : i.value + m.text; return { code: 'ok' }; },
     ready: () => ({ code: 'ok' }),
+    show: () => ({ code: 'ok' }),
     keys: () => ({ code: 'ok' })
   };
   model.helper = () => {

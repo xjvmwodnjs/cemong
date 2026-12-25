@@ -4,6 +4,7 @@ const { createTurn } = require('./turn');
 const { calculate } = require('./instant/arithmetic');
 const { voiceOf, phrase } = require('../care/voices');
 const site = require('../site');
+const { lineFor } = require('../computer/command');
 const { dayPattern, dateTimePattern, parseDay, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg } = require('./instant/dates');
 
 const SPOKEN = { hello: 'hello', thanks: 'thanks', night: 'sleep' }; // 부탁의 종류 → voices.js의 문구
@@ -33,9 +34,11 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, learned = null, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
   const previous = new Map();
   function match(text, feedIds) {
+    const known = typeof text === 'string' && !feedIds?.length ? learned?.match(text) : null; // 외운 일(computer/replay.js). 값을 함께 적으면 길어질 수 있다
+    if (known) return known;
     if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
     const typed = text.trim().replace(/[.?!。！？，]$/, '').trim();
     const clean = ours.get(typed) || typed; // 우리 팀이 쓰는 말(site/words.json)을 틀이 아는 말로
@@ -120,18 +123,21 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     const clean = text.trim();
     let content;
     let undo;
-    let offer;
+    let more;
     let succeeded = false;
     try {
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
       send({ type: 'start', session, text: clean });
       if (did) {
-        const lines = did.done.map((l) => l.replace(/ \((?:확인함|화면이 바뀐 것을 봄)\)$/, ''));
+        const lines = did.done.map(lineFor);
         succeeded = did.ok;
         content = did.ok ? `${say('다 했어!', '다 했어요!')} ${lines.join(', ')}` : [lines.length && `${say('여기까지 했어.', '여기까지 했어요.')} ${lines.join(', ')}`, did.problem].filter(Boolean).join('\n');
       } else if (kind === 'screenOff') {
-        offer = 'screen';
+        more = { offer: 'screen' };
         content = say('화면을 대신 만지는 기능이 꺼져 있어. 켜 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.', '화면을 대신 만지는 기능이 꺼져 있어요. 켜 드릴까요? 보내기, 결재, 삭제 단추와 비밀번호는 켜 두셔도 제가 누르지 않아요.');
+      } else if (kind === 'learned') {
+        const approve = (card) => gate.ask({ name: 'learned', label: '외운 일', risk: 'control', askEveryTime: true, preview: () => card }, {}, { session, signal: signal ?? new AbortController().signal, unattended: false });
+        ({ ok: succeeded, content, more } = await learned.answer(intent, { signal, session, restore, say, approve }));
       } else if (kind === 'add') {
         const ctx = { ...baseCtx, store, bus, getConfig, now, session, signal: signal || new AbortController().signal };
         const turn = createTurn({ registry, gate, bus, send, ctx });
@@ -178,7 +184,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
 
       const details = { instant: true, ...(undo ? { undo } : {}) };
       store.chat.append({ session, role: 'assistant', content, extra: details });
-      send({ type: 'final', content, ...details, ...(offer ? { offer } : {}) });
+      send({ type: 'final', content, ...details, ...more });
       // 할 일을 넣었을 때의 축하는 끄덕임이 대신한다. 도구에서 이미 끄덕이기 시작했으니 여기서는 조용히 돌아온다.
       bus.emit(kind === 'add' ? 'idle' : succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
       return { ok: true, content, ...details };
