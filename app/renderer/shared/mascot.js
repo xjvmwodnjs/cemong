@@ -1,10 +1,11 @@
-/* 화면마다 쓰는 캐릭터 조종기. 화면 배율·절전·움직임 줄이기·창 숨김을 챙기고, 설정에서 친구를 바꾸면 모든 창의 그림과 이름을 같이 바꾼다. */
+/* 화면마다 쓰는 캐릭터 조종기. 화면 배율·절전·움직임 줄이기·창 숨김을 챙기고, 설정에서 친구나 모자를 바꾸면 모든 창의 그림과 이름을 같이 바꾼다. */
 (function (root) {
   'use strict';
   const cast = root.CEmongCast;
   const api = root.cemong;
   const followers = new Set();
-  let pet = {}; // 지금 고른 친구: { character, name }
+  let pet = null; // 지금 고른 친구: { character, name, dress }. 설정이 오기 전에는 비어 있다
+  const outfit = () => (pet ? cast.wear(pet, new Date()) : '');
 
   // data-pet-name="{이름}{이/가} 도와줄게" 같은 틀을 가진 요소의 글자를 지금 이름으로 채운다.
   function writeNames(scope) {
@@ -16,12 +17,12 @@
   }
   function applyPet(settings) {
     if (!settings || !settings.pet) return;
-    pet = { character: settings.pet.character, name: settings.pet.name };
-    followers.forEach((ctrl) => ctrl.setCharacter(pet.character));
+    pet = { character: settings.pet.character, name: settings.pet.name, dress: settings.pet.dress };
+    followers.forEach((ctrl) => { ctrl.setCharacter(pet.character); ctrl.setDress(outfit()); });
     writeNames();
   }
 
-  // opts: { state, size, shadow, stage, lowPower, character(고정할 때만), dress, onPlaybackChange }
+  // opts: { state, size, shadow, stage, lowPower, character(고정할 때만), dress(고정할 때만), onPlaybackChange }
   function createMascotController(canvas, opts = {}) {
     const motionQuery = root.matchMedia('(prefers-reduced-motion: reduce)');
     const onPlaybackChange = typeof opts.onPlaybackChange === 'function' ? opts.onPlaybackChange : null;
@@ -37,7 +38,7 @@
     }
     applySize(cssSize);
     const mascot = new root.CEmong.Mascot(canvas, { state: opts.state || 'idle', shadow: opts.shadow !== false, stage: opts.stage || 0,
-      character: opts.character || pet.character || 'sprout', dress: opts.dress || '' });
+      character: opts.character || (pet && pet.character) || 'sprout', dress: opts.dress === undefined ? outfit() : opts.dress });
 
     function syncPlayback() {
       mascot.setPaused(document.hidden || still());
@@ -54,6 +55,7 @@
       setState(next) { if (root.CEmong.states[next] && mascot.state !== next) mascot.setState(next); },
       setStage: (next) => mascot.setStage(next),
       setCharacter(id) { if (!opts.character) mascot.setCharacter(id); },
+      setDress(id) { if (opts.dress === undefined && mascot.dress !== id) mascot.setDress(id); },
       updateLayout(patch = {}) {
         if (patch.size > 0) { applySize(patch.size); mascot.resized(); }
         if (typeof patch.lowPower === 'boolean') lowPower = patch.lowPower;
@@ -70,8 +72,9 @@
     return ctrl;
   }
 
-  Object.assign(root.CEmongUI, { createMascotController, writeNames, applyPet, petName: () => cast.nameOf(pet), petText: (text) => cast.fill(text, cast.nameOf(pet)) });
+  Object.assign(root.CEmongUI, { createMascotController, writeNames, applyPet, petName: () => cast.nameOf(pet), petCharacter: () => cast.find(pet && pet.character).id, petDress: outfit, petText: (text) => cast.fill(text, cast.nameOf(pet)) });
   if (api && api.on) api.on('settings:changed', applyPet);
   if (api && api.settings && api.settings.get) Promise.resolve(api.settings.get()).then((r) => { if (r && r.ok) applyPet(r.item); }).catch(() => {});
   writeNames();
+  if (root.setInterval) root.setInterval(() => followers.forEach((ctrl) => ctrl.setDress(outfit())), 1800000); // 자정을 넘기면 계절 모자를 바꿔 쓴다
 })(window);

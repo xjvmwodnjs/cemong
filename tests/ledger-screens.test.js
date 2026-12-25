@@ -69,7 +69,7 @@ test('빠른 창: #을 치면 과제를 고르고, 저장될 글을 본 뒤 엔�
   q.button('볼래').click();
   await wait(10);
   assert.deepEqual(q.shown, [{ record: r.id }]);
-  q.button('취소').click();
+  q.button('되돌리기').click();
   await until('취소하면 거둔다', () => q.records().length === 0);
 });
 

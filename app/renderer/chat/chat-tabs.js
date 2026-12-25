@@ -36,6 +36,9 @@
     let searchTimer = null;
     const waiting = new Map(); // 안 보이는 탭의 목록은 그 탭을 열 때 그린다
 
+    // 바꾼 것을 알리고 "되돌리기"를 붙인다.
+    const tellUndo = (message, res) => { if (cb.onToast) ui.toastUndo(cb.onToast, message, res && res.undo); };
+
     function draw(listEl, paint) {
       if (listEl.closest('[hidden]')) waiting.set(listEl, paint); else { waiting.delete(listEl); paint(); }
     }
@@ -88,7 +91,7 @@
             const res = await api.todo.update(item.id, { status: nextStatus });
             if (res && res.ok === false && cb.onToast) {
               cb.onToast(res.error || '할 일 상태를 못 바꿨어. 다시 눌러봐.', 'error');
-            }
+            } else if (nextStatus === 'done') tellUndo('다 했구나! 멋지다.', res);
             loadTodos();
           }
         });
@@ -109,7 +112,8 @@
           value: item.due ? String(item.due).slice(0, 10) : '',
           'aria-label': item.title + ' 마감일 변경',
           onChange: async () => {
-            await api.todo.update(item.id, { due: dateInput.value || null });
+            const res = await api.todo.update(item.id, { due: dateInput.value || null });
+            if (res && res.ok === false) { if (cb.onToast) cb.onToast(res.error || '마감일을 못 바꿨어.', 'error'); } else tellUndo(dateInput.value ? '마감일을 바꿨어.' : '마감일을 지웠어.', res);
             loadTodos();
           }
         });
@@ -124,7 +128,7 @@
             const res = await api.todo.remove(item.id);
             if (res && res.ok === false && cb.onToast) {
               cb.onToast(res.error || '할 일을 못 지웠어.', 'error');
-            }
+            } else tellUndo('할 일을 지웠어.', res);
             loadTodos();
           }
         }, ui.icon('trash', 14));
@@ -256,7 +260,7 @@
             selectedFeedId = null;
             confirmDeleteFeedId = null;
             feedPreviewEl.classList.add('hidden');
-            if (cb.onToast) cb.onToast('자료를 지웠어.');
+            tellUndo('자료를 지웠어.', delRes);
             loadFeeds();
           }
         }));

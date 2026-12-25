@@ -323,6 +323,7 @@ textarea:disabled {
   transform: translateX(-50%);
   z-index: 90;
   pointer-events: none;
+  width: max-content;
   max-width: calc(100vw - 24px);
 }
 
@@ -348,6 +349,21 @@ textarea:disabled {
   color: var(--warn-ink);
   border: 1px solid var(--warn-border);
 }
+
+.toast-btn {
+  margin-left: 12px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--mint-bright);
+  color: #16302b;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* 답변 속 인용 */
+.md-quote { margin: 4px 0 8px; padding: 6px 12px; border-left: 3px solid var(--mint-border); border-radius: 0 10px 10px 0; background: var(--bg-subtle); }
+.md-quote > :last-child { margin-bottom: 0; }
 
 /* 얇은 스크롤바 */
 ::-webkit-scrollbar {

@@ -238,7 +238,8 @@ test('빠른 창은 미리 만든 창을 다시 쓰고 바쁘거나 승인 대�
     getBounds() { return this.bounds; }
     setPosition(x, y) { Object.assign(this.bounds, { x, y }); }
     getSize() { return [this.bounds.width, this.bounds.height]; }
-    setSize(width, height) { Object.assign(this.bounds, { width, height }); }
+    setSize(width, height) { Object.assign(this.bounds, { width, height: Math.max(height, this.bounds.height) }); } // 진짜 창처럼 늘기만 한다
+    setBounds(b) { this.bounds = { ...b }; }
     destroy() { this.emit('closed'); }
   }
   let pinned = false, prepared = 0;
@@ -259,7 +260,9 @@ test('빠른 창은 미리 만든 창을 다시 쓰고 바쁘거나 승인 대�
   win.emit('blur');
   assert.equal(win.isVisible(), true);
   windows.resizeQuick(520);
-  assert.equal(win.getBounds().height, 520);
+  assert.deepEqual(win.getBounds(), { x: 1180, y: 80, width: 440, height: 520 }, '화면 아래로 넘치지 않게 올린다');
+  windows.resizeQuick(130);
+  assert.equal(win.getBounds().height, 130, '내용이 줄면 창도 줄어든다');
   pinned = false;
   win.emit('blur');
   assert.equal(win.isVisible(), false);

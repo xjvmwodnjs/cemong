@@ -4,12 +4,16 @@
     "action_completed_verified",
     "app_ready",
     "approval_waiting",
+    "breathe",
+    "breathe_end",
+    "breathed",
     "care:changed",
     "cheer",
     "data",
     "dnd_off",
     "dnd_on",
     "drag_start",
+    "dressed",
     "dropped",
     "falling",
     "feed_added",
@@ -32,7 +36,10 @@
     "shaken",
     "task_failed",
     "todo_added",
-    "tool_started"
+    "tool_started",
+    "trick_dance",
+    "trick_heart",
+    "trick_song"
   ],
   "chatEvent": ["approval", "approval_closed", "delta", "error", "final", "reasoning", "start", "stopped", "tool", "waiting"],
   "pet": {
@@ -62,16 +69,26 @@
       "news": "mail",
       "morning": "coffee",
       "gift": "gift",
-      "todo_added": "nod"
+      "todo_added": "nod",
+      "dressed": "show",
+      "trick_dance": "dance",
+      "trick_heart": "heart",
+      "trick_song": "hum",
+      "breathe": "breathe",
+      "breathed": "stretch"
     },
     "subscribedEvents": [
       "action_completed_verified",
       "app_ready",
       "approval_waiting",
+      "breathe",
+      "breathe_end",
+      "breathed",
       "cheer",
       "dnd_off",
       "dnd_on",
       "drag_start",
+      "dressed",
       "dropped",
       "falling",
       "feed_added",
@@ -94,7 +111,10 @@
       "shaken",
       "task_failed",
       "todo_added",
-      "tool_started"
+      "tool_started",
+      "trick_dance",
+      "trick_heart",
+      "trick_song"
     ],
     "temporaryMs": {
       "greet": 4800,
@@ -111,7 +131,13 @@
       "mail": 5000,
       "coffee": 6000,
       "gift": 4200,
-      "nod": 1200
+      "nod": 1200,
+      "show": 2800,
+      "dance": 5600,
+      "heart": 2600,
+      "hum": 4200,
+      "breathe": 60000,
+      "stretch": 3200
     },
     "asset": "app/assets/characters/motion.js",
     "states": {
@@ -140,6 +166,9 @@
       "fall": {"label": "떨어진다", "duration": 600, "message": "으아아!"},
       "land": {"label": "착지", "duration": 1700, "message": "휴, 잘 내려왔다!"},
       "dizzy": {"label": "어질어질", "duration": 3400, "message": "으아, 어지러워..."},
+      "show": {"label": "자랑", "duration": 2800, "message": "짠! 어때?"},
+      "dance": {"label": "춤", "duration": 5600, "message": "흔들흔들~"},
+      "breathe": {"label": "숨 고르기", "duration": 10000, "message": "커지면 들이쉬고, 작아지면 내쉬어"},
       "heart": {"label": "고마워", "duration": 2600, "message": "고마워! 진짜 좋아!"},
       "search": {"label": "찾는 중", "duration": 2400, "message": "어디 보자... 찾아볼게!"},
       "gift": {"label": "선물", "duration": 4200, "message": "짜잔, 선물이야!"},

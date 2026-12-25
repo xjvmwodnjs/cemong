@@ -10,7 +10,7 @@ function Start-Stay {
     try {
       $command = $line | ConvertFrom-Json
       if ($command.type -in @('stay', 'task')) { throw 'nested' }
-      if ($command.type -eq 'elements') { $deadline = [CemongDesktop]::Deadline(2500) }
+      if ($command.type -in @('elements', 'selection')) { $deadline = [CemongDesktop]::Deadline(2500) }
       $result = Invoke-DesktopCommand $command
     } catch { $result = @{ ok = $false; code = 'helper_error' } }
     $answer = ConvertTo-Json -InputObject $result -Compress -Depth 5

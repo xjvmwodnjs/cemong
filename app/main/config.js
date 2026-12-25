@@ -5,16 +5,16 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { isPackList } = require('./pack-id');
 const { ACCELERATORS } = require('./shortcuts');
-const { IDS: CHARACTERS, cleanName } = require('../assets/characters/catalog');
+const { IDS: CHARACTERS, DRESSES, cleanName } = require('../assets/characters/catalog');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode', level: 'auto' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비). level은 모델에 맞춘 정도(agent/fit.js)
   opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
-  pet: { character: 'sprout', name: '', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
+  pet: { character: 'sprout', name: '', dress: 'auto', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
-  proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3 },
+  proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true },
   features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
@@ -28,7 +28,7 @@ const ENUMS = {
   'shortcut.quick': ACCELERATORS,
   'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'],
   'opencode.transport': ['auto', 'server', 'cli'],
-  'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS,
+  'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],
   'computer.mode': ['off', 'guide', 'background', 'drive'],
   'computer.adapter': ['windows', 'opendive']

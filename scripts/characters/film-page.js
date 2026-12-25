@@ -19,7 +19,7 @@
     for (let r = 0; r < rows.length; r += 1) {
       const row = rows[r]; const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size; wait.length = 0;
       const m = new window.CEmong.Mascot(canvas, { character: row.character || 'sprout', state: row.before || 'idle', stage: row.stage || 0, dress: row.dress || '', random });
-      const props = Object.values(window.CEmongEffects.NEEDS).flat().concat('bud', 'budpink', 'flower', 'bloom', 'santa', 'party').map((name) => ['props/' + name, 128]);
+      const props = Object.values(window.CEmongEffects.NEEDS).flat().concat('bud', 'budpink', 'flower', 'bloom', 'santa', row.dress || 'party').map((name) => ['props/' + name, 128]);
       const poses = window.CEmong.posesOf(row.state).concat(window.CEmong.posesOf(row.before || 'idle')).map((pose) => [`${m.character}/${pose}`]);
       await ready(props.concat(poses), m.shelf); run(600); m.setState(row.state);
       for (let i = 0; i < frames; i += 1) {

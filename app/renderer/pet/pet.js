@@ -49,7 +49,7 @@
   let idleReactor = null;
 
   const mascotCtrl = ui.createMascotController(petCanvas, {
-    state: 'idle', shadow: true, size: 150, lowPower: false, dress: window.CEmongCast.dressOf(new Date()),
+    state: 'idle', shadow: true, size: 150, lowPower: false,
     onPlaybackChange: () => { if (idleReactor) idleReactor.sync(); syncFocusPill(); }
   });
 

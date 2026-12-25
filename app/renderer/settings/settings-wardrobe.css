@@ -1,0 +1,58 @@
+/* 옷장 */
+.closet-tile .cast-input { opacity: 0; } /* 닫힌 칸의 동그라미가 비치지 않게 */
+.closet { margin-bottom: 14px; }
+
+.closet-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.closet-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 9px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  background: var(--cream);
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1.4, 0.36, 1), border-color 0.12s ease;
+}
+
+.closet-tile:hover { transform: translateY(-2px); }
+.closet-tile.is-selected { border-color: var(--mint-deep); }
+.closet-tile.is-closed { cursor: default; background: transparent; border: 2px dashed var(--cream-border); }
+
+.closet-tile:has(.cast-input:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.closet-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 40px;
+  color: var(--ink-muted);
+}
+
+.closet-pic img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.closet-tile.is-closed img { filter: grayscale(1); opacity: 0.32; }
+
+.closet-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.closet-tile.is-closed .closet-name { color: var(--ink-muted); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .closet-tile { transition: none; }
+  .closet-tile:hover { transform: none; }
+}

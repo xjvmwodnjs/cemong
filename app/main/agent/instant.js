@@ -34,13 +34,13 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, learned = null, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, learned = null, kits = [], now = () => new Date(), baseCtx, say: ours = site.words().say }) {
   const previous = new Map();
   function match(text, feedIds) {
     const known = typeof text === 'string' && !feedIds?.length ? learned?.match(text) : null; // 외운 일(computer/replay.js). 값을 함께 적으면 길어질 수 있다
     if (known) return known;
     if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
-    const typed = text.trim().replace(/[.?!。！？，]$/, '').trim();
+    const typed = text.trim().replace(/[\s.?!~。！？，]+$/, '');
     const clean = ours.get(typed) || typed; // 우리 팀이 쓰는 말(site/words.json)을 틀이 아는 말로
     const screen = commands?.match(clean);
     if (screen) return screen;
@@ -60,6 +60,8 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     }
     const math = calculate(clean);
     if (math) return math;
+    // 되돌리기, 옷장, 놀이, 시차, 엽서(care/cozy.js)
+    for (const kit of kits) { const found = kit.match(clean, now()); if (found) return found; }
     const minutes = clean.match(/^(\d{1,3})\s*분\s*집중(?:\s*(?:시작|시작해\s*(?:줘|주세요)))?$/);
     if (minutes) return focus && Number(minutes[1]) >= 1 && Number(minutes[1]) <= 180 ? { kind: 'focusStart', minutes: Number(minutes[1]) } : null;
     if (/^집중\s*(?:그만|종료|멈춰|중지)$/.test(clean)) return focus ? { kind: 'focusStop' } : null;
@@ -125,6 +127,8 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     let undo;
     let more;
     let succeeded = false;
+    let event; // 답한 뒤 캐릭터가 할 동작. null이면 이미 하고 있는 동작을 그대로 둔다
+    const kit = kits.find((k) => k.kinds.includes(kind));
     try {
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
       send({ type: 'start', session, text: clean });
@@ -135,6 +139,9 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
       } else if (kind === 'screenOff') {
         more = { offer: 'screen' };
         content = say('화면을 대신 만지는 기능이 꺼져 있어. 켜 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.', '화면을 대신 만지는 기능이 꺼져 있어요. 켜 드릴까요? 보내기, 결재, 삭제 단추와 비밀번호는 켜 두셔도 제가 누르지 않아요.');
+      } else if (kit) {
+        const r = await kit.run(intent, { say, polite, now: current, session });
+        ({ content, more } = r); event = r.silent ? null : r.event || 'idle';
       } else if (kind === 'learned') {
         const approve = (card) => gate.ask({ name: 'learned', label: '외운 일', risk: 'control', askEveryTime: true, preview: () => card }, {}, { session, signal: signal ?? new AbortController().signal, unattended: false });
         ({ ok: succeeded, content, more } = await learned.answer(intent, { signal, session, restore, say, approve }));
@@ -186,7 +193,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
       store.chat.append({ session, role: 'assistant', content, extra: details });
       send({ type: 'final', content, ...details, ...more });
       // 할 일을 넣었을 때의 축하는 끄덕임이 대신한다. 도구에서 이미 끄덕이기 시작했으니 여기서는 조용히 돌아온다.
-      bus.emit(kind === 'add' ? 'idle' : succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
+      if (event !== null) bus.emit(event || (kind === 'add' ? 'idle' : succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle'));
       return { ok: true, content, ...details };
     } catch {
       if (signal?.aborted) {

@@ -26,7 +26,7 @@ const electronFiles = new Set([
   'app/main/main.js', 'app/main/windows.js', 'app/main/tray.js',
   'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
   'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
-  'scripts/app-drive.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js',
+  'scripts/app-drive.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/hats.js', 'scripts/characters/icon.js',
   'tests/helpers/windows-auth-probe.js', 'tests/helpers/web-login-probe.js'
 ]);
 

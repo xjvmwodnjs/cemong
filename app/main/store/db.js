@@ -130,6 +130,11 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
     remove(id) {
       return run('DELETE FROM feeds WHERE id = ?', id).changes > 0;
     },
+    // 지운 자료를 같은 번호로 되살린다(care/undo.js). 개인정보 문은 똑같이 지난다.
+    restore({ id, title, source, kind, text, meta, createdAt }) {
+      run('INSERT OR IGNORE INTO feeds VALUES (?, ?, ?, ?, ?, ?, ?)', id, guard.text(title, NOT_MINE), guard.text(source, NOT_MINE), guard.key(kind), guard.text(text, NOT_MINE), JSON.stringify(guard.deep(meta)), createdAt);
+      tally();
+    },
     // 중복 확인 시 본문을 읽지 않는다.
     hasHash(hash) {
       return Boolean(get("SELECT 1 FROM feeds WHERE json_extract(meta, '$.hash') = ? LIMIT 1", hash));
@@ -183,6 +188,13 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
     // 없는 할 일은 변경 행 수로 구분한다.
     remove(id) {
       return run('DELETE FROM todos WHERE id = ?', id).changes > 0;
+    },
+    // 지웠거나 바꾼 할 일을 그때 모습으로 되돌린다. 끝냈을 때의 축하와 이력은 다시 만들지 않는다.
+    restore(given) {
+      const t = { ...given, title: guard.text(given.title), note: guard.text(given.note), customer: guard.text(given.customer) };
+      if (todos.get(t.id)) run('UPDATE todos SET title = ?, note = ?, due = ?, customer = ?, status = ?, remindedAt = ?, doneAt = ? WHERE id = ?', t.title, t.note, t.due, t.customer, t.status, t.remindedAt, t.doneAt, t.id);
+      else run('INSERT INTO todos (id, title, note, due, customer, status, feedId, remindedAt, createdAt, doneAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', t.id, t.title, t.note, t.due, t.customer, t.status, t.feedId, t.remindedAt, t.createdAt, t.doneAt);
+      tally();
     },
     // 마감이 지났고 아직 알리지 않은 열린 할 일만 가져온다.
     dueForReminder(nowIso) {
@@ -265,6 +277,13 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
         )`,
         kind, Math.max(0, maxCount)
       ).changes;
+    },
+    // 지웠거나 고친 기억을 그때 모습으로 되돌린다.
+    restore(m) {
+      const row = [guard.text(m.text), m.category || m.kind, m.createdAt, guard.text(m.title || ''), m.ref || null, m.updatedAt || m.createdAt, m.id];
+      if (get('SELECT 1 FROM memories WHERE id = ?', m.id)) run('UPDATE memories SET text = ?, category = ?, createdAt = ?, title = ?, ref = ?, updatedAt = ? WHERE id = ?', ...row);
+      else run('INSERT OR IGNORE INTO memories (text, category, createdAt, title, ref, updatedAt, id) VALUES (?, ?, ?, ?, ?, ?, ?)', ...row);
+      tally();
     },
     // 삭제 여부를 변경 행 수로 확인한다.
     remove(id) {

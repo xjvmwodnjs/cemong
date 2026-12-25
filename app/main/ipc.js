@@ -3,6 +3,7 @@
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
+const { registerCozyIpc } = require('./care/ipc');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
 const { sayStep } = require('./computer/learned');
@@ -18,7 +19,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned, undo, cozy } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -51,7 +52,7 @@ function registerIpc(d) {
   on('learned:save', ({ id, name, ask, replace }) => learned.save({ id: String(id ?? ''), name, ask: Array.isArray(ask) ? ask.filter(Number.isInteger).slice(0, 40) : undefined, replace: replace === true }));
   on('learned:remove', (name) => learned.remove(String(name)));
   on('learned:copy', async (name) => { const text = learned.copy(String(name)); if (text) await clipboard.writeText(text); return text ? { ok: true } : { ok: false, error: '그런 이름은 외운 적이 없어.' }; });
-  on('chat:send', ({ text, session = 'main', feedIds, clip, screen }) => {
+  on('chat:send', ({ text, session = 'main', feedIds, clip, screen, typed }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
@@ -60,11 +61,11 @@ function registerIpc(d) {
     }
     if (clip !== undefined && (typeof clip !== 'string' || clip.length > 20000)) return { ok: false, error: '복사한 글은 20000자까지 보낼 수 있어.' };
     if (screen !== undefined && !/^[1-9]\d{0,18}$/.test(String(screen))) return { ok: false, error: '창을 다시 골라줘.' };
-    const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), ...(screen ? { screen: String(screen) } : {}), send: actions.chatEvent });
+    const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), typed: typed === true, ...(screen ? { screen: String(screen) } : {}), send: actions.chatEvent });
     return result.ok ? { ok: true, ...(result.stopped ? { stopped: true } : {}) } : result;
   });
   on('chat:prepare', () => { void agent.prepare(); });
-  on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards() }));
+  on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards(), postcard: cozy.card() }));
   on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
   on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
   on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); agent.forget(s); });
@@ -112,7 +113,7 @@ function registerIpc(d) {
   });
   on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50), brief: true }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
-  on('feed:remove', (id) => { store.feeds.remove(id); ledger.forgetFeed(id); changed('feed'); });
+  on('feed:remove', (id) => { const { undo: back } = undo.during(() => store.feeds.remove(id)); ledger.forgetFeed(id); changed('feed'); return { ok: true, undo: back }; });
 
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
@@ -128,15 +129,16 @@ function registerIpc(d) {
     if (!store.todos.get(id)) return { ok: false, error: '그 할 일을 못 찾았어.' };
     const next = { ...patch };
     if (next.due) { next.due = toDue(next.due); next.remindedAt = null; }
-    store.todos.update(id, next);
+    const { undo: back } = undo.during(() => store.todos.update(id, next));
     changed('todo');
     if (patch.status === 'done') bus.emit('action_completed_verified');
-    return { ok: true, item: store.todos.get(id) };
+    return { ok: true, item: store.todos.get(id), undo: back };
   });
-  on('todo:remove', (id) => { store.todos.remove(id); changed('todo'); });
+  on('todo:remove', (id) => { const { undo: back } = undo.during(() => store.todos.remove(id)); changed('todo'); return { ok: true, undo: back }; });
   on('memory:list', () => ({ ok: true, items: store.memories.list({}) }));
   on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : 'fact', text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
-  on('memory:remove', (id) => { store.memories.remove(id); changed('memory'); });
+  on('memory:remove', (id) => { const { undo: back } = undo.during(() => store.memories.remove(id)); changed('memory'); return { ok: true, undo: back }; });
+  registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage: d.nativeImage, dialog, BrowserWindow });
 
   // 팀
   const withTeam = (fn) => async (p) => { const t = teamService.team(); return t ? fn(t, p) : NO_TEAM; };

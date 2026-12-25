@@ -77,9 +77,9 @@ async function packFeed(feed, budget) {
   return blocks.length ? blocks.join('\n') + (offset < feed.text.length ? marker(offset) : '') : '';
 }
 
-// 복사한 글(clip)은 저장하지 않고 이번 말에만 붙인다. 남이 쓴 글일 수 있어 자료와 똑같이 감싼다.
+// 복사하거나 고른 글(clip)은 저장하지 않고 이번 말에만 붙인다. 남이 쓴 글일 수 있어 자료와 똑같이 감싼다.
 async function clipBlock(clip, budget) {
-  const title = '복사한 글';
+  const title = '복사하거나 고른 글';
   const frame = (await part({ id: 'clipboard', title }, '')).length + 30;
   const room = budget - frame;
   if (!clip || room <= 0) return '';

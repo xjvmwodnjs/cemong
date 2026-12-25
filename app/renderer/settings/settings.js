@@ -114,6 +114,7 @@
       privacy: state.privacy,
       hasApiKey: state.hasApiKey,
       savePatch: savePatch,
+      peekDress: (id) => { if (headerMascot) headerMascot.mascot.setDress(id); },
       saveApiKey: saveApiKey,
       testLlm: async () => (api && api.settings && api.settings.testLlm ? api.settings.testLlm() : { ok: false }),
       // OpenCode 설치 확인·모델 목록·사용량. 미리보기(모의 API)에는 없을 수 있어 감싼다.

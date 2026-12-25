@@ -105,7 +105,7 @@ async function smokeLine({ win, ledger, wait, shoot }) {
   await shoot('quick-line', win);
   await enter();
   await until('저장되지 않음', () => found() === 1);
-  await until('취소가 없음', () => js("const b = [...document.querySelectorAll('#quickLine button')].find((x) => x.textContent === '취소'); b?.click(); return Boolean(b);"));
+  await until('되돌리기가 없음', () => js("const b = [...document.querySelectorAll('#quickLine button')].find((x) => x.textContent === '되돌리기'); b?.click(); return Boolean(b);"));
   await until('취소했는데 남아 있음', () => found() === 0);
   return problems;
 }

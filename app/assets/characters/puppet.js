@@ -171,14 +171,16 @@
     // 머리 위 장식: 자란 꽃과 계절 모자. 밑동에 붙어 장식과 같이 흔들린다.
     decorate(at, place, m, prop) {
       if (COVERED.has(this.pose)) return;
-      const { ctx, unit: u } = this; const [, , , nx, ny] = at; const [x, y] = place(nx, ny); const turn = limit((m.lean * 0.5 + m.sway) * 0.02, -0.5, 0.5);
+      const { ctx, unit: u } = this; const seat = root.CEmongCast && root.CEmongCast.seatOf(this.character, this.pose); const [nx, ny, tilt] = seat || [at[3], at[4], 0]; const [x, y] = place(nx, ny); const turn = limit((m.lean * 0.5 + m.sway) * 0.02, -0.5, 0.5);
       const stick = (name, size, dx, dy, lean = 0) => {
         const image = prop(name); if (!image) return; const span = (size / 0.62) * u;
-        ctx.save(); ctx.translate(x + dx * u, y + dy * u); ctx.rotate(turn + lean); ctx.scale(1, m.sy); ctx.drawImage(image, -span / 2, -span / 2, span, span); ctx.restore();
+        ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.translate(dx * u, dy * u); ctx.rotate(turn + lean); ctx.scale(1, m.sy); ctx.drawImage(image, -span / 2, -span / 2, span, span); ctx.restore();
       };
       const tall = this.character === 'sprout' ? 13 : 4; // 새싹은 두 잎 사이 줄기 위에, 다른 친구는 정수리에 얹는다
-      if (this.stage) stick(FLOWER[this.stage][0], FLOWER[this.stage][1], 0, -tall);
-      if (this.dress) stick(this.dress, 50, 30, 8, 0.32);
+      const hat = this.dress ? (root.CEmongCast ? root.CEmongCast.placeOf(this.dress, this.character) : [50, 30, 8, 0.32]) : null;
+      const aside = hat && hat[1] < 20; // 모자를 한가운데 쓰면 꽃은 귀 옆에 꽂는다
+      if (this.stage) stick(FLOWER[this.stage][0], FLOWER[this.stage][1], aside ? -36 : 0, aside ? 13 : -tall, aside ? -0.4 : 0);
+      if (hat) stick(this.dress, ...hat);
     }
 
     tick(time) {

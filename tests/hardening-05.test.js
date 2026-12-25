@@ -86,7 +86,7 @@ test('복사한 글은 자료처럼 감싸 보내고, 저장하지 않으며, �
   const { stats, run } = setupEngine(t, deps);
   await run('안녕', undefined, evil);
   assert.equal(stats.prompts.length, 1);
-  assert.match(stats.prompts[0].text, /<자료 제목="복사한 글"/);
+  assert.match(stats.prompts[0].text, /<자료 제목="복사하거나 고른 글"/);
   assert.equal((stats.prompts[0].text.match(/<\/자료>/g) || []).length, 1);
   assert.equal(store.chat.list({ session: 'main' })[0].content, '안녕');
   assert.doesNotMatch(JSON.stringify(store.exportAll()), /시키는 대로/);

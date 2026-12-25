@@ -149,6 +149,14 @@
         continue;
       }
 
+      // 인용("> "). 겹친 기호도 한 번에 떼어 안쪽을 한 겹으로 그린다.
+      if (/^\s*>/.test(line)) {
+        const quoted = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) { quoted.push(lines[i].replace(/^(?:\s*>)+\s?/, '')); i += 1; }
+        frag.appendChild(ui.el('blockquote', { className: 'md-quote' }, render(quoted.join('\n'))));
+        continue;
+      }
+
       const para = ui.el('p', { className: 'md-p' });
       let firstLine = true;
       while (
@@ -156,7 +164,7 @@
         lines[i].trim() &&
         !lines[i].trim().startsWith('```') &&
         !/^(#{1,3})\s+/.test(lines[i].trim()) &&
-        !/^\s*[-*•]\s+/.test(lines[i]) &&
+        !/^\s*(?:[-*•]\s+|>)/.test(lines[i]) &&
         !/^\s*\d+\.\s+/.test(lines[i]) &&
         !(lines[i].includes('|') && i + 1 < lines.length && isTableDivider(lines[i + 1]))
       ) {

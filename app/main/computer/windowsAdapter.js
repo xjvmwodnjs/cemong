@@ -7,6 +7,7 @@ const { performance } = require('node:perf_hooks');
 const { validateAction, isAlwaysBlocked, isWebTarget, describeAction } = require('./modes');
 const { createTaskHelper, LATE } = require('./taskHelper');
 const { EXE, fileArgs, BLOCKED: unavailable } = require('../powershell');
+const { isBrowser } = require('./guard');
 
 const late = 'Windows 응답이 늦어 창이나 동작을 확인하지 못했어. 다시 시도해 줘.';
 const stopped = 'PC 동작을 멈췄어. 다시 하려면 동작을 요청해 줘.';
@@ -179,6 +180,19 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     return result.elements.slice(0, 150);
   }
 
+  // CE몽 바로 뒤의 창에서 골라 둔 글. allow(창)가 안 된다고 하면 그 창의 글은 아예 읽지 않는다.
+  async function readSelection({ allow = () => '', signal } = {}) {
+    const front = await ask({ type: 'front', selfPid }, 4000, signal);
+    if (!front.ok || !front.window) return { ok: false, code: 'no_window' };
+    const { handle, title, app } = front.window;
+    const no = allow({ title, app });
+    if (no) return { ok: false, code: 'refused', error: no };
+    const read = () => ask({ type: 'selection', selfPid, handle, title }, 3000, signal);
+    let r = await read();
+    if (r.ok && !r.text && isBrowser(app)) { await delay(350); r = await read(); } // 브라우저는 처음 물어볼 때 글의 짜임을 만들기 시작한다
+    return r.ok && r.text ? { ok: true, text: String(r.text), title, app } : { ok: false, code: r.code || 'none' };
+  }
+
   // 승인한 창 하나를 그 순간 한 번만 메모리에서 찍어 글자만 뽑는다. 그림은 어디에도 남기지 않는다.
   async function readWindowImage({ handle, title, signal } = {}) {
     if (!/^[1-9]\d{0,18}$/u.test(String(handle))) throw new Error('올바른 창 번호가 필요해.');
@@ -329,7 +343,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, warm, listWindows, readActiveWindow, prepareImage, readWindowImage, findElements, perform, stop };
+  return { id: 'windows', available, warm, listWindows, readActiveWindow, readSelection, prepareImage, readWindowImage, findElements, perform, stop };
 }
 
 const localErrors = new Set([

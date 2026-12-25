@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(() => ({ ok: false, error: '앗, 잠깐 엉켰어. 다시 해볼까?' }));
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
+let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
   'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show']);
 
@@ -14,17 +15,21 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   chat: {
     send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s), resume: () => call('chat:resume'),
-    clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on), prepare: () => call('chat:prepare')
+    clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on), prepare: () => call('chat:prepare'), suggest: () => call('chat:suggest')
   },
   today: { get: () => call('today:get') },
   focus: { start: (p) => call('focus:start', p), stop: () => call('focus:stop'), get: () => call('focus:get') },
   care: { get: () => call('care:get'), pat: () => call('care:pat') },
   quick: {
     open: () => call('quick:open'), close: () => call('quick:close'), resize: (height) => call('quick:resize', height),
-    clipboard: () => (pressed() ? call('quick:clipboard') : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 복사한 글을 읽을 수 있어.' }))
+    picked: () => (pressed() ? (lent = Date.now(), call('pick:text')) : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 고른 글을 읽을 수 있어.' })),
+    clipboard: () => { const ok = pressed() || Date.now() - lent < 12000; lent = 0; return ok ? call('quick:clipboard') : Promise.resolve({ ok: false, error: '버튼을 직접 눌러야 복사한 글을 읽을 수 있어.' }); }
   },
   screen: { front: () => call('screen:front'), check: () => call('screen:check') },
   learned: { list: () => call('learned:list'), draft: (id) => call('learned:draft', id), save: (p) => call('learned:save', p), remove: (name) => call('learned:remove', name), copy: (name) => call('learned:copy', name) },
+  undo: { run: (id) => call('undo:run', id) },
+  wardrobe: { get: () => call('wardrobe:get'), wear: (id) => call('wardrobe:wear', id) },
+  postcard: { art: (p) => call('postcard:art', p), copy: (url) => call('postcard:copy', url), save: (url) => call('postcard:save', url) },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
   feed: {
     addText: (p) => call('feed:addText', p),

@@ -1,0 +1,40 @@
+/* 답 아래 이어 할 말 단추, 마음 엽서 */
+body:has(#panelChat.is-active) .toast-slot { bottom: 84px; } /* 되돌리기 알림이 입력칸을 가리지 않게 */
+
+.msg-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+
+.msg-chip {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--mint-border);
+  background: var(--mint-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.msg-chip:hover { border-color: var(--mint-deep); transform: translateY(-1px); }
+.msg-chip.is-done { color: var(--mint-deep); }
+
+.card-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  max-width: 440px;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--mint-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.card-canvas { display: block; width: 100%; height: auto; border-radius: 12px; }
+.card-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-chip { transition: none; }
+  .msg-chip:hover { transform: none; }
+}

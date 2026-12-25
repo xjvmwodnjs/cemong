@@ -15,7 +15,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
     store, now,
     onChange: (item) => bus.emit('focus:changed', item),
     onComplete(item) {
-      notify({ event: 'cheer', text: lines.focus(item.minutes), priority: true });
+      notify({ event: 'cheer', text: lines.focus(item.minutes), priority: true, actions: [{ id: 'breathe', label: '1분 같이 쉬자' }] });
       care.award('focus');
       onFocusDone(item);
     }
@@ -41,7 +41,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -69,13 +69,21 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     if (params.outside) written.delete(typed);
     const me = running = {};
     if (!params.unattended) {
-      onTalk(); learned?.heard(params.outside ? '' : typed);
+      onTalk(given.typed && !params.outside ? params.text : ''); learned?.heard(params.outside ? '' : typed);
       // 화면에서 여러 단계를 했으면 답 아래에 "이 순서 외워 두기"를 붙인다.
-      if (learned) params.send = (e) => { const keep = e.type === 'final' && !e.keep && !e.ask && learned.fresh(); return given.send?.(keep ? { ...e, keep } : e); };
+      if (learned || undo) params.send = (e) => { undo?.saw(e); const keep = e.type === 'final' && !e.keep && !e.ask && learned?.fresh(); return given.send?.(keep ? { ...e, keep } : e); };
     }
+    const settle = params.unattended ? null : undo?.begin(); // 이 말로 바뀐 것을 한 묶음으로 되돌릴 수 있게 한다
     const done = (async () => {
       if (yielding) await yielding;
       if (aside) await aside.stop(); // 모델 맞추기를 하던 중이면 비켜 준다
+      // "고른 글 영어로 바꿔 줘": 다른 창에서 끌어 둔 글을 그때 가져와, 복사한 글을 붙인 것과 똑같이 다룬다.
+      if (selection && !params.clip && !params.unattended && !params.outside && selection.wants(typed)) {
+        quick = new AbortController(); let got; try { got = await selection.read(quick.signal); } finally { quick = null; }
+        const no = !got.ok ? got.error : isPrivateDoc(got.text) || isPrivate({ text: got.text }) ? PRIVATE_PASTE : '';
+        if (no) { params.send?.({ type: 'error', message: no, private: true }); return { ok: false, error: no }; }
+        params.clip = got.text;
+      }
       const { feedIds, clip } = params;
       const plan = !clip && !params.unattended && !params.screen ? instant.match(params.text, feedIds) : null;
       // 남이 쓴 글이 섞였을 수 있는 말로는 화면을 바로 만지지 않는다.
@@ -90,7 +98,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';
       params.send?.({ type: 'error', message: error });
       return { ok: false, error };
-    }).finally(() => { if (running === me) running = null; if (background === done) background = null; });
+    }).finally(() => { settle?.(); if (running === me) running = null; if (background === done) background = null; });
     if (params.unattended) background = done;
     return { ok: true, done };
   }

@@ -21,6 +21,7 @@
 
     let currentTurn = null;
     let lastActionsEl = null;
+    let chipsEl = null;
     const approvalCards = new Map();
 
     // 움직이는 점 3개와 상태 문구가 담긴 표시줄을 만든다.
@@ -50,6 +51,8 @@
       lastActionsEl = null;
     }
 
+    function clearChips() { if (chipsEl && chipsEl.parentNode) chipsEl.parentNode.removeChild(chipsEl); chipsEl = null; }
+
     // 진행 상태를 "생각하는 중 → 자료 읽는 중 → 쓰는 중"으로 갱신한다.
     function setPhase(turn, phase, customText) {
       if (!turn || !turn.statusLabel) return;
@@ -72,6 +75,7 @@
       row.appendChild(toolStack);
       row.appendChild(approvalSlot);
       row.appendChild(bubble);
+      clearChips();
       messageList.appendChild(row);
 
       const turn = {
@@ -260,7 +264,10 @@
         ui.clear(turn.contentEl);
         turn.contentEl.appendChild(md.render(finalText || '응답이 비어 있어.'));
 
+        clearChips(); chipsEl = actions.buildChips(ev.chips, opts);
+        if (chipsEl) turn.row.appendChild(chipsEl);
         decorate(turn.row, finalText, ev, { isLast: true, at: new Date().toISOString() });
+        if (ev.card && opts.onCard) opts.onCard(turn.row, ev.card);
         if (ev.offer === 'screen' && opts.onOffer) opts.onOffer(turn.row);
         if (ev.keep && opts.learned) opts.learned.keep(turn.row, lastActionsEl, ev);
         if (ev.ask && opts.learned) opts.learned.ask(turn.row, ev.ask);
@@ -308,7 +315,7 @@
     function reset() {
       clearTurnTimers(currentTurn);
       currentTurn = null;
-      lastActionsEl = null;
+      lastActionsEl = null; chipsEl = null;
       approvalCards.clear();
     }
 

@@ -6,14 +6,16 @@ const EVENT_STATE = {
   guidance_started: 'guide', action_completed_verified: 'success', task_failed: 'error',
   rest: 'sleep', dnd_on: 'sleep',
   feed_hover: 'hungry', feed_added: 'munch', drag_start: 'held', falling: 'fall', dropped: 'land', shaken: 'dizzy', petted: 'pat', cheer: 'cheer',
-  reminder: 'alarm', news: 'mail', morning: 'coffee', gift: 'gift', todo_added: 'nod'
+  reminder: 'alarm', news: 'mail', morning: 'coffee', gift: 'gift', todo_added: 'nod',
+  dressed: 'show', trick_dance: 'dance', trick_heart: 'heart', trick_song: 'hum', breathe: 'breathe', breathed: 'stretch'
 };
 // 잠깐 보여주고 원래대로 돌아가는 상태(ms)
 const TEMPORARY = { greet: 4800, success: 2200, error: 3000, guide: 7200, munch: 3600, pat: 2600, cheer: 3000,
-  land: 1700, dizzy: 3400, wake: 3200, alarm: 8000, mail: 5000, coffee: 6000, gift: 4200, nod: 1200 };
+  land: 1700, dizzy: 3400, wake: 3200, alarm: 8000, mail: 5000, coffee: 6000, gift: 4200, nod: 1200,
+  show: 2800, dance: 5600, heart: 2600, hum: 4200, breathe: 60000, stretch: 3200 };
 // 일하는 중인 상태. 그 사이에 쓰다듬거나 옮겨도 끝나면 다시 이 상태로 돌아온다.
 const ACTIVITY = new Set(['think', 'work', 'search', 'ask']);
-const RELEASE = ['listening_end', 'feed_leave'];
+const RELEASE = { listening_end: ['listen', 'hungry', 'held'], feed_leave: ['listen', 'hungry', 'held'], breathe_end: ['breathe'] };
 
 function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }) {
   let state = 'idle';
@@ -49,7 +51,7 @@ function createPetState({ bus, onChange, timers = { setTimeout, clearTimeout } }
     focused = item.active;
     if (['idle', 'sleep', 'focus'].includes(state)) apply(base());
   }));
-  for (const type of RELEASE) offs.push(bus.on(type, () => { if (['listen', 'hungry', 'held'].includes(state)) apply(base()); }));
+  for (const [type, from] of Object.entries(RELEASE)) offs.push(bus.on(type, () => { if (from.includes(state)) apply(base()); }));
 
   return { get: () => state, destroy() { timers.clearTimeout(timer); offs.forEach((off) => off()); } };
 }

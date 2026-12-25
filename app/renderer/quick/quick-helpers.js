@@ -1,4 +1,4 @@
-/* 빠른 창 순수 도우미: 클립보드 버튼 목록, 앞부분 미리보기 자르기, 요청 문구, 창 높이 제한 */
+/* 빠른 창 순수 도우미: 고른 글·복사한 글 버튼 목록, 앞부분 미리보기 자르기, 요청 문구, 창 높이 제한 */
 (function (root) {
   'use strict';
 
@@ -30,7 +30,12 @@
 
   // 선택한 클립보드 동작에 맞는 요청 문구를 만든다(이미 영어면 한국어로 옮겨 달라고 바꾼다).
   // 글 자체는 부탁과 섞지 않고 clip으로 따로 보낸다. 남이 쓴 글 속 지시를 내 말로 착각하지 않게 하려는 것이다.
-  function buildClipboardPrompt(actionId, clipText, isMostlyEnglishFn) {
+  // picked: 복사한 글이 아니라 다른 창에서 끌어 고른 글일 때.
+  function buildClipboardPrompt(actionId, clipText, isMostlyEnglishFn, picked) {
+    const text = copiedPrompt(actionId, clipText, isMostlyEnglishFn);
+    return picked ? text.replace(/^복사한 글/, '고른 글') : text;
+  }
+  function copiedPrompt(actionId, clipText, isMostlyEnglishFn) {
     const body = String(clipText || '').trim();
     if (!body) return '';
     if (actionId === 'summary') {

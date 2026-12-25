@@ -120,12 +120,21 @@ function createMiniDom() {
   return { doc, ui, MiniNode };
 }
 
+test('답변: 메일에 붙일 말("> ")은 인용 칸으로 그리고, 복사할 때는 기호를 뗀다', () => {
+  const { doc, ui } = createMiniDom(); const root = { CEmongUI: ui };
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../app/renderer/chat/markdown'), 'utf8'), { window: root, document: doc });
+  const md = root.CEmongMarkdown; const box = ui.el('div');
+  box.appendChild(md.render('메일에 붙일 말:\n> Would **Mon** work?\n> Thanks.\n이어지는 말\n>>> 겹친 인용'));
+  assert.deepEqual(box.children.map((n) => [n.tagName.toLowerCase(), n.textContent]), [['p', '메일에 붙일 말:'], ['blockquote', 'Would Mon work?Thanks.'], ['p', '이어지는 말'], ['blockquote', '겹친 인용']]);
+  assert.equal(md.stripMarkdownForMail('> Would **Mon** work?'), 'Would Mon work?'); md.render(`${'>'.repeat(20000)} 깊은 인용`);
+});
+
 test('쓰는 도중에 나눠 그려도 한꺼번에 그린 것과 늘 같다', () => {
   const { doc, ui } = createMiniDom();
   const root = { CEmongUI: ui };
   require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../app/renderer/chat/markdown'), 'utf8'), { window: root, document: doc });
   const real = root.CEmongMarkdown;
-  const text = '# 제목\n첫 문단이야\n이어지는 줄\n\n- 하나\n- **둘**\n\n1. 첫째\n2. 둘째\n\n```js\nconst a = 1;\n\nconst b = 2;\n```\n\n| 고객 | 상태 |\n|---|---|\n| 고객A | 확인 중 |\n\n   \n마지막 `코드` 문단\n\n끝';
+  const text = '# 제목\n첫 문단이야\n이어지는 줄\n\n- 하나\n- **둘**\n\n1. 첫째\n2. 둘째\n\n```js\nconst a = 1;\n\nconst b = 2;\n```\n\n| 고객 | 상태 |\n|---|---|\n| 고객A | 확인 중 |\n\n   \n> 인용한 말\n> 둘째 줄\n\n마지막 `코드` 문단\n\n끝';
   const shape = (n) => (n.children.length ? [n.tagName, n.children.map(shape)] : [n.tagName, n.textContent]);
   const list = ui.el('div');
   let frame = null;
@@ -344,12 +353,12 @@ test('스트리밍: 즉시 점 말풍선, 상태 전환, 10초 안내 1회, rAF 
   messageList.children[0].querySelectorAll('.source-pill')[0].click();
   assert.deepEqual(openedFeeds, ['feed-1']);
 
-  // 3) 두 번째 instant + undo 답변 완료: 첫 번째 버튼은 사라지고, instant에는 복사·취소만 나온다
+  // 3) 두 번째 instant + undo 답변 완료: 첫 번째 버튼은 사라지고, instant에는 복사·되돌리기만 나온다
   ctrl.handleEvent({ type: 'start', session: 'main' });
   ctrl.handleEvent({ type: 'final', content: '할 일 추가했어!', instant: true, undo: { todoId: 'todo-99' } });
   assert.equal(messageList.children[0].querySelectorAll('.msg-actions').length, 0, '이전 답변 버튼은 제거된다');
   const secondActions = messageList.children[1].querySelectorAll('.msg-action-btn');
-  assert.deepEqual(secondActions.map((b) => b.textContent), ['복사', '취소']);
+  assert.deepEqual(secondActions.map((b) => b.textContent), ['복사', '되돌리기']);
   secondActions[1].click();
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(removedTodos, ['todo-99']);

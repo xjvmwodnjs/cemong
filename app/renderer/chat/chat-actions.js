@@ -1,4 +1,4 @@
-/* 답변 아래 보조 UI: 출처 자료 칩, 액션 버튼(복사/취소/더 짧게/영어로·한국어로/할 일로), 오류 다시 해보기 */
+/* 답변 아래 보조 UI: 출처 자료 칩, 액션 버튼(복사/되돌리기/더 짧게/영어로·한국어로/할 일로), 오류 다시 해보기 */
 (function (root) {
   'use strict';
 
@@ -22,7 +22,26 @@
     return bar;
   }
 
-  // 마지막 답변 아래 액션 버튼을 만든다. instant 답은 복사(및 undo 시 취소)만 보인다.
+  // 이어서 할 만한 말을 짧은 단추로 붙인다. say는 그 말을 바로 보내고, copy는 글을 복사한다. 다음 말이 시작되면 사라진다.
+  function buildChips(chips, opts) {
+    const ui = opts.ui || root.CEmongUI;
+    const valid = (Array.isArray(chips) ? chips : []).filter((c) => c && c.label && (c.say || c.copy)).slice(0, 8);
+    if (!valid.length) return null;
+    return ui.el('div', { className: 'msg-chips', role: 'group', 'aria-label': '이어서 할 말' }, ...valid.map((c) => {
+      const chip = ui.el('button', {
+        type: 'button', className: 'msg-chip', text: c.label,
+        onClick: async () => {
+          if (c.say) { if (opts.onFollowUp) opts.onFollowUp(c.say); return; }
+          await opts.api.app.copy(c.copy);
+          chip.textContent = '복사했어'; chip.classList.add('is-done');
+          setTimeout(() => { chip.textContent = c.label; chip.classList.remove('is-done'); }, 1800);
+        }
+      });
+      return chip;
+    }));
+  }
+
+  // 마지막 답변 아래 액션 버튼을 만든다. instant 답은 복사(및 undo 시 되돌리기)만 보인다.
   function buildActionsBar(finalText, ev, opts) {
     const ui = opts.ui || root.CEmongUI;
     const md = opts.md || root.CEmongMarkdown;
@@ -54,19 +73,19 @@
       const undoBtn = ui.el('button', {
         type: 'button',
         className: 'btn btn-sm msg-action-btn',
-        text: '취소',
+        text: '되돌리기',
         onClick: async () => {
           if (!api || !api.todo || !api.todo.remove) return;
           undoBtn.disabled = true;
           const res = await api.todo.remove(undoTodoId);
           if (res && res.ok === false) {
             undoBtn.disabled = false;
-            if (opts.onToast) opts.onToast(res.error || '취소하지 못했어.', 'error');
+            if (opts.onToast) opts.onToast(res.error || '되돌리지 못했어.', 'error');
             return;
           }
-          undoBtn.textContent = '취소했어';
+          undoBtn.textContent = '되돌렸어';
           undoBtn.classList.add('is-done');
-          if (opts.onToast) opts.onToast('방금 추가한 할 일을 취소했어.');
+          if (opts.onToast) opts.onToast('방금 추가한 할 일을 뺐어.');
           if (opts.onTodosChanged) opts.onTodosChanged();
         }
       });
@@ -140,6 +159,7 @@
   const exported = {
     buildSourcesBar: buildSourcesBar,
     buildActionsBar: buildActionsBar,
+    buildChips: buildChips,
     buildErrorBlock: buildErrorBlock
   };
 

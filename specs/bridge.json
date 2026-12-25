@@ -21,6 +21,7 @@
     {"name": "window.cemong.chat.resume", "channel": "chat:resume", "handler": true},
     {"name": "window.cemong.chat.send", "channel": "chat:send", "handler": true},
     {"name": "window.cemong.chat.stop", "channel": "chat:stop", "handler": true},
+    {"name": "window.cemong.chat.suggest", "channel": "chat:suggest", "handler": true},
     {"name": "window.cemong.chat.typing", "channel": "chat:typing", "handler": true},
     {"name": "window.cemong.connections.list", "channel": "connections:list", "handler": true},
     {"name": "window.cemong.connections.login", "channel": "connections:login", "handler": true},
@@ -104,9 +105,13 @@
     {"name": "window.cemong.pet.menu", "channel": "pet:menu", "handler": true},
     {"name": "window.cemong.pet.ready", "channel": "pet:ready", "handler": true},
     {"name": "window.cemong.pet.setHitRegions", "channel": "pet:regions", "handler": true},
+    {"name": "window.cemong.postcard.art", "channel": "postcard:art", "handler": true},
+    {"name": "window.cemong.postcard.copy", "channel": "postcard:copy", "handler": true},
+    {"name": "window.cemong.postcard.save", "channel": "postcard:save", "handler": true},
     {"name": "window.cemong.quick.clipboard", "channel": "quick:clipboard", "handler": true},
     {"name": "window.cemong.quick.close", "channel": "quick:close", "handler": true},
     {"name": "window.cemong.quick.open", "channel": "quick:open", "handler": true},
+    {"name": "window.cemong.quick.picked", "channel": "pick:text", "handler": true},
     {"name": "window.cemong.quick.resize", "channel": "quick:resize", "handler": true},
     {"name": "window.cemong.screen.check", "channel": "screen:check", "handler": true},
     {"name": "window.cemong.screen.front", "channel": "screen:front", "handler": true},
@@ -129,7 +134,10 @@
     {"name": "window.cemong.todo.add", "channel": "todo:add", "handler": true},
     {"name": "window.cemong.todo.list", "channel": "todo:list", "handler": true},
     {"name": "window.cemong.todo.remove", "channel": "todo:remove", "handler": true},
-    {"name": "window.cemong.todo.update", "channel": "todo:update", "handler": true}
+    {"name": "window.cemong.todo.update", "channel": "todo:update", "handler": true},
+    {"name": "window.cemong.undo.run", "channel": "undo:run", "handler": true},
+    {"name": "window.cemong.wardrobe.get", "channel": "wardrobe:get", "handler": true},
+    {"name": "window.cemong.wardrobe.wear", "channel": "wardrobe:wear", "handler": true}
   ],
   "subscribe": "window.cemong.on",
   "events": [

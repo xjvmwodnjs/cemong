@@ -36,6 +36,7 @@ const { createScreenTasks } = require('./computer/task');
 const { offerOf } = require('./computer/direct');
 const { createLearned } = require('./computer/learned');
 const { createReplay } = require('./computer/replay');
+const { createSelection } = require('./computer/selection');
 const { clean } = require('./privacy/clean');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
@@ -45,12 +46,15 @@ const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
 const { createLimiter } = require('./proactive/limiter');
 const { createFeatures } = require('./features');
-const { askFeeds, splitAsk } = require('./proactive/askFeeds');
+const { askFeeds } = require('./proactive/askFeeds');
 const { createBubble } = require('./bubble');
+const { createBubblePress } = require('./bubblePress');
 const { createWindows } = require('./windows');
 const { createTray } = require('./tray');
 const { registerIpc } = require('./ipc');
 const { createCareServices, createChatService } = require('./care/services');
+const { createCozy } = require('./care/cozy');
+const { createUndo } = require('./care/undo');
 const { createShortcuts, holdEscape } = require('./shortcuts');
 const { createDaily } = require('./daily');
 const { createLedgerApp } = require('./ledger/setup');
@@ -134,7 +138,7 @@ function start() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
   const windows = createWindows({ BrowserWindow, screen, getConfig, savePet: (at) => config.set({ pet: at }), icon,
     prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
-    onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); } }); // 승인 안내는 답할 때까지 남긴다
+    onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); cozy.quickOpened(); } }); // 승인 안내는 답할 때까지 남긴다
   windows.createPet(); // 캐릭터부터 띄운다. 그림을 그리는 동안 아래에서 나머지를 잇고, 화면의 요청은 이 함수가 끝난 뒤에 받는다
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
   // 개인정보 문이 알아야 할 것: 빼지 않을 내 호칭, [나]로 적을 내 이름, 팀 정책이 정한 추가 모양. 문을 끄는 값은 없다.
@@ -151,7 +155,8 @@ function start() {
     log,
     onBroken: () => say({ event: 'task_failed', text: '내 자료 파일에 이상이 보여. 나를 껐다 켜면 최근 백업으로 고쳐 볼게.', ttlMs: 60000 })
   });
-  const store = opened.store;
+  const undo = createUndo({ riskOf: (name) => registry.get(name)?.risk, onChange: (kind) => bus.emit('data', { kind }) });
+  const store = undo.watch(opened.store);
   const memory = createMemory({ store });
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
   const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };
@@ -197,9 +202,12 @@ function start() {
   const border = createOverlay({ BrowserWindow, screen });
   const mask = (t) => clean(t, store.privacy.options()).text;
   const learned = createLearned({ store, mask, onChange: () => bus.emit('data', { kind: 'learned' }), taken: (name) => { const m = instant.match(name); return Boolean(m && m.kind !== 'learned'); } });
-  const plainTasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), launch: (target) => computer.perform({ type: 'launch', target }), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
+  const plainTasks = undo.watchScreen(createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), launch: (target) => computer.perform({ type: 'launch', target }), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' }));
   const tasks = learned.watch(plainTasks); // 한 일을 적어 두어 "방금 한 거 외워 줘"를 할 수 있게 한다
-  const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside, stay: true }), opendive: createOpenDiveAdapter() } });
+  const desktop = createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside, stay: true });
+  const computer = createComputer({ getConfig, tasks, adapters: { windows: desktop, opendive: createOpenDiveAdapter() } });
+  const isLocked = (at) => { const [group, key] = at.split('.'); return config.policy().locked?.[group]?.[key] !== undefined; };
+  const selection = createSelection({ adapter: desktop, getConfig, store, locked: () => ['window', 'clipboard'].some((k) => isLocked(`capabilities.${k}`) && !getConfig().capabilities[k]) });
   const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
@@ -228,8 +236,9 @@ function start() {
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, onTalk: () => care.visit() });
+  const cozy = createCozy({ store, undo, care, getConfig, isLocked, applySettings: (p) => actions.applySettings(p), say, bubble, bus, windows, ask: (text) => ask(text), match: (t) => instant.match(t), selection, restore: vault.restoreDeep });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, kits: cozy.kits, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, undo, selection, onTalk: (typed) => { care.visit(); cozy.heard(typed); } });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
@@ -248,8 +257,9 @@ function start() {
     isEncryptionAvailable: checkSafeStorage, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status()
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
-    isBusy: agent.busy, isFocused: focus.active, limiter, features });
+    isBusy: agent.busy, isFocused: focus.active, limiter, features, nudge: cozy.nudge });
   const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
+  const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger: (at) => actions.showLedger(at) });
   const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); bus.emit('data', { kind: 'all' }); } });
   const actions = {
     pushPet, chatEvent, isMock,
@@ -274,6 +284,8 @@ function start() {
       if (next.computer.mode === 'off') computer.stop();
       if (before.shortcut.enabled !== next.shortcut.enabled || before.shortcut.quick !== next.shortcut.quick) shortcuts.apply(next.shortcut);
       if (before.care.enabled !== next.care.enabled) pushPet();
+      cozy.settingsChanged(before, next);
+      if (!before.app.firstRunDone && next.app.firstRunDone) say({ event: 'greeting', text: lines.welcome(), ttlMs: 9000, actions: [{ id: 'open_chat', label: '대화 열기' }] }); // 첫 안내를 마친 순간. "시작할래"가 남아 있지 않게
       nativeTheme.themeSource = next.app.theme;
       tray?.refresh();
       windows.send('settings:changed', next);
@@ -286,22 +298,7 @@ function start() {
         actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
           ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] });
     },
-    bubble(id) {
-      hush();
-      const [kind, ...rest] = id.split(':');
-      const value = rest.join(':');
-      if (kind === 'open_chat') windows.openPage('chat');
-      else if (kind === 'open_settings') windows.openPage('settings');
-      else if (kind === 'open_team') windows.openPage('team');
-      else if (kind === 'ask') ask(value);
-      else if (kind === 'ask_feed') { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); }
-      else if (kind === 'todo_done') { if (store.todos.update(value, { status: 'done' })) bus.emit('action_completed_verified'); bus.emit('data', { kind: 'todo' }); }
-      else if (kind === 'todo_later') { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); }
-      else if (kind === 'open_record') actions.showLedger({ record: value });
-      else if (kind === 'feat') void features.bubble(value);
-      else if (kind === 'feat_show') features.open(value);
-      else if (kind === 'open_update') shell.openPath(path.join(getConfig().team.dir, 'releases'));
-    },
+    bubble(id) { hush(); pressBubble(id); },
     openCode,
     diagnose: () => diagnose.run(),
     async openLogs() {
@@ -316,7 +313,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
+      store.wipe(); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
@@ -336,7 +333,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned, undo, cozy, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
@@ -385,7 +382,7 @@ function start() {
   app.on('before-quit', () => {
     void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
-    focus.destroy(); petState.destroy(); shortcuts.close(); agent.stop(); computer.stop();
+    focus.destroy(); petState.destroy(); cozy.close(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());

@@ -246,8 +246,8 @@
       u.el('div', { className: 'range-row' }, range)
     );
 
-    return makeCard('pet', '캐릭터', '같이 지낼 친구를 고르고, 크기와 움직임을 맞춰.',
-      root.CEmongSettingsCast ? root.CEmongSettingsCast.buildCastPicker(ctx, { size: 96 }) : null,
+    return makeCard('pet', '캐릭터', '같이 지낼 친구와 모자를 고르고, 크기와 움직임을 맞춰.',
+      root.CEmongSettingsCast ? root.CEmongSettingsCast.buildCastPicker(ctx, { size: 96, wardrobe: true }) : null,
       sizeRow,
       fields.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
       fields.toggleField(ctx, { path: 'pet.alwaysOnTop', label: '항상 위에 두기', desc: '다른 창 앞쪽에 머물러 있어.' }),
@@ -268,6 +268,7 @@
         f.textField(ctx, { path: 'proactive.quietStart', label: '조용한 시간 시작', type: 'time' }),
         f.textField(ctx, { path: 'proactive.quietEnd', label: '조용한 시간 끝', type: 'time' })
       ),
+      f.toggleField(ctx, { path: 'proactive.habits', defaultValue: true, label: '되풀이하는 일 알아채기', desc: '같은 요일이나 시각에 세 번 이상 시킨 일은 "오늘도 해 둘까?" 하고 물어봐. 세 번이 되기 전에는 무슨 말이었는지 알아볼 수 없게 적고, 끄면 적어 둔 것도 지워.' }),
       f.textField(ctx, { path: 'proactive.maxPerHour', label: '시간당 최대 말 걸기 횟수', type: 'number', min: 0, max: 10, step: 1 })
     );
   }

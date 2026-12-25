@@ -12,18 +12,22 @@ const sitePath = (...parts) => path.join(SITE, ...parts);
 
 // 우리 팀 낱말. 한 칸이 틀려도 나머지는 쓴다. 모양이 틀린 것은 problems로 알린다.
 function readWords(file = sitePath('words.json')) {
-  const empty = { say: new Map(), kinds: {}, final: [], apps: new Map(), problems: [] };
+  const empty = { say: new Map(), kinds: {}, final: [], apps: new Map(), places: new Map(), holidays: new Set(), problems: [] };
   let raw;
   try { raw = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '')); } catch (e) {
     return e.code === 'ENOENT' ? empty : { ...empty, problems: ['site/words.json을 읽지 못했어. 쉼표와 따옴표를 확인해 줘.'] };
   }
-  const known = ['say', 'kinds', 'final', 'apps'];
+  const known = ['say', 'kinds', 'final', 'apps', 'places', 'holidays'];
   const problems = Object.keys(raw || {}).filter((k) => !k.startsWith('_') && !known.includes(k)).map((k) => `site/words.json에 모르는 칸이 있어: ${k}`);
+  const days = texts(raw?.holidays); const bad = days.filter((d) => !/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(d));
+  if (bad.length) problems.push(`site/words.json의 holidays는 "2027-01-01"처럼 적어 줘: ${bad.slice(0, 3).join(', ')}`);
   return {
     say: new Map(pairs(raw?.say).map(([k, v]) => [k.trim(), v.trim()])),
     kinds: Object.fromEntries(Object.entries(raw?.kinds || {}).map(([k, v]) => [k, texts(v)])),
     final: texts(raw?.final), // 짧은 글자 하나는 보통 낱말까지 막는다
     apps: new Map(pairs(raw?.apps).map(([k, v]) => [k.trim().toLowerCase(), v.trim()])),
+    places: new Map(pairs(raw?.places).map(([k, v]) => [k.trim(), v.trim()])), // 고객·지사 이름 → 도시나 나라. 시차를 물을 때 쓴다
+    holidays: new Set(days.filter((d) => !bad.includes(d))), // 쉬는 날. 영업일과 회의 시간을 셀 때 뺀다
     problems
   };
 }

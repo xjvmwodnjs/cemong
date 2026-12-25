@@ -134,14 +134,26 @@
     return { label: parts[1] + '/' + parts[2], urgent: false };
   }
 
-  // 화면 아래 토스트 알림을 띄우고 일정 시간 뒤 닫는다.
-  function showToast(slot, message, kind) {
+  // 화면 아래 토스트 알림을 띄우고 일정 시간 뒤 닫는다. action({ label, onClick })이 있으면 단추를 붙이고, 누를 시간을 더 준다.
+  function showToast(slot, message, kind, action) {
     if (!slot || !message) return;
     clear(slot);
     const cls = kind === 'error' ? 'toast toast-error' : kind === 'warn' ? 'toast toast-warn' : 'toast';
-    slot.appendChild(el('div', { className: cls, role: 'status', text: message }));
-    clearTimeout(slot._timer);
-    slot._timer = setTimeout(() => clear(slot), 2800);
+    const box = el('div', { className: cls, role: 'status' }, el('span', { text: message }));
+    const wait = (ms) => { clearTimeout(slot._timer); slot._timer = setTimeout(() => clear(slot), ms); };
+    if (action) {
+      box.appendChild(el('button', { type: 'button', className: 'toast-btn', text: action.label, onClick: () => { clear(slot); action.onClick(); } }));
+      box.addEventListener('mouseenter', () => clearTimeout(slot._timer));
+      box.addEventListener('mouseleave', () => wait(2500));
+    }
+    slot.appendChild(box);
+    wait(action ? 7000 : 2800);
+  }
+
+  // 방금 바꾼 것을 알리면서 "되돌리기"를 붙인다. id는 메인이 준 되돌리기 번호다. 없으면 알리기만 한다.
+  function toastUndo(toast, message, id) {
+    const api = root.cemong;
+    toast(message, undefined, id && api && api.undo ? { label: '되돌리기', onClick: async () => { const r = await api.undo.run(id); toast(r && r.ok ? r.text : (r && r.error) || '되돌리지 못했어.', r && r.ok ? undefined : 'error'); } } : undefined);
   }
 
   // 캐릭터 상태 코드를 한국어 짧은 안내 문구로 바꾼다.
@@ -178,6 +190,7 @@
     formatShortDate: formatShortDate,
     formatDue: formatDue,
     showToast: showToast,
+    toastUndo: toastUndo,
     stateLabel: stateLabel
   };
 })(window);

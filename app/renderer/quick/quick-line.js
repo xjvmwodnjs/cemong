@@ -98,10 +98,10 @@
       if (input.value === value) input.value = '';
       act('munch');
       const done = say(r.said || '보관함에 넣었어!');
-      const undo = button('취소', async () => {
+      const undo = button('되돌리기', async () => {
         undo.disabled = true;
         const e = await ledger.erase(r.id).catch(() => null);
-        if (!e || !e.ok) { undo.disabled = false; done.textContent = (e && e.error) || '취소하지 못했어. 다시 해 볼래?'; return; }
+        if (!e || !e.ok) { undo.disabled = false; done.textContent = (e && e.error) || '되돌리지 못했어. 다시 해 볼래?'; return; }
         show(say('방금 넣은 기록을 거뒀어.'));
       });
       show(done, r.waiting ? say(r.note || '저장소에 연결되면 보낼게.') : null, el('div', { className: 'ql-foot' },

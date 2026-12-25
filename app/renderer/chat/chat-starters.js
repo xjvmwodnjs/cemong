@@ -35,6 +35,7 @@
 
     return {
       set: (next) => { starters = next.starters || []; screen = Boolean(next.screen); render(); },
+      prompts: () => pickStarters(starters, have, screen).map((s) => s.text),
       count: (kind, n) => { if (have[kind] !== n) { have[kind] = n; render(); } }
     };
   }

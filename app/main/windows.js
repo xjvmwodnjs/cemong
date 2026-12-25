@@ -228,13 +228,10 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     resizeQuick(height) {
       const win = open.get('quick');
       if (!win) return false;
-      const [width] = win.getSize();
-      win.setSize(width, height);
-      if (win.isVisible()) {
-        const { x, y } = win.getBounds();
-        const area = screen.getDisplayNearestPoint({ x, y }).workArea;
-        win.setPosition(x, clamp(y, area.y, area.y + area.height - height));
-      }
+      const { x, y } = win.getBounds();
+      const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+      // setSize는 크기를 못 바꾸게 만든 창을 늘리기만 하고 줄이지 못한다. 폭도 잴 때마다 1씩 늘어나 정해 둔 값을 쓴다.
+      win.setBounds({ x, y: win.isVisible() ? clamp(y, area.y, area.y + area.height - height) : y, width: PAGES.quick.width, height });
       return true;
     },
     pet: () => pet,

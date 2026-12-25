@@ -230,6 +230,15 @@ function Invoke-DesktopCommand($command) {
       . (Join-Path $PSScriptRoot 'elements.ps1')
       return (Find-WindowElements $command)
     }
+    'front' {
+      $window = Get-WorkWindow $command.selfPid
+      if ($window -eq [IntPtr]::Zero) { return @{ ok = $false; code = 'no_window' } }
+      return @{ ok = $true; window = (Get-WindowInfo $window) }
+    }
+    'selection' {
+      . (Join-Path $PSScriptRoot 'elements.ps1')
+      return (Read-Selection $command)
+    }
     'resolve' { return (Resolve-App $command.target) }
     'task' { . (Join-Path $PSScriptRoot 'task.ps1'); return (Start-Task) }
     'stay' { . (Join-Path $PSScriptRoot 'stay.ps1'); return (Start-Stay) }
@@ -251,7 +260,7 @@ function Invoke-DesktopCommand($command) {
 try {
   $command = [Console]::ReadLine() | ConvertFrom-Json
   Add-Type -Path (Join-Path $PSScriptRoot 'desktop.cs')
-  if ($command.type -eq 'elements') {
+  if ($command.type -in @('elements', 'selection')) {
     $deadline = [CemongDesktop]::Deadline([Math]::Max(1, 2500 - $helperClock.ElapsedMilliseconds))
   }
   $result = Invoke-DesktopCommand $command

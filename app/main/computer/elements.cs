@@ -1,6 +1,8 @@
 ﻿// 요소를 하나씩 물으면 느리고 종류도 틀리게 온다. 한 번에 통째로 받아 와서 고른다.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
 using System.Windows.Automation;
 
 public static class CemongElements {
@@ -17,6 +19,34 @@ public static class CemongElements {
     var rows = new List<Row>();
     Walk(root.GetUpdatedCache(wanted), rows, true);
     return rows;
+  }
+
+  // 사용자가 골라 둔(마우스로 끌어 둔) 글. 글을 담는 칸만 보고, 암호칸은 보지 않는다. 본문(Document)을 먼저 본다.
+  public static string Selected(IntPtr window, int most, int milliseconds) {
+    var clock = Stopwatch.StartNew();
+    var root = AutomationElement.FromHandle(window);
+    foreach (var type in new[] { ControlType.Document, ControlType.Edit }) {
+      var found = root.FindAll(TreeScope.Subtree, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, type),
+        new PropertyCondition(AutomationElement.IsPasswordProperty, false), new PropertyCondition(AutomationElement.IsTextPatternAvailableProperty, true)));
+      var seen = 0;
+      foreach (AutomationElement element in found) {
+        if (++seen > 40 || clock.ElapsedMilliseconds > milliseconds) break;
+        try {
+          object pattern;
+          if (!element.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) continue;
+          var text = new StringBuilder();
+          foreach (var range in ((TextPattern)pattern).GetSelection()) {
+            if (text.Length >= most) break;
+            var part = range.GetText(most - text.Length);
+            if (string.IsNullOrEmpty(part)) continue;
+            if (text.Length > 0) text.Append('\n');
+            text.Append(part);
+          }
+          if (text.ToString().Trim().Length > 0) return text.ToString();
+        } catch (Exception) { } // 하나가 답하지 않아도 다른 칸을 본다
+      }
+    }
+    return "";
   }
 
   static void Walk(AutomationElement element, List<Row> rows, bool isRoot) {

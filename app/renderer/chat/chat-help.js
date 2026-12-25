@@ -1,4 +1,4 @@
-/* 대화창 도움말("?") 패널: 누르면 입력창에 들어가는 예시 말. 하는 일이 다른 세 묶음으로 나눈다. */
+/* 대화창 도움말("?") 패널: 누르면 입력창에 들어가는 예시 말. 하는 일이 다른 묶음으로 나눈다. */
 (function (root) {
   'use strict';
 
@@ -10,7 +10,9 @@
         { title: '오늘 할 일 보기', prompt: '오늘 할 일 보여줘' },
         { title: '할 일 추가', prompt: '내일까지 고객A 로그 회신 할 일로 추가해줘' },
         { title: '집중 시간', prompt: '25분 집중 시작' },
-        { title: '꽃 키우기', prompt: '우리 얼마나 자랐어?' }
+        { title: '되돌리기', prompt: '방금 거 되돌려 줘' },
+        { title: '다른 나라 시각', prompt: '미국 서부 지금 몇 시야?' },
+        { title: '근무일 세기', prompt: '근무일로 5일 뒤 며칠이야?' }
       ] },
       { title: '화면에서 대신 해 줘', screen: true, desc: '보내기, 결재, 삭제는 내가 누르지 않고 어디인지만 알려줘.', items: [
         { title: '열고 적기', prompt: '메모장 열고 "회의 메모" 적어 줘' },
@@ -23,6 +25,14 @@
         { title: '답장 초안', prompt: '고객A 문의에 보낼 답장 초안 써줘' },
         { title: '영어로 옮기기', prompt: '다음 문장을 자연스러운 영어로 옮겨줘: ' },
         { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' }
+      ] },
+      { title: '쉬어 가자', instant: true, items: [
+        { title: '마음 엽서', prompt: '고마워 엽서 만들어 줘' },
+        { title: '옷장', prompt: '옷장 열어 줘' },
+        { title: '점심 고르기', prompt: '점심 뭐 먹지?' },
+        { title: '1분 쉬기', prompt: '같이 쉬자' },
+        { title: '재주 부리기', prompt: '춤춰 줘' },
+        { title: '꽃 키우기', prompt: '우리 얼마나 자랐어?' }
       ] }
     ];
     return screen === false ? groups.filter((g) => !g.screen) : groups;
@@ -127,6 +137,7 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
+      prompts: () => getHelpGroups(issueTerm, screen).flatMap((g) => g.items.map((i) => i.prompt)),
       set: (next) => {
         issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false;
         if (isOpen) render();

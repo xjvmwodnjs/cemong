@@ -61,6 +61,14 @@
     dizzy: { label: '어질어질', duration: 3400, message: '으아, 어지러워...', still: 'dizzy', swap: 'soft', fx: 'stars',
       shots: [['dizzy', 2500, ({ at }) => ({ lean: 9 * wave(at, 900), dx: 2.5 * wave(at, 900, PI / 2) })], ['oops', 900]] },
 
+    // 부탁하면 하는 재주와 같이 쉬기
+    show: { label: '자랑', duration: 2800, message: '짠! 어때?', still: 'proud', swap: 'pop', fx: 'sparkle',
+      shots: [['left', 260], ['crouch', 110], ['right', 260], ['crouch', 110], ['proud', 2060, ({ at }) => ({ lean: 4 * wave(at, 1000), y: 4 * hop(at, 500) })]] },
+    dance: { label: '춤', duration: 5600, message: '흔들흔들~', still: 'hum1', swap: 'pop', fx: 'notes', loop: true, shots: [['hum1', 350], ['wave1', 350], ['hum2', 350], ['wave2', 350]],
+      move: (t) => ({ lean: 9 * wave(t, 1400), y: 9 * hop(t, 350), dx: 5 * wave(t, 1400, PI / 2), sy: 1 + 0.05 * wave(t, 350) }) },
+    breathe: { label: '숨 고르기', duration: 10000, message: '커지면 들이쉬고, 작아지면 내쉬어', still: 'smile', swap: 'soft', loop: true, fps: 24, shots: [['smile', 10000]],
+      move: (t) => { const at = t % 10000; const q = at < 4000 ? (1 - Math.cos((at / 4000) * PI)) / 2 : (1 + Math.cos(((at - 4000) / 6000) * PI)) / 2; return { sy: 1 + 0.13 * q, sx: 1 + 0.07 * q }; } }, // 넷 세며 들이쉬고 여섯 세며 내쉰다
+
     heart: { label: '고마워', duration: 2600, message: '고마워! 진짜 좋아!', still: 'heart', swap: 'pop', fx: 'hearts', shots: [['heart', 2600, ({ at }) => ({ y: at < 900 ? 7 * hop(at, 450) : 0, lean: 2.4 * wave(at, 1300) })]] },
 
     // 일이 생겼을 때 알려 주는 동작

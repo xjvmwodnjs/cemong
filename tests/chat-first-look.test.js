@@ -11,7 +11,7 @@ const { createToday } = require('../app/main/care/today');
 const { createLines } = require('../app/main/care/lines');
 const { DEFAULTS } = require('../app/main/config');
 
-test('도움말: 하는 일이 다른 세 묶음을 보여주고 클릭 시 입력으로 넘기며, 화면 대신 하기가 막혔으면 그 묶음을 뺀다', () => {
+test('도움말: 하는 일이 다른 묶음을 보여주고 클릭 시 입력으로 넘기며, 화면 대신 하기가 막혔으면 그 묶음을 뺀다', () => {
   const { ui, doc } = createMiniDom();
   const overlay = doc.createElement('div');
   overlay.classList.add('hidden');
@@ -21,8 +21,8 @@ test('도움말: 하는 일이 다른 세 묶음을 보여주고 클릭 시 입�
   const ctrl = chatHelp.createHelpController({ ui, overlay, triggerBtn, onPick: (p) => { picked = p; } });
   ctrl.open();
   const cards = overlay.querySelectorAll('.help-card');
-  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '화면에서 대신 해 줘', '읽고 써 줘']);
-  assert.equal(cards.length, 12);
+  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '화면에서 대신 해 줘', '읽고 써 줘', '쉬어 가자']);
+  assert.equal(cards.length, 20);
   cards[0].click();
   assert.equal(picked, '오늘 할 일 보여줘');
   assert.equal(ctrl.isOpen(), false);

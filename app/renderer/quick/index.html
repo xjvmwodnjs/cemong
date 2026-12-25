@@ -7,6 +7,7 @@
   <title>CE몽 빠른 창</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="quick.css">
+  <link rel="stylesheet" href="../shared/suggest.css">
 </head>
 <body>
   <div id="quickShell" class="quick-shell">
@@ -21,9 +22,12 @@
       <button id="btnQuickClose" type="button" class="btn btn-ghost btn-icon" aria-label="빠른 창 닫기" title="닫기 (Esc)"></button>
     </form>
 
-    <!-- 복사한 글로 바로 요청 (버튼을 눌렀을 때만 클립보드를 읽는다) -->
-    <div class="quick-clip-bar" role="group" aria-label="복사한 글로 작업하기">
-      <span class="quick-clip-label">복사한 글로</span>
+    <!-- 이어 쓰기 추천 -->
+    <div id="suggestSlot" class="quick-suggest"></div>
+
+    <!-- 다른 창에서 고른 글(없으면 복사한 글)로 바로 요청. 버튼을 눌렀을 때만 읽는다 -->
+    <div class="quick-clip-bar" role="group" aria-label="고른 글이나 복사한 글로 작업하기">
+      <span class="quick-clip-label" title="다른 창에서 마우스로 끌어 둔 글을 가져와. 없으면 복사한 글로 할게">고른 글로</span>
       <div id="clipActionList" class="quick-clip-actions"></div>
     </div>
 
@@ -31,7 +35,7 @@
     <section id="quickLine" class="quick-line hidden" aria-label="과제에 한 줄 남기기" aria-live="polite"></section>
 
     <!-- 보내기 전 클립보드 앞부분 미리보기 확인 -->
-    <section id="clipPreview" class="clip-preview hidden" aria-label="복사한 글 미리보기">
+    <section id="clipPreview" class="clip-preview hidden" aria-label="보낼 글 미리보기">
       <div class="clip-preview-head">
         <div class="clip-preview-meta">
           <span id="clipPreviewMode" class="clip-preview-mode"></span>
@@ -44,6 +48,7 @@
       <p class="clip-preview-note">민감한 내용이 없는지 앞부분을 확인한 뒤 보내줘.</p>
       <div class="clip-preview-actions">
         <button id="btnClipConfirm" type="button" class="btn btn-primary btn-sm">이 글로 보내기</button>
+        <button id="btnClipSwap" type="button" class="btn btn-sm hidden">복사한 글로 바꾸기</button>
         <button id="btnClipCancel" type="button" class="btn btn-ghost btn-sm">취소</button>
       </div>
     </section>
@@ -78,11 +83,15 @@
   <script src="../../assets/characters/effects.js"></script>
   <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
+  <script src="../shared/mock-learned.js"></script>
+  <script src="../shared/mock-cozy.js"></script>
   <script src="../team/mock-ledger.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/stop-word.js"></script>
+  <script src="../shared/suggest.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="../chat/markdown.js"></script>
+  <script src="../chat/chat-actions.js"></script>
   <script src="quick-helpers.js"></script>
   <script src="quick-line.js"></script>
   <script src="quick.js"></script>

@@ -35,11 +35,14 @@ function parseDay(text, now) {
   if (!calendar) return null;
   const month = calendar[1] ? Number(calendar[1]) - 1 : base.getMonth();
   const date = Number(calendar[2]);
-  const result = new Date(base.getFullYear(), month, date);
+  // 12월에 말하는 "1월 5일"은 내년이다. 반년 넘게 지난 날은 다음 해로 본다.
+  const near = new Date(base.getFullYear(), month, date);
+  const result = calendar[1] && serialDay(base) - serialDay(near) > 183 ? new Date(base.getFullYear() + 1, month, date) : near;
   return result.getMonth() === month && result.getDate() === date ? result : null;
 }
 
-function parseDue(text, now) {
+// 말한 때를 시각으로. 지난 때도 그대로 준다(시차 계산이 쓴다).
+function parseAt(text, now) {
   const relative = text.match(/^(\d{1,4})\s*(분|시간|일)\s*뒤(?:에)?$/);
   let due;
   if (relative) {
@@ -67,12 +70,14 @@ function parseDue(text, now) {
     due.setHours(hour, minute, 0, 0);
     if (due.getHours() !== hour || due.getMinutes() !== minute) return null;
   }
-  return due > now ? due : null;
+  return due;
 }
+// 알림에 쓰는 때. 지난 때는 받지 않는다.
+const parseDue = (text, now) => { const due = parseAt(text, now); return due > now ? due : null; };
 
 const pad = (n) => String(n).padStart(2, '0');
 const dateLabel = (d) => (d.getMonth() + 1) + '/' + d.getDate() + '(' + DAYS[d.getDay()] + ')';
 const timeLabel = (d) => (d.getHours() < 12 ? '오전 ' : '오후 ') + (d.getHours() % 12 || 12) + ':' + pad(d.getMinutes());
 const dueArg = (d) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-') + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 
-module.exports = { dayPattern, dateTimePattern, parseDay, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg };
+module.exports = { dayPattern, dateTimePattern, parseDay, parseAt, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg };

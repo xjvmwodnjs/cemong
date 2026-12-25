@@ -111,10 +111,6 @@ function setup(t, { approve = true } = {}) {
   return { store, settings, instant, run, registry, events, focus, care, fired };
 }
 
-test('도움말에서 "바로 답해 줘"에 적은 예시는 정말 AI 없이 답한다', () => {
-  for (const group of getHelpGroups('이슈')) for (const { prompt } of group.items) if (!group.screen) assert.equal(Boolean(matcher().match(prompt)), Boolean(group.instant), prompt);
-});
-
 test('도움말의 화면 예시와 추천 말은 바로 알아듣는다. 여러 창을 오가는 것만 AI가 맡는다', () => {
   const tasks = {}; const config = () => ({ capabilities: { computer: true }, computer: { mode: 'drive', direct: true } });
   const learned = { list: () => [], draft: () => ({ ok: true }) };

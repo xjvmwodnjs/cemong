@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="chat-today.css">
   <link rel="stylesheet" href="chat-features.css">
   <link rel="stylesheet" href="chat-panels.css">
+  <link rel="stylesheet" href="chat-cozy.css">
+  <link rel="stylesheet" href="../shared/suggest.css">
 </head>
 <body>
   <div id="appShell" class="chat-shell">
@@ -101,6 +103,8 @@
       <div id="screenSlot" class="screen-slot hidden" role="status"></div>
 
       <!-- 입력 영역 -->
+      <div class="composer-wrap">
+      <div id="suggestSlot"></div>
       <form id="composerForm" class="composer">
         <input id="fileInput" type="file" class="sr-only" multiple>
         <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 붙이기" title="파일 붙이기"></button>
@@ -111,6 +115,7 @@
         <button id="btnQueueSend" type="submit" class="btn btn-primary composer-queue hidden" aria-label="줄 세우기" title="답변 끝나면 바로 보내기">예약</button>
         <button id="btnStop" type="button" class="btn btn-warn composer-stop hidden" aria-label="답변 멈추기"></button>
       </form>
+      </div>
     </section>
 
     <!-- 탭 2: 할 일 -->
@@ -173,8 +178,10 @@
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/mock-features.js"></script>
   <script src="../shared/mock-learned.js"></script>
+  <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/stop-word.js"></script>
+  <script src="../shared/suggest.js"></script>
   <script src="../shared/card.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="markdown.js"></script>
@@ -187,6 +194,7 @@
   <script src="chat-input.js"></script>
   <script src="chat-screen.js"></script>
   <script src="chat-learned.js"></script>
+  <script src="chat-postcard.js"></script>
   <script src="chat-stream.js"></script>
   <script src="chat-tabs.js"></script>
   <script src="chat.js"></script>

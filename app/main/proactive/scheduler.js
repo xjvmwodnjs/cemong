@@ -4,10 +4,12 @@ const { createLines } = require('../care/lines');
 const { urgentTodo } = require('../care/today');
 const { askFeeds } = require('./askFeeds');
 const { createLimiter, isQuiet, minutes } = require('./limiter');
+const { isWorkday } = require('../holidays');
+const site = require('../site');
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
 function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy = () => false, isFocused = () => false,
-  now = () => new Date(), lines = createLines({ getConfig, now }), limiter = createLimiter({ getConfig, isBusy, isFocused }), features = null }) {
+  now = () => new Date(), lines = createLines({ getConfig, now }), limiter = createLimiter({ getConfig, isBusy, isFocused }), features = null, nudge = () => null }) {
   let timer = null;
   let firstTick = null;
   let lastPoll = 0;
@@ -45,22 +47,28 @@ function createScheduler({ getConfig, store, connectors, say, jobs = [], isBusy 
       }
     }
     if (!limiter.allow(d)) return;
-    const weekday = d.getDay() >= 1 && d.getDay() <= 5;
+    const weekday = isWorkday(d, site.words().holidays); // 공휴일에는 아침 인사로 일 이야기를 꺼내지 않는다
     const open = c.capabilities.todo ? store.todos.list({ status: 'open' }) : [];
     if (weekday && dueOnce('said_morning', c.proactive.morning, d)) {
       limiter.spoke(d);
       const title = urgentTodo(open)?.title;
       say({ event: 'morning', text: lines.greeting({ date: d, title, morning: true }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:오늘 할 일을 중요한 순서로 짧게 정리해 줘', label: '볼래' }] : [] });
-    } else if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
+      return;
+    }
+    if (weekday && dueOnce('said_evening', c.proactive.evening, d)) {
       limiter.spoke(d);
       say({ event: 'greeting', text: lines.greeting({ date: d }), ttlMs: 30000, actions: open.length ? [{ id: 'ask:남은 할 일을 정리하고 내일 먼저 할 것을 골라줘', label: '정리해 줘' }] : [] });
-    } else if (weekday) {
-      const job = jobs.find(({ key, at }) => dueOnce(key, at, d));
-      if (job) {
-        limiter.spoke(d);
-        say({ event: 'news', text: job.text, ttlMs: 30000, actions: [] });
-      }
+      return;
     }
+    const job = weekday && jobs.find(({ key, at }) => dueOnce(key, at, d));
+    if (job) {
+      limiter.spoke(d);
+      say({ event: 'news', text: job.text, ttlMs: 30000, actions: [] });
+      return;
+    }
+    // 할 말이 없을 때만: 옷장 선물, 되풀이하던 일 권하기(care/cozy.js)
+    const extra = nudge(d);
+    if (extra) { limiter.spoke(d); say(extra); }
   }
 
   async function pollMail(c, d) {
