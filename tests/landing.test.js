@@ -127,9 +127,9 @@ describe('착륙 점검', () => {
   it('사내 LLM API로 대화하는 팀이면 OpenCode 대신 그 API를 점검한다', async (t) => {
     const dir = temp(t);
     fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ defaults: { engine: { kind: 'api' } } }));
-    const run = (ai) => runLanding({ only: ['opencode', 'ai'], ai, dir, dataDir: path.join(dir, 'data'), askLlm: async () => [{ id: 'llm_hello', label: '짧은 답', status: 'fail', detail: '막힘', fix: '할 일' }] });
+    const run = (ai) => runLanding({ only: ['opencode', 'ai'], ai, dir, dataDir: path.join(dir, 'data'), askLlm: async (_root, name) => (name === 'image' ? [{ id: 'image', label: '그림 보기', status: 'warn', detail: '없어요', fix: '적기' }] : [{ id: 'llm_hello', label: '짧은 답', status: 'fail', detail: '막힘', fix: '할 일' }]) });
     assert.deepEqual((await run(false)).items.map((i) => [i.id, i.status]), [['opencode', 'skip']]);
-    assert.deepEqual((await run(true)).items.map((i) => [i.id, i.status, i.fix]), [['opencode', 'skip', ''], ['llm_hello', 'fail', '할 일']]);
+    assert.deepEqual((await run(true)).items.map((i) => [i.id, i.status, i.fix]), [['opencode', 'skip', ''], ['llm_hello', 'fail', '할 일'], ['image', 'skip', '적기']]);
   });
 
   it('OpenCode가 없으면 한 항목으로 멈추고 할 일을 알려준다', async () => {

@@ -31,7 +31,8 @@ function wantedPolicy(v, todo) {
   const ok = v['확인받은 것'] || {};
   const set = {};
   const add = {};
-  if (ai.모델) { set['defaults.opencode.model'] = ai.모델; add['locked.opencode.allowedProviders'] = [ai.모델.split('/')[0]]; }
+  if (ai.모델) { set['defaults.opencode.model'] = ai.모델; add['locked.opencode.allowedProviders'] = [...new Set([ai.모델, ai['이미지 모델']].filter(Boolean).map((m) => m.split('/')[0]))]; }
+  if (ai['이미지 모델']) set['defaults.opencode.imageModel'] = ai['이미지 모델'];
   if (ai['1분 횟수']) set['defaults.opencode.maxCallsPerMinute'] = ai['1분 횟수'];
   if (ai['모델 맞춤']) set['defaults.engine.level'] = { 자동: 'auto', 그대로: 'full', 간단히: 'simple', 글로: 'text' }[ai['모델 맞춤']];
   if (ai['OpenCode 위치']) set['defaults.opencode.path'] = ai['OpenCode 위치'];

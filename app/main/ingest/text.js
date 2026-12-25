@@ -1,15 +1,36 @@
 'use strict';
-
+// 파일 하나를 글로 바꾼다. 모든 일은 이 PC의 메모리에서 하고, 확장자보다 안에 든 것을 먼저 본다.
+// 글자가 그림 속에 있으면 여기서 읽지 않고 볼 것(looks)으로 넘긴다. 보는 일은 eyes.js가 한다.
 const fs = require('node:fs');
 const path = require('node:path');
-const { crc32, inflateRawSync } = require('node:zlib');
 const { parseMail, decodeBytes, htmlToText, decodeEntities } = require('./mime');
+const { openZip } = require('./zip');
+const { isCfb, openCfb } = require('./cfb');
+const { officeText, PICTURE, MOST_TEXT } = require('./office');
+const { doc, xls, ppt, LOCKED } = require('./oldOffice');
+const { hwp } = require('./hwp');
+const { msg, isMsg } = require('./msg');
+const { rtfText } = require('./rtf');
+const { pdfText } = require('./pdfText');
+const { isGzip, isTar, unzip, openTar } = require('./tar');
+const { isPrivate } = require('../privacy/intake');
 
-const fileLimit = 20 * 1024 * 1024;
-const zipLimit = 100 * 1024 * 1024;
-const entryLimit = 10000;
-const plainExtensions = new Set(['.txt', '.md', '.csv', '.tsv', '.log', '.json', '.xml', '.html']);
-const officeExtensions = new Set(['.docx', '.xlsx', '.pptx']);
+const fileLimit = 100 * 1024 * 1024;
+const MOST_READ = 2e7;      // 개인정보를 거를 글의 길이. 저장하는 것은 앞 20만 자다
+const MOST_FILES = 50;      // 압축 파일과 메일 첨부에서 읽을 파일 수
+const MOST_PICTURES = 12;   // 문서 하나에서 들여다볼 그림 수
+const SMALL_PICTURE = 6000; // 이보다 작은 그림은 로고나 글머리표다(바이트)
+const say = (text) => Object.assign(new Error(text), { say: text });
+const REFUSE = [
+  [/^\.(?:exe|dll|msi|com|scr|sys|lnk|bat|cmd|ps1|vbs|jar|apk|iso)$/, '프로그램 파일은 먹지 않아. 문서나 글로 줘.'],
+  [/^\.(?:pem|key|pfx|p12|ppk|kdbx|jks|keystore|env|cer|crt)$/, '비밀번호나 인증서가 든 파일은 먹지 않아.'],
+  [/^\.(?:vcf|pst|ost)$/, '연락처나 메일함 전체는 개인정보가 많아서 먹지 않아. 필요한 메일만 하나씩 줘.'],
+  [/^\.(?:7z|rar|egg|alz|bz2|xz|zst)$/, '이 압축 형식은 못 풀어. 풀어서 주거나 .zip으로 다시 묶어 줘.'],
+  [/^\.(?:mp3|wav|m4a|wma|flac|ogg|mp4|mov|avi|mkv|wmv|webm)$/, '소리와 영상은 아직 못 읽어. 받아쓴 글이나 자막 파일이 있으면 그걸 줘.'],
+  [/^\.(?:dwg|dxf|gds|gdsii|oas|one|mpp|pub|key|numbers|pages|et|wps|jtd)$/, '이 형식은 못 읽어. 그 프로그램에서 PDF로 저장해서 줘.']
+];
+const DOCUMENT = /^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|png|jpe?g|tiff?|bmp|rtf|csv|txt|vsdx?|od[tsp])$/;
+const DRM = '회사 문서 보안(DRM)이 걸린 파일이라 내가 못 열어. 보안을 푼 파일을 주거나, 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
 
 // 대소문자와 점 유무가 다른 설정값도 같은 확장자로 비교한다.
 function mailExtensions(extensions) {
@@ -73,163 +94,100 @@ function readFile(filePath, { root, expected, signal }) {
   }
 }
 
-// ZIP 주석을 건너뛰어 중앙 디렉터리의 실제 끝 레코드를 찾는다.
-function directoryEnd(buffer) {
-  for (let at = buffer.length - 22; at >= Math.max(0, buffer.length - 65557); at -= 1) {
-    if (buffer.readUInt32LE(at) === 0x06054b50 && at + 22 + buffer.readUInt16LE(at + 20) === buffer.length) {
-      return at;
-    }
+// 글자로만 된 파일인가. 처음 보는 확장자(.lef, .sp, .cfg 등)도 글이면 읽는다.
+function plainText(b) {
+  if (!b.length) return '';
+  if (b[0] === 0xff && b[1] === 0xfe) return b.toString('utf16le', 2);
+  if (b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.subarray(2, b.length - (b.length % 2))).swap16().toString('utf16le');
+  const head = b.subarray(0, 65536); let odd = 0;
+  for (const c of head) { if (c === 0) return null; if (c < 9 || (c > 13 && c < 32 && c !== 27)) odd += 1; }
+  if (odd > head.length / 200) return null;
+  const text = decodeBytes(b); return (text.slice(0, 65536).match(/\ufffd/g) || []).length > head.length / 100 ? null : text;
+}
+const magic = (b, hex) => b.subarray(0, hex.length / 2).toString('hex') === hex;
+function isPicture(b) {
+  return magic(b, '89504e47') || magic(b, 'ffd8ff') || magic(b, '47494638') || magic(b, '424d') || magic(b, '49492a00') || magic(b, '4d4d002a') || magic(b, 'd7cdc69a')
+    || (magic(b, '01000000') && b.toString('latin1', 40, 44) === ' EMF') || (magic(b, '52494646') && b.toString('latin1', 8, 12) === 'WEBP') || (b.toString('latin1', 4, 8) === 'ftyp' && /hei[cxfm]|mif1|avif/.test(b.toString('latin1', 8, 24)));
+}
+const isZip = (b) => magic(b, '504b');
+
+// 압축 파일이나 메일에 든 여러 파일을 하나씩 읽어 이어 붙인다. 사적인 것은 그것만 뺀다.
+function bundle(items, options) {
+  const out = []; const looks = []; const left = []; let hidden = 0; let size = 0;
+  for (const { name, read } of items.slice(0, MOST_FILES)) {
+    if (size > MOST_TEXT) break;
+    try {
+      const one = read(options.depth + 1); if (isPrivate({ title: name, text: one.text })) { hidden += 1; continue; }
+      const text = one.text.trim(); if (text) { out.push(`[파일: ${name}]\n${text}`); size += text.length; }
+      looks.push(...one.looks);
+    } catch (e) { left.push(e.say ? `${name}: ${e.say}` : name); }
   }
-  throw new Error('ZIP 중앙 디렉터리가 없어.');
+  if (items.length > MOST_FILES) left.push(`그 밖의 ${items.length - MOST_FILES}개`);
+  if (hidden) left.push(`사적인 자료로 보여 뺀 것 ${hidden}개`);
+  return { text: out.join('\n\n'), looks: looks.slice(0, MOST_PICTURES), left };
+}
+// 압축 파일(zip, tar) 하나. 사람이 넣은 것이 아닌 숨은 파일은 건너뛴다.
+function packed(files, options) {
+  const real = files.filter((f) => !/^__MACOSX\/|(?:^|\/)(?:\.[^/]*|Thumbs\.db)$/i.test(f.name)); if (!real.length) throw say('압축 파일이 비어 있어.');
+  const r = bundle(real.map((f) => ({ name: f.name, read: (depth) => readAny(f.get(), f.name, { ...options, depth }) })), options);
+  if (!r.text && !r.looks.length) throw say(`압축 파일에서 읽을 글을 못 찾았어. ${r.left[0] || ''}`.trim());
+  return { text: [r.text, r.left.length ? `[읽지 못한 것]\n${r.left.join('\n')}` : ''].filter(Boolean).join('\n\n'), looks: r.looks };
+}
+const pickPictures = (pictures = []) => pictures.filter((p) => p.size >= SMALL_PICTURE).slice(0, MOST_PICTURES).map((p) => { try { return { kind: 'picture', name: p.name, bytes: p.bytes() }; } catch { return null; } }).filter(Boolean);
+
+function mailOf(mail, options) {
+  const { subject, text, attachments = [], ...meta } = mail; const files = options.deep ? attachments.filter((a) => a.bytes || a.mail) : [];
+  const more = bundle(files.map((a) => ({ name: a.name, read: (depth) => (a.mail ? mailOf(a.mail(), { ...options, depth }) : readAny(a.bytes(), a.name, { ...options, depth })) })), options);
+  return { kind: 'mail', title: subject, text: [text, more.text && `[첨부에서 읽은 글]\n${more.text}`].filter(Boolean).join('\n\n'), looks: more.looks, meta: { ...meta, attachments: attachments.map(({ name, size, type }) => ({ name, size, ...(type ? { type } : {}) })) } };
 }
 
-// 중앙 디렉터리 길이와 전체 압축 해제 크기를 항목을 열기 전에 검증한다.
-function zipEntries(buffer) {
-  const end = directoryEnd(buffer);
-  const count = buffer.readUInt16LE(end + 10);
-  let at = buffer.readUInt32LE(end + 16);
-  const stop = at + buffer.readUInt32LE(end + 12);
-  if (count > entryLimit || stop > end || buffer.readUInt32LE(end + 4) !== 0
-    || count !== buffer.readUInt16LE(end + 8)) throw new Error('ZIP 항목 한도 또는 형식이 맞지 않아.');
-  const entries = new Map();
-  let total = 0;
-  for (let i = 0; i < count; i += 1) {
-    if (at + 46 > stop || buffer.readUInt32LE(at) !== 0x02014b50) throw new Error('ZIP 항목이 깨졌어.');
-    const nameLength = buffer.readUInt16LE(at + 28);
-    const next = at + 46 + nameLength + buffer.readUInt16LE(at + 30) + buffer.readUInt16LE(at + 32);
-    if (next > stop) throw new Error('ZIP 항목 길이가 맞지 않아.');
-    const name = buffer.toString('utf8', at + 46, at + 46 + nameLength);
-    const entry = {
-      flags: buffer.readUInt16LE(at + 8),
-      method: buffer.readUInt16LE(at + 10),
-      crc: buffer.readUInt32LE(at + 16),
-      compressed: buffer.readUInt32LE(at + 20),
-      size: buffer.readUInt32LE(at + 24),
-      offset: buffer.readUInt32LE(at + 42),
-    };
-    total += entry.size;
-    if (total > zipLimit || entries.has(name)) throw new Error('ZIP 압축 해제 한도 또는 항목 이름이 맞지 않아.');
-    entries.set(name, entry);
-    at = next;
+/* 바이트를 글로. { text, looks, kind?, title?, meta? }
+   options: mail(메일로 볼 확장자), deep(첨부와 문서 속 그림까지), depth(압축 속의 압축) */
+function readAny(b, name, options) {
+  const extension = path.extname(name).toLowerCase(); const only = (text, looks = []) => ({ text, looks });
+  if (options.depth > 2) throw say('너무 여러 겹으로 묶여 있어.');
+  if (!b.length) throw say('안이 빈 파일이야. 저장이 끝난 파일인지 봐 줘.');
+  if (options.mail.has(extension) && !isCfb(b)) return mailOf(parseMail(b), options);
+  if (/^\.mht(?:ml)?$/.test(extension)) return only(parseMail(b).text);
+  for (const [shape, why] of REFUSE) if (shape.test(extension)) throw say(why);
+  if (b.subarray(0, 1024).includes('%PDF-')) {
+    const r = pdfText(b); if (r.blind === 'all') return only('', [{ kind: 'pdf', name, bytes: b, pages: 'all' }]);
+    return only(r.pages.map((t, i) => `${r.count > 1 ? `[${i + 1}쪽]\n` : ''}${r.blind.includes(i + 1) ? `\u0001${i + 1}\u0001` : t}`).join('\n\n'), r.blind.length ? [{ kind: 'pdf', name, bytes: b, pages: r.blind }] : []);
   }
-  if (at !== stop) throw new Error('ZIP 디렉터리 길이가 맞지 않아.');
-  return { entries, dataEnd: buffer.readUInt32LE(end + 16) };
-}
-
-// 중앙 디렉터리의 크기와 zlib 출력 한도를 모두 적용한다.
-function zipText(buffer, entry, dataEnd) {
-  if (!entry) return '';
-  const { offset, compressed, size, method, flags } = entry;
-  if (offset + 30 > dataEnd || buffer.readUInt32LE(offset) !== 0x04034b50
-    || (flags & 1) || buffer.readUInt16LE(offset + 8) !== method) throw new Error('ZIP 파일 헤더가 깨졌어.');
-  const start = offset + 30 + buffer.readUInt16LE(offset + 26) + buffer.readUInt16LE(offset + 28);
-  if (start + compressed > dataEnd || (method !== 0 && method !== 8)) throw new Error('ZIP 압축 형식이 달라.');
-  const data = buffer.subarray(start, start + compressed);
-  const plain = method === 0 ? data : inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
-  if (plain.length !== size || crc32(plain) !== entry.crc) throw new Error('ZIP 압축 해제 결과가 맞지 않아.');
-  return decodeBytes(plain);
-}
-
-// XML 본문에서 텍스트 노드만 읽고 엔티티를 복원한다.
-function xmlText(value) {
-  return decodeEntities(value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<[^>]*>/g,
-    (_, cdata) => cdata === undefined ? '' : cdata.replace(/&/g, '&amp;')));
-}
-
-// 문단 안에서 나뉜 텍스트 런은 붙이고 줄바꿈과 탭은 살린다.
-function paragraphText(xml, prefix) {
-  const paragraph = new RegExp('<' + prefix + ':p\\b[^>]*>([\\s\\S]*?)</' + prefix + ':p>', 'g');
-  const run = new RegExp('<' + prefix + ':t\\b[^>]*>([\\s\\S]*?)</' + prefix
-    + ':t>|<' + prefix + ':(br|cr|tab)\\b[^>]*>', 'g');
-  return Array.from(xml.matchAll(paragraph), ([, body]) =>
-    Array.from(body.matchAll(run), ([, value, control]) =>
-      control ? (control === 'tab' ? '\t' : '\n') : xmlText(value)).join('')).join('\n');
-}
-
-// 셀의 인라인 문자열과 공유 문자열 모두에 여러 텍스트 런이 올 수 있다.
-function stringRuns(xml) {
-  return Array.from(xml.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g), ([, value]) => xmlText(value)).join('');
-}
-
-// 수식은 실행하지 않고 표시용 캐시 값과 셀 본문만 꺼낸다.
-function cellText(attributes, content, shared) {
-  const type = /\bt\s*=\s*["']([^"']+)["']/.exec(attributes)?.[1];
-  const value = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(content)?.[1];
-  if (type === 'inlineStr') return stringRuns(content);
-  if (type === 's') return value === undefined ? '' : shared[Number(value)] ?? '';
-  return value === undefined ? '' : xmlText(value);
-}
-
-// 공유 문자열을 반복 참조해도 전체 본문을 한도 안에서만 합친다.
-function* sheetChunks(xml, shared) {
-  for (const [, row] of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
-    let separator = '';
-    for (const [, attributes, content = ''] of row.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      yield separator + cellText(attributes, content, shared);
-      separator = '\t';
-    }
-    yield '\n';
+  if (isPicture(b)) return only('', [{ kind: 'picture', name, bytes: b }]);
+  if (isCfb(b)) {
+    const files = openCfb(b); if (files.has('EncryptedPackage')) throw LOCKED();
+    if (isMsg(files)) return mailOf(msg(files), options);
+    if (files.has('FileHeader')) { const r = hwp(files); return only(r.text, options.deep ? pickPictures(r.pictures) : []); }
+    if (files.has('WordDocument')) return only(doc(files)); if (files.has('Workbook') || files.has('Book')) return only(xls(files)); if (files.has('PowerPoint Document')) return only(ppt(files));
+    throw say('어떤 문서인지 모르겠어. PDF로 저장해서 줘.');
   }
+  if (isZip(b)) {
+    const office = officeText(b, extension); if (office) return only(office.text, options.deep ? pickPictures(office.pictures) : []);
+    const zip = openZip(b); if (zip.locked()) throw say('암호가 걸린 압축 파일이라 못 풀어. 풀어서 줘.');
+    return packed(zip.names.filter((n) => !n.endsWith('/')).map((name) => ({ name, get: () => zip.bytes(name) })), options);
+  }
+  if (isGzip(b)) return readAny(unzip(b), name.replace(/\.tgz$/i, '.tar').replace(/\.gz$/i, ''), { ...options, depth: options.depth + 1 });
+  if (isTar(b)) return packed(openTar(b).map((f) => ({ name: f.name, get: () => f.bytes })), options);
+  if (b.toString('latin1', 0, 5) === '{\\rtf') return only(rtfText(b));
+  const text = plainText(b);
+  if (DOCUMENT.test(extension) && (text === null || extension !== '.txt' && extension !== '.csv') && /DRM|SCDSA\d|Document\s*Safer/i.test(b.toString('latin1', 0, 256))) throw say(DRM);
+  if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw say(DOCUMENT.test(extension) && b.length ? '파일이 깨졌거나 회사 문서 보안(DRM)이 걸려 있어서 못 읽어. 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.' : '이 파일 형식은 읽을 수 없어. PDF나 글로 저장해서 다시 넣어 줘.');
+  if (/^\.(?:x?html?|svg|docx?|xlsx?)$/.test(extension)) return only(extension === '.svg' ? Array.from(text.matchAll(/<(?:text|title|desc)\b[^>]*>([\s\S]*?)<\/(?:text|title|desc)>/g), ([, t]) => decodeEntities(t.replace(/<[^>]*>/g, ' ')).trim()).join('\n') : htmlToText(text)); // 사내 시스템이 내려 주는 "엑셀"은 속이 HTML일 때가 많다
+  if (extension === '.ipynb') { try { return only(JSON.parse(text).cells.map((c) => [c.source].flat().join('')).join('\n\n')); } catch { /* 그대로 글로 읽는다 */ } }
+  return only(text);
 }
 
-// 전체 시트에서 텍스트 바이트를 합산해 공유 문자열에 의한 확장을 제한한다.
-function sheetsText(names, read, shared) {
-  const sheets = [];
-  let size = 0;
-  for (const [name] of names) {
-    const chunks = [];
-    for (const chunk of sheetChunks(read(name), shared)) {
-      size += Buffer.byteLength(chunk);
-      if (size > zipLimit) throw new Error('시트 본문이 압축 해제 한도를 넘어.');
-      chunks.push(chunk);
-    }
-    sheets.push(chunks.join('').replace(/\n$/, ''));
-  }
-  return sheets.join('\n\n');
-}
-
-// Office 문서에서 본문에 해당하는 경로만 열고 번호 순서로 이어 붙인다.
-function officeText(buffer, extension) {
-  const { entries, dataEnd } = zipEntries(buffer);
-  const read = (name) => zipText(buffer, entries.get(name), dataEnd);
-  if (extension === '.docx') {
-    if (!entries.has('word/document.xml')) throw new Error('문서 본문을 찾을 수 없어.');
-    return paragraphText(read('word/document.xml'), 'w');
-  }
-  const matcher = extension === '.xlsx' ? /^xl\/worksheets\/sheet(\d+)\.xml$/ : /^ppt\/slides\/slide(\d+)\.xml$/;
-  const names = [...entries.keys()].map((name) => matcher.exec(name)).filter(Boolean)
-    .sort((a, b) => Number(a[1]) - Number(b[1]));
-  if (!names.length) throw new Error('문서 본문을 찾을 수 없어.');
-  if (extension === '.xlsx') {
-    const shared = Array.from(read('xl/sharedStrings.xml').matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g),
-      ([, item]) => stringRuns(item));
-    return sheetsText(names, read, shared);
-  }
-  return names.map(([name]) => paragraphText(read(name), 'a')).join('\n\n');
-}
-
-// 지원 형식을 구분하고 파일 대신 추출한 본문과 메타데이터만 넘긴다.
+// 파일 대신 뽑은 글과 정보만 넘긴다. looks가 있으면 그림을 마저 읽어야 끝난다.
 function extractText(filePath, options = {}) {
-  const title = path.basename(filePath);
-  const extension = path.extname(title).toLowerCase();
-  const mail = mailExtensions(options.extensions).has(extension);
-  const kind = mail ? 'mail' : 'file';
-  if (!mail && !plainExtensions.has(extension) && !officeExtensions.has(extension)) {
-    return failure(title, kind, '이 파일 형식은 읽을 수 없어. 텍스트나 지원되는 문서로 다시 넣어 줘.');
-  }
+  const title = path.basename(filePath); const mail = mailExtensions(options.extensions); const kind = mail.has(path.extname(title).toLowerCase()) ? 'mail' : 'file';
   try {
-    const buffer = readFile(filePath, options);
-    if (!buffer) return failure(title, kind, '파일이 20MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
-    if (mail) {
-      const { subject, text, ...meta } = parseMail(buffer);
-      return { ok: true, title: subject || title, kind, text, meta, error: null };
-    }
-    let text = officeExtensions.has(extension) ? officeText(buffer, extension) : decodeBytes(buffer);
-    if (extension === '.html') text = htmlToText(text);
-    return { ok: true, title, kind, text, meta: {}, error: null };
-  } catch {
-    return failure(title, kind, '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.');
+    const buffer = readFile(filePath, options); if (!buffer) return failure(title, kind, '파일이 100MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
+    const r = readAny(buffer, title, { mail, deep: !options.root, depth: 0 });
+    return { ok: true, title: r.title || title, kind: r.kind || kind, text: r.text.slice(0, MOST_READ), meta: r.meta || {}, error: null, ...(r.looks.length ? { looks: r.looks } : {}) };
+  } catch (e) {
+    return failure(title, kind, e?.say || '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.');
   }
 }
 
-module.exports = { extractText, mailExtensions };
+module.exports = { extractText, mailExtensions, readAny, isPicture, PICTURE };

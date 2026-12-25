@@ -132,9 +132,22 @@ memory.list / search / get / remove
 
 ## 3. 자료 넣기 `ingest/`
 
-- `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error}`. 지원: txt md csv tsv log json xml html, 메일(eml 및 설정한 확장자), docx/xlsx/pptx(내장 zlib로 ZIP을 풀어 본문만). 그 외는 `ok:false`와 친근한 안내 문구. 20MB 초과 거절. UTF-8이 깨지면 EUC-KR로 재시도.
-- `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 첨부는 개수만 남기고 이름과 내용은 저장하지 않음.
-- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`. sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 큰 파일과 글은 `worker.js`에서 거르므로 Promise로 답합니다. **늘 `await`합니다.** 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
+- `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error, looks?}`. 확장자보다 안에 든 것을 먼저 봅니다. 100MB까지. 못 먹는 것은 무엇을 하면 되는지 알려 줍니다(암호·문서 보안(DRM)은 풀지 않습니다). `looks`가 있으면 글자가 그림 속에 있다는 뜻이고, 마저 읽는 일은 `feed.js`가 `eyes.js`에 맡깁니다.
+
+  | 먹는 것 | 읽는 부품 |
+  |---|---|
+  | 워드·엑셀·파워포인트(docx xlsx pptx와 매크로 든 것, 엑셀 이진 문서 xlsb), 한글 hwpx, 비지오 vsdx, 오픈오피스 odt ods odp, 전자책 epub | `zip.js`, `office.js`, `xlsb.js` |
+  | 옛 문서 doc xls ppt, 한글 hwp, 아웃룩 메일 msg | `cfb.js`(그릇), `oldOffice.js`, `hwp.js`, `msg.js` |
+  | PDF(글자는 자리에 맞게, 그림뿐인 쪽은 `looks`로) | `pdf.js`, `pdfText.js` |
+  | 메일 eml과 설정한 확장자, mht, 서식 있는 글 rtf | `mime.js`, `rtf.js` |
+  | 그림 png jpg gif bmp webp tiff heic avif emf wmf, 스캔 PDF | `eyes.js`, `eyes.ps1` |
+  | 압축 zip, gz, tar, tar.gz(속의 파일을 50개까지, 사적인 것은 그것만 뺌) | `text.js`, `zip.js`, `tar.js` |
+  | 글로 된 파일이면 확장자와 상관없이(txt csv json xml html svg ipynb 로그 코드 설정) | `text.js` |
+
+- `eyes.js`: `createEyes({look}) -> {read({looks, title, options, signal}), sample, close}`. 순서가 방어선입니다. ① 이 PC의 Windows 글자 인식으로 읽기 ② 사적인 서류면 끝 ③ 개인정보가 보이는 줄을 까맣게 칠하기 ④ 이미지 모델에 보이기 ⑤ 글로 잇기. 글자를 못 읽거나 그림이 기울어 가릴 자리가 확실하지 않으면 ④를 하지 않습니다. 그림은 메모리에서만 다룹니다. 파일 하나에 20쪽, 이미지 모델에는 8장까지.
+- 이미지 모델은 `../llm/vision.js`가 고르고 부릅니다(`docs/INTEGRATIONS.md`의 "이미지 모델"). `../sight.js`가 둘을 잇습니다.
+- `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 사람이 직접 먹인 메일이면 첨부 문서의 글도 읽어 본문 뒤에 잇습니다. 메일 폴더를 훑을 때는 첨부를 열지 않습니다. 첨부는 개수만 남기고 이름과 원본은 저장하지 않음.
+- `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`, `addPicture({bytes,title})`(붙여넣은 캡처). sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 큰 파일과 글은 `worker.js`에서 거르므로 Promise로 답합니다. **늘 `await`합니다.** 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
 
 ## 4. 연결 `connectors/`
 
@@ -360,12 +373,13 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 ```js
 { user:{id, name, nickname}, persona:{speech:'banmal'|'jondaemal'}, 
   engine:{kind:'opencode'|'api'},
-  opencode:{path, model:'제공자/모델', allowedProviders:[], transport:'auto'|'server'|'cli', maxCallsPerMinute:0, timeoutSec:180},
+  opencode:{path, model:'제공자/모델', allowedProviders:[], imageModel:'', transport:'auto'|'server'|'cli', maxCallsPerMinute:0, timeoutSec:180},
   llm:{baseUrl, model, temperature, maxTokens, timeoutSec, maxContextChars, toolMode:'auto'|'native'|'text'},
   pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', dress:'auto', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
   shortcut:{enabled:true, quick:'Control+Alt+M'}, care:{enabled:true}, packs:{enabled:['ce']},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3, habits:true},
   capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
+  pictures:{show:true},                    // 그림을 이미지 모델에도 보여 줄지. 꺼도 글자는 이 PC에서 읽음
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
   ledger:{store:'folder'|'api', everyMin:3, collect:true, auto:[]},   // 저장하는 곳, 맞추는 간격, 담을 거리 찾기, 묻지 않고 담을 과제

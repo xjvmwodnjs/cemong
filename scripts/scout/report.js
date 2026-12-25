@@ -4,6 +4,8 @@ const { WAYS } = require('../align/fields');
 
 const SECTION = { confluence: '위키', jira: '이슈', exchange: '메일', llm: '사내 LLM API', mattermost: '메신저' };
 const WAY = { confluence: 'Confluence', jira: 'Jira' };
+const SEES = /(?:^|[-_./:])(?:vlm?|vision|visual|omni|multi-?modal|internvl|pixtral|llava)(?=$|[-_./:\d])|qwen[\d.]*-?vl|glm-?[\d.]+v(?=$|[-_./:])|-vl-/i;
+const NOT_CHAT = /embed|rerank|diffusion|flux|sdxl|image-?gen|whisper|\btts\b|\bstt\b|asr|guard|moderation/i;
 const kindOf = (section) => Object.keys(SECTION).find((k) => SECTION[k] === section) || '';
 const has = (r, kind) => r.kinds.find((k) => k.kind === kind);
 const sectionOf = (r) => SECTION[r.kinds.find((k) => SECTION[k.kind])?.kind] || '';
@@ -18,7 +20,12 @@ function fieldsOf(r, { docFile = '', as = '' } = {}) {
   const out = {};
   if (llm) {
     out.주소 = r.origin + llm.path.replace(/\/models$/, '');
-    if (llm.models?.length === 1) [out.모델] = llm.models;
+    // 이름으로 짐작한다. 글 모델이나 그림 모델이 하나로 좁혀질 때만 적고, 나머지는 사람이 고른다.
+    const chat = (llm.models || []).filter((m) => !NOT_CHAT.test(m));
+    const eyes = chat.filter((m) => SEES.test(m));
+    const texts = chat.filter((m) => !SEES.test(m));
+    if (texts.length === 1) [out.모델] = texts; else if (chat.length === 1) [out.모델] = chat;
+    if (eyes.length === 1) [out['이미지 모델']] = eyes;
   } else if (product) {
     out.방식 = WAYS.find((w) => w === WAY[product]);
     out.주소 = r.origin + (has(r, product).base || '');

@@ -12,7 +12,7 @@ const lineLimits = {
   'app/main/diagnose.js': 502,
   'app/main/install.js': 557,
   'app/main/integrations/index.js': 486,
-  'specs/connections.schema.json': 480, // 만든 파일이라 나눌 수 없다
+  'specs/connections.schema.json': 500, // 만든 파일이라 나눌 수 없다
   'app/main/team/knowledge.js': 440,
   'app/main/team/store.js': 428,
   'app/renderer/settings/settings-connections.js': 641,

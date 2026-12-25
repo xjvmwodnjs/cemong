@@ -140,6 +140,9 @@
 .attach-chip.is-loading { background: var(--cream); border-color: var(--cream-border); }
 .attach-chip.is-error { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
 .attach-chip-title { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 못 읽은 까닭과 고치는 법은 끝까지 보여야 한다. */
+.attach-chip.is-error { border-radius: 14px; }
+.attach-chip.is-error .attach-chip-title { max-width: none; white-space: normal; overflow-wrap: anywhere; }
 
 .attach-chip-remove {
   display: inline-flex;

@@ -56,11 +56,12 @@
         },
         "opencode": {
           "description": "OpenCode 실행 및 모델 설정.",
-          "default": {"path": "", "model": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
+          "default": {"path": "", "model": "", "imageModel": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
           "type": "object",
           "properties": {
             "path": {"description": "직접 지정할 실행 파일 경로로, 빈 값이면 자동으로 찾습니다.", "default": "", "type": "string"},
             "model": {"description": "제공자/모델 형식으로 고른 모델.", "default": "", "type": "string"},
+            "imageModel": {"description": "그림을 보여 줄 모델(제공자/모델). 비우면 대화 모델이 그림도 보는지 시험 그림으로 한 번 확인해 정합니다.", "default": "", "type": "string"},
             "allowedProviders": {"description": "OpenCode가 사용할 수 있는 모델 제공자 목록.", "default": [], "type": "array", "items": {"type": "string"}},
             "transport": {"description": "자동 선택, 전용 서버 또는 명령줄.", "default": "auto", "type": "string", "enum": ["auto", "server", "cli"]},
             "maxCallsPerMinute": {"description": "분당 AI 호출 상한으로, 0은 이 제한을 끕니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 600}},
@@ -194,6 +195,12 @@
             "chat": {"description": "메신저 대화를 자동으로 가져올지 정합니다. 팀 정책의 고정값으로만 켤 수 있습니다.", "default": false, "type": "boolean"}
           }
         },
+        "pictures": {
+          "description": "그림과 스캔 문서를 읽는 방법.",
+          "default": {"show": true},
+          "type": "object",
+          "properties": {"show": {"description": "그림 속 글자를 이 PC에서 읽은 뒤 사내 이미지 모델에게도 보여 줄지 정합니다. 개인정보가 보이는 줄은 가리고 보냅니다.", "default": true, "type": "boolean"}}
+        },
         "connections": {
           "description": "사내 연결의 사용 여부와 허용 주소.",
           "default": {"disabled": [], "enabledMine": [], "allowedHosts": []},
@@ -274,5 +281,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "cc2f3e10b346960726597bcce5c0850101243e504537e67ac372175560eaed2b", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "612373c259e0ba0d86fb44d02ddc21fa11d909f0cc015741d8b21964132d39a1", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

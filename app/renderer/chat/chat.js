@@ -208,7 +208,7 @@
     btnStop: btnStop, btnAttach: $('btnAttach'), fileInput: fileInput, dropOverlay: $('dropOverlay'),
     onSubmit: (val) => sendOrQueue(val, undefined, true),
     onInputChanged: syncComposerButtons,
-    onFeedFiles: (files) => attachCtrl.ingestFiles(files),
+    onFeedFiles: (files) => attachCtrl.ingestFiles(files), onPasteFiles: (files) => attachCtrl.pastePictures(files),
     onFeedText: (text, src, lbl) => attachCtrl.ingestText(text, src, lbl),
     onEscape: () => {
       if (helpCtrl.isOpen()) { helpCtrl.close(true); return true; }

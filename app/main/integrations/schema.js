@@ -5,9 +5,10 @@ const { createHash } = require('node:crypto');
 const { secureUrl, oauthConfig } = require('./oauthConfig');
 const { tokenConfig, tokenSlots } = require('./tokenConfig');
 const { webConfig, checkWebEntry } = require('./webConfig');
-const { llmConfig } = require('./llmConfig');
+const { llmConfig, imageConfig } = require('./llmConfig');
 const { normalizeDb } = require('./db');
-const PURPOSES = ['ledger', 'llm']; // 도구로 보이지 않는 연결: 과제 장부 저장소, 대화에 쓰는 사내 LLM API
+const PURPOSES = ['ledger', 'llm', 'vision']; // 도구로 보이지 않는 연결: 과제 장부 저장소, 대화에 쓰는 사내 LLM API, 그림을 보는 이미지 모델
+const AI = ['llm', 'vision'];
 const { validParameters } = require('./parameters');
 const { apiTools, validPath, overlapsTest, safeSegment, token } = require('./apiTools');
 
@@ -213,7 +214,7 @@ function normalize(raw, kind, source, at, imported) {
   };
   check(object(raw) && id, 'id', '영문, 숫자, 밑줄, 하이픈으로 이름을 넣어줘');
   check(raw.label === undefined || (typeof raw.label === 'string' && raw.label.trim()), 'label', '표시 이름을 확인해 줘');
-  check(raw.for === undefined || (PURPOSES.includes(raw.for) && kind === 'api'), 'for', '"ledger"나 "llm"만 쓸 수 있고, api 연결에만 적을 수 있어');
+  check(raw.for === undefined || (PURPOSES.includes(raw.for) && kind === 'api'), 'for', '"ledger", "llm", "vision"만 쓸 수 있고, api 연결에만 적을 수 있어');
   const e = { id, label: raw.label?.trim() || id, kind, source, auth: authConfig(raw.auth, check, kind), ...(raw.for ? { purpose: raw.for } : {}) };
   if (raw.timeoutSec !== undefined) {
     check(typeof raw.timeoutSec === 'number' && Number.isFinite(raw.timeoutSec) && raw.timeoutSec >= 1 && raw.timeoutSec <= 300,
@@ -237,12 +238,14 @@ function normalize(raw, kind, source, at, imported) {
     e.headers = h.headers;
     e.secretSpecs = h.secretSpecs;
     importedSecrets = h.importedSecrets;
-    if (e.purpose === 'llm') {
+    if (AI.includes(e.purpose)) {
       check(e.auth.type !== 'web', 'auth.type', '대화에 쓰는 API에는 웹 로그인을 쓸 수 없어');
       check(raw.tools === undefined || (Array.isArray(raw.tools) && !raw.tools.length), 'tools', '대화에 쓰는 API에는 도구를 넣지 않아. 다른 기능은 연결을 따로 만들어줘');
       e.chat = llmConfig(raw, check, { validPath });
+      const image = imageConfig(raw, check, { validPath }, e.chat);
+      if (image) e.image = image;
     }
-    e.tools = e.purpose === 'llm' ? [] : canonicalTools(apiTools(raw.tools, check, { identifier, risks }));
+    e.tools = AI.includes(e.purpose) ? [] : canonicalTools(apiTools(raw.tools, check, { identifier, risks }));
     if (e.purpose === 'ledger') {
       const missing = LEDGER_TOOLS.filter((name) => !e.tools.some((t) => t.name === name && t.risk !== 'off'));
       check(!missing.length, 'tools', '과제 장부 저장소에는 도구가 더 필요해: ' + missing.join(', '));

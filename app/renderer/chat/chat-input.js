@@ -88,6 +88,8 @@
 
     chatInput.addEventListener('paste', (e) => {
       const pasted = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      // 엑셀 칸은 글과 그림이 함께 온다. 글이 있으면 글이 먼저다.
+      if (!pasted && e.clipboardData && e.clipboardData.files.length) { e.preventDefault(); opts.onPasteFiles(e.clipboardData.files); return; }
       const lineCount = pasted ? pasted.split(/\r?\n/).length : 0;
       if (pasted && (pasted.length >= LONG_PASTE_CHARS || lineCount >= LONG_PASTE_LINES)) {
         pendingPasteText = pasted;

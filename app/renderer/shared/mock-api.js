@@ -301,6 +301,7 @@
         emit('data:changed', { kind: 'feed' });
         return { ok: true, item: clone(item) };
       },
+      addPicture: async () => root.cemong.feed.addFiles([{ name: '캡처한 그림' }]).then((r) => ({ ok: true, item: r.items[0] })),
       addFiles: async (fileList) => {
         const added = Array.from(fileList || []).map((f) => {
           const item = { id: 'feed-' + (seq++), title: f.name || '자료 파일', source: '끌어놓기', kind: 'file', text: '(미리보기) ' + (f.name || '파일') + ' 내용을 읽었어.', meta: { size: f.size || 0 }, createdAt: new Date().toISOString() };
@@ -316,8 +317,7 @@
         return { ok: true, items: clone(filtered.slice(0, limit || 50)) };
       },
       get: async (id) => {
-        const found = feeds.find((f) => f.id === id);
-        return found ? { ok: true, item: clone(found) } : { ok: false, error: '그 자료를 못 찾았어. 목록을 새로고침해 봐.' };
+        const found = feeds.find((f) => f.id === id); return found ? { ok: true, item: clone(found) } : { ok: false, error: '그 자료를 못 찾았어. 목록을 새로고침해 봐.' };
       },
       remove: async (id) => { feeds = feeds.filter((f) => f.id !== id); emit('data:changed', { kind: 'feed' }); return { ok: true }; }
     },
@@ -325,8 +325,7 @@
       list: async ({ status } = {}) => ({ ok: true, items: clone(status && status !== 'all' ? todos.filter((t) => t.status === status) : todos) }),
       add: async (todo) => {
         const item = { id: 'todo-' + (seq++), title: todo.title || '', note: todo.note || '', due: todo.due || null, customer: todo.customer || '', status: 'open', feedId: todo.feedId || null, createdAt: new Date().toISOString(), doneAt: null };
-        todos.unshift(item);
-        emit('data:changed', { kind: 'todo' });
+        todos.unshift(item); emit('data:changed', { kind: 'todo' });
         return { ok: true, item: clone(item) };
       },
       update: async (id, patch) => {
@@ -369,6 +368,7 @@
       pickFolder: async (purpose) => ({ ok: true, path: { allowedDir: 'C:\\work\\고객B_자료', mail: 'C:\\work\\메일함_보관', team: '\\\\share.example.internal\\ce-team' }[purpose] || 'C:\\work\\선택폴더' }),
       policy: async () => ({ ok: true, item: clone(policy) })
     },
+    sight: { status: async () => ({ ok: true, on: settings.pictures?.show !== false, model: 'corp/vision', label: '사내 LLM API', sure: true }), test: async () => ({ ok: true, message: 'corp/vision이(가) 시험 그림을 제대로 읽었어!' }) },
     fit: { status: async () => ({ ok: true, level: 'full', measured: Boolean(settings.opencode.model), running: false, text: settings.opencode.model ? '도구를 잘 다뤄서 모든 도구를 그대로 쓰게 해 뒀어.' : '' }), measure: async () => ({ ok: true }) },
     opencode: { inspect: async () => ({ ok: true, version: '2.3.2', path: '' }), models: async () => ({ ok: true, items: ['corp/glm-5.3', 'corp/glm-5.3-flash'] }), stats: async () => ({ ok: false }), pick: async () => ({ ok: false }), login: async () => ({ ok: true }), find: async () => ({ ok: true, version: '2.3.2', state: params.get('ai') || (settings.opencode.model ? 'ready' : 'choose'), error: '모델이 안 보여.', model: 'corp/glm-5.3', outside: false, fixed: false, others: [{ model: 'corp/glm-5.3-flash', outside: false }, { model: 'openai/gpt-x', outside: true }] }),
       connect: async (model) => { mergeDeep(settings, { opencode: { model: model, allowedProviders: [model.split('/')[0]] } }); return { ok: true, message: '연결됐어!' }; } },

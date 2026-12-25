@@ -8,6 +8,7 @@ const prefix = 'app/main/opencode/';
 const server = prefix + 'server.js';
 const mcp = prefix + 'mcpServer.js';
 const engine = prefix + 'engine.js';
+const models = prefix + 'models.js';
 const cli = prefix + 'cli.js';
 const locate = prefix + 'locate.js';
 const settings = prefix + 'settings.js';
@@ -31,7 +32,7 @@ function opencodeSpec() {
   if (!remove) throw new Error(cli + '의 세션 삭제 인자를 확인해 줘.');
   anchors(cli, ['child.stdin.end(text']);
   anchors(engine, ["cfg.transport === 'auto' && found.major >= 2", "cfg.transport === 'server' && found.major < 2"]);
-  const command = (word) => quoted(find(engine, new RegExp("runCommand\\([^,]+, \\[('" + word + "'[^\\n]*?)(?:\\],|\\], \\{)")));
+  const command = (word) => quoted(find(models, new RegExp("run\\([^,]+, \\[('" + word + "'[^\\n]*?)(?:\\],|\\], \\{)")));
   const launch = serve();
   const env = buildEnv({}, {}, {});
   env.OPENCODE_CONFIG_CONTENT = '<CE몽 설정 JSON>';
@@ -72,7 +73,8 @@ function opencodeSpec() {
       host: listen(mcp), port: Number(find(mcp, /\.listen\((\d+),/)), path: find(mcp, /url = .+?(\/mcp)\x60/),
       methods: captures(source(mcp), /msg\.method === '([^']+)'/g), source: mcp
     },
-    sources: [locate, engine, settings, cli, server, mcp]
+    pictures: { sentAs: 'prompt의 files[].uri(data:image/jpeg;base64,…)', via: 'server' },
+    sources: [locate, engine, models, settings, cli, server, mcp]
   };
 }
 
@@ -80,10 +82,11 @@ const networkRows = [
   ['renderer', '화면 세션은 로컬 리소스만 읽습니다.', {
     'app/main/main.js': ['const localOnly', 'session.defaultSession.webRequest.onBeforeRequest']
   }],
-  ['llm', '설정한 사내 AI API 출처나, 대화용으로 적은 사내 연결(for: "llm")의 대화 주소로 요청합니다.', {
+  ['llm', '설정한 사내 AI API 출처나, 대화용과 그림용으로 적은 사내 연결(for: "llm", "vision")의 주소로 요청합니다.', {
     'app/main/main.js': ['llmSession.webRequest.onBeforeRequest'],
     'app/main/netGuard.js': ['function isAllowed', "redirect: 'error'"],
     'app/main/llm/client.js': ['fetch(endpoint', 'link.send('],
+    'app/main/llm/vision.js': ['e.send('],
     'app/main/integrations/llmCall.js': ['fetchFor(e)(url', "redirect: 'error'"]
   }],
   ['rest', '켜진 사내 REST 연결로 요청하며 연결의 출처와 경로를 확인합니다.', {

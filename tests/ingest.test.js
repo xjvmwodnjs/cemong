@@ -39,17 +39,17 @@ test('세 가지 Office 형식에서 본문과 표 데이터를 추출한다', (
     'ppt/slides/slide2.xml': '<a:p><a:r><a:t>첫 장</a:t></a:r><a:br/><a:r><a:t>다음 줄</a:t></a:r></a:p>',
     'ppt/notesSlides/notesSlide2.xml': '<a:p><a:t>발표자 메모</a:t></a:p>',
   }));
-  assert.equal(extractText(doc).text, '본문 & 제목\t다음\n문단');
+  assert.equal(extractText(doc).text, '본문 & 제목\t다음\n문단\n\n[메모]\n댓글');
   assert.equal(extractText(sheet).text, '공유문자\t직접\n\n2');
-  assert.equal(extractText(slides).text, '첫 장\n다음 줄\n\n다음 장');
+  assert.equal(extractText(slides).text, '[1쪽]\n첫 장\n다음 줄\n\n[2쪽]\n다음 장');
 });
 
 test('손상된 ZIP과 크기 및 항목 수 제한을 처리한다', (t) => {
   const write = files(t);
   const entry = { 'word/document.xml': '<w:p><w:t>본문</w:t></w:p>' };
   const tooLarge = write('large.txt', '');
-  fs.truncateSync(tooLarge, 20 * 1024 * 1024 + 1);
-  assert.match(extractText(tooLarge).error, /20MB/);
+  fs.truncateSync(tooLarge, 100 * 1024 * 1024 + 1);
+  assert.match(extractText(tooLarge).error, /100MB/);
   assert.equal(extractText(write('broken.docx', 'bad zip')).ok, false);
   assert.equal(extractText(write('bomb.docx', zip(entry, { sizeOverride: 100 * 1024 * 1024 + 1 }))).ok, false);
   assert.equal(extractText(write('growth.docx', zip(entry, { sizeOverride: 1 }))).ok, false);

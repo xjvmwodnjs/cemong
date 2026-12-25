@@ -55,9 +55,11 @@
     "removed": ["PWD", "ELECTRON_RUN_AS_NODE", "OPENCODE_SERVER", "OPENCODE_PERMISSION", "OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD", "OPENCODE_SERVER_USERNAME"]
   },
   "toolServer": {"host": "127.0.0.1", "port": 0, "path": "/mcp", "methods": ["initialize", "ping", "tools/list", "tools/call"], "source": "app/main/opencode/mcpServer.js"},
+  "pictures": {"sentAs": "prompt의 files[].uri(data:image/jpeg;base64,…)", "via": "server"},
   "sources": [
     "app/main/opencode/locate.js",
     "app/main/opencode/engine.js",
+    "app/main/opencode/models.js",
     "app/main/opencode/settings.js",
     "app/main/opencode/cli.js",
     "app/main/opencode/server.js",

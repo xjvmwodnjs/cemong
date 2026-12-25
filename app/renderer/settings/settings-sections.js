@@ -208,13 +208,14 @@
           { value: 'cli', label: '명령줄', desc: '서버 방식이 안 될 때 쓰는 예비 방식이야.' }
         ]
       }),
+      f.textField(ctx, { path: 'opencode.imageModel', label: '그림을 보는 모델 (제공자/모델)', help: '회사의 이미지 모델이 따로 있으면 그 이름을 적어 줘. 비워 두면 지금 쓰는 AI가 그림도 보는지 스스로 확인해.' }),
       f.textField(ctx, {
         path: 'opencode.maxCallsPerMinute',
         label: '1분 최대 호출 횟수',
         type: 'number', min: 0, max: 600, step: 1,
         help: '0이면 제한 없어. 낮추면 사내 AI를 팀이 골고루 쓸 수 있어.'
       })));
-    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode로 이야기해. 보통은 아래 단추 하나면 끝나.', root.CEmongSettingsAi.buildEasyAi(ctx, true), byHand, advanced);
+    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode로 이야기해. 보통은 아래 단추 하나면 끝나.', root.CEmongSettingsAi.buildEasyAi(ctx, true), root.CEmongSettingsSight.buildSight(ctx), byHand, advanced);
   }
 
   // 3) 캐릭터 카드

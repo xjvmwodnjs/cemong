@@ -15,7 +15,7 @@ const SIZE = { S: '작음', M: '보통', L: '큼' };
 const HELP = ['작업 카드 도구', '  work.cmd list            카드 목록과 상태', '  work.cmd next            다음 카드를 골라 시작', '  work.cmd start F05       카드 하나를 시작(뼈대 파일이 생긴다)',
   '  work.cmd show F05        카드 내용 다시 보기', '  work.cmd check           다 됐는지 확인', '  work.cmd done            확인을 지난 카드를 끝냄', '  work.cmd undo [파일]     시작할 때로 되돌리기',
   '  work.cmd new "이름"      새 카드 초안 만들기', '  work.cmd people          사람이 알려줘야 하는 것 모아 보기(답을 적을 파일도 만든다)',
-  '  work.cmd try 도구 [이름=값 …]  사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기', '  work.cmd try llm         사내 LLM API로 정말 대화와 도구가 되는지 보기(AI를 네 번 부름)',
+  '  work.cmd try 도구 [이름=값 …]  사내 연결 도구를 한 번 불러 결과의 모양만 보기', '  work.cmd try sync:id     자동 수집이 자료를 제대로 만드는지 보기', '  work.cmd try llm         사내 LLM API로 정말 대화와 도구가 되는지 보기(AI를 네 번 부름)', '  work.cmd try image       이미지 모델이 정말 그림을 보는지 시험 그림으로 보기(AI를 한두 번 부름)',
   '  work.cmd specs           규격(specs)을 코드에서 다시 만들기(여러 사람의 카드를 합친 뒤)', '  work.cmd speed [구역]    기능마다 걸리는 시간 재기(--save를 붙이면 다음에 견줄 기준으로 남긴다)'];
 const kept = (r) => (r.kept ? `\n되돌리기 전 모습은 ${r.kept}에 남겨 뒀어. 사람이 만든 파일이 섞였으면 거기서 꺼내면 돼.` : '');
 const need = (text) => { say(text); process.exitCode = 1; };

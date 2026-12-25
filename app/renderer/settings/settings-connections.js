@@ -456,7 +456,7 @@
     } else {
       toolsEl = ui.el('p', {
         className: 'field-help',
-        text: item.purpose === 'llm' ? '대화에 쓰는 연결이라 도구는 없어. ' + (ctx.settings?.engine?.kind === 'api' ? '지금 이 연결로 대화해.' : '이걸로 대화하려면 사내 AI → 고급에서 "사내 API 직접"을 골라.')
+        text: item.purpose === 'vision' ? '그림을 보는 데 쓰는 연결이라 도구는 없어. 잘 되는지는 사내 AI의 "그림 시험"으로 볼 수 있어.' : item.purpose === 'llm' ? '대화에 쓰는 연결이라 도구는 없어. ' + (ctx.settings?.engine?.kind === 'api' ? '지금 이 연결로 대화해.' : '이걸로 대화하려면 사내 AI → 고급에서 "사내 API 직접"을 골라.')
           : login && !login.signedIn ? '회사 계정으로 로그인하면 도구 목록을 불러올 수 있어.'
           : '아직 도구 목록이 없어. 연결을 켜고 "연결 확인"을 눌러봐.'
       });
@@ -477,7 +477,7 @@
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
         ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
         ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
-        item.purpose ? ui.el('span', { className: 'badge badge-cream', text: item.purpose === 'llm' ? '대화용 AI' : '팀 보관함용' }) : null,
+        item.purpose ? ui.el('span', { className: 'badge badge-cream', text: { llm: '대화용 AI', vision: '그림 보는 AI' }[item.purpose] || '팀 보관함용' }) : null,
         loginBadge,
         ui.el('span', { className: 'switch' }, toggle)
       ),

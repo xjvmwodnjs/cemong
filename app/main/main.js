@@ -23,6 +23,7 @@ const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { createBrain } = require('./brain');
+const { createSight } = require('./sight');
 const { createEasy, openConsole } = require('./opencode/easy');
 const { openSafeStore } = require('./store/open');
 const { createVault } = require('./privacy/vault');
@@ -189,7 +190,8 @@ function start() {
     else if (e.type === 'final') say({ kind: 'reply', text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
   }
-  const rawFeeder = createFeeder({ store, bus, getConfig });
+  const sight = createSight({ getConfig, integrations: () => integrations, openCode: () => openCode, useOpenCode: brain.useOpenCode, blocked: () => DEMO || policyBroken(), kv: store.kv, say });
+  const rawFeeder = createFeeder({ store, bus, getConfig, eyes: sight.eyes });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
     void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); } }).catch(() => {});
@@ -254,7 +256,7 @@ function start() {
     config,
     engine: diagEngine,
     computer, log,
-    isEncryptionAvailable: checkSafeStorage, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status()
+    isEncryptionAvailable: checkSafeStorage, sight, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status()
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features, nudge: cozy.nudge });
@@ -294,7 +296,7 @@ function start() {
     fed(results) {
       const title = String(results[0].feed.title).slice(0, 30);
       const dup = results.length === 1 && results[0].duplicate;
-      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)),
+      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: [lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)), lines.unseen(results)].filter(Boolean).join(' '),
         actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
           ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] });
     },
@@ -326,7 +328,7 @@ function start() {
       bus.emit('data', { kind: 'all' });
       if (secretError) throw secretError;
     },
-    testLlm: brain.test, fit, easy
+    testLlm: brain.test, fit, easy, sight
   };
   bus.on('data', (p) => windows.send('data:changed', p));
   bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });
@@ -383,9 +385,9 @@ function start() {
     void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); cozy.close(); shortcuts.close(); agent.stop(); computer.stop();
-    scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close();
+    scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close(); sight.close();
   });
   app.on('quit', () => store.close());
-  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, llm: real, spec: TRY });
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, llm: real, sight, spec: TRY });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, ledger, canShare: packs.tools.has('team_share_issue') });
 }

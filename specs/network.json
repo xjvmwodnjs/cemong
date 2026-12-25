@@ -4,8 +4,8 @@
     {"id": "renderer", "description": "화면 세션은 로컬 리소스만 읽습니다.", "sources": ["app/main/main.js"]},
     {
       "id": "llm",
-      "description": "설정한 사내 AI API 출처나, 대화용으로 적은 사내 연결(for: \"llm\")의 대화 주소로 요청합니다.",
-      "sources": ["app/main/main.js", "app/main/netGuard.js", "app/main/llm/client.js", "app/main/integrations/llmCall.js"]
+      "description": "설정한 사내 AI API 출처나, 대화용과 그림용으로 적은 사내 연결(for: \"llm\", \"vision\")의 주소로 요청합니다.",
+      "sources": ["app/main/main.js", "app/main/netGuard.js", "app/main/llm/client.js", "app/main/llm/vision.js", "app/main/integrations/llmCall.js"]
     },
     {
       "id": "rest",

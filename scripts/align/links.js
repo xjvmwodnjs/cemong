@@ -176,6 +176,7 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
       onlyReads(r.entry, notes);
     }
     const out = { bucket, sync: null, more: [], ...splitWrite(r, section, writeOk, notes), notes };
+    for (const x of out.more) if (x.entry.for === 'vision') addHeaders(x.entry, v['고정 헤더']);
     for (const x of [out, ...out.more]) if (x.entry) normalize(x.entry, x.bucket, 'team', section.name, false);
     return out;
   };
@@ -189,7 +190,11 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
   if (section.llm) {
     if (!v.주소 || !v.모델) return { lack: v.주소 ? '모델' : '주소', notes };
     const { auth, lack } = authOf(v, {});
-    return done(lack ? { lack } : { entry: { id: section.id, label: section.label, for: 'llm', baseUrl: v.주소, model: v.모델, ...(v['대화 경로'] ? { chatPath: v['대화 경로'] } : {}), ...(v['1분 횟수'] ? { perMinute: v['1분 횟수'] } : {}), auth } });
+    const more = [];
+    const image = v['이미지 모델'] && { ...(v['그림 보내는 모양'] && v['그림 보내는 모양'] !== '자동' ? { imageStyle: v['그림 보내는 모양'] } : {}) };
+    const apart = image && v['이미지 모델 주소']; // 주소가 다르면 연결을 하나 더 만든다
+    if (apart) more.push({ bucket: 'api', entry: { id: 'vision', label: '사내 이미지 모델', for: 'vision', baseUrl: apart, model: v['이미지 모델'], ...image, ...(v['1분 횟수'] ? { perMinute: v['1분 횟수'] } : {}), auth: structuredClone(auth) } });
+    return done(lack ? { lack } : { more, entry: { id: section.id, label: section.label, for: 'llm', baseUrl: v.주소, model: v.모델, ...(v['대화 경로'] ? { chatPath: v['대화 경로'] } : {}), ...(v['1분 횟수'] ? { perMinute: v['1분 횟수'] } : {}), ...(image && !apart ? { imageModel: v['이미지 모델'], ...image } : {}), auth } });
   }
   const { id, label } = common(section, v);
   const way = v.방식 || (v['API 문서'] ? 'API' : /\/mcp$/i.test(v.주소 || '') ? 'MCP' : '');

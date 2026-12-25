@@ -28,6 +28,10 @@ function digest({ text, title, source, kind, meta = {} }, privacy = {}) {
 function work({ file, read, input, privacy }) {
   if (input) return digest(input, privacy);
   const result = extractText(file, read);
-  return result.ok ? digest({ ...result, text: result.text.trim(), source: file }, privacy) : { error: result.error };
+  if (!result.ok) return { error: result.error };
+  const found = { title: result.title, kind: result.kind, meta: result.meta, text: result.text.trim(), source: file };
+  // 그림을 마저 읽어야 하면 저장하지 않고 돌려준다. 사적인 자료는 그림을 보기 전에 거른다.
+  if (!result.looks) return digest(found, privacy);
+  return isPrivate(found) ? { private: true } : { looks: result.looks, raw: found };
 }
 module.exports = { work };

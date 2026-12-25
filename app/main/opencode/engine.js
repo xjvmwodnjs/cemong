@@ -16,6 +16,7 @@ const { createServerTransport, reapOrphan } = require('./server');
 const { createPacer } = require('./pacer');
 const { EngineError, classify, TEXT } = require('./errors');
 const { orAbort } = require('./abort');
+const { createModelTools } = require('./models');
 const { canonicalTools, hash } = require('../integrations/schema');
 
 const MAX_TOOL_CALLS = 16;
@@ -104,7 +105,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const tools = specs.map((s) => s.name);
     const model = checkModel(cfg);
     if (!model.ok) throw new EngineError(model.error, 'setup');
-    const next = hash([cfg.path, cfg.model, cfg.allowedProviders, cfg.transport, persona, specs]);
+    const next = hash([cfg.path, cfg.model, cfg.imageModel, cfg.allowedProviders, cfg.transport, persona, specs]);
     if (transport?.alive() && signature === next) return transport;
     if (transport?.alive() && active > 1) throw new EngineError('설정이 바뀌었어. 지금 하던 일이 끝나면 다시 해줘!', 'busy'); // 다른 답을 끊지 않는다
     starting = Promise.resolve().then(async () => {
@@ -208,7 +209,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     checkClosed();
     checkCool(); // 기다리는 사이 다른 요청이 한도에 걸렸을 수 있다
     if (!t.alive()) throw new EngineError('OpenCode와 연결이 끊겼어. 다시 한번 말해줘!', 'lost');
-    const { sessionId, text } = compose();
+    const { sessionId, text, ...picture } = compose(); // picture: 그림을 보여 줄 때만 { files, model }
     slot.active = Date.now();
     const quietMs = Math.round(getConfig().opencode.timeoutSec * 1000);
     const inner = new AbortController();
@@ -216,7 +217,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const watch = setInterval(() => { if (!slot.waiting && Date.now() - slot.active > quietMs) inner.abort(new EngineError('답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?', 'timeout')); }, 1000);
     try {
       return await t.prompt({
-        agent, sessionId, signal, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
+        agent, sessionId, signal, ...picture, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
         onEvent(e) {
           slot.active = Date.now();
           if (e.sessionId && slot.sessionId !== e.sessionId) { slot.sessionId = e.sessionId; saveState(); }
@@ -334,11 +335,11 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   }
 
   // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다. turn을 주면 도구 부르기를 그쪽이 받는다(모델 맞추기).
-  async function chat({ messages, signal, turn }) {
+  async function chat({ messages, signal, turn, files, model }) {
     const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
     if (turn) current = slot;
     const text = messages.map((m) => m.content).join('\n\n');
-    const reply = await ask({ agent: slot.agent, compose: () => ({ text }), controller: { signal: slot.ctx.signal }, slot })
+    const reply = await ask({ agent: slot.agent, compose: () => ({ text, ...(files ? { files, model } : {}) }), controller: { signal: slot.ctx.signal }, slot })
       .catch((e) => { if (e?.sessionId) stale.add(e.sessionId); throw e; }).finally(() => { if (current === slot) current = null; });
     stale.add(reply.sessionId);
     sweep();
@@ -346,7 +347,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   }
 
   return {
-    run, chat, inspect, prepare,
+    run, chat, inspect, prepare, ...createModelTools({ getConfig, inspect, run: runCommand, chat, ensure }),
     lastTiming: () => ({ ...timing }),
     stop() { const was = Boolean(running); running?.abort(new Error('stopped')); return was; },
     busy: () => Boolean(running),
@@ -359,20 +360,6 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       if (!stale.size && !readState().sessions?.length) return;
       retryPrepareAt = 0;
       if (transport?.alive()) await sweep(); else await prepare();
-    },
-    // 로그인된 모델 이름만 묻는다. AI를 부르지 않는다.
-    async models() {
-      const found = await inspect();
-      if (!found.ok) return found;
-      const { out } = await runCommand(found.exe, ['models', ...(found.major >= 2 ? ['--standalone'] : [])], { timeoutMs: 30000, quietMs: 400 });
-      const items = [...new Set(out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/\S+$/.test(l)))].slice(0, 500);
-      return items.length ? { ok: true, items } : { ok: false, error: '쓸 수 있는 모델이 안 보여. OpenCode에 로그인했는지 확인해 줘.' };
-    },
-    async test() {
-      try {
-        const r = await chat({ messages: [{ content: '연결 확인이야. "안녕"이라고만 답해줘.' }] });
-        return r.content ? { ok: true, message: `연결됐어! ${getConfig().opencode.model} (${transport.kind === 'server' ? '실시간' : '명령줄'} 방식)` } : { ok: false, error: '연결은 됐는데 빈 답이 왔어. 모델을 확인해 줘.' };
-      } catch (e) { return { ok: false, error: e.name === 'LlmError' ? e.message : TEXT.other }; }
     },
     stats: () => ({ ...pacer.stats(), via: transport?.kind || null }),
     serverPid: () => transport?.handle?.().pid || null,

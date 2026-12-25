@@ -170,7 +170,7 @@
       if (items.length === 0) {
         const msg = query
           ? '"' + query + '"에 맞는 자료가 없어. 다른 단어로 찾아볼래?'
-          : '아직 먹인 자료가 없어. 파일이나 긴 글을 끌어다 놔봐!';
+          : '아직 먹인 자료가 없어. 문서, 메일, PDF, 캡처한 그림, 긴 글을 끌어다 놔봐!';
         feedListEl.appendChild(ui.el('p', { className: 'sub-empty', text: msg }));
         return;
       }

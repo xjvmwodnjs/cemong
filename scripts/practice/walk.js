@@ -19,7 +19,7 @@ const today = () => new Date().toLocaleString('sv-SE').slice(0, 10);
 // 둘러보기로 알 수 없어 담당자에게 물어야 하는 것
 function answersOf(company) {
   return [
-    ['AI 운영 담당', '사내 LLM API', { 모델: company.model, '1분 횟수': '60', '이 AI로 대화하기': '예', 로그인: '토큰 발급', '토큰 주소': `${company.urls.sso}/token`, 권한: 'llm', '고정 헤더': 'X-System-Id: cemong, X-Request-Id: {uuid}' }],
+    ['AI 운영 담당', '사내 LLM API', { 모델: company.model, '이미지 모델': company.imageModel, '1분 횟수': '60', '이 AI로 대화하기': '예', 로그인: '토큰 발급', '토큰 주소': `${company.urls.sso}/token`, 권한: 'llm', '고정 헤더': 'X-System-Id: cemong, X-Request-Id: {uuid}' }],
     ['위키의 내 프로필', '위키', { 로그인: '키' }],
     ['이슈 시스템 담당', '이슈', { '앱 번호': company.app, 권한: 'issues', '쓸 기능': 'find_issues, get_issue' }],
     ['포털 담당', '포털', { '영문 이름': 'portal', 'API 문서': '포털.txt', '확인 경로': '/api/me' }],

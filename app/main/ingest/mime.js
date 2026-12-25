@@ -166,8 +166,8 @@ function readPart(entity, attachments, depth = 0) {
   const name = parameter(disposition.params, 'filename') || parameter(params, 'name');
   const encoding = headers['content-transfer-encoding']?.toLowerCase();
   if (name || disposition.type === 'attachment') {
-    attachments.push({ name: name || '첨부파일', size: transferBytes(body, encoding).length,
-      type: type || 'application/octet-stream' });
+    const file = { name: name || '첨부파일', size: transferBytes(body, encoding).length, type: type || 'application/octet-stream' };
+    attachments.push(Object.defineProperty(file, 'bytes', { value: () => transferBytes(body, encoding) })); // 읽을 때만 푼다. 정보로 저장되지 않는다
     return [];
   }
   if (type.startsWith('multipart/') && depth < 30) {

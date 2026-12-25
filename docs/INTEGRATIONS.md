@@ -244,6 +244,48 @@ OpenCode를 불러 쓸 수 없는 팀이 씁니다. OpenAI의 `chat/completions`
 - 도구 부르기를 받지 않는 서버면 글로 도구를 부르는 방식으로 스스로 바꿉니다.
 - 키를 넣거나 로그인한 뒤 앱을 끄고 `work.cmd try llm`을 하면 짧은 답, 도구 부르기, 도구 결과를 받고 이어 말하기, 멈추기가 되는지 봅니다. 이 API를 네 번 부릅니다. `landing.cmd --ai`도 같은 것을 봅니다.
 
+## 이미지 모델 — 그림을 보는 모델이 따로일 때
+
+그림 속 **글자**는 이미지 모델이 없어도 이 PC의 Windows 글자 인식으로 읽습니다. 이미지 모델을 연결하면 그래프의 경향, 사진 속 상태, 도식처럼 글자가 아닌 것도 읽습니다. 게이트웨이의 모양에 따라 넷 가운데 하나입니다.
+
+| 우리 회사는 | 맞춤표에 | `connections.json`에 |
+|---|---|---|
+| 게이트웨이 하나에 글 모델과 이미지 모델이 따로 | [연결 사내 LLM API] `이미지 모델`에 그 이름 | `for: "llm"` 연결에 `"imageModel": "이름"` |
+| 글 모델이 그림도 봄(멀티모달) | `이미지 모델`에 `모델`과 같은 이름 | `imageModel`에 `model`과 같은 이름 |
+| 이미지 모델의 주소까지 다름 | `이미지 모델 주소`도 적음 | `"for": "vision"` 연결을 하나 더. `model`에 이미지 모델 이름 |
+| 이미지 모델이 사내 OpenCode 안에 있음 | [사내 AI] `이미지 모델`에 `제공자/모델` | `policy.json`의 `defaults.opencode.imageModel` |
+
+- **대화는 OpenCode로 하고 그림만 게이트웨이로 보내도 됩니다.** [연결 사내 LLM API]를 채우고 "이 AI로 대화하기"는 비워 둡니다.
+- 아무것도 안 적으면 지금 대화하는 모델에 숫자가 적힌 시험 그림을 한 번 보여 보고, 맞게 읽을 때만 그 모델에 그림을 보냅니다. 그림을 못 보는 모델은 못 봤다고 하지 않고 지어내기 때문입니다.
+- 확인: 비밀 칸을 채운 뒤 설정 → 사내 AI의 **그림 시험**, 또는 앱을 끄고 `work.cmd try image`. 숫자와 도형이 든 시험 그림을 한 장 보내고, 숫자를 맞게 읽었는지까지 봅니다. `landing.cmd --ai`도 같은 것을 봅니다.
+
+**그림을 보내는 모양**은 서버마다 다릅니다. 안 적으면(`auto`) 아래를 차례로 보내 보고 되는 것을 기억합니다. 정해져 있으면 `imageStyle`(맞춤표의 "그림 보내는 모양")에 적습니다.
+
+| `imageStyle` | 모양 | 보내는 길 |
+|---|---|---|
+| `openai` | `{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,…"}}` | `chatPath` |
+| `openai-flat` | `{"type":"image_url","image_url":"data:image/jpeg;base64,…"}` | `chatPath` |
+| `anthropic` | `{"type":"image","source":{"type":"base64",…}}` | `/messages`(정했을 때) |
+| `ollama` | `"images": ["base64"]` | `/api/chat`(정했을 때) |
+
+넷 다 아니면 담당자에게 받은 **요청 예시(JSON)** 를 그대로 옮기고 자리만 바꿉니다. `{image}`는 base64, `{dataUrl}`은 앞머리(`data:image/jpeg;base64,`)가 붙은 것, `{prompt}`는 물음, `{model}`은 모델 이름입니다. 답이 든 자리는 `imageAnswer`에 점으로 이어 적습니다.
+
+```json
+{
+  "id": "llm", "label": "사내 LLM API", "for": "llm",
+  "baseUrl": "https://llm.example.internal/v1", "model": "글-모델",
+  "imageModel": "이미지-모델", "imagePath": "/vision/ask",
+  "imageBody": { "model": "{model}", "inputs": { "picture": "{image}", "question": "{prompt}" } },
+  "imageAnswer": "data.result.0.text",
+  "auth": { "type": "bearer" }
+}
+```
+
+- 보내는 그림은 긴 변 1568점의 JPEG이고 보통 0.1~0.6MB입니다. 게이트웨이의 요청 크기 제한이 1MB보다 커야 합니다(413이 오면 이것입니다).
+- 파일 하나에서 8장까지만 이미지 모델에 보냅니다. 1분 횟수(`perMinute`)도 함께 셉니다. 나머지 쪽은 글자만 읽습니다(20쪽까지).
+- 이름·연락처·번호가 보이는 줄은 까맣게 칠한 뒤 보내고, 급여 명세서 같은 사적인 서류는 보내지 않습니다. 이 PC에서 글자를 못 읽으면 가릴 곳을 모르므로 아예 보내지 않습니다(`docs/PRIVACY.md`).
+- 이미지 모델에 전혀 보내지 않으려면 `policy.json`의 `locked`에 `"pictures": { "show": false }`를 둡니다.
+
 ### 안 되는 것과 대안 (사내 전용 인증)
 
 아래는 CE몽 안에 만들지 않습니다.
@@ -444,8 +486,9 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | `secretHeaders` | API · 원격 MCP | 비밀 헤더 이름 배열(예: `["X-Tenant-Key"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
 | `env` | stdio MCP | 고정 일반 환경 변수 객체(예: `{ "LOG_LEVEL": "info" }`). 비밀처럼 보이는 이름은 평문 저장 금지(`"{secret}"` 또는 `secretEnv` 사용) |
 | `secretEnv` | stdio MCP | 비밀 환경 변수 이름 배열(예: `["API_TOKEN"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
-| `for` | API | 도구로 보이지 않는 연결의 쓰임. `"llm"`은 대화에 쓰는 사내 LLM API, `"ledger"`는 팀 보관함 저장소(`docs/SERVER.md`) |
-| `model`, `chatPath`, `perMinute`, `body` | API(`for: "llm"`) | 위의 "사내 LLM API" 절 |
+| `for` | API | 도구로 보이지 않는 연결의 쓰임. `"llm"`은 대화에 쓰는 사내 LLM API, `"vision"`은 주소가 따로인 이미지 모델, `"ledger"`는 팀 보관함 저장소(`docs/SERVER.md`) |
+| `model`, `chatPath`, `perMinute`, `body` | API(`for: "llm"`, `"vision"`) | 위의 "사내 LLM API" 절 |
+| `imageModel`, `imageStyle`, `imagePath`, `imageBody`, `imageAnswer` | API(`for: "llm"`, `"vision"`) | 그림을 보는 모델과 보내는 모양. 위의 "이미지 모델" 절. `"vision"`에서는 `imageModel`, `imagePath` 대신 `model`, `chatPath`를 씀 |
 | `timeoutSec` | 공통 | 요청 제한 시간(1~300초). 생략 시 연결 확인 15초, 도구 호출 60초, MCP 도구 목록 전체 30초 |
 | `test` | API | 연결 확인용 `GET` 경로(예: `"/health"`, `{인자}` 불가) |
 | `baseUrl` / `url` | API / 원격 MCP | 아이디·비밀번호·쿼리(`?`)·해시(`#`)가 없는 `http://` 또는 `https://` 주소 |
@@ -510,6 +553,7 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | "형식이 낯선 도구 N개를 건너뛰었어" | MCP 서버의 일부 도구 스키마가 규격(`object`)과 달라 건너뛴 안내입니다. 정상 도구는 그대로 쓸 수 있습니다 |
 | 연결 확인 실패 | 같은 카드의 **연결 확인**(마지막 확인 결과·시각 표시) → 안 되면 설정 → **진단** → **지금 점검** → **결과 복사** 해서 팀장에게 |
 | 도구가 안 보임 | `tools`에서 `off`로 두지 않았는지, 설정 → 볼 수 있는 것의 "사내 연결 도구"가 켜져 있는지 |
+| 그림에서 글자만 나오고 그래프 설명이 없음 | 설정 → 사내 AI의 **그림 시험**. 자료 끝의 "[읽지 못한 것]"에 까닭이 적혀 있음 |
 | 401/403 | 키 만료 또는 권한 없음. 비밀 칸에 새 키 저장 |
 | 시간 초과 | 응답이 느린 서버라면 `timeoutSec`을 늘리거나 사내 프록시·인증서 확인 |
 

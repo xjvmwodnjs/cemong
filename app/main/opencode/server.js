@@ -82,9 +82,10 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
       .then((res) => res.body?.cancel()).catch(() => {});
   }
 
-  async function prompt({ sessionId, agent, text, signal, onEvent }) {
+  // files: 그림을 보여 줄 때만. 그때는 그림을 보는 모델(other)로 세션을 만든다.
+  async function prompt({ sessionId, agent, text, files, model: other, signal, onEvent }) {
     signal?.throwIfAborted();
-    const m = parseModel(model);
+    const m = parseModel(other || model);
     let id = sessionId;
     if (!id) {
       const made = api('POST', '/api/session', { agent, title: 'CE몽', model: { providerID: m.providerID, id: m.modelID }, location: { directory: cwd } });
@@ -123,7 +124,7 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
     try {
       if (signal?.aborted) { answer.catch(() => {}); throw signal.reason; }
       // 보내기와 답 기다리기를 함께 지켜봐야 어느 쪽이 먼저 실패해도 놓치지 않는다.
-      sent = api('POST', `/api/session/${id}/prompt`, { text });
+      sent = api('POST', `/api/session/${id}/prompt`, { text, ...(files ? { files } : {}) });
       await Promise.all([sent, answer]);
       return { sessionId: id, text: step || last, finish };
     } catch (e) { if (e && typeof e === 'object') e.sessionId = id; throw e; } finally {
@@ -144,6 +145,7 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
     alive: () => ready && child?.exitCode === null,
     handle: () => ({ pid: child?.pid, url, password }),
     remove,
+    models: async () => (await api('GET', `/api/model?${new URLSearchParams({ 'location[directory]': cwd })}`)).data || [], // 이름과 할 수 있는 일만 온다. AI를 부르지 않는다
     async close() { ready = false; stream.abort(); kill(child); }
   };
 }

@@ -7,7 +7,8 @@ const sqlFile = 'app/main/integrations/dbSql.js';
 const toolFile = 'app/main/integrations/apiTools.js';
 const rx = (name, from = file) => find(from, new RegExp('const ' + name + ' = /(.+)/[a-z]*;'));
 const { TOKEN_SENDS, TOKEN_TTL } = require('../app/main/integrations/tokenConfig');
-const { LLM_OURS, LLM_PER_MINUTE } = require('../app/main/integrations/llmConfig');
+const { LLM_OURS, LLM_PER_MINUTE, IMAGE_STYLES } = require('../app/main/integrations/llmConfig');
+const IMAGE = ['imageModel', 'imageStyle', 'imagePath', 'imageBody', 'imageAnswer'];
 const risk = { enum: find(file, /const risks = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1)) };
 const text = { type: 'string' };
 const nonblank = { ...text, pattern: '\\S' };
@@ -146,12 +147,16 @@ function connectionsSchema() {
         test: { ...text, format: 'cemong-test-path' }, tools: array(ref('apiTool')),
         model: { ...text, pattern: '^\\S.{0,199}$' }, chatPath: { ...text, format: 'cemong-test-path', default: '/chat/completions' },
         perMinute: { type: 'integer', minimum: LLM_PER_MINUTE[0], maximum: LLM_PER_MINUTE[1] },
-        body: { type: 'object', propertyNames: { not: { enum: LLM_OURS } } }
+        body: { type: 'object', propertyNames: { not: { enum: LLM_OURS } } },
+        imageModel: { ...text, pattern: '^\\S.{0,199}$' }, imagePath: { ...text, format: 'cemong-test-path' }, imageStyle: { enum: IMAGE_STYLES, default: 'auto' },
+        imageBody: { type: 'object' }, imageAnswer: { ...text, pattern: '^[\\w-]+(?:\\.[\\w-]+){0,9}$' }
       }, ['id', 'baseUrl'], {
         ...absent('env', 'secretEnv'), ...secureWhenLogin('baseUrl'),
         allOf: [
-          { if: { required: ['for'], properties: { for: { const: 'llm' } } }, then: { required: ['model'], properties: { tools: { maxItems: 0 } } }, else: { required: ['tools'], ...absent('model', 'chatPath', 'perMinute', 'body') } },
-          { if: { required: ['auth'], properties: { auth: { properties: { type: { const: 'web' } } } } }, then: { required: ['test'], properties: { auth: true, for: { not: { const: 'llm' } } } } }
+          { if: { required: ['for'], properties: { for: { enum: ['llm', 'vision'] } } }, then: { required: ['model'], properties: { tools: { maxItems: 0 } } }, else: { required: ['tools'], ...absent('model', 'chatPath', 'perMinute', 'body', ...IMAGE) } },
+          { if: { required: ['for'], properties: { for: { const: 'vision' } } }, then: absent('imageModel', 'imagePath') },
+          { if: { not: { required: ['imageModel'] }, required: ['for'], properties: { for: { const: 'llm' } } }, then: absent(...IMAGE.slice(1)) },
+          { if: { required: ['auth'], properties: { auth: { properties: { type: { const: 'web' } } } } }, then: { required: ['test'], properties: { auth: true, for: { not: { enum: ['llm', 'vision'] } } } } }
         ]
       }),
       db,

@@ -136,6 +136,10 @@
         },
         login: async () => (api && api.opencode && api.opencode.login ? api.opencode.login() : { ok: false, error: '이 실행에서는 창을 열 수 없어.' })
       },
+      sight: {
+        status: async () => (api && api.sight ? api.sight.status() : { ok: false }),
+        test: async () => (api && api.sight ? api.sight.test() : { ok: false, error: '이 실행에서는 시험할 수 없어.' })
+      },
       fit: {
         status: async () => (api && api.fit ? api.fit.status() : { ok: false }),
         measure: async () => (api && api.fit ? api.fit.measure() : { ok: false, error: '이 실행에서는 잴 수 없어.' })

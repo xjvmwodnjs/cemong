@@ -133,6 +133,23 @@
       if (opts.onFeedsChanged) opts.onFeedsChanged();
     }
 
+    // 화면을 캡처해 붙여넣은 그림. 파일로 남기지 않고 글자와 내용만 읽는다.
+    async function pastePictures(files) {
+      for (const file of Array.from(files).slice(0, MAX_ATTACH_FEEDS)) await ingestPicture(file);
+    }
+    async function ingestPicture(file) {
+      if (!/^image\//.test(file.type) || !api.feed.addPicture) { await ingestFiles([file]); return; }
+      const loadKey = 'load-' + (seq++);
+      attached.push({ key: loadKey, title: '캡처한 그림', status: 'loading' });
+      renderTray();
+      const res = await api.feed.addPicture(file, await file.arrayBuffer());
+      attached = attached.filter((x) => x.key !== loadKey);
+      if (res && res.onDisk) { await ingestFiles([file]); return; } // 탐색기에서 복사한 그림 파일
+      if (res && res.ok && res.item) attachReadyItems([res.item]);
+      else { attached.push({ key: 'err-' + (seq++), title: '캡처한 그림', status: 'error', error: (res && res.error) || '그림을 못 읽었어' }); renderTray(); }
+      if (opts.onFeedsChanged) opts.onFeedsChanged();
+    }
+
     // 긴 글 붙여넣기나 끌어온 글을 자료로 먹여 칩으로 붙인다.
     async function ingestText(text, source, label) {
       if (!text || !api || !api.feed) return false;
@@ -198,6 +215,7 @@
       attachReadyItems: attachReadyItems,
       takeReadyFeeds: takeReadyFeeds,
       ingestFiles: ingestFiles,
+      pastePictures: pastePictures,
       ingestText: ingestText,
       enqueue: enqueue,
       takeQueued: takeQueued,

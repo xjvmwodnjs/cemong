@@ -35,6 +35,8 @@ function createLines({ getConfig, now = () => new Date(), random = Math.random }
     feed: () => pickReaction('feed'),
     // 개인정보를 뺐으면 몇 곳인지 말해 준다. 원문과 다르다는 것을 모르면 헷갈린다.
     removed: (n = 0) => (n ? `개인정보 ${n}곳은 빼고 담았어${isPolite(getConfig()) ? '요' : ''}.` : ''),
+    // 이미지 모델이 막혔으면 말해 준다. 그래프나 사진 내용이 빠진 까닭을 모르면 헷갈린다. 자세한 까닭은 자료 끝에 적혀 있다.
+    unseen: (results = []) => (results.some((r) => r.looked?.modelError) ? `이미지 모델이 답을 안 줘서 그림은 글자만 읽었어${isPolite(getConfig()) ? '요' : ''}.` : ''),
     // 스스로 가져온 것. 사용자가 준 것이 아니므로 "읽었어"가 아니라 "왔어"라고 말한다.
     arrived: (feeds) => {
       const kinds = new Set(feeds.map((f) => f.kind));

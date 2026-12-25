@@ -99,15 +99,22 @@ async function qualityGate({ check }) {
   });
 }
 
+// 그림을 보는 모델. 없어도 되는 것이라 없으면 건너뛴다.
+async function imageGate({ options, add }) {
+  for (const item of await (options.askLlm || askLlm)(ROOT, 'image')) add(item.status === 'warn' ? { ...item, ...skip(`${item.detail}. 그림 속 글자는 이 PC에서 읽어요`) } : item);
+}
+
 async function openCodeGate({ landing, options, add }) {
   const { engine, opencode } = landing.config.get();
   if (engine.kind !== 'opencode') {
     add({ id: 'opencode', label: '사내 OpenCode', ...skip('사내 LLM API로 대화하는 설정이라 건너뜀') });
     if (options.ai) for (const item of await (options.askLlm || askLlm)(ROOT)) add({ ...item, label: `사내 LLM API: ${item.label}` }); // 로그인과 키는 앱만 열 수 있어 앱이 부른다
+    if (options.ai) await imageGate({ options, add });
     return;
   }
   const r = await runConformance({ opencode, fake: options.gates.includes('opencode'), real: options.ai, onItem: add });
   options.facts = r.facts;
+  if (options.ai) await imageGate({ options, add });
 }
 
 // 순서가 곧 착륙 순서다. 앞이 막히면 뒤도 대개 막힌다.

@@ -330,7 +330,7 @@
         "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
         "label": {"type": "string", "pattern": "\\S"},
         "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-        "for": {"enum": ["ledger", "llm"]},
+        "for": {"enum": ["ledger", "llm", "vision"]},
         "headers": {"$ref": "#/$defs/headers"},
         "secretHeaders": {"$ref": "#/$defs/secretHeaders"},
         "baseUrl": {"type": "string", "format": "cemong-http-address"},
@@ -340,7 +340,12 @@
         "model": {"type": "string", "pattern": "^\\S.{0,199}$"},
         "chatPath": {"type": "string", "format": "cemong-test-path", "default": "/chat/completions"},
         "perMinute": {"type": "integer", "minimum": 1, "maximum": 600},
-        "body": {"type": "object", "propertyNames": {"not": {"enum": ["model", "messages", "stream", "tools", "tool_choice"]}}}
+        "body": {"type": "object", "propertyNames": {"not": {"enum": ["model", "messages", "stream", "tools", "tool_choice"]}}},
+        "imageModel": {"type": "string", "pattern": "^\\S.{0,199}$"},
+        "imagePath": {"type": "string", "format": "cemong-test-path"},
+        "imageStyle": {"enum": ["auto", "openai", "openai-flat", "anthropic", "ollama"], "default": "auto"},
+        "imageBody": {"type": "object"},
+        "imageAnswer": {"type": "string", "pattern": "^[\\w-]+(?:\\.[\\w-]+){0,9}$"}
       },
       "required": ["id", "baseUrl"],
       "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]},
@@ -348,13 +353,33 @@
       "then": {"properties": {"baseUrl": {"type": "string", "format": "cemong-https-or-loopback"}}},
       "allOf": [
         {
-          "if": {"required": ["for"], "properties": {"for": {"const": "llm"}}},
+          "if": {"required": ["for"], "properties": {"for": {"enum": ["llm", "vision"]}}},
           "then": {"required": ["model"], "properties": {"tools": {"maxItems": 0}}},
-          "else": {"required": ["tools"], "not": {"anyOf": [{"required": ["model"]}, {"required": ["chatPath"]}, {"required": ["perMinute"]}, {"required": ["body"]}]}}
+          "else": {
+            "required": ["tools"],
+            "not": {
+              "anyOf": [
+                {"required": ["model"]},
+                {"required": ["chatPath"]},
+                {"required": ["perMinute"]},
+                {"required": ["body"]},
+                {"required": ["imageModel"]},
+                {"required": ["imageStyle"]},
+                {"required": ["imagePath"]},
+                {"required": ["imageBody"]},
+                {"required": ["imageAnswer"]}
+              ]
+            }
+          }
+        },
+        {"if": {"required": ["for"], "properties": {"for": {"const": "vision"}}}, "then": {"not": {"anyOf": [{"required": ["imageModel"]}, {"required": ["imagePath"]}]}}},
+        {
+          "if": {"not": {"required": ["imageModel"]}, "required": ["for"], "properties": {"for": {"const": "llm"}}},
+          "then": {"not": {"anyOf": [{"required": ["imageStyle"]}, {"required": ["imagePath"]}, {"required": ["imageBody"]}, {"required": ["imageAnswer"]}]}}
         },
         {
           "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"const": "web"}}}}},
-          "then": {"required": ["test"], "properties": {"auth": true, "for": {"not": {"const": "llm"}}}}
+          "then": {"required": ["test"], "properties": {"auth": true, "for": {"not": {"enum": ["llm", "vision"]}}}}
         }
       ]
     },
@@ -444,14 +469,14 @@
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "8d1949f29e940772d64ec2cd20fd64fa359f227490bbf3db01dcd45afb55fa62",
+    "app/main/integrations/schema.js": "f811631f8760b3057d033d5a396f6ad3570b6314c5ed1abe99d76b6fc82cba96",
     "app/main/integrations/apiTools.js": "755654d9bbaa7b6318287b29c3bdbac7a68d0bb6382d3c29d1f242ee45acb7cd",
     "app/main/integrations/db.js": "7a04375b15b9e1e691554cf2417f4250bee869b704b5843d0ddb2ed4404c3627",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
     "app/main/integrations/oauthConfig.js": "0b256560097727cd5923183f940a97edc13d455d1ed7a7f09e24c70473f27037",
     "app/main/integrations/tokenConfig.js": "1f06ea7abe459129e8b2e4cf29d48c9c19024102a467bc8ab4cf15eef2c070db",
     "app/main/integrations/webConfig.js": "422b98fdc9faecf345003e58f81f84b3efc50fb3027df5365e4cf1faedd670d8",
-    "app/main/integrations/llmConfig.js": "a0f2bac2b8d8f5f0c973adc13e4701dc741f7d31d454b793fd91cb5c25e21cd0",
+    "app/main/integrations/llmConfig.js": "241135bd885fc96c497880423bcfa420ca4bcab02a7691a9daa41ffc51aff20b",
     "app/main/sync/rules.js": "a723be365d1a71b9ff91a10872518b5954750902134625715674a5e00112a245"
   }
 }

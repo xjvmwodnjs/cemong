@@ -3,15 +3,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const { work } = require('./digest');
+const { weave } = require('./eyes');
+const { isPicture } = require('./text');
 const { choose } = require('../features/speak');
 
 const PRIVATE = '업무가 아닌 사적인 자료 같아서 담지 않았어. 급여·인사·건강·가족 일은 저장하지 않아.|업무가 아닌 사적인 자료 같아서 담지 않았어요. 급여·인사·건강·가족 일은 저장하지 않아요.';
 const STOPPED = '파일 읽기를 멈췄어. 필요하면 다시 읽어 줘.';
-// 이보다 크면 따로 돌린다. 그 자리에서 하면 화면이 50ms 넘게 멈추는 크기다. 문서(zip)는 풀면 열 배쯤 커진다.
+const NO_EYES = '그림에서 읽을 글자를 못 찾았어. 사내 이미지 모델을 연결하면 그림 내용도 볼 수 있어.|그림에서 읽을 글자를 못 찾았어요. 사내 이미지 모델을 연결하면 그림 내용도 볼 수 있어요.';
+// 이보다 크면 따로 돌린다. 그 자리에서 하면 화면이 50ms 넘게 멈추는 크기다. 글자만 든 파일이 아니면 풀 때 몇 배로 커진다.
 const BIG = 160 * 1024;
 const BIG_ZIP = 32 * 1024;
 const BIG_TEXT = 150000;
-const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx|xlsx|pptx)$/i.test(file) ? BIG_ZIP : BIG); } catch { return false; } };
+const MOST_PICTURE = 30 * 1024 * 1024;
+const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx|epub|zip|t?gz|xlsb|rtf|msg)$/i.test(file) ? BIG_ZIP : BIG); } catch { return false; } };
 
 // 따로 돌리는 동안에도 캐릭터와 창은 움직인다. 시작조차 못 하면 여기서 바로 한다.
 function aside(job, signal) {
@@ -30,7 +34,8 @@ function aside(job, signal) {
 }
 
 // 파일과 붙여넣기 모두 같은 길로 저장한다. 자료를 넣는 문은 여기 하나다(tests/rules.test.js가 지킨다).
-function createFeeder({ store, bus, getConfig }) {
+// eyes: 그림을 읽는 눈(eyes.js). 없으면 그림은 건너뛰고 글만 담는다.
+function createFeeder({ store, bus, getConfig, eyes }) {
   function keep(made) {
     if (made.error) return { ok: false, error: made.error };
     if (made.private) { store.privacy?.refuse(); return { ok: false, private: true, error: choose(getConfig?.() || {}, PRIVATE) }; }
@@ -43,8 +48,24 @@ function createFeeder({ store, bus, getConfig }) {
   }
   const run = (job, big, signal) => {
     const full = { ...job, privacy: store.privacy?.options() || {} };
-    return big ? aside(full, signal).then(keep) : keep(work(full));
+    const next = (made) => (made.looks ? look(made, signal) : keep(made));
+    return big ? aside(full, signal).then(next) : next(work(full));
   };
+  // 글자가 그림 속에 있는 자료. 그림을 읽어 글로 이은 뒤 똑같은 문을 지난다. 그림 자체는 담지 않는다.
+  async function look({ looks, raw }, signal) {
+    const words = (pair) => choose(getConfig?.() || {}, pair);
+    const own = raw.text.replace(/\u0001\d+\u0001|\[\d+쪽\]|\[읽지 못한 것\][\s\S]*$/g, '').trim(); // 그림 말고 글로 읽은 것
+    let seen;
+    try { seen = eyes ? await eyes.read({ looks, more: Boolean(own), title: raw.title, options: store.privacy?.options() || {}, signal }) : { parts: [], notes: ['그림은 읽지 않음'] }; } catch (e) {
+      if (signal?.aborted || e.name === 'AbortError') return { ok: false, error: STOPPED };
+      seen = { parts: [], notes: ['그림은 읽지 못함'] };
+    }
+    if (seen.private) return keep({ private: true });
+    const text = weave(raw.text, seen).trim();
+    if (!seen.parts.some((p) => p.text || p.about) && !own) return { ok: false, error: seen.error || words(seen.notes.some((n) => n.startsWith('사적인')) ? PRIVATE : NO_EYES) };
+    const saved = await run({ input: { ...raw, text } }, text.length > BIG_TEXT, signal);
+    return saved.ok ? { ...saved, looked: { read: seen.parts.length, shown: seen.shown || 0, ...(seen.modelError ? { modelError: seen.modelError } : {}) } } : saved;
+  }
 
   // 붙여넣은 본문이 없으면 빈 자료를 저장하지 않는다. 아주 큰 글만 약속(Promise)으로 답한다. 부르는 쪽은 늘 await한다.
   function addText({ text, title, source = '', kind = 'text', meta } = {}) {
@@ -55,6 +76,13 @@ function createFeeder({ store, bus, getConfig }) {
     return run({ input: { text: own, title: title || own.slice(0, 60), source, kind, meta } }, own.length > BIG_TEXT);
   }
 
+  // 캡처해서 붙여넣은 그림처럼 파일이 아닌 그림. 저장하지 않고 읽기만 한다.
+  function addPicture({ bytes, title }, { signal } = {}) {
+    const b = Buffer.from(bytes || []);
+    if (!isPicture(b) || b.length > MOST_PICTURE) return { ok: false, error: '그림이 아니거나 너무 커서 못 읽어. PNG나 JPG 파일로 넣어 줘.' };
+    return look({ looks: [{ kind: 'picture', name: title, bytes: b }], raw: { title, kind: 'file', meta: {}, text: '', source: title } }, signal);
+  }
+
   // 메일 연결에서 파일을 읽을 때는 선택한 폴더와 확인한 파일 정보를 함께 넘긴다.
   function addFile(filePath, { signal, expected, ...options } = {}) {
     if (signal?.aborted) return { ok: false, error: STOPPED };
@@ -62,7 +90,7 @@ function createFeeder({ store, bus, getConfig }) {
     return run({ file: filePath, read: { extensions: getConfig?.()?.mail?.extensions, ...options, expected: same } }, isBig(filePath), signal);
   }
 
-  return { addText, addFile };
+  return { addText, addFile, addPicture };
 }
 
 module.exports = { createFeeder };

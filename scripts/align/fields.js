@@ -28,6 +28,7 @@ const OWN_ID = field('영문 이름', 'id', '직접 더한 연결에만 적어�
 const SECTIONS = [
   { name: '사내 AI', who: 'AI 운영 담당', fields: [
     field('모델', 'model', '앱 설정에서 "모델 불러오기"를 누르면 나오는 이름 그대로(제공자/모델)', { q: '개인 PC의 사내 OpenCode에서 업무 도우미가 써도 되는 모델 이름은 무엇인가요? (제공자/모델)' }),
+    field('이미지 모델', 'model', '그림을 보는 모델이 따로 있고 그것도 OpenCode에 있을 때만. 비워 두면 위의 모델이 그림도 보는지 스스로 확인해요', { optional: true, q: '사내 OpenCode에서 그림을 보는 모델이 따로 있나요? (제공자/모델)' }),
     field('1분 횟수', ['int', 1, 600], '한 사람이 1분에 AI를 부를 수 있는 횟수', { q: '한 사람이 1분에 부를 수 있는 횟수는 몇 번인가요?' }),
     field('모델 맞춤', ['choice', ['자동', '그대로', '간단히', '글로']], '비워 두면 각자 연결할 때 저절로 재요. 한 사람이 앱의 설정 → AI 연결에서 본 결과를 적어 두면 다른 사람은 재지 않아요', { optional: true }),
     field('OpenCode 위치', 'file', '비워 두면 자동으로 찾아요. 못 찾을 때만 opencode.exe의 전체 위치', { optional: true })
@@ -66,7 +67,10 @@ const SECTIONS = [
   connect('사내 LLM API', 'llm', '사내 LLM API', '', {
     who: 'AI 운영 담당', llm: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '토큰 주소', '앱 번호', '권한', '로그인 서버', '돌아올 주소'],
     extra: [
-      field('모델', 'plain', '이 API의 모델 이름'),
+      field('모델', 'plain', '이 API의 모델 이름(글을 다루는 모델)'),
+      field('이미지 모델', 'plain', '그림을 보는 모델의 이름. 위의 모델이 그림도 보면(멀티모달) 같은 이름을 적어요. 비워 둬도 그림 속 글자는 이 PC에서 읽어요'),
+      field('이미지 모델 주소', 'url', '이미지 모델의 주소가 위와 다를 때만. 로그인 방법은 같다고 보고, 키는 앱에서 따로 넣어요'),
+      field('그림 보내는 모양', ['choice', ['자동', 'openai', 'openai-flat', 'anthropic', 'ollama']], '비워 두면 스스로 찾아요. 어느 것도 안 되면 docs/INTEGRATIONS.md의 "이미지 모델"을 봐요'),
       field('대화 경로', 'path', '주소 뒤에 붙는 길이 /chat/completions가 아닐 때만'),
       field('1분 횟수', ['int', 1, 600], '한 사람이 1분에 부를 수 있는 횟수. 팀이 함께 나눠 쓰면 사람 수로 나눈 값'),
       field('이 AI로 대화하기', 'yesno', '"예"면 OpenCode 대신 이 API로 대화해요. 비워 두면 OpenCode를 쓰고 이것은 예비로 둬요')

@@ -48,6 +48,6 @@ async function startCompany({ auto = false, ports = 'fixed', perMinute, ttlSec }
   parts.issues = createIssues({ url: urls.issues, sso });
   parts.portal = createPortal({ url: urls.portal, sso });
   const { service, app } = parts.sso;
-  return { urls, seen, parts, close, app, model: parts.llm.model, secrets: { llmId: service.id, llmSecret: service.secret, mailKey: parts.mail.key, wikiKey: parts.wiki.key } };
+  return { urls, seen, parts, close, app, model: parts.llm.model, imageModel: parts.llm.imageModel, secrets: { llmId: service.id, llmSecret: service.secret, mailKey: parts.mail.key, wikiKey: parts.wiki.key } };
 }
 module.exports = { startCompany, NAMES };

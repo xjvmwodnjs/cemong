@@ -23,8 +23,8 @@ function start(root, { cdpPort, auto, ...more }) {
 }
 
 // 앱을 껐다가 창 없이 다시 켜서 사내 LLM API를 점검한다(work.cmd try llm, landing.cmd --ai가 하는 일). 비밀값이 남아 있는지도 여기서 드러난다.
-async function tryAi(root, step) {
-  const { child, output } = start(root, { auto: true, args: ['--try'], more: { CEMONG_TRY: Buffer.from('{"name":"llm","args":{"raw":true}}').toString('base64url') } });
+async function tryAi(root, step, name = 'llm') {
+  const { child, output } = start(root, { auto: true, args: ['--try'], more: { CEMONG_TRY: Buffer.from(JSON.stringify({ name, args: { raw: true } })).toString('base64url') } });
   const done = await Promise.race([once(child, 'close').then(() => true), delay(60000, false, { ref: false })]);
   if (!done) await quitApp(child);
   for (const i of readLlm(output())) step(`사내 LLM API 점검: ${i.label}`, i.status !== 'fail', i.detail);
@@ -88,5 +88,6 @@ async function tryApp(root, company, step) {
     step('"이슈 ISS-1에 의견 달아줘"', /add_comment/.test(write.card || '') && !company.parts.issues.comments.length, write.card ? '승인 카드가 떴고, 거절하니 아무것도 바뀌지 않았어요' : '승인 카드가 뜨지 않았어요');
   } finally { await quitApp(child); }
   await tryAi(root, step);
+  await tryAi(root, step, 'image');
 }
 module.exports = { start, tryApp };

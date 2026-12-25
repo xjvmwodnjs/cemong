@@ -112,6 +112,13 @@ function registerIpc(d) {
     if (good.length) actions.fed(good); else { bus.emit('feed_leave'); if (errors[0]) say({ event: 'task_failed', text: errors[0], ttlMs: 8000 }); }
     return { ok: good.length > 0, items: good.map((r) => r.feed), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
   });
+  // 캡처해서 붙여넣은 그림. 파일로 남기지 않고 글자만 읽는다.
+  on('feed:addPicture', async (p) => {
+    const r = await feeder.addPicture({ bytes: p.bytes, title: `캡처한 그림 ${new Date().toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` });
+    if (!r.ok) return r;
+    actions.fed([r]);
+    return { ok: true, item: r.feed, duplicate: r.duplicate, looked: r.looked };
+  });
   on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50), brief: true }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
   on('feed:remove', (id) => { const { undo: back } = undo.during(() => store.feeds.remove(id)); ledger.forgetFeed(id); changed('feed'); return { ok: true, undo: back }; });
@@ -232,6 +239,8 @@ function registerIpc(d) {
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());
   on('fit:status', () => ({ ok: true, ...actions.fit.status() })); // 모델에 맞춘 정도(agent/fit.js)
+  on('sight:status', async () => ({ ok: true, ...await actions.sight.status() })); // 그림을 보는 모델(sight.js)
+  on('sight:test', () => actions.sight.test());
   on('fit:measure', () => actions.fit.measure());
   // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });

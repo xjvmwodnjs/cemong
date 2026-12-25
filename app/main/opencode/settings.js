@@ -23,12 +23,15 @@ const only = (action, name) => [{ action, resource: '*', effect: 'deny' }, ...(n
 const POLICIES = [...only('mcp.use', 'cemong'), ...only('skill.use'), ...only('websearch.use')]; // 사용자의 다른 MCP를 덩달아 켜지 않는다
 const OFF = ['config.instruction', 'config.reference', 'config.skill', 'skill', 'tool.*', 'config.worktree', 'warming', 'goal', 'plan', 'btw'].map((id) => `-opencode.${id}`);
 
-function buildInlineConfig({ model, allowedProviders, persona, mcp, tools = [], maxSteps = 8, major = 2 }) {
+function buildInlineConfig({ model, imageModel = '', allowedProviders, persona, mcp, tools = [], maxSteps = 8, major = 2 }) {
   const { providerID } = parseModel(model);
+  const eye = parseModel(imageModel);
   return {
     share: 'disabled', autoupdate: false, snapshot: false, model, small_model: model,
     ...(major >= 2 ? { plugins: OFF, policies: POLICIES, compaction: { background: false } } : {}),
-    enabled_providers: allowedProviders.filter((p) => p === providerID),
+    enabled_providers: allowedProviders.filter((p) => p === providerID || p === eye?.providerID),
+    // 사내 모델은 그림을 볼 수 있다는 표시가 빠져 있을 때가 많다. 그러면 OpenCode가 그림을 빼고 보내므로, 사람이 정한 이미지 모델에는 표시를 붙인다.
+    ...(eye ? { provider: { [eye.providerID]: { models: { [eye.modelID]: { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } } } } } : {}),
     // 명령 실행, 파일 수정, 웹 접속 같은 OpenCode 기본 도구는 전부 끈다. CE몽 도구만 승인 장치를 지나 실행된다.
     agent: {
       [AGENT]: { mode: 'primary', description: 'CE몽', model, prompt: persona, steps: tools.includes('screen_do') ? maxSteps * 3 : maxSteps, permission: { '*': 'deny', skill: 'deny', ...Object.fromEntries(tools.map((name) => [`cemong_${name}`, 'allow'])) } },

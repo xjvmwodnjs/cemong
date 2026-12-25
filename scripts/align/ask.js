@@ -23,6 +23,7 @@ function questions(sheet) {
       if (s.database) { if (!own.서버 && !own.파일) add(s.who, 'DB의 종류와 서버, 데이터베이스 이름, 로그인 방식은 무엇인가요?'); continue; }
       if (s.llm) {
         if (!own.주소) add(s.who, '주소와 모델 이름, 1분에 부를 수 있는 횟수(한 사람 기준인지, 모두 합친 것인지)는 무엇인가요?');
+        if (!own['이미지 모델']) add(s.who, '그림을 보는 모델이 따로 있나요, 아니면 같은 모델이 그림도 보나요? 모델 이름과, 그림을 보내는 요청 예시(JSON) 하나를 알려 주세요.');
         if (!own.로그인) add(s.who, '로그인은 어떻게 하나요? (Windows 로그인 / 발급받은 키와 헤더 이름 / 토큰을 받아 쓰면 토큰 주소와 scope). 늘 함께 보내야 하는 헤더가 있나요?');
         continue;
       }
