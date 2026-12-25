@@ -19,8 +19,10 @@ function createOverlay({ BrowserWindow, screen }) {
   let loaded;
   let timer;
   let generation = 0;
+  let holding = false;
 
   function hide() {
+    holding = false;
     generation += 1;
     clearTimeout(timer);
     if (window && !window.isDestroyed()) window.hide();
@@ -48,9 +50,9 @@ function createOverlay({ BrowserWindow, screen }) {
   async function show(options) {
     const guide = options ? place(options) : null;
     if (!guide || !validGuide(guide)) return failed;
-    hide();
-    const id = generation;
     const { box, text, ms, hold, bounds } = guide;
+    if (hold && holding && window && !window.isDestroyed()) generation += 1; else hide(); // 테두리의 글만 바뀔 때는 껐다 켜지 않는다. 깜빡인다
+    const id = generation;
     try {
       if (!window || window.isDestroyed()) {
         const current = new BrowserWindow({
@@ -79,6 +81,7 @@ function createOverlay({ BrowserWindow, screen }) {
       if (shown !== true) return failed;
       current.showInactive();
       if (!current.isVisible()) { hide(); return failed; }
+      holding = hold === true;
       if (!hold) { timer = setTimeout(hide, ms); timer.unref(); }
       return { ok: true, verified: true };
     } catch {

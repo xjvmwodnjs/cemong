@@ -44,6 +44,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
+  let quick = null;     // AI 없이 화면에서 바로 하는 일을 멈추는 손잡이
   // 기능 버튼이 대신 적은 말에는 메일 제목처럼 남이 쓴 글이 섞일 수 있다. 직접 친 말과 구분해, 뒤이은 저장은 한 번 확인받는다.
   const written = new Set();
   function fromButton(text) { written.add(String(text).trim()); if (written.size > 20) written.delete(written.values().next().value); }
@@ -53,7 +54,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     await preparing;
   }
   function busy() { return Boolean(running) || direct.busy() || openCode.busy(); }
-  function stop() { const stopped = direct.stop(); return openCode.stop() || stopped; }
+  function stop() { const stopped = direct.stop() || Boolean(quick); quick?.abort(new Error('stopped')); return openCode.stop() || stopped; }
   function launch(given) {
     // 친 말 속의 개인정보는 여기서 번호표로 바꾼다. 뒤로는 저장도 AI도 번호표만 본다. 화면에 보일 때만 되돌린다(main.js의 chatEvent).
     const typed = String(given.text || '').trim();
@@ -69,11 +70,15 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     const done = (async () => {
       if (yielding) await yielding;
       const { feedIds, clip } = params;
-      const isInstant = !clip && !params.unattended && instant.match(params.text, feedIds);
-      const result = isInstant
-        ? await instant.run({ text: params.text, session: params.session, send: params.send, feedIds })
-        : await (useOpenCode() && !isMock() ? openCode : direct).run(params);
-      return result;
+      const plan = !clip && !params.unattended && !params.screen ? instant.match(params.text, feedIds) : null;
+      // 남이 쓴 글이 섞였을 수 있는 말로는 화면을 바로 만지지 않는다.
+      const isInstant = plan && !(params.outside && /^screen/.test(plan.kind));
+      let result = null;
+      if (isInstant) {
+        quick = new AbortController();
+        try { result = await instant.run({ text: params.text, session: params.session, send: params.send, feedIds, signal: quick.signal, restore: vault.restore }); } finally { quick = null; }
+      }
+      return result || (useOpenCode() && !isMock() ? openCode : direct).run(params);
     })().catch(() => {
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';
       params.send?.({ type: 'error', message: error });

@@ -35,12 +35,13 @@ function Enter-Window {
 
 function Invoke-TaskCommand($c) {
   switch ($c.op) {
-    'list' { return @{ code = 'ok'; windows = @(foreach ($w in [CemongDesktop]::Windows()) { if (Test-WorkWindow $w $c.selfPid) { $i = Get-WindowInfo $w; $i.floating = [CemongDesktop]::Floating($w); $i } }) } }
+    'list' { return @{ code = 'ok'; windows = @(foreach ($w in [CemongDesktop]::Windows()) { if (Test-WorkWindow $w $c.selfPid ([bool]$c.small)) { $i = Get-WindowInfo $w; $i.small = [CemongDesktop]::IsIconic($w); $i.floating = [CemongDesktop]::Floating($w); $i } }) } }
     'bind' { if ([CemongTask]::Bind([IntPtr]::new([long]$c.handle), [bool]$c.browser)) { return @{ code = 'ok' } }; return @{ code = 'gone' } }
   }
   if (![CemongTask]::Alive()) { return @{ code = 'gone' } }
   switch ($c.op) {
     'look' { return [CemongTask]::Look() }
+    'show' { return @{ code = (Enter-Window) } }
     'item' { return @{ code = 'ok'; item = [CemongTask]::Fresh($c.id); around = $(if ($c.around) { [CemongTask]::Around($c.id) } else { '' }) } }
     'focused' { $item = [CemongTask]::Focused(); return @{ code = 'ok'; item = $item; around = $(if ($item) { [CemongTask]::Around(0) } else { '' }) } }
     'act' { return @{ code = [CemongTask]::Act($c.id, $c.how) } }

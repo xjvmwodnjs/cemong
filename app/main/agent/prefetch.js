@@ -1,5 +1,6 @@
 'use strict';
 
+const { openScreen } = require('../computer/direct');
 const { run: readFeed } = require('./tools/feed').find((tool) => tool.name === 'feed_read');
 const recentReference = /방금\s*(?:먹인|준|넣은|들어온)|아까\s*(?:먹인|준|넣은)|(?:^|\s)(?:이\s*자료|첨부(?:한|된)?\s*자료|첨부(?:파일|를|는|가|의)?)(?=$|[\s,.?!]|[를는가의])/;
 const MAX_FEEDS = 10;
@@ -87,7 +88,7 @@ async function clipBlock(clip, budget) {
   return clip.length > room ? `${used}\n(뒤는 길어서 잘렸음)` : used;
 }
 
-async function prefetch({ store, config, text, feedIds, clip = '' }) {
+async function gather({ store, config, text, feedIds, clip = '' }) {
   const feeds = store.feeds;
   let budget = Math.min(24000, Math.floor(config.llm.maxContextChars * 0.4));
   const pasted = await clipBlock(clip, budget);
@@ -104,6 +105,13 @@ async function prefetch({ store, config, text, feedIds, clip = '' }) {
     budget -= block.length + 2;
   }
   return { context: blocks.join('\n\n'), pasted: '', sources };
+}
+
+// 자료와 함께, 말에 나온 창도 미리 읽어 싣는다(computer/direct.js).
+async function prefetch(p) {
+  const [got, seen] = await Promise.all([gather(p), openScreen({ ctx: p.ctx, config: p.config, computer: p.ctx?.computer, text: p.text })]);
+  const join = (a) => [a, seen].filter(Boolean).join('\n\n');
+  return seen ? { ...got, context: join(got.context), pasted: join(got.pasted) } : got;
 }
 
 module.exports = { prefetch };

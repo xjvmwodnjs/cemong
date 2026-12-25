@@ -11,7 +11,8 @@ function deepFreeze(o) {
   return o;
 }
 
-function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
+// offer: 카드에서 "앞으로는 묻지 않기"를 고를 수 있는 일. onOffer가 설정을 바꾸고 그대로 됐으면 true를 돌려준다.
+function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => false, canOffer = () => false }) {
   const waiting = new Map();
   const known = createKnown();
   const sessionAllowed = new Set(); // "이번 대화 동안" 허용한 것: session|tool
@@ -20,7 +21,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
     const w = waiting.get(id);
     if (!w) return false;
     if (decision === 'session' && !w.allowSession) decision = 'deny'; // 화면이 잘못 보내도 위험한 일은 통째로 허용되지 않는다
-    if (!['once', 'session', 'deny'].includes(decision)) decision = 'deny';
+    if (decision === 'always') { decision = w.card.offer && onOffer(w.card.offer) === true ? 'always' : 'once'; }
+    if (!['once', 'session', 'always', 'deny'].includes(decision)) decision = 'deny';
     waiting.delete(id);
     clearTimeout(w.timer);
     w.signal?.removeEventListener('abort', w.onAbort);
@@ -44,6 +46,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
       // 사람이 본 대상(창, 폴더, 저장 위치)을 여기 묶어 둔다. run은 이것과 다르면 멈춰야 한다.
       ctx.approved = deepFreeze(view.bind ?? null);
       if (ctx.signal?.aborted) return false;
+      // 채팅으로 시킨 창 맡기. 이 말이 정말 사용자의 것인지는 도구의 preview가 computer/direct.js로 확인했다. 창을 맡는 일에만 있다.
+      if (view.granted === true && tool.name === 'screen_start' && !ctx.unattended) return true;
       // 조회만 하는 사내 연결은, 넘기는 값이 사용자의 말이나 그 서버가 준 글에서 온 것이면 묻지 않는다(목록 → 본문처럼 당연한 흐름).
       // 가려 둔 이름·연락처를 되돌려 보내는 조회는, 남이 쓴 글을 읽은 뒤라면 늘 묻는다.
       if (tool.risk === 'read' && tool.source && !(ctx.tainted && ctx.opened) && known.covers(ctx.session, tool, args)) return true;
@@ -54,7 +58,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000 }) {
         // 자리를 비운 사이 열린 채로 남지 않게, 답이 없으면 안 하는 쪽으로 닫는다.
         waiting.set(id, { resolve, allowSession, sessionKey, signal: ctx.signal, onAbort, timer: setTimeout(onAbort, timeoutMs) });
         ctx.signal?.addEventListener('abort', onAbort, { once: true });
-        const card = { type: 'approval', id, risk: tool.risk, title: view.title, body: view.body, confirmLabel: view.confirmLabel || '이대로 해줘', allowSession };
+        const card = { type: 'approval', id, risk: tool.risk, title: view.title, body: view.body, confirmLabel: view.confirmLabel || '이대로 해줘', allowSession, ...(view.offer && canOffer(view.offer) ? { offer: view.offer } : {}) };
         waiting.get(id).card = card;
         bus.emit('approval_waiting', { id, title: view.title });
         send(card);

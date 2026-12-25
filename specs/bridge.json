@@ -98,6 +98,7 @@
     {"name": "window.cemong.quick.close", "channel": "quick:close", "handler": true},
     {"name": "window.cemong.quick.open", "channel": "quick:open", "handler": true},
     {"name": "window.cemong.quick.resize", "channel": "quick:resize", "handler": true},
+    {"name": "window.cemong.screen.front", "channel": "screen:front", "handler": true},
     {"name": "window.cemong.settings.get", "channel": "settings:get", "handler": true},
     {"name": "window.cemong.settings.pickFolder", "channel": "settings:pickFolder", "handler": true},
     {"name": "window.cemong.settings.policy", "channel": "settings:policy", "handler": true},

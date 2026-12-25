@@ -5,6 +5,7 @@ const { prefetch } = require('./prefetch');
 const { buildSystemPrompt } = require('../llm/persona');
 
 const MAX_STEPS = 10;
+const MAX_SCREEN_STEPS = 24; // 화면 일은 보고, 하고, 다시 보기를 되풀이한다
 const MAX_CALLS_PER_STEP = 4;
 const RESULT_LIMIT = 12000;
 
@@ -46,20 +47,20 @@ function trimToolResults(messages, budget) {
 function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx, instant, now = () => new Date() }) {
   let running = null;
 
-  async function run({ text, session = 'main', send, feedIds, clip: copied, unattended = false, watched = false, outside = false }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied, screen, unattended = false, watched = false, outside = false }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     const controller = new AbortController();
     running = controller;
     const config = getConfig();
-    const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, signal: controller.signal, now };
+    const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
     const turn = createTurn({ registry, gate, bus, send, ctx });
     try {
       const local = copied ? null : await instant?.run({ text, session, send, feedIds, signal: controller.signal });
       if (local) return local;
       send({ type: 'start', session, text: clean });
-      const { context, sources } = await prefetch({ store, config, text: clean, feedIds, clip: copied });
+      const { context, sources } = await prefetch({ store, config, text: clean, feedIds, clip: copied, ctx });
       controller.signal.throwIfAborted();
       const budget = config.llm.maxContextChars;
       const rows = store.chat.list({ session, limit: 40 });
@@ -74,9 +75,11 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });
       const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: [context, clip(clean, Math.floor((budget - context.length) * 0.5))].filter(Boolean).join('\n\n') }];
-      for (let step = 0; step < MAX_STEPS; step += 1) {
+      let most = MAX_STEPS;
+      for (let step = 0; step < most; step += 1) {
+        if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS;
         bus.emit('reasoning_started');
-        const lastChance = step === MAX_STEPS - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
+        const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
         const reply = await getClient().chat({
           messages, tools: lastChance ? [] : registry.specs(), signal: controller.signal,
           onEvent: (e) => send(e.type === 'reasoning' ? { type: 'reasoning' } : e)

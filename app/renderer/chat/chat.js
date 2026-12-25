@@ -178,6 +178,7 @@
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
   });
 
+  const screenCtrl = window.CEmongChatScreen.createScreenController({ api: api, ui: ui, button: $('btnScreen'), slot: $('screenSlot'), onPicked: () => chatInput.focus(), onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind) });
   const streamCtrl = window.CEmongChatStream.createStreamController({
     messageList: messageList, api: api, ui: ui, md: md,
     onScroll: scrollIfFollowing, onSyncEmpty: syncEmptyState, onStreaming: setStreaming,
@@ -198,7 +199,7 @@
       return true;
     },
     onRetry: (payload) => sendMessageNow(payload.text, payload.feeds || []),
-    getLastSent: () => lastSentPayload,
+    getLastSent: () => lastSentPayload, onOffer: (row) => screenCtrl.offer(row, () => sendMessageNow(lastSentPayload.text, lastSentPayload.feeds)),
     onTurnFinished: (reason) => {
       if (reason === 'final') setTimeout(sendQueued, 0);
     }
@@ -239,7 +240,7 @@
     setStreaming(true);
     streamCtrl.beginPendingTurn(lastSentPayload);
 
-    const req = { text: text, session: sessionId };
+    const req = screenCtrl.tag({ text: text, session: sessionId });
     if (feedsToSend.length > 0) req.feedIds = feedsToSend.map((f) => f.id);
     const res = await api.chat.send(req);
     if (res && res.ok === false) {

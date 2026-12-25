@@ -153,7 +153,7 @@
       const entry = approvalCards.get(id);
       if (!entry) return;
       for (const btn of entry.actionRow.querySelectorAll('button')) btn.disabled = true;
-      const labels = { once: '이번 한 번만 하기로 했어.', session: '이번 대화 동안 허용했어.', deny: '안 하기로 했어.' };
+      const labels = { once: '이번 한 번만 하기로 했어.', session: '이번 대화 동안 허용했어.', always: '이제부터 바로 할게. 설정에서 언제든 바꿀 수 있어.', deny: '안 하기로 했어.' };
       entry.resultNote.textContent = labels[decision] || '처리가 끝났어.';
       entry.resultNote.classList.remove('hidden');
     }
@@ -192,6 +192,12 @@
         actionRow.appendChild(ui.el('button', {
           type: 'button', className: 'btn btn-sm', text: '이번 대화 동안 허용',
           onClick: () => respondApproval(ev.id, 'session')
+        }));
+      }
+      if (ev.offer === 'direct') {
+        actionRow.appendChild(ui.el('button', {
+          type: 'button', className: 'btn btn-sm', text: '앞으로는 바로 해 줘',
+          onClick: () => respondApproval(ev.id, 'always')
         }));
       }
       actionRow.appendChild(btnDeny);
@@ -249,6 +255,7 @@
         turn.contentEl.appendChild(md.render(finalText || '응답이 비어 있어.'));
 
         decorate(turn.row, finalText, ev, { isLast: true, at: new Date().toISOString() });
+        if (ev.offer === 'screen' && opts.onOffer) opts.onOffer(turn.row);
 
         currentTurn = null;
         if (opts.onStreaming) opts.onStreaming(false);

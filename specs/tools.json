@@ -117,14 +117,14 @@
     {
       "name": "screen_start",
       "label": "창 맡기",
-      "description": "사용자가 화면에서 대신 해 달라고 할 때 창 하나를 맡는다. 승인을 한 번 받으면 이 답이 끝날 때까지 그 창에서 screen_do로 여러 단계를 이어서 할 수 있다. 결과로 그 창의 단추, 칸, 글이 번호와 함께 온다.",
+      "description": "사용자가 화면에서 대신 해 달라고 할 때 창 하나를 맡는다. 맡으면 이 답이 끝날 때까지 그 창에서 screen_do로 여러 단계를 이어서 할 수 있다. 결과로 그 창의 단추, 칸, 글이 번호와 함께 온다. 다른 창으로 옮기려면 그 창 이름으로 다시 부른다(돌아올 때도).",
       "risk": "control",
       "capability": "capabilities.computer",
       "confirmAfterReading": false,
       "askEveryTime": true,
       "approval": "everyTime",
       "preview": true,
-      "parameters": {"type": "object", "required": ["goal", "plan"], "properties": {"window": {"type": "string", "description": "창 제목의 일부나 프로그램 이름. 둘 다 알면 띄어서 함께(예: \"요청 등록 chrome\"). 사용자가 지금 보고 있는 창이면 넣지 않는다."}, "goal": {"type": "string", "maxLength": 120, "description": "무엇을 할지 한 문장"}, "plan": {"type": "array", "items": {"type": "string"}, "maxItems": 8, "description": "사용자가 읽을 순서. 적을 글이 있으면 그대로 넣는다."}}}
+      "parameters": {"type": "object", "required": ["goal", "plan"], "properties": {"window": {"type": "string", "description": "창 제목의 일부나 프로그램 이름. 둘 다 알면 띄어서 함께(예: \"요청 등록 chrome\"). 사용자가 지금 보고 있는 창이면 넣지 않는다."}, "goal": {"type": "string", "maxLength": 120, "description": "무엇을 할지 한 문장"}, "plan": {"type": "array", "items": {"type": "string"}, "maxItems": 8, "description": "사용자가 읽을 순서. 적을 글이 있으면 그대로 넣는다."}, "next": {"type": "array", "items": {"type": "string"}, "maxItems": 4, "description": "이 일에 이어서 쓸 다른 창이나 프로그램 이름. 처음 맡을 때 한꺼번에 적는다(예: 엑셀을 읽고 메일에 적기 → [\"아웃룩\"])"}}}
     },
     {
       "name": "screen_do",

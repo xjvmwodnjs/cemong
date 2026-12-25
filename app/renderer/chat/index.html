@@ -96,10 +96,14 @@
         <div id="attachActions" class="attach-actions hidden"></div>
       </div>
 
+      <!-- 화면 대신 하기: 고른 창, 처음 켤 때 묻는 말 -->
+      <div id="screenSlot" class="screen-slot hidden" role="status"></div>
+
       <!-- 입력 영역 -->
       <form id="composerForm" class="composer">
         <input id="fileInput" type="file" class="sr-only" multiple>
         <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 붙이기" title="파일 붙이기"></button>
+        <button id="btnScreen" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="지금 보고 있는 창에서 대신 하기" aria-pressed="false" title="이 화면에서 해 줘"></button>
         <label for="chatInput" class="sr-only" data-pet-name="{이름}에게 보낼 말">CE몽에게 보낼 말</label>
         <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..." data-pet-name="{이름}에게 말 걸기..." data-pet-attr="placeholder"></textarea>
         <button id="btnSend" type="submit" class="btn btn-primary composer-send" aria-label="보내기"></button>
@@ -177,6 +181,7 @@
   <script src="chat-actions.js"></script>
   <script src="chat-attach.js"></script>
   <script src="chat-input.js"></script>
+  <script src="chat-screen.js"></script>
   <script src="chat-stream.js"></script>
   <script src="chat-tabs.js"></script>
   <script src="chat.js"></script>

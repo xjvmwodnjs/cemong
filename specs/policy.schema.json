@@ -221,14 +221,15 @@
         },
         "computer": {
           "description": "PC 화면 안내와 조작 설정.",
-          "default": {"mode": "off", "adapter": "windows", "urlHosts": [], "apps": [], "tasks": true},
+          "default": {"mode": "off", "adapter": "windows", "urlHosts": [], "apps": [], "tasks": true, "direct": false},
           "type": "object",
           "properties": {
             "mode": {"description": "끄기, 안내, 백그라운드 조작 또는 직접 조작.", "default": "off", "type": "string", "enum": ["off", "guide", "background", "drive"]},
             "adapter": {"description": "PC 조작에 사용할 구현.", "default": "windows", "type": "string", "enum": ["windows", "opendive"]},
             "urlHosts": {"description": "PC 도구로 열 수 있는 주소의 호스트 목록. 적어 두면 브라우저 창도 이 사이트일 때만 맡습니다.", "default": [], "type": "array", "items": {"type": "string"}},
             "apps": {"description": "맡아도 되는 프로그램 이름(예: excel). 비우면 막아 둔 것(명령창, 시스템 설정, 비밀번호 관리)만 빼고 맡을 수 있습니다.", "default": [], "type": "array", "items": {"type": "string"}},
-            "tasks": {"description": "창 하나를 맡아 여러 단계를 이어서 하기. false면 한 동작마다 승인받는 방식만 씁니다.", "default": true, "type": "boolean"}
+            "tasks": {"description": "창 하나를 맡아 여러 단계를 이어서 하기. false면 한 동작마다 승인받는 방식만 씁니다.", "default": true, "type": "boolean"},
+            "direct": {"description": "채팅으로 시키면 승인 카드 없이 화면에서 바로 하기. 보내기·결재·삭제 단추와 비밀번호는 켜 두어도 누르거나 적지 않습니다.", "default": false, "type": "boolean"}
           }
         },
         "app": {
@@ -246,5 +247,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "2c2fba5ecca0721273da681c78f47a0c433bd89a5199db3a39b6588503123e04", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "838c6cab079a042c24780d9c0a0de77c7629ccd353bcd3c3e8116a3694eb5861", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

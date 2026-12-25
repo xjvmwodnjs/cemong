@@ -33,12 +33,14 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, care, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
   const previous = new Map();
   function match(text, feedIds) {
     if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
     const typed = text.trim().replace(/[.?!。！？，]$/, '').trim();
     const clean = ours.get(typed) || typed; // 우리 팀이 쓰는 말(site/words.json)을 틀이 아는 말로
+    const screen = commands?.match(clean);
+    if (screen) return screen;
     if (/^(안녕|안녕하세요|하이|반가워|반가워요)$/.test(clean)) return { kind: 'hello' };
     if (/^(고마워|고마워요|고맙습니다|감사해|감사해요|감사합니다|땡큐)$/.test(clean)) return { kind: 'thanks' };
     if (/^(잘\s*자|잘\s*자요|좋은\s*밤|굿나잇)$/.test(clean)) return { kind: 'night' };
@@ -99,9 +101,11 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
     return [heading, ...titles, ...(items.length > 10 ? ['외 ' + (items.length - 10) + '개'] : [])].join('\n');
   }
 
-  async function run({ text, session = 'main', send, feedIds, signal }) {
-    const intent = match(text, feedIds);
+  async function run({ text, session = 'main', send, feedIds, screen, signal, restore = (t) => t }) {
+    const intent = screen ? null : match(text, feedIds); // 창을 골라 보낸 말은 그 창을 읽은 AI가 한다
     if (!intent) return null;
+    const did = intent.kind === 'screen' ? await commands.run(intent.steps, { signal, session, restore }) : null;
+    if (intent.kind === 'screen' && !did) return null; // 아무것도 하지 못했으면 AI가 이어받는다
     const { kind } = intent;
     const polite = getConfig().persona?.speech === 'jondaemal';
     const say = (casual, formal) => polite ? formal : casual;
@@ -116,11 +120,19 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
     const clean = text.trim();
     let content;
     let undo;
+    let offer;
     let succeeded = false;
     try {
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
       send({ type: 'start', session, text: clean });
-      if (kind === 'add') {
+      if (did) {
+        const lines = did.done.map((l) => l.replace(/ \((?:확인함|화면이 바뀐 것을 봄)\)$/, ''));
+        succeeded = did.ok;
+        content = did.ok ? `${say('다 했어!', '다 했어요!')} ${lines.join(', ')}` : [lines.length && `${say('여기까지 했어.', '여기까지 했어요.')} ${lines.join(', ')}`, did.problem].filter(Boolean).join('\n');
+      } else if (kind === 'screenOff') {
+        offer = 'screen';
+        content = say('화면을 대신 만지는 기능이 꺼져 있어. 켜 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.', '화면을 대신 만지는 기능이 꺼져 있어요. 켜 드릴까요? 보내기, 결재, 삭제 단추와 비밀번호는 켜 두셔도 제가 누르지 않아요.');
+      } else if (kind === 'add') {
         const ctx = { ...baseCtx, store, bus, getConfig, now, session, signal: signal || new AbortController().signal };
         const turn = createTurn({ registry, gate, bus, send, ctx });
         const args = { title: intent.title, due: intent.due ? dueArg(intent.due) : undefined };
@@ -166,7 +178,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, now
 
       const details = { instant: true, ...(undo ? { undo } : {}) };
       store.chat.append({ session, role: 'assistant', content, extra: details });
-      send({ type: 'final', content, ...details });
+      send({ type: 'final', content, ...details, ...(offer ? { offer } : {}) });
       // 할 일을 넣었을 때의 축하는 끄덕임이 대신한다. 도구에서 이미 끄덕이기 시작했으니 여기서는 조용히 돌아온다.
       bus.emit(kind === 'add' ? 'idle' : succeeded ? 'action_completed_verified' : kind === 'hello' ? 'greeting' : 'idle');
       return { ok: true, content, ...details };

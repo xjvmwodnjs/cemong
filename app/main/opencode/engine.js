@@ -239,15 +239,15 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     } finally { clearInterval(watch); }
   }
 
-  async function run({ text, session = 'main', send, feedIds, clip: copied, unattended = false, watched = false, outside = false }) {
+  async function run({ text, session = 'main', send, feedIds, clip: copied, screen, unattended = false, watched = false, outside = false }) {
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: '무슨 말인지 한마디만 적어줘!' };
     if (running) return { ok: false, error: '아직 앞의 일을 하고 있어. 끝나면 바로 볼게!' };
     const controller = new AbortController();
     running = controller;
     const config = getConfig();
-    const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, signal: controller.signal, now };
-    const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: MAX_TOOL_CALLS });
+    const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
+    const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS });
     let known = null;
     const started = performance.now();
     const measured = { readyMs: 0, firstTextMs: 0, totalMs: 0, toolCalls: 0 };
@@ -275,7 +275,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       // OpenCode에 아직 전하지 못한 말(바로 답한 것)은 몇 개든 마지막으로 전한 곳 뒤부터 모두 살핀다.
       const lastSent = sessions.get(session)?.lastMessageId;
       const missed = lastSent ? store.chat.list({ session, after: lastSent, limit: 400 }) : [];
-      let attached = await prefetch({ store, config, text: clean, feedIds, clip: copied });
+      let attached = await prefetch({ store, config, text: clean, feedIds, clip: copied, ctx });
       controller.signal.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;

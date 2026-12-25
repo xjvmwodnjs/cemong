@@ -4,6 +4,7 @@ const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
 const { aliasProblem } = require('./team/alias');
+const { frontWindow } = require('./computer/direct');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -16,7 +17,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -41,7 +42,8 @@ function registerIpc(d) {
   on('pet:dragHover', (hover) => bus.emit(hover === true ? 'feed_hover' : 'feed_leave'));
 
   // 대화
-  on('chat:send', ({ text, session = 'main', feedIds, clip }) => {
+  on('screen:front', () => frontWindow(tasks, config.get()));
+  on('chat:send', ({ text, session = 'main', feedIds, clip, screen }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
@@ -49,7 +51,8 @@ function registerIpc(d) {
       return { ok: false, error: '자료는 열 개까지 붙일 수 있어. 골라서 다시 보내줘.' };
     }
     if (clip !== undefined && (typeof clip !== 'string' || clip.length > 20000)) return { ok: false, error: '복사한 글은 20000자까지 보낼 수 있어.' };
-    const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), send: actions.chatEvent });
+    if (screen !== undefined && !/^[1-9]\d{0,18}$/.test(String(screen))) return { ok: false, error: '창을 다시 골라줘.' };
+    const result = agent.launch({ text: text.trim(), session, feedIds, clip: clip?.trim(), ...(screen ? { screen: String(screen) } : {}), send: actions.chatEvent });
     return result.ok ? { ok: true } : result;
   });
   on('chat:prepare', () => { void agent.prepare(); });

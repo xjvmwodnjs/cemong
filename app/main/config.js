@@ -21,7 +21,7 @@ const DEFAULTS = {
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] },
-  computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true },
+  computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
   app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0 }
 };
 const ENUMS = {

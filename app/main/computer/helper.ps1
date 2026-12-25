@@ -14,8 +14,8 @@ function Get-WindowInfo([IntPtr]$window) {
 }
 
 # 실제 업무 창인지 본다. CE몽 자신의 창(selfPid), 숨은 창, 바탕화면은 뺀다.
-function Test-WorkWindow([IntPtr]$window, [int]$selfPid) {
-  if ($window -eq [IntPtr]::Zero -or [CemongDesktop]::IsIconic($window) -or [CemongDesktop]::Cloaked($window)) { return $false }
+function Test-WorkWindow([IntPtr]$window, [int]$selfPid, [bool]$small = $false) {
+  if ($window -eq [IntPtr]::Zero -or (!$small -and [CemongDesktop]::IsIconic($window)) -or [CemongDesktop]::Cloaked($window)) { return $false }
   [uint32]$owner = 0
   [void][CemongDesktop]::GetWindowThreadProcessId($window, [ref]$owner)
   if ($owner -eq $selfPid) { return $false }
@@ -104,8 +104,17 @@ function Resolve-App([string]$name) {
     if ($drive.DriveType -eq [IO.DriveType]::Fixed) { $file }
   })
   $paths = @($targets | Select-Object -ExpandProperty FullName -Unique)
-  if ($paths.Count -ne 1) { return @{ ok = $false } }
-  return @{ ok = $true; exe = $paths[0]; original = $targets[0].VersionInfo.OriginalFilename }
+  if ($paths.Count -eq 1) { return @{ ok = $true; exe = $paths[0]; original = $targets[0].VersionInfo.OriginalFilename } }
+  # 시작 메뉴에 없으면, 설치할 때 관리자가 등록한 자리(HKLM App Paths)를 본다. 메모장과 탐색기는 Windows 폴더에 있다.
+  if ($name -notmatch '^[A-Za-z0-9]{2,30}$') { return @{ ok = $false } }
+  $exe = ''
+  if ($name -in @('notepad', 'explorer')) { $exe = Join-Path ([Environment]::GetFolderPath('Windows')) "$name.exe" }
+  else { try { $exe = [string](Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$name.exe" -ErrorAction Stop).'(default)' } catch {} }
+  $exe = $exe.Trim('"')
+  if ($exe -notmatch '^[a-z]:\\[^:]+\.exe$') { return @{ ok = $false } }
+  $file = Get-Item -LiteralPath $exe -ErrorAction SilentlyContinue
+  if ($null -eq $file -or $file.PSIsContainer -or (New-Object IO.DriveInfo($file.PSDrive.Root)).DriveType -ne [IO.DriveType]::Fixed) { return @{ ok = $false } }
+  return @{ ok = $true; exe = $file.FullName; original = $file.VersionInfo.OriginalFilename }
 }
 
 # 명시적으로 지원하는 가상 키만 조합에 넣는다.

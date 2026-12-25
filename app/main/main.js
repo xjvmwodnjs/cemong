@@ -33,6 +33,7 @@ const { createConnectors } = require('./connectors');
 const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createScreenTasks } = require('./computer/task');
+const { offerOf } = require('./computer/direct');
 const { createWindowsAdapter } = require('./computer/windowsAdapter');
 const { createOpenDiveAdapter } = require('./computer/openDiveAdapter');
 const { describeAction, withPermission } = require('./computer/modes');
@@ -196,9 +197,9 @@ function start() {
   const knowledge = createKnowledgeService({ getConfig, policy: config.policy, copyDir: teamCopy });
   const overlay = createOverlay({ BrowserWindow, screen });
   const border = createOverlay({ BrowserWindow, screen });
-  const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
+  const tasks = createScreenTasks({ getConfig, overlay, border, yieldFocus: windows.stepAside, onEscape: holdEscape(globalShortcut), launch: (target) => computer.perform({ type: 'launch', target }), locked: () => powerMonitor.getSystemIdleState(60) === 'locked' });
   const computer = createComputer({ getConfig, tasks, adapters: { windows: createWindowsAdapter({ spawn, screen, openExternal: (u) => shell.openExternal(u), yieldFocus: windows.stepAside, stay: true }), opendive: createOpenDiveAdapter() } });
-  const gate = createGate({ bus, send: chatEvent });
+  const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
   const windowsSessions = createWindowsSessions({ session, allowed: (url) => integrations.allowedWindows(url) });
@@ -225,7 +226,7 @@ function start() {
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, now: () => new Date(), baseCtx });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
@@ -341,7 +342,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
