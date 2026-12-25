@@ -13,7 +13,7 @@
 2. `build.cmd`를 실행하면 `dist\CEmong\` 배포 폴더와 `dist\latest.json`이 만들어집니다.
    - 배포 폴더에는 `CEmong.exe`, `install.cmd`, `rollback.cmd`, `doctor.cmd`, `manifest.json`(파일별 SHA-256·버전), 안내 문서(`OPENCODE_SETUP.md`, `PRIVACY.md`, `DEPLOY.md`)가 함께 들어갑니다.
    - `policy.json`과 `connections.json`은 팀이 직접 바꿀 수 있는 파일이므로 `manifest.json`의 무결성 검사 대상에서 제외됩니다.
-3. 사내 개발자에게 소스 키트를 넘길 때는 `node scripts/package.js --kit`으로 `dist\CEmong_DevKit\`을 만듭니다.
+3. 사내 개발자에게 소스 키트를 넘길 때는 `node scripts/package.js --kit`으로 `dist\CEmong_DevKit\`을 만듭니다. 실행 파일 반입을 따로 심사받아야 하면 `--kit --slim`으로 실행 파일을 뺀 `dist\CEmong_DevKit_Slim\`을 만들고, 받은 쪽에서 `docs/RUNTIME.txt`대로 실행기를 넣습니다.
 
 ---
 

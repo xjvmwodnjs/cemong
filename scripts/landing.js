@@ -12,6 +12,7 @@ const { filesGate, loadLanding, exportPolicy, writePolicy } = require('./landing
 const { connectionsGate } = require('./landing/network');
 const { teamGate } = require('./landing/team');
 const { readSheet } = require('./align/sheet');
+const { askLlm } = require('../work/lib/try');
 
 const ROOT = path.resolve(__dirname, '..');
 const PASS_RATE = 0.8; // docs/EVAL.md의 기준(35문항 중 28개)
@@ -100,7 +101,11 @@ async function qualityGate({ check }) {
 
 async function openCodeGate({ landing, options, add }) {
   const { engine, opencode } = landing.config.get();
-  if (engine.kind !== 'opencode') { add({ id: 'opencode', label: '사내 OpenCode', ...skip('사내 API 직접 연결을 쓰는 설정이라 건너뜀') }); return; }
+  if (engine.kind !== 'opencode') {
+    add({ id: 'opencode', label: '사내 OpenCode', ...skip('사내 LLM API로 대화하는 설정이라 건너뜀') });
+    if (options.ai) for (const item of await (options.askLlm || askLlm)(ROOT)) add({ ...item, label: `사내 LLM API: ${item.label}` }); // 로그인과 키는 앱만 열 수 있어 앱이 부른다
+    return;
+  }
   const r = await runConformance({ opencode, fake: options.gates.includes('opencode'), real: options.ai, onItem: add });
   options.facts = r.facts;
 }

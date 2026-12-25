@@ -124,6 +124,14 @@ describe('착륙 점검', () => {
     assert.deepEqual(items.map((i) => [i.id, i.status]), [['team_crash', 'fail'], ['links', 'skip']]);
   });
 
+  it('사내 LLM API로 대화하는 팀이면 OpenCode 대신 그 API를 점검한다', async (t) => {
+    const dir = temp(t);
+    fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ defaults: { engine: { kind: 'api' } } }));
+    const run = (ai) => runLanding({ only: ['opencode', 'ai'], ai, dir, dataDir: path.join(dir, 'data'), askLlm: async () => [{ id: 'llm_hello', label: '짧은 답', status: 'fail', detail: '막힘', fix: '할 일' }] });
+    assert.deepEqual((await run(false)).items.map((i) => [i.id, i.status]), [['opencode', 'skip']]);
+    assert.deepEqual((await run(true)).items.map((i) => [i.id, i.status, i.fix]), [['opencode', 'skip', ''], ['llm_hello', 'fail', '할 일']]);
+  });
+
   it('OpenCode가 없으면 한 항목으로 멈추고 할 일을 알려준다', async () => {
     const r = await runConformance({ opencode: { ...DEFAULTS.opencode, path: 'C:\\없는 곳\\opencode.exe' } });
     assert.equal(r.ok, false);

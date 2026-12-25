@@ -178,7 +178,7 @@ async function probeApi({ fetch, entry, secret, secrets, signal, timeoutMs = DEF
   await response.body?.cancel().catch(() => {});
   if (response.ok) return { ok: true, partial: false, message: '연결됐어.' };
   if ([400, 404, 405].includes(response.status)) {
-    return { ok: true, partial: true, message: '서버까지는 닿았어. 실제 도구는 한 번 써 봐야 확실해.' };
+    return { ok: true, partial: true, message: `서버까지는 닿았어. ${entry.purpose === 'llm' ? '대화창에서 말을 걸어 보면' : '실제 도구는 한 번 써 봐야'} 확실해.` };
   }
   throw httpError(response.status);
 }

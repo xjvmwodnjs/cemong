@@ -9,6 +9,8 @@ const path = require('node:path');
 const { createIntegrations } = require('../app/main/integrations');
 const { normalize } = require('../app/main/integrations/schema');
 const { createClient } = require('../app/main/llm/client');
+const { tryLlm, llmLines } = require('../app/main/integrations/tryLlm');
+const { readLlm } = require('../work/lib/try');
 const { DEFAULTS } = require('../app/main/config');
 const { sse } = require('./fakeLlm');
 
@@ -99,4 +101,29 @@ test('분당 횟수를 넘기면 기다린다고 알리고, 그만두면 바로 
   assert.equal(seen[0].type, 'waiting');
   assert.match(seen[0].message, /초 뒤에/);
   assert.equal(w.chats.length, 1);
+});
+
+test('점검(work.cmd try llm)은 짧은 답, 도구, 이어 말하기, 멈추기를 보고 무엇이 안 되는지 알려 준다', async () => {
+  const sent = [];
+  const good = { chat: async (input) => {
+    sent.push(input);
+    const last = input.messages.at(-1);
+    if (last.role === 'tool') return { content: '착륙 시험을 넣었어요.', toolCalls: [] };
+    if (input.tools) return { content: '', reasoning: '도구를 부르자', toolCalls: [{ id: 'c1', name: 'todo_add', arguments: '{"title":"착륙 시험"}' }] };
+    input.onEvent({ type: 'delta', text: '1' });
+    if (input.signal) { input.signal.throwIfAborted(); }
+    return { content: '안녕', toolCalls: [] };
+  } };
+  const items = await tryLlm({ llm: good });
+  assert.deepEqual(items.map((i) => [i.id, i.status]), [['llm_hello', 'ok'], ['llm_tool', 'ok'], ['llm_after', 'ok'], ['llm_stop', 'ok']]);
+  const again = sent[2].messages;
+  assert.deepEqual(again.slice(-2).map((m) => [m.role, m.tool_calls?.[0].id || m.tool_call_id]), [['assistant', 'c1'], ['tool', 'c1']], '부른 것과 결과의 번호가 짝이 맞아야 서버가 받는다');
+  assert.deepEqual(readLlm(`앱이 남긴 말\nLLM ${JSON.stringify(items)}\n`), items);
+
+  const talkOnly = await tryLlm({ llm: { chat: async (input) => ({ content: input.tools ? '추가했어요!' : '안녕', toolCalls: [] }) } });
+  assert.deepEqual(talkOnly.map((i) => [i.id, i.status]), [['llm_hello', 'ok'], ['llm_tool', 'fail'], ['llm_stop', 'warn']]);
+  assert.match(llmLines(talkOnly).join('\n'), /막힘\] 도구 부르기.*\n.*AI 운영 담당/);
+  const dead = await tryLlm({ llm: { chat: async () => { throw new Error('사내 LLM API: 로그인이 필요해.'); } } });
+  assert.deepEqual(dead.map((i) => i.status), ['fail'], '첫 답이 막히면 더 부르지 않는다');
+  assert.match(readLlm('CE몽이 켜져 있어. 끄고 다시 해 줘.')[0].detail, /켜져 있어/);
 });

@@ -48,7 +48,7 @@ async function filesGate({ check, landing }) {
     return extra.length ? warn(extra[0].reason, '이름을 잘못 쓰면 잠금이 걸리지 않아요. specs/policy.schema.json의 이름과 맞춰요.') : ok('규격에 맞음');
   });
   await check('policy_ai', '회사가 허용한 AI 잠금', () => {
-    if (cfg.engine.kind !== 'opencode') return ok('사내 API 직접 연결을 사용');
+    if (cfg.engine.kind !== 'opencode') return ok('사내 LLM API로 대화');
     const locked = config.policy().locked?.opencode?.allowedProviders;
     if (!cfg.opencode.allowedProviders.length) return warn('허용한 제공자가 비어 있음', 'policy.json의 locked.opencode.allowedProviders에 사내 AI 제공자 ID를 적어요. 비어 있으면 아무 AI도 쓰지 않아요.');
     return Array.isArray(locked) ? ok(`${some(locked)}만 사용`) : warn('팀원이 바꿀 수 있음', 'defaults가 아니라 locked에 적어야 외부 AI를 실수로 고르지 못해요.');

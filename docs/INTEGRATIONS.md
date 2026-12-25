@@ -18,6 +18,8 @@ CE몽에 사내 REST API와 MCP 서버를 붙이는 법입니다. 코드를 고�
 
 ## 가짜 서버로 먼저 연습하기
 
+연습용 서버는 두 가지입니다. **`practice.cmd`**는 로그인 방식이 저마다 다른 회사(키, 회사 로그인, 토큰 발급, 웹 로그인)를 켜고 맞춤표부터 물어보기까지 한 바퀴를 돕니다. 처음이면 이것부터 합니다(`practice.cmd open`이면 직접 눌러 봅니다). 아래의 `fake-corp.cmd`는 연결 파일을 손으로 고치거나 오류 문구, 자동으로 가져오기를 시험할 때 씁니다.
+
 실제 사내 서버에 붙이기 전에 내 PC 안에서만 도는 연습용 서버(`scripts/fake-corp.js`)로 연결·조회·쓰기 승인·오류 문구를 전부 시험해 볼 수 있습니다. 서버는 `127.0.0.1`에만 열리고 모든 데이터는 메모리에만 남습니다.
 
 1. 개발 키트 폴더에서 `fake-corp.cmd`를 더블클릭해 연습 서버를 켭니다. (Node가 설치돼 있으면 아래 명령도 같아요.)
@@ -129,6 +131,7 @@ stdio 실행 프로그램(`command`) 규칙:
   - `"pkce": "assume"`: Entra 공개 메타데이터처럼 `code_challenge_methods_supported` 항목이 빠져 있을 때만 진행합니다(`authServer`를 직접 적었을 때만 허용). 요청에는 언제나 S256 PKCE를 보내며, 메타데이터에 목록이 있는데 `S256`이 빠져 있으면 여전히 거절합니다.
   - `"resource": false`: Entra v2처럼 `resource` 인자를 받지 않는 서버에서 인가·교환·갱신 요청의 `resource`를 뺍니다(`authServer`를 직접 적었을 때만 허용).
   - `"redirectHost": "localhost"`(기본 `127.0.0.1`): 리다이렉트 주소 문자열만 `http://localhost:<포트>/callback`으로 바꾸며, 실제 콜백 수신은 여전히 루프백(`127.0.0.1`)에서만 받습니다.
+  - `"redirectPort": 43210`: 로그인 서버에 돌아올 주소를 **포트까지** 등록했을 때만 적습니다(1024~65535). 안 적으면 그때그때 남는 포트를 씁니다. 다른 프로그램이 그 포트를 쓰고 있으면 알려 주고 멈춥니다. 맞춤표에서는 "돌아올 주소"에 등록한 주소를 그대로 적습니다.
   - `/common`, `/organizations` 같은 여러 테넌트 주소는 메타데이터 `issuer`에 `{tenantid}`가 와서 거절됩니다. 회사 테넌트 ID가 들어간 주소를 적어 주세요.
 - 대상 서버와 인증 서버는 **`https://`만** 허용됩니다(`http://`는 내 PC 연습 서버 `127.0.0.1`·`localhost`·`[::1]`만 예외).
 - 인증 서버도 팀 정책의 허용 목록(`connections.allowedHosts`)을 통과해야 하며, 연결 서버와 인증 서버 주소가 다르면 로그인 전에 인증 주소를 보여 주고 동의를 받습니다.
@@ -163,11 +166,90 @@ stdio 실행 프로그램(`command`) 규칙:
 - **`https://`만** 허용됩니다(`http://`는 내 PC 시험 주소 `127.0.0.1`·`localhost`·`[::1]`만 예외). stdio 실행 프로그램에는 쓸 수 없습니다.
 - 서버 주소(포트까지)마다 따로 만든 비저장 세션에서 동작하며, 한 서버의 로그인 쿠키가 다른 서버나 다른 포트로 가지 않습니다. **켜져 있고 팀 정책을 통과한 windows 연결의 호스트 이름만** NTLM/Negotiate 허용 목록에 올립니다(와일드카드 금지). 연결을 끄거나 설정·정책이 바뀌면 즉시 목록에서 빼고 인증 캐시와 쿠키를 비웁니다. 쿠키는 다음 실행에 남지 않으며 리다이렉트는 따르지 않습니다.
 
+## 토큰 발급 — REST API · 원격 MCP
+
+아이디와 비밀값을 보내면 잠깐 쓰는 토큰을 주는 서버(OAuth의 client credentials, 사내 API 게이트웨이)에 씁니다. 사람이 로그인 화면을 거치지 않습니다.
+
+```json
+{
+  "id": "token_api",
+  "label": "사내 토큰 발급형 API",
+  "baseUrl": "https://gateway.example.internal/hr/v1",
+  "test": "/health",
+  "auth": { "type": "token", "tokenUrl": "https://sso.example.internal/oauth/token", "scope": "read" },
+  "headers": { "X-Request-Id": "{uuid}" },
+  "tools": [ { "name": "list", "description": "항목 목록을 조회한다", "risk": "read", "method": "GET", "path": "/items" } ]
+}
+```
+
+| `auth`의 칸 | 뜻 | 안 적으면 |
+|---|---|---|
+| `tokenUrl` | 토큰을 받는 주소(https) | 꼭 적음 |
+| `send` | 보내는 모양. `form`, `json`, `basic`(아이디와 비밀값을 헤더로) | `form` |
+| `clientId` | 아이디가 공개된 값이면 여기에. 비밀이면 적지 않음 | 설정에 "토큰 받을 아이디" 칸이 생김 |
+| `scope` | 권한 이름 | 보내지 않음 |
+| `body` | 표준과 다른 서버일 때 보낼 값을 직접. 값 자리에 `{id}`, `{secret}` | `grant_type`, `client_id`, `client_secret`, `scope` |
+| `pick`, `expiresPick` | 답에서 토큰과 남은 초가 있는 자리 | `access_token`, `expires_in` |
+| `ttlSec` | 답에 남은 초가 없을 때 쓸 값(30~86400) | 서버의 답을 따름 |
+| `header`, `prefix` | 토큰을 싣는 헤더와 앞에 붙는 말 | `Authorization`, `Bearer ` |
+
+- 비밀값은 설정의 "토큰 받을 비밀값" 칸에 넣습니다. 파일에는 `{secret}` 자리만 적습니다.
+- 토큰은 메모리에만 있고 만료 30초 전에 새로 받습니다. 여러 요청이 겹쳐도 한 번만 받고, 실패하면 5초 쉰 뒤에 다시 합니다.
+- 토큰 서버의 주소도 허용 목록(`connections.allowedHosts`)에 있어야 합니다.
+- 늘 달라야 하는 요청 번호는 `headers`에 `{uuid}`로 적습니다. 부를 때마다 새 번호가 들어갑니다. 이것은 다른 로그인 방식에서도 됩니다.
+
+## 웹 로그인 — REST API(읽기만)
+
+토큰도 키도 없고 브라우저 화면으로만 들어가는 시스템(SAML, 포털)에 씁니다. 연결 카드의 **로그인**을 누르면 앱 안에 회사 로그인 창이 뜨고, 본인이 로그인하면 그 연결의 조회에만 씁니다. 보안 담당의 확인이 먼저입니다(`docs/SECURITY.md` 2-2절).
+
+```json
+{
+  "id": "old_portal",
+  "label": "웹 화면으로만 로그인되는 포털",
+  "baseUrl": "https://old-portal.example.internal",
+  "test": "/api/me",
+  "auth": { "type": "web", "start": "/", "loginServers": ["https://sso.example.internal"] },
+  "tools": [ { "name": "notices", "description": "공지 목록을 조회한다", "risk": "read", "method": "GET", "path": "/api/notices" } ]
+}
+```
+
+- `test`는 꼭 적습니다. 로그인했을 때만 **JSON**을 주는 읽기 주소여야 합니다. 이것으로 로그인이 됐는지 정합니다.
+- `loginServers`에는 로그인하면서 거치는 서버를 8곳까지 적습니다. 빠진 곳이 있으면 창을 닫았을 때 막힌 주소를 알려 줍니다. 회사 로그인 서버가 맞는지 확인하고 더합니다.
+- `start`는 로그인을 시작할 화면입니다. 안 적으면 `/`입니다.
+- 도구는 `GET`과 `HEAD`의 읽기만 됩니다. 원격 MCP와 사내 LLM API에는 쓸 수 없습니다.
+- 회사 PC에서 저절로 로그인되면 창이 보이지 않고 끝납니다. 앱을 끄면 로그인도 지워집니다.
+
+## 사내 LLM API — OpenCode 대신 대화하기
+
+OpenCode를 불러 쓸 수 없는 팀이 씁니다. OpenAI의 `chat/completions` 모양이고 답을 조금씩 흘려 주는(SSE) API면 됩니다.
+
+```json
+{
+  "id": "llm",
+  "label": "사내 LLM API",
+  "for": "llm",
+  "baseUrl": "https://llm.example.internal/v1",
+  "model": "모델-이름",
+  "perMinute": 10,
+  "auth": { "type": "token", "tokenUrl": "https://sso.example.internal/oauth/token", "scope": "llm" },
+  "headers": { "X-Request-Id": "{uuid}" }
+}
+```
+
+- 로그인은 웹 로그인만 빼고 모두 됩니다. `tools`는 적지 않습니다.
+- `chatPath`는 주소 뒤에 붙는 길이 `/chat/completions`가 아닐 때만 적습니다.
+- `perMinute`는 **이 PC에서** 1분에 부를 횟수입니다. 넘으면 기다렸다가 보냅니다. 한도가 팀 전체의 것이면 사람 수로 나눈 값을 적습니다.
+- `body`에는 늘 함께 보낼 값(예: `{ "temperature": 0.3 }`)을 적습니다. `model`, `messages`, `stream`, `tools`, `tool_choice`는 앱이 채웁니다.
+- 이 연결을 켜는 것만으로는 바뀌지 않습니다. 맞춤표의 "이 AI로 대화하기 = 예"(또는 `policy.json`의 `defaults.engine.kind: "api"`)여야 이 API로 대화합니다.
+- 도구 부르기를 받지 않는 서버면 글로 도구를 부르는 방식으로 스스로 바꿉니다.
+- 키를 넣거나 로그인한 뒤 앱을 끄고 `work.cmd try llm`을 하면 짧은 답, 도구 부르기, 도구 결과를 받고 이어 말하기, 멈추기가 되는지 봅니다. 이 API를 네 번 부릅니다. `landing.cmd --ai`도 같은 것을 봅니다.
+
 ### 안 되는 것과 대안 (사내 전용 인증)
 
-아래 같은 비표준 사내 인증 방식은 CE몽 안에 따로 만들지 않습니다.
+아래는 CE몽 안에 만들지 않습니다.
 
-- **브라우저 쿠키 복사·스크래핑이나 사내 전용 비표준 SAML·폼 로그인**
+- **브라우저에 있는 쿠키를 복사하거나 화면을 긁어 오는 것**. 화면으로만 들어가는 시스템은 위의 웹 로그인으로 본인이 로그인합니다.
+- **웹 로그인으로 쓰기**(등록, 수정, 보내기)
 - **클라이언트 인증서(.pfx) 기반 상호 TLS(mTLS) 전용 커스텀 프로토콜**
 
 **대안 — 직접 실행형(stdio) MCP로 감싸기:**
@@ -357,11 +439,13 @@ API 문서에서 네 가지만 찾으면 됩니다.
 |---|---|---|
 | `id` | 공통 (필수) | 영문·숫자·`_`·`-` 1~80자. 파일 전체에서 유일해야 함 |
 | `label` | 공통 | 화면에 보일 이름(생략 시 `id`) |
-| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header" \| "oauth" \| "windows", ... }`. `oauth`는 원격 MCP·REST API 모두 지원(API는 `authServer`·`clientId`·`scopes` 필수, 선택으로 `pkce:"assume"`·`resource:false`·`redirectHost:"localhost"`, 비밀값 금지). `windows`는 현재 Windows 로그인으로 자동 인증(https만). 나머지는 설정 비밀 칸에 입력(`basic`은 `아이디:비밀번호`) |
+| `auth` | API · 원격 MCP | `{ "type": "none" \| "bearer" \| "basic" \| "header" \| "oauth" \| "windows" \| "token" \| "web", ... }`. `token`(토큰 발급)과 `web`(웹 로그인, API의 읽기만)은 위의 절에. `oauth`는 원격 MCP·REST API 모두 지원(API는 `authServer`·`clientId`·`scopes` 필수, 선택으로 `pkce:"assume"`·`resource:false`·`redirectHost:"localhost"`·`redirectPort`, 비밀값 금지). `windows`는 현재 Windows 로그인으로 자동 인증(https만). 나머지는 설정 비밀 칸에 입력(`basic`은 `아이디:비밀번호`) |
 | `headers` | API · 원격 MCP | 고정 일반 헤더 객체(예: `{ "X-Client": "cemong" }`). 비밀처럼 보이는 이름(`Authorization`, `Cookie`, `*-Key`, `*-Token`, `*-Secret` 등)은 평문 저장 금지. `"{secret}"`으로 두면 비밀 칸으로 바뀜. 전송 예약 헤더(`Host`, `Content-*`, `Accept`, `Origin`, `Proxy-*`, `Sec-*`, `Mcp-*` 등) 금지 |
 | `secretHeaders` | API · 원격 MCP | 비밀 헤더 이름 배열(예: `["X-Tenant-Key"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
 | `env` | stdio MCP | 고정 일반 환경 변수 객체(예: `{ "LOG_LEVEL": "info" }`). 비밀처럼 보이는 이름은 평문 저장 금지(`"{secret}"` 또는 `secretEnv` 사용) |
 | `secretEnv` | stdio MCP | 비밀 환경 변수 이름 배열(예: `["API_TOKEN"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
+| `for` | API | 도구로 보이지 않는 연결의 쓰임. `"llm"`은 대화에 쓰는 사내 LLM API, `"ledger"`는 팀 보관함 저장소(`docs/SERVER.md`) |
+| `model`, `chatPath`, `perMinute`, `body` | API(`for: "llm"`) | 위의 "사내 LLM API" 절 |
 | `timeoutSec` | 공통 | 요청 제한 시간(1~300초). 생략 시 연결 확인 15초, 도구 호출 60초, MCP 도구 목록 전체 30초 |
 | `test` | API | 연결 확인용 `GET` 경로(예: `"/health"`, `{인자}` 불가) |
 | `baseUrl` / `url` | API / 원격 MCP | 아이디·비밀번호·쿼리(`?`)·해시(`#`)가 없는 `http://` 또는 `https://` 주소 |
@@ -420,6 +504,8 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | 카드 맨 위에 오류 줄 | 그 항목의 이름과 필드 규칙을 확인하세요. 나머지는 정상 동작합니다 |
 | "비밀 필요" 배지 | 그 연결의 해당 비밀 칸에 값을 넣고 **비밀 저장** |
 | "로그인 필요" 배지 / "다시 로그인해 줘" | 연결 카드의 **로그인** 단추를 눌러 기본 브라우저에서 회사 계정 로그인. 다른 주소 인증 서버라면 주소를 확인하고 동의 |
+| 로그인 창을 닫았더니 "허용하지 않은 주소로 가려고 해서 막았어" | 알려 준 주소가 회사 로그인 서버가 맞는지 확인하고 `auth.loginServers`(맞춤표의 "로그인 서버")에 더함 |
+| 로그인 서버가 "redirect_uri가 다르다"고 함 | 등록한 돌아올 주소와 같은지 봄. 포트까지 등록했으면 맞춤표의 "돌아올 주소"에 그대로 적음 |
 | "관리자에게 clientId를 받아 줘" | 인증 서버가 동적 등록을 지원하지 않음. 팀 관리자에게 받은 `clientId`를 `auth.clientId`에 적고 **다시 읽기** |
 | "형식이 낯선 도구 N개를 건너뛰었어" | MCP 서버의 일부 도구 스키마가 규격(`object`)과 달라 건너뛴 안내입니다. 정상 도구는 그대로 쓸 수 있습니다 |
 | 연결 확인 실패 | 같은 카드의 **연결 확인**(마지막 확인 결과·시각 표시) → 안 되면 설정 → **진단** → **지금 점검** → **결과 복사** 해서 팀장에게 |

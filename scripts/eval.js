@@ -81,6 +81,10 @@ function prepareProfile(temp, options, opencode) {
   const effective = config.get();
   assertProfile(effective, dirs, options);
   if (config.policy().broken) throw new Error('정책 파일에 오류가 있어 평가를 시작하지 못했어.');
+  const team = config.policy();
+  if (!options.mock && !options.model && (team.locked?.engine?.kind || team.defaults?.engine?.kind) === 'api') {
+    throw new Error('팀이 사내 LLM API로 대화하는 설정이야. 채점은 아직 OpenCode로만 돼. 이 API가 되는지는 work.cmd try llm으로 보고, OpenCode로 재려면 --model 제공자/모델을 붙여 줘.');
+  }
   if (options.packs && fingerprint(options.packs) !== fingerprint(effective.packs.enabled)) {
     throw new Error('고른 묶음을 임시 설정에 적용하지 못했어. 묶음과 정책을 확인해 줘.');
   }

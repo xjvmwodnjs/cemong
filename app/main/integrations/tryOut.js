@@ -3,12 +3,17 @@
 const { shape } = require('./shape');
 const { allGone } = require('./transport');
 const { fitSync } = require('./fit');
+const { tryLlm, llmLines } = require('./tryLlm');
 
 const LIMIT_MS = 60000;
 
-async function look({ integrations, sync, config, spec }) {
+async function look({ integrations, sync, config, llm, spec }) {
   const { name, args } = JSON.parse(Buffer.from(spec, 'base64url').toString('utf8'));
   if (name.startsWith('ledger:')) return lookLedger({ integrations, config, name: name.slice(7), args });
+  if (name === 'llm') {
+    const items = await tryLlm({ llm });
+    return { ok: items.every((i) => i.status !== 'fail'), lines: args?.raw ? [`LLM ${JSON.stringify(items)}`] : llmLines(items) }; // landing.cmd는 이 줄을 읽는다
+  }
   const signal = AbortSignal.timeout(LIMIT_MS);
   if (name.startsWith('fit:')) {
     const { ok, rule, lines } = await fitSync({ integrations, id: name.slice(4), ...args, signal });

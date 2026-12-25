@@ -106,7 +106,7 @@ async function waitForWindowClosed(cdpPort, matchFn, timeoutMs = 5000) {
 
 // Windows에서 Electron의 app.getPath('appData')는 APPDATA 환경 변수를 무시한다. 그래서 임시 시작 파일에서 app.setPath를 먼저 부른다.
 // 시작 파일이 있는 폴더(dir)의 policy.json과 connections.json을 앱이 팀 설정으로 읽는다. before에는 앱보다 먼저 할 일을 적는다.
-function launchApp({ dir, appData, localAppData, cdpPort, before = [], args = [], exe = findElectron() }) {
+function launchApp({ dir, appData, localAppData, cdpPort, before = [], args = [], more = {}, exe = findElectron() }) {
   const boot = path.join(dir, 'boot.js');
   fs.writeFileSync(boot, [
     "'use strict';",
@@ -116,13 +116,14 @@ function launchApp({ dir, appData, localAppData, cdpPort, before = [], args = []
     ...before,
     `require(${JSON.stringify(path.join(ROOT, 'app', 'main', 'main.js'))});`
   ].join('\n') + '\n', 'utf8');
-  const env = { ...process.env, APPDATA: appData, LOCALAPPDATA: localAppData };
+  const env = { ...process.env, ...more, APPDATA: appData, LOCALAPPDATA: localAppData };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(exe, [boot, ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`, '--remote-debugging-address=127.0.0.1'] : []), ...args], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   let tail = '';
-  child.stdout.resume();
+  let said = '';
+  child.stdout.setEncoding('utf8').on('data', (c) => { said = (said + c).slice(-20000); });
   child.stderr.on('data', (c) => { tail = (tail + c).slice(-1000); });
-  return { child, errors: () => tail };
+  return { child, errors: () => tail, output: () => said };
 }
 
 // 먼저 정상 종료(app.quit)를 보내 before-quit 정리 경로가 모두 실행되게 한다.

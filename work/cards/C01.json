@@ -24,7 +24,8 @@
  "commands": [{"name":"정책 칸이 채워졌나","args":["work/lib/expect.js","policy","defaults.opencode.model","locked.opencode.allowedProviders","defaults.opencode.maxCallsPerMinute"]},{"name":"정책 파일과 OpenCode 점검","args":["scripts/landing.js","--only=files,opencode"]},{"name":"사내 AI로 실제 대화","args":["scripts/landing.js","--only=ai"]}],
  "rules": [
   "키, 비밀번호, 토큰은 파일에 적지 않는다. 앱 설정의 비밀 칸에 사람이 직접 넣는다.",
-  "OpenCode의 로그인 정보나 설정 파일을 열거나 복사하지 않는다."
+  "OpenCode의 로그인 정보나 설정 파일을 열거나 복사하지 않는다.",
+  "다른 프로그램이 OpenCode를 불러 쓸 수 없다는 답이면 이 카드를 억지로 끝내지 말고, 사내 LLM API 카드(C18)를 먼저 하자고 사람에게 알린다."
  ],
  "verify": ["CE몽에게 말을 걸면 5~15초 안에 첫 글자가 나온다."]
 }

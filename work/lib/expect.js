@@ -30,6 +30,7 @@ const CHECKS = {
     const good = list.filter((r) => { try { return readRule(r).kind === kind; } catch (e) { bad.push(`sync '${r?.id}': ${e.message}`); return false; } });
     return good.length ? bad : [...bad, `sync에 kind가 "${kind}"인 항목이 필요해.`];
   },
+  made: (names, root) => names.filter((n) => !fs.existsSync(path.join(root, n))).map((n) => `${n}이(가) 아직 없어. 카드의 순서대로 만들어 줘.`),
   policy(paths, root) {
     const p = load('policy.json', root);
     if (!p || p.broken) return [p ? `policy.json을 읽지 못했어: ${p.broken}` : 'policy.json이 아직 없어. policy.example.json을 복사해 답을 받은 칸만 남겨 줘.'];

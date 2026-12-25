@@ -2,6 +2,8 @@
 // 연습 회사에 맞춘 진짜 앱을 켜서, 사람이 할 일(비밀값 넣기, 로그인, 연결 확인, 물어보기)을 화면이 쓰는 기능으로 대신해 본다.
 const fs = require('node:fs');
 const path = require('node:path');
+const { once } = require('node:events');
+const { readLlm } = require('../../work/lib/try');
 const { getFreePort, cdpEval, waitForTarget, launchApp, quitApp, delay } = require('../app-drive');
 const { PERSON, PHONE } = require('./systems');
 
@@ -10,14 +12,22 @@ const QUESTIONS = [
   ['이슈', '열려 있는 고객 이슈 찾아줘', '외관 이상'], ['포털', '포털 공지 보여줘', '연말 휴무']
 ];
 
-function start(root, { cdpPort, auto }) {
+function start(root, { cdpPort, auto, ...more }) {
   const appData = path.join(root, 'AppData');
   const data = path.join(appData, 'CEmong');
   fs.mkdirSync(data, { recursive: true });
   if (auto) fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ user: { id: 'practice', name: '연습이', nickname: '연습이' }, app: { firstRunDone: true }, proactive: { enabled: false } }), 'utf8');
   // 저절로 도는 연습에서는 브라우저를 띄우지 않고 로그인 주소를 직접 따라간다.
   const before = auto ? ["shell.openExternal = async (url) => { if (!/^http:\\/\\/127\\.0\\.0\\.1:/.test(url)) return false; await fetch(url); return true; };"] : [];
-  return launchApp({ dir: root, appData, localAppData: path.join(root, 'LocalAppData'), cdpPort, before });
+  return launchApp({ dir: root, appData, localAppData: path.join(root, 'LocalAppData'), cdpPort, before, ...more });
+}
+
+// 앱을 껐다가 창 없이 다시 켜서 사내 LLM API를 점검한다(work.cmd try llm, landing.cmd --ai가 하는 일). 비밀값이 남아 있는지도 여기서 드러난다.
+async function tryAi(root, step) {
+  const { child, output } = start(root, { auto: true, args: ['--try'], more: { CEMONG_TRY: Buffer.from('{"name":"llm","args":{"raw":true}}').toString('base64url') } });
+  const done = await Promise.race([once(child, 'close').then(() => true), delay(60000, false, { ref: false })]);
+  if (!done) await quitApp(child);
+  for (const i of readLlm(output())) step(`사내 LLM API 점검: ${i.label}`, i.status !== 'fail', i.detail);
 }
 
 // 한 가지를 물어보고 끝까지 기다린다. 승인 카드가 뜨면 거절하고, 떴다는 것을 함께 알려 준다.
@@ -77,5 +87,6 @@ async function tryApp(root, company, step) {
     const write = await ask(chat, '이슈 ISS-1에 의견 달아줘');
     step('"이슈 ISS-1에 의견 달아줘"', /add_comment/.test(write.card || '') && !company.parts.issues.comments.length, write.card ? '승인 카드가 떴고, 거절하니 아무것도 바뀌지 않았어요' : '승인 카드가 뜨지 않았어요');
   } finally { await quitApp(child); }
+  await tryAi(root, step);
 }
 module.exports = { start, tryApp };

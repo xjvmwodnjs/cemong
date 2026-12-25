@@ -4,12 +4,12 @@
 
 ## 1. 한 장 요약
 
-CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx.json`). 런타임 npm 의존성은 0개이고 Electron과 Node 기본 모듈만 씁니다(`specs/sbom.cdx.json`, `docs/ARCHITECTURE.md` 0절). 바탕화면 캐릭터·대화창으로 일을 돕고, AI 호출은 각자 PC에 설치된 사내 OpenCode가 맡습니다(`app/main/opencode/engine.js`, `docs/ARCHITECTURE.md` 6절).
+CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx.json`). 런타임 npm 의존성은 0개이고 Electron과 Node 기본 모듈만 씁니다(`specs/sbom.cdx.json`, `docs/ARCHITECTURE.md` 0절). 바탕화면 캐릭터·대화창으로 일을 돕고, AI 호출은 각자 PC에 설치된 사내 OpenCode가 맡습니다(`app/main/opencode/engine.js`, `docs/ARCHITECTURE.md` 6절). OpenCode를 쓸 수 없는 팀은 사내 LLM API 하나를 정해 그것으로 바꿀 수 있습니다(`app/main/integrations/llmCall.js`).
 
-- **데이터 흐름**: 내 PC → 내 PC의 사내 OpenCode → 회사가 허용한 사내 AI 제공자. 여기에 켠 사내 REST·MCP 연결, 로그인 서버, 팀 공유 폴더가 더해집니다(`specs/network.json`).
-- **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② 예비 직접 연결의 사내 AI 주소 하나, ③ 켠 사내 REST·MCP 연결, ④ 허용된 로그인 서버뿐입니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
+- **데이터 흐름**: 내 PC → 내 PC의 사내 OpenCode → 회사가 허용한 사내 AI 제공자. 사내 LLM API를 고른 팀은 OpenCode 자리에 그 API가 들어갑니다. 여기에 켠 사내 REST·MCP 연결, 로그인 서버, 토큰 서버, 팀 공유 폴더가 더해집니다(`specs/network.json`).
+- **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② OpenCode 대신 쓰기로 한 사내 LLM API 주소 하나, ③ 켠 사내 REST·MCP 연결, ④ 연결에 적힌 로그인 서버와 토큰 서버뿐입니다. ②~④의 주소는 모두 정책 `connections.allowedHosts`로 묶을 수 있습니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
 - **관리자 권한**: 필요 없습니다. `%LOCALAPPDATA%\Programs\CEmong` 사용자 폴더에 설치합니다. 시스템 폴더와 시스템 레지스트리는 건드리지 않고, 사용자가 자동 시작을 켠 때만 내 계정의 로그인 항목 1개를 씁니다(`app/main/install.js`, `docs/DEPLOY.md` 6절).
-- **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 개발용 가짜 서버는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
+- **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 로그인 서버가 포트까지 등록하라고 할 때만 OAuth 콜백이 연결에 적은 포트를 씁니다. 개발용 가짜 서버와 연습 회사, 둘러보기 도구는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
 - **과제 저장 서버(고른 팀만)**: 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켭니다. 팀원에게 나눠주는 앱에는 들어가지 않습니다. 로그인 없이, 또는 암호화 없이 다른 PC에 여는 설정이면 켜지지 않고, 자기 파일에만 쓸 수 있으며, 요청 내용과 로그인 이름을 로그에 남기지 않습니다(`docs/SERVER.md`, `server/config.js`, `server/people.js`, `tests/server.test.js`, `tests/server-move.test.js`).
 - **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작은 사람 승인 카드를 통과합니다. 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
 - **비밀값**: API 키·연결 비밀·로그인 토큰은 Windows 계정 암호화(DPAPI)로 저장합니다(`app/main/secrets.js`).
@@ -22,11 +22,13 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 지금 창 글자, 클립보드 | 기능을 켜고 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안" | `specs/tools.json`, `app/preload/preload.js` |
 | 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
-| 직접 API(예비 연결) | `engine.kind`가 `api`일 때 | 정책이 정한 사내 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/netGuard.js`, `app/main/main.js` |
+| 사내 LLM API(OpenCode 대신) | `engine.kind`가 `api`일 때. 보내는 글은 OpenCode로 갈 때와 같은 문(2-1절 4단계)을 지남 | 연결 파일의 `for: "llm"` 주소 하나, 없으면 설정의 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/integrations/llmCall.js`, `app/main/llm/client.js`, `tests/llm-link.test.js` |
 | 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번. 조회 도구는 남이 쓴 글을 읽은 뒤에, 넘기는 값이 사용자의 말이나 그 서버가 준 글이 아닐 때만 | `app/main/integrations/index.js`, `specs/tools.json` |
 | 자동 가져오기(메일·일정·메신저) | 사용자가 항목을 하나씩 켰을 때 정해진 간격으로 | 연결에 적힌 사내 서버 → 내 PC | 켤 때 한 번. 메신저는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있음 | `app/main/sync/index.js`, `tests/sync.test.js` |
 | 비서 기능의 AI 호출 | 켜 둔 기능의 때가 됐을 때(하루 상한 있음) | 내 PC의 OpenCode → 허용된 사내 AI | 없음. 읽기 도구만 쓰고 아무것도 바꾸지 못함 | `app/main/features/host.js`, `tests/features.test.js` |
 | 회사 계정 로그인(OAuth) | 사용자가 로그인 단추를 눌렀을 때 | 기본 브라우저 → 허용된 인증 서버(원격 MCP·REST API) | 단추 클릭, 다른 주소면 주소 동의 추가 | `app/main/integrations/login.js`, `app/main/integrations/oauth.js` |
+| 토큰 발급(아이디와 비밀값) | `auth.type: "token"` 연결을 부를 때 | 연결에 적힌 토큰 서버. 받은 토큰은 메모리에만 두고 만료 30초 전에 바꿈. 리다이렉트는 따르지 않음 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/integrations/tokenLogin.js`, `tests/integrations-logins.test.js` |
+| 웹 로그인(SAML·포털) | 사용자가 로그인 단추를 눌렀을 때. 그 뒤 조회할 때 | 앱 안의 로그인 창 → 그 시스템과 연결에 적힌 로그인 서버만 | 단추 클릭. 읽기(GET)만 | `app/main/integrations/webLogin.js`, `app/main/integrations/webSessions.js`, 2-2절 |
 | Windows 자동 로그인(Kerberos/NTLM) | `auth.type: "windows"` 연결 호출 시 | 비저장 전용 세션 → 켜지고 정책 통과한 호스트만 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/main.js`, `app/main/integrations/windowsAuth.js` |
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
 | 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
@@ -34,6 +36,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
 | 진단 보고서 | 사용자가 "결과 복사"를 눌렀을 때 | 사용자가 직접 보내는 곳 | 사용자가 직접 복사 | `app/main/diagnose.js` |
+| 둘러보기(`scout.cmd`, 개발 키트에만 있음) | 개발하는 사람이 주소를 주고 돌릴 때 | 그 주소 하나에 GET만, 로그인하지 않고, 주소당 16번까지. 429나 503이면 멈춤. 답의 내용은 남기지 않음 | 사람이 직접 실행 | `scripts/scout/http.js`, `tests/scout.test.js` |
 
 먹이지 않은 것은 읽지 않습니다. 화면 녹화, 키 입력 기록, 활동 시간 측정은 만들지 않습니다(`docs/ARCHITECTURE.md` 0절, `docs/PRIVACY.md`). 메일은 사용자가 고른 폴더의 메일 파일과, 사용자가 켠 자동 가져오기 항목만 읽습니다(`docs/ARCHITECTURE.md` 4절). 다른 프로그램의 암호화된 저장 파일을 풀거나 우회하는 코드는 없습니다.
 
@@ -67,6 +70,23 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - 켜 있는 동안 메모리와 대화 화면에는 방금 한 말의 이름이 있습니다.
 - 팀 이슈의 올린 사람 칸에는 설정에 적은 이름이, 과제 기록에는 별명이 들어갑니다. 실명을 쓰지 않으려면 설정의 이름과 별명을 호칭으로 바꿉니다. 별명이 있어도 팀 안에서는 누구 기록인지 짐작할 수 있습니다.
 - 사용자가 직접 저장한 파일과 사내 서버의 원본은 앱의 규칙 밖입니다.
+
+### 2-2. 웹 로그인
+
+회사 계정 로그인(OAuth)은 언제나 기본 브라우저로 합니다. 토큰도 API 키도 주지 않고 **브라우저 화면으로만 들어가는 시스템**(SAML, 포털)에만 앱 안의 로그인 창을 씁니다. 로그인 쿠키는 그 사람의 권한을 통째로 가지므로 아래처럼 좁혔습니다. 맞춤표의 [확인받은 것]에 보안 담당의 답이 있어야 팀 설정에 들어갑니다.
+
+| 걱정 | 막는 방법 |
+|---|---|
+| 앱이 비밀번호를 볼 수 있지 않나 | 로그인 화면은 회사 서버의 화면 그대로이고, 앱은 그 창의 글자나 입력을 읽는 코드를 넣지 않습니다. 창에는 앱의 기능(preload)이 없습니다 |
+| 가짜 로그인 화면 | 그 시스템과 연결에 적힌 로그인 서버(최대 8곳) 밖으로는 이동도 요청도 막습니다. 막은 주소는 알려 줍니다. 창 제목에 지금 주소가 늘 보입니다 |
+| 쿠키가 남거나 새는 것 | 연결마다 저장하지 않는 세션을 따로 씁니다. 앱을 끄거나, 연결을 끄거나, 로그아웃하면 지웁니다. 파일에 쓰지 않고 다른 연결과 나누지 않습니다 |
+| 로그인한 채로 무언가를 바꾸는 것 | 읽기 도구(GET, HEAD)만 적을 수 있습니다. 다른 것을 적으면 연결을 읽지 않습니다. 조회할 때는 로그인 서버로도 나가지 않습니다 |
+| 저절로 로그인되는 것 | 로그인은 단추를 눌렀을 때만 시작하고 5분이 지나면 닫힙니다. 쓰다가 끊기면 보이지 않는 창으로 한 번만(12초) 다시 이어 봅니다. 회사 로그인이 살아 있을 때만 되고, 안 되면 다시 눌러 달라고 합니다 |
+| 창이 다른 일을 하는 것 | 내려받기, 권한 요청(카메라, 위치 등), 새 창을 모두 막습니다 |
+
+**남는 위험**: `GET`인데도 상태를 바꾸는 시스템이 있을 수 있습니다. 넣을 주소를 그 시스템 담당자에게 확인받습니다. 시스템이 화면용 주소를 예고 없이 바꾸면 조회가 멈춥니다.
+
+근거: `app/main/integrations/webSessions.js`, `app/main/integrations/webLogin.js`, `app/main/integrations/webConfig.js`, `tests/integrations-logins.test.js`
 
 ## 3. 신뢰 경계와 위협별 대응 표
 
@@ -150,8 +170,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 항목 | 권장값 | 이유 |
 |---|---|---|
 | `opencode.allowedProviders` | `["사내-제공자-ID"]` | 허용된 AI 제공자만 시작(`app/main/opencode/settings.js`) |
-| `engine.kind` | `"opencode"` | 직접 API 연결을 쓰지 못하게(`specs/policy.schema.json`) |
-| `llm.baseUrl` | `https://llm.example.internal/v1` | 직접 연결을 남겨 두는 경우 주소 고정(`app/main/netGuard.js`) |
+| `engine.kind` | `"opencode"` (사내 LLM API를 쓰기로 한 팀은 `"api"`) | AI를 부르는 길을 하나로 고정(`specs/policy.schema.json`) |
+| `llm.baseUrl` | `https://llm.example.internal/v1` | 설정 화면에서 AI 주소를 바꾸지 못하게(`app/main/netGuard.js`). 연결 파일의 `for: "llm"`을 쓰면 `connections.allowedHosts`가 이 일을 합니다 |
 | `computer.mode` | `"off"` | PC 조작 잠금(`app/main/computer/index.js`) |
 | `computer.urlHosts` | `["portal.example.internal"]` | PC 도구로 열고 맡을 사이트 한정(`app/main/computer/modes.js`, `app/main/computer/guard.js`) |
 | `computer.apps` | `["excel", "chrome"]` | 맡을 수 있는 프로그램 한정(`app/main/computer/guard.js`) |
@@ -168,7 +188,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 ## 7. 아직 안 된 것 / 회사가 정해야 할 것
 
 - **코드 서명**: 기본 배포본은 서명되지 않은 exe입니다. 서명이 필요하면 배포 때 `CEMONG_SIGN_CMD`로 선택 적용합니다(`docs/DEPLOY.md` 2절). 무서명 실행 허용 여부는 회사 정책입니다.
-- **Windows 자동 로그인(Kerberos/NTLM) 범위**: 사내 API·원격 MCP 연결은 `"auth": {"type": "windows"}`로 주소마다 따로인 비저장 세션에서 허용 호스트에 한해 Windows 통합 인증을 씁니다(`app/main/integrations/windowsSessions.js`, `app/main/integrations/windowsAuth.js`). 직접 AI API(`engine.kind: "api"`)는 계속 API 키만 씁니다. 실제 사내 AD·Entra·ADFS 서버 연동은 사내 PC에서 확인이 필요합니다.
+- **Windows 자동 로그인(Kerberos/NTLM) 범위**: 사내 API·원격 MCP 연결은 `"auth": {"type": "windows"}`로 주소마다 따로인 비저장 세션에서 허용 호스트에 한해 Windows 통합 인증을 씁니다(`app/main/integrations/windowsSessions.js`, `app/main/integrations/windowsAuth.js`). 연결 파일에 적은 사내 LLM API(`for: "llm"`)도 웹 로그인만 빼고 같은 로그인 방식을 씁니다. 설정 화면에 주소를 직접 적는 예전 방식은 API 키만 됩니다. 실제 사내 AD·Entra·ADFS 서버와 토큰 서버, SAML 연동은 연습 서버로만 확인했고 사내 PC에서 확인이 필요합니다.
 - **사내 실제 환경 미시험**: 확인한 OpenCode는 1.19.6, 2.2.7, 2.3.2 세 버전이고 사내 배포판은 확인하지 못했습니다(`specs/opencode.json`, `docs/ARCHITECTURE.md` 6절). 실제 회사 PC 점검 목록은 `docs/CHECKLIST.md`에 있습니다.
 - **다른 프로그램의 사내 OpenCode 사용**: CE몽은 사용자가 켜 둔 OpenCode와 별개 프로세스로 띄우지만(`docs/ARCHITECTURE.md` 6절), 사내 OpenCode를 다른 프로그램이 불러 써도 되는지는 담당 부서 확인이 필요합니다(`docs/CHECKLIST.md`).
 - **사용 기록 중앙 수집 없음**: 로그는 개인 PC에만 있고 7일 뒤 지워집니다(`app/main/log.js`). 감사 기록이 필요하면 별도 절차를 정해야 합니다.
@@ -189,6 +209,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - [ ] **나가는 통신**: 프록시·방화벽 기록에서 `CEmong.exe`와 OpenCode 실행 파일이 허용 주소 외로 나가는지(`specs/network.json`, `app/main/main.js`).
 - [ ] **로컬 포트**: 앱 사용 중 `netstat -ano`로 127.0.0.1 대역 포트만 여는지(`specs/network.json`).
 - [ ] **연결 파일에 비밀 없음**: `connections.json`을 열어 값 자리에 `{secret}` 표기만 있는지(`app/main/integrations/schema.js`, `connections.example.json`).
+- [ ] **웹 로그인(쓸 때만)**: 로그인 창의 제목에 회사 주소가 보이는지, 앱을 껐다 켜면 다시 로그인하라고 하는지(`app/main/integrations/webSessions.js`).
 - [ ] **키 암호화**: `%APPDATA%\CEmong\key.bin*` 파일이 존재하고, 암호화 저장을 못 쓰는 PC에서는 키 저장이 거부되는지(`app/main/secrets.js`).
 - [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
 - [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).

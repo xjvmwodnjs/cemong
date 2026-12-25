@@ -393,6 +393,6 @@ function start() {
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close();
   });
   app.on('quit', () => store.close());
-  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, spec: TRY });
+  if (TRY) require('./integrations/tryOut').tryOut({ app, integrations, sync, config, llm: real, spec: TRY });
   if (SMOKE) require('./demo').smoke({ app, windows, store, actions, agent, teamService, gate, ledger, canShare: packs.tools.has('team_share_issue') });
 }

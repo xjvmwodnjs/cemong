@@ -5,7 +5,7 @@
 ## 0. 절대 규칙
 
 1. **런타임 npm 패키지 0개.** Electron 내장 기능과 Node 기본 모듈만 씁니다. 빌드 단계도 없습니다(순수 JavaScript, CommonJS). 파일을 고치고 다시 켜면 반영됩니다.
-2. **외부 인터넷 0.** CDN, 웹폰트, 추적 없음. AI는 각자 PC에 로그인된 **사내 OpenCode**로만 부르고, 정책이 허용한 제공자(`opencode.allowedProviders`)가 아니면 시작하지 않습니다. 예비용 직접 API는 `netGuard`를 통과한 주소만 씁니다. 렌더러는 네트워크를 전혀 못 씁니다. 로컬 LLM과 외부 AI API는 쓰지 않습니다.
+2. **외부 인터넷 0.** CDN, 웹폰트, 추적 없음. AI는 각자 PC에 로그인된 **사내 OpenCode**로만 부르고, 정책이 허용한 제공자(`opencode.allowedProviders`)가 아니면 시작하지 않습니다. OpenCode를 못 쓰는 팀이 고르는 사내 LLM API는 연결 파일에 적고 허용한 주소(또는 `netGuard`를 통과한 설정 주소) 하나만 씁니다. 렌더러는 네트워크를 전혀 못 씁니다. 로컬 LLM과 외부 AI API는 쓰지 않습니다.
 3. **먹였거나 켠 것만 본다.** CE몽은 사용자가 끌어다 놓거나, 붙여넣거나, 직접 지정한 폴더와 직접 켠 자동 가져오기만 읽습니다. 메신저는 팀 정책이 허용해야 켤 수 있습니다. 화면 녹화, 키 입력 기록, 활동 시간 측정은 만들지 않습니다.
 4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
 5. **확인된 것만 완료.** `success` 애니메이션과 "다 했어"는 도구가 `ok && verified`를 돌려줬을 때만 나옵니다. LLM의 말은 근거가 아닙니다.
@@ -23,7 +23,7 @@ app/main/            Electron 메인 프로세스 (Node)
   shortcuts.js       빠른 창 단축키
   config.js secrets.js netGuard.js packs.js(업무 묶음 검사 및 조립)
   opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js process.js abort.js errors.js
-  llm/       persona.js(말투) mock.js(연습 모드) client.js(예비: 사내 API 직접 연결)
+  llm/       persona.js(말투) mock.js(연습 모드) client.js(OpenCode 대신 사내 LLM API로)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
              instant.js(AI 없이 바로 답하기) prefetch.js(물어본 자료를 미리 붙이기)
   care/      today.js(오늘 화면) focus.js(집중) growth.js(자라기) voices.js(친구마다 다른 말투) lines.js(짧은 말) services.js(묶어서 제공)
@@ -37,7 +37,9 @@ app/main/            Electron 메인 프로세스 (Node)
   sync/      index.js(자동 수집) rules.js(sync 목록 검사) calendar.js(가져온 일정 사본)
   integrations/ index.js(관리자) schema.js(연결 파일 읽기·검사) — connections.json → 동적 도구
              mcpClient.js transport.js httpApi.js(REST) db.js dbSql.js dbWorker.js dbShape.js odbc.ps1(조회 전용 DB)
-             oauth.js oauthConfig.js login.js(회사 로그인) windowsAuth.js windowsSessions.js(Windows 자동 로그인)
+             logins.js(로그인 방식 고르기) oauth.js oauthConfig.js login.js(회사 로그인) windowsAuth.js windowsSessions.js(Windows 자동 로그인)
+             tokenLogin.js tokenConfig.js(토큰 발급) webLogin.js webSessions.js webConfig.js(웹 로그인, 읽기만)
+             llmCall.js llmConfig.js(대화에 쓰는 사내 LLM API, for: "llm")
              rawRead.js(수집·기능이 쓰는 읽기) tryOut.js shape.js(work.cmd try: 내용 없이 모양만) format.js
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기)
@@ -55,7 +57,10 @@ specs/               코드에서 만든 규격(JSON). work.cmd specs
 work/                작업 카드: cards/(할 일) answers/(사람의 답) accept/(시험) state.json(끝난 것) lib/(도구). 12절
 .opencode/           사내 OpenCode의 일꾼(worker, planner, reviewer)과 명령(/next /cards /answers /connect /idea /inspect)
 scripts/landing.js   사내 착륙 점검(landing.cmd)
-scripts/align.js     사내 맞춤 도구(align.cmd). align/ 폴더에 칸 정의, 맞춤표 읽기, 본보기, OpenAPI 읽기. 만드는 것은 policy.json과 connections.json뿐
+scripts/align.js     사내 맞춤 도구(align.cmd). align/ 폴더에 칸 정의, 맞춤표 읽기, 본보기, OpenAPI와 길 목록 읽기, 신청서. 만드는 설정은 policy.json과 connections.json뿐
+scripts/scout.js     둘러보기(scout.cmd). 이 PC와 주어진 주소가 무엇인지. scout/ 폴더에 요청(GET만), 알아보기, PC 단서, 보고
+scripts/practice.js  연습 회사(practice.cmd). practice/ 폴더에 가짜 서버 여섯과 저절로 해 보는 순서. 앱은 app-drive.js로 임시 폴더에 띄움
+scripts/runtime.cmd  모든 .cmd가 실행기를 찾는 곳. 키트의 실행기, 없으면 PC의 Node(도구만). docs/RUNTIME.txt
 scripts/work.js      작업 카드 도구(work.cmd)
 scripts/speed.js     속도 재기(work.cmd speed). 무엇을 재는지는 speed/sections.js, 연습 자료는 speed/seed.js. 14절
 scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
@@ -194,9 +199,12 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
 - 다른 두뇌를 붙이려면 `engine.js`가 돌려주는 모양(`run chat stop busy forget inspect models test stats close`)을 맞춥니다.
 
-### 예비: 직접 API `llm/client.js` (`engine.kind: 'api'`)
+### 사내 LLM API `llm/client.js` (`engine.kind: 'api'`)
 
-OpenAI Chat Completions 호환, 스트리밍.
+OpenCode를 못 쓰는 팀이 고릅니다. OpenAI Chat Completions 호환, 스트리밍. 주소와 로그인은 두 곳 가운데 하나에서 옵니다.
+
+- **연결 파일의 `for: "llm"`**(권장): `integrations/llmCall.js`의 `link()`가 주소, 모델, 로그인, 1분 횟수를 갖고 요청을 보냅니다. 다른 연결과 같은 허용 주소, 비밀 칸, 로그인 갱신을 씁니다. 켜 둔 연결이 있으면 이것이 먼저입니다.
+- **설정의 AI 주소와 키**: 연결이 없을 때. `netGuard`가 그 주소만 허용합니다.
 
 ```js
 createClient({fetch, getConfig, getApiKey}).chat({messages, tools, signal, onEvent}) -> {content, reasoning, toolCalls:[{id,name,arguments(string)}], finishReason, usage}
