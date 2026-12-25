@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { createToolbox } = require('./toolbox');
 const RISKS = ['read', 'personal', 'sensitive', 'write', 'external', 'control'];
 
 // 잘못 만든 도구는 앱을 켤 때 바로 드러나야 한다. 특히 위험한 도구에 미리보기가 없으면 등록을 거절한다.
@@ -34,7 +35,7 @@ function loadTools(dir) {
   return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
 }
 
-function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '' }) {
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full' }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
@@ -42,11 +43,14 @@ function createRegistry({ getConfig, tools = require('../packs').loadPacks({ ena
     for (const t of [...(integrations?.tools() || []), ...(features()?.tools() || [])]) if (!all.has(t.name)) all.set(t.name, t);
     return [...all.values()];
   }
+  const box = createToolbox({ list: () => list().filter(enabled) });
+  const spec = (t, text) => ({ type: 'function', function: { name: t.name, description: `${text}${hint(t.name)}`, parameters: t.parameters } });
   return {
-    get: (name) => { const t = tools.get(name) || integrations?.get(name) || features()?.get(name); return t && enabled(t) ? t : null; },
+    level, // 모델에 맞춘 정도: full 그대로, simple 도구와 지시를 줄여서, text 글로 도구 부르기(agent/fit.js)
+    get: (name) => { const t = tools.get(name) || integrations?.get(name) || features()?.get(name); return t ? (enabled(t) ? t : null) : level() === 'full' ? null : box.get(name); },
     all: list,
     // LLM에게는 켜진 도구만 보여준다. hint는 지금 상황에서 덧붙일 한마디(이미 자료로 들어온 것을 또 부르지 않게 등).
-    specs: () => list().filter(enabled).map((t) => ({ type: 'function', function: { name: t.name, description: `${t.description}${hint(t.name)}`, parameters: t.parameters } }))
+    specs: () => { const on = list().filter(enabled); return level() === 'full' ? on.map((t) => spec(t, t.description)) : box.shown(on).map((t) => spec(t, box.brief(t))); }
   };
 }
 

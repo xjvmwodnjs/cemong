@@ -10,12 +10,12 @@ const NEEDS_TEXT = new Set(['type', 'add', 'choose', 'key']);
 
 module.exports = [
   {
-    name: 'screen_start', label: '창 맡기', risk: 'control', capability: 'computer',
+    name: 'screen_start', label: '창 맡기', risk: 'control', capability: 'computer', brief: '화면에서 대신 할 창 하나를 맡는다. 맡은 다음 screen_do를 부른다. 다른 창으로 옮길 때도 다시 부른다.',
     description: '사용자가 화면에서 대신 해 달라고 할 때 창 하나를 맡는다. 맡으면 이 답이 끝날 때까지 그 창에서 screen_do로 여러 단계를 이어서 할 수 있다. 결과로 그 창의 단추, 칸, 글이 번호와 함께 온다. 다른 창으로 옮기려면 그 창 이름으로 다시 부른다(돌아올 때도).',
     parameters: {
       type: 'object', required: ['goal', 'plan'],
       properties: {
-        window: { type: 'string', description: '창 제목의 일부나 프로그램 이름. 둘 다 알면 띄어서 함께(예: "요청 등록 chrome"). 사용자가 지금 보고 있는 창이면 넣지 않는다.' },
+        window: { type: 'string', description: '창 제목의 일부나 프로그램 이름. 사용자가 말했으면 꼭 넣는다. 둘 다 알면 띄어서 함께(예: "요청 등록 chrome"). 사용자가 지금 보고 있는 창이면 넣지 않는다.' },
         goal: { type: 'string', maxLength: 120, description: '무엇을 할지 한 문장' },
         plan: { type: 'array', items: { type: 'string' }, maxItems: 8, description: '사용자가 읽을 순서. 적을 글이 있으면 그대로 넣는다.' },
         next: { type: 'array', items: { type: 'string' }, maxItems: 4, description: '이 일에 이어서 쓸 다른 창이나 프로그램 이름. 처음 맡을 때 한꺼번에 적는다(예: 엑셀을 읽고 메일에 적기 → ["아웃룩"])' }
@@ -49,7 +49,7 @@ module.exports = [
     }
   },
   {
-    name: 'screen_do', label: '맡은 창에서 하기', risk: 'control', capability: 'computer',
+    name: 'screen_do', label: '맡은 창에서 하기', risk: 'control', capability: 'computer', brief: '맡은 창에서 단계를 차례로 한다. 한 번에 3개까지만 넣고, 결과로 온 화면을 보고 다음 단계를 넣는다. 보내기·결재·삭제 단추는 맨 끝에 click으로 넣으면 사용자가 누를 자리를 짚어 준다.',
     description: `screen_start로 맡은 창에서 여러 단계를 차례로 한다(한 번에 ${LIMIT.batch}개까지). 알고 있는 단계는 한 번에 모아서 넣는다. 단계마다 됐는지 확인하고, 막히면 거기서 멈춰 지금 화면을 알려 준다. 보내기·결재·삭제 같은 마지막 단추도 맨 끝에 click으로 넣어 두면, 누르지 않고 사용자가 누를 자리를 화면에 짚어 준다. steps를 비우면 화면 전체를 다시 읽는다.`,
     parameters: {
       type: 'object', required: ['steps'],

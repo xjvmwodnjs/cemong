@@ -99,7 +99,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     }
     checkClosed();
     const cfg = structuredClone(getConfig().opencode);
-    const persona = buildPersona(getConfig(), packs);
+    const persona = buildPersona(getConfig(), packs, undefined, registry.level?.());
     const specs = canonicalTools(registry.specs().map(({ function: f }) => ({ name: f.name, description: f.description, parameters: f.parameters })));
     const tools = specs.map((s) => s.name);
     const model = checkModel(cfg);
@@ -333,13 +333,13 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     }
   }
 
-  // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다.
-  async function chat({ messages, signal }) {
-    const controller = new AbortController();
-    const slot = { agent: TEXT_AGENT, send() {}, waiting: 0 };
+  // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다. turn을 주면 도구 부르기를 그쪽이 받는다(모델 맞추기).
+  async function chat({ messages, signal, turn }) {
+    const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
+    if (turn) current = slot;
     const text = messages.map((m) => m.content).join('\n\n');
-    const reply = await ask({ agent: TEXT_AGENT, compose: () => ({ text }), controller: { signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal }, slot })
-      .catch((e) => { if (e?.sessionId) stale.add(e.sessionId); throw e; });
+    const reply = await ask({ agent: slot.agent, compose: () => ({ text }), controller: { signal: slot.ctx.signal }, slot })
+      .catch((e) => { if (e?.sessionId) stale.add(e.sessionId); throw e; }).finally(() => { if (current === slot) current = null; });
     stale.add(reply.sessionId);
     sweep();
     return { content: reply.text.trim(), reasoning: '', toolCalls: [], finishReason: reply.finish, usage: null };

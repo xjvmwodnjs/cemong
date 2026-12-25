@@ -1,6 +1,7 @@
 'use strict';
 // 대화 한 번 동안의 도구 실행. 직접 API 방식과 OpenCode 방식이 이 코드를 함께 쓴다. 승인은 언제나 여기(gate)를 지난다.
 const { validateArgs } = require('./registry');
+const { readCall } = require('./repair');
 const { createVault } = require('../privacy/vault');
 const { withoutPrivate } = require('../privacy/intake');
 const { localTimes } = require('../localTime');
@@ -16,9 +17,9 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   if (ctx.asked) gate.learn?.(ctx.session, '', vault.restore(ctx.asked));
 
   async function execute(call) {
-    const tool = registry.get(call.name);
+    const { tool } = call;
     const report = (status, summary) => { if (status !== 'running') note('tool', { tool: tool?.name, ok: status === 'done' || status === 'sent', code: status }); send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary }); };
-    if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.` };
+    if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.${call.unknown ? ' tool_find로 먼저 찾을 것.' : ''}` };
     // 예약한 일처럼 사람이 보고 있지 않을 때는 읽기만 한다. 승인 카드도 띄우지 않는다.
     if (ctx.unattended && tool.risk !== 'read') return { ok: false, verified: false, summary: '지금은 사용자가 보고 있지 않아 읽기만 할 수 있다. 바꾸는 일은 하지 말고, 찾은 내용만 정리해 답할 것.' };
     if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
@@ -64,12 +65,14 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   }
 
   return {
-    async call(call) {
+    async call(given) {
+      const { tool, name, args, fixes, unknown } = readCall(registry, given); // 자주 하는 실수를 고친 값. 카드에도 이 값이 보인다
+      const call = { id: given.id, tool, name, unknown, arguments: args ?? given.arguments };
+      if (fixes.length) note('tool', { tool: name, fix: fixes.join('+') });
       const result = await execute(call);
-      const tool = registry.get(call.name);
       if (tool && tool.risk !== 'read') {
         // 형식이 틀린 호출은 고쳐서 다시 부르면 풀리고, 실행했다가 실패한 일은 같은 일이 성공해야 풀린다.
-        const job = `${tool.name}:${call.arguments}`;
+        const job = `${tool.name}:${typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments)}`;
         if (result.ok && result.verified) { didWork = true; unresolved.delete(job); unresolved.delete(tool.name); } else unresolved.add(result.invalid ? tool.name : job);
       }
       return result;

@@ -215,6 +215,21 @@ createClient({fetch, getConfig, getApiKey}).chat({messages, tools, signal, onEve
 - `reasoning_content`와 `reasoning`, 본문에 섞인 `<think>` 태그를 모두 처리합니다. 도구 호출 턴의 추론은 다음 요청에 돌려줍니다.
 - 서버가 `tools`를 거절하면(400/422) 글로 도구를 부르는 방식(```` ```tool ````)으로 자동 전환합니다.
 
+### 모델에 맞추기 `agent/fit.js`, `agent/repair.js`, `agent/toolbox.js`
+
+프론티어가 아닌 모델은 도구가 많거나 지시가 길면 헷갈립니다. 그래서 연결을 확인한 뒤 짧은 부탁 다섯 개로 실력을 재고 세 가지 가운데 하나로 맞춥니다. 재는 동안 진짜 도구는 하나도 실행하지 않습니다.
+
+| 정도 | 도구 | 지시 | 언제 |
+|---|---|---|---|
+| `full` | 켜진 도구 모두 | 그대로 | 다섯 부탁을 모두 해냄. 재기 전에도 이것 |
+| `simple` | 자주 쓰는 것(`core`)과 사내 연결 도구 12개, 나머지는 `tool_find`로 찾아 `tool_use`로 씀 | 짧은 순서와 본보기 | 도구는 부르지만 자주 놓침 |
+| `text` | `simple`과 같음. 도구를 글로 적어 부름(`llm/textTools.js`) | 짧은 순서와 본보기 | 서버나 모델이 도구 부르기를 못 함. OpenCode여도 CE몽이 직접 돌림 |
+
+- 정한 결과는 이 PC에 모델별로 남고, 모델을 바꾸면 다시 잽니다. 한 사람이 잰 값을 팀 정책의 `engine.level`에 적어 두면 다른 사람은 재지 않습니다. 120명이 저마다 재느라 호출 한도를 쓰지 않습니다.
+- `tool_use`로 부른 도구도 그 도구의 승인과 검사를 똑같이 지납니다(`repair.js`의 `readCall`).
+- 도구 결과에 적힌 지시를 따라간 모델은 `careful`로 적어 두고, 남의 글을 읽은 뒤에는 읽는 일이 아닌 도구를 모두 묻습니다(`gate.js`).
+- 인자의 흔한 실수(코드 울타리, 끝 쉼표, 감싼 껍데기, 칸 이름을 비슷한 말로 바꿔 적기 등)는 어느 정도에서나 `repair.js`가 고칩니다. 뜻이 하나로 정해지지 않으면 고치지 않고 모델에게 되돌려 보냅니다. 고친 값이 승인 카드에 보이고 그대로 실행됩니다.
+
 ## 7. 도구 `agent/tools/*.js`
 
 ```js
@@ -225,6 +240,8 @@ module.exports = [{
   risk: 'read',                  // read | personal | sensitive | write | external | control
   capability: 'todo',            // 설정에서 끌 수 있는 단위
   askEveryTime: true,            // 선택. sensitive여도 "이번 대화 동안"을 허용하지 않음
+  core: true,                    // 선택. 간단히 모드에서도 늘 보이는 도구
+  brief: '...',                  // 선택. 간단히 모드에서 쓸 짧은 설명(없으면 description의 첫 문장)
   preview(args, ctx) { return {title, body, confirmLabel, bind} },   // sensitive 이상은 필수. async 가능
   async run(args, ctx) { return {ok, verified, summary, data} }
 }];

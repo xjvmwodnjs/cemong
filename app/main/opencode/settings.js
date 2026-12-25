@@ -32,7 +32,8 @@ function buildInlineConfig({ model, allowedProviders, persona, mcp, tools = [], 
     // 명령 실행, 파일 수정, 웹 접속 같은 OpenCode 기본 도구는 전부 끈다. CE몽 도구만 승인 장치를 지나 실행된다.
     agent: {
       [AGENT]: { mode: 'primary', description: 'CE몽', model, prompt: persona, steps: tools.includes('screen_do') ? maxSteps * 3 : maxSteps, permission: { '*': 'deny', skill: 'deny', ...Object.fromEntries(tools.map((name) => [`cemong_${name}`, 'allow'])) } },
-      [TEXT_AGENT]: { mode: 'primary', description: 'CE몽 글 정리', model, prompt: '주어진 지시대로 결과만 출력한다.', steps: 1, permission: { '*': 'deny', skill: 'deny' } }
+      // steps를 1로 두면 OpenCode가 첫 답부터 "단계를 다 썼으니 요약만 하라"고 끼워 넣는다. 도구가 없어 어차피 한 번에 끝난다.
+      [TEXT_AGENT]: { mode: 'primary', description: 'CE몽 글 정리', model, prompt: '주어진 지시대로 결과만 출력한다.', steps: 3, permission: { '*': 'deny', skill: 'deny' } }
     },
     // 사람이 승인을 고민하는 동안 끊기지 않게 넉넉히 잡는다(gate의 제한 시간은 10분).
     mcp: { cemong: { type: 'remote', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` }, oauth: false, enabled: true, timeout: 15 * 60 * 1000 } }

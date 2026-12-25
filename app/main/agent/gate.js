@@ -37,7 +37,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => fal
       deepFreeze(args);
       // 방금 카드로 맡은 창 안에서 이어 하는 일. 맡은 것이 끝났으면 false라 아래로 내려간다.
       if (tool.risk === 'control' && !ctx.unattended && tool.granted?.(args, ctx) === true) return true;
-      const suspicious = (ctx.tainted === true && tool.confirmAfterReading === true) || (ctx.tainted === true && ctx.opened === true);
+      // careful: 남의 글에 적힌 말을 따라간 적이 있는 모델(agent/fit.js). 읽는 일이 아니면 모두 묻는다.
+      const suspicious = (ctx.tainted === true && tool.confirmAfterReading === true) || (ctx.tainted === true && (ctx.opened === true || (tool.risk !== 'read' && ctx.careful?.() === true)));
       if (NO_APPROVAL.has(tool.risk) && !suspicious) return true;
       const allowSession = tool.risk === 'sensitive' && !tool.askEveryTime;
       const sessionKey = `${ctx.session}|${tool.name}`;

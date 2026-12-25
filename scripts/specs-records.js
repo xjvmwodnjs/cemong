@@ -51,7 +51,7 @@ function packSchema() {
     ...record({
       name: regular(find(registry, /if \(!\/(.+?)\/\.test\(t\?\.name/)), label: text, description: nonblank,
       parameters: { type: 'object', required: ['type'], properties: { type: { const: 'object' } } },
-      capability: nonblank, risk: { enum: RISKS }, confirmAfterReading: { type: 'boolean' }, askEveryTime: { type: 'boolean' }
+      capability: nonblank, risk: { enum: RISKS }, confirmAfterReading: { type: 'boolean' }, askEveryTime: { type: 'boolean' }, core: { type: 'boolean' }, brief: nonblank
     }, ['name', 'description', 'parameters', 'capability', 'risk'], true)
   };
   const id = regular(packId);

@@ -9,6 +9,7 @@ module.exports = {
   'persona.speech': '반말 또는 존댓말.',
   engine: '대화에 쓸 AI 연결 방식.',
   'engine.kind': 'OpenCode 또는 사내 API 직접 연결.',
+  'engine.level': 'AI 모델에 맞춘 정도. auto는 연결한 뒤 짧은 시험으로 정하고, full은 도구와 지시를 그대로, simple은 자주 쓰는 도구와 짧은 지시만, text는 도구를 글로 부른다. 한 사람이 재어 본 값을 정책에 적어 두면 다른 사람은 재지 않는다.',
   opencode: 'OpenCode 실행 및 모델 설정.',
   'opencode.path': '직접 지정할 실행 파일 경로로, 빈 값이면 자동으로 찾습니다.',
   'opencode.model': '제공자/모델 형식으로 고른 모델.',

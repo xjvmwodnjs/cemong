@@ -26,7 +26,9 @@
           "capability": {"type": "string", "pattern": "\\S"},
           "risk": {"enum": ["read", "personal", "sensitive", "write", "external", "control"]},
           "confirmAfterReading": {"type": "boolean"},
-          "askEveryTime": {"type": "boolean"}
+          "askEveryTime": {"type": "boolean"},
+          "core": {"type": "boolean"},
+          "brief": {"type": "string", "pattern": "\\S"}
         },
         "required": ["name", "description", "parameters", "capability", "risk"],
         "additionalProperties": true
@@ -54,6 +56,6 @@
   "x-cemong-sources": {
     "app/main/packs.js": "efdff9157561ae8dc6a8dbb01b2f48cef4eef7a4803c8ece20903abd8b203003",
     "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3",
-    "app/main/agent/registry.js": "48e0765109b492498b228777d0901a49873358c5a5a9535334daa1937ebdc65d"
+    "app/main/agent/registry.js": "24c94a9b76411fc821fca53989f24ee84256a01356cba1bbf4bc0224f654619a"
   }
 }

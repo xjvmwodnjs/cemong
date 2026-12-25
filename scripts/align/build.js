@@ -33,6 +33,7 @@ function wantedPolicy(v, todo) {
   const add = {};
   if (ai.모델) { set['defaults.opencode.model'] = ai.모델; add['locked.opencode.allowedProviders'] = [ai.모델.split('/')[0]]; }
   if (ai['1분 횟수']) set['defaults.opencode.maxCallsPerMinute'] = ai['1분 횟수'];
+  if (ai['모델 맞춤']) set['defaults.engine.level'] = { 자동: 'auto', 그대로: 'full', 간단히: 'simple', 글로: 'text' }[ai['모델 맞춤']];
   if (ai['OpenCode 위치']) set['defaults.opencode.path'] = ai['OpenCode 위치'];
   if (team['업무 묶음']) set['defaults.packs.enabled'] = team['업무 묶음'];
   if (team['공유 폴더']) set['defaults.team.dir'] = team['공유 폴더'];

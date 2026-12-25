@@ -28,6 +28,8 @@ permission:
     "specs\\*": deny
   bash:
     "*": ask
+    "setup.cmd*": allow
+    ".\\setup.cmd*": allow
     "work.cmd *": allow
     ".\\work.cmd *": allow
     "./work.cmd *": allow

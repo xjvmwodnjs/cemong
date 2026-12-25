@@ -3,12 +3,14 @@
 // 1) 본문에 섞여 온 <think>...</think>를 걸러낸다.
 // 2) tools 기능이 없는 서버에서 글로 도구를 부르게 한다: ```tool {"name":"..","arguments":{..}} ```
 const crypto = require('node:crypto');
-const BLOCK = /```tool\s*\n?([\s\S]*?)```/g;
+const { readJson } = require('../agent/repair');
+const BLOCK = /```tool(?:_call)?\s*\n?([\s\S]*?)(?:```|$)|<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g; // 닫는 표시를 빠뜨리는 모델이 많다
+const ONLY_JSON = /^\s*```(?:json)?\s*\n?(\{[\s\S]*\})\s*```\s*$/; // 답 전체가 도구 부르는 JSON 하나뿐인 경우
 
 // 조각조각 들어오는 글에서 숨길 구간을 찾아 분리한다. 표시가 반쯤 온 상태면 다음 조각까지 기다린다.
 function createThinkFilter({ onText, onThink, hideToolBlocks }) {
   const marks = [{ open: '<think>', close: '</think>', to: onThink }];
-  if (hideToolBlocks) marks.push({ open: '```tool', close: '```', to: () => {} });
+  if (hideToolBlocks) marks.push({ open: '```tool', close: '```', to: () => {} }, { open: '<tool_call>', close: '</tool_call>', to: () => {} });
   let raw = '';
   let buffer = '';
   let inside = null;
@@ -54,20 +56,27 @@ function createThinkFilter({ onText, onThink, hideToolBlocks }) {
 
 function parseTextTools(raw) {
   const calls = [];
-  for (const [, body] of raw.matchAll(BLOCK)) {
-    try {
-      const j = JSON.parse(body.trim());
-      if (typeof j.name === 'string') calls.push({ id: `text_${crypto.randomUUID()}`, name: j.name, arguments: JSON.stringify(j.arguments || {}) });
-    } catch {
-      calls.push({ id: `text_${crypto.randomUUID()}`, name: '_invalid', arguments: body.trim().slice(0, 500) });
-    }
+  const add = (name, args) => calls.push({ id: `text_${crypto.randomUUID()}`, name, arguments: args });
+  const read = (body) => {
+    const j = readJson(body.trim());
+    const name = j?.name || j?.tool;
+    if (typeof name !== 'string') return false;
+    const args = j.arguments ?? j.args ?? j.parameters ?? {};
+    add(name, typeof args === 'string' ? args : JSON.stringify(args));
+    return true;
+  };
+  for (const [, tool, tag] of raw.matchAll(BLOCK)) {
+    const body = tool ?? tag;
+    if (!read(body) && readJson(body.trim()) === undefined) add('_invalid', body.trim().slice(0, 500));
   }
+  const alone = calls.length ? null : ONLY_JSON.exec(raw);
+  if (alone && /"(?:arguments|args|parameters)"\s*:/.test(alone[1])) read(alone[1]);
   return calls.slice(0, 4);
 }
 
 // 도구 관련 메시지를 일반 대화로 바꾼다. 결과는 user 역할로 넣되 명령이 아니라 자료임을 밝힌다.
 function toTextToolMessages(messages, tools) {
-  const guide = [
+  const guide = !tools ? '' : [
     '# 도구 쓰는 법', '도구가 필요하면 설명 없이 아래 형식만 출력하고 멈춘다. 결과는 다음 메시지로 온다.',
     '```tool\n{"name":"도구이름","arguments":{}}\n```', '쓸 수 있는 도구:',
     ...tools.map((t) => `- ${t.function.name}: ${t.function.description} / 인자 ${JSON.stringify(t.function.parameters)}`)
@@ -80,8 +89,31 @@ function toTextToolMessages(messages, tools) {
     }
     return { role: m.role, content: m.content };
   });
+  if (!guide) return out;
   if (out[0]?.role === 'system') out[0] = { role: 'system', content: `${out[0].content}\n\n${guide}` };
   else out.unshift({ role: 'system', content: guide });
   return out;
 }
-module.exports = { createThinkFilter, parseTextTools, toTextToolMessages };
+// 한 덩어리 글로 보내야 하는 두뇌에서도 누가 한 말인지 알 수 있게 이름을 붙인다.
+function asScript(messages) {
+  if (messages.length < 3) return messages;
+  const [first, rest] = messages[0].role === 'system' ? [[messages[0]], messages.slice(1)] : [[], messages];
+  return [...first, { role: 'user', content: `${rest.map((m) => `[${m.role === 'assistant' ? '너' : '사용자'}]\n${m.content}`).join('\n\n')}\n\n이어서 [너]가 할 말만 쓴다. [너]라는 표시는 쓰지 않는다.` }];
+}
+// 글만 주고받는 두뇌(chat)에 도구 쓰는 법을 입힌다. 도구가 없는 부탁은 그대로 넘긴다.
+function createTextClient(chat) {
+  return {
+    async chat({ messages, tools, signal, onEvent }) {
+      if (!tools?.length) { const r = await chat({ messages: asScript(toTextToolMessages(messages, null)), signal }); return { ...r, toolCalls: [] }; }
+      const r = await chat({ messages: asScript(toTextToolMessages(messages, tools)), signal });
+      const toolCalls = parseTextTools(r.content);
+      let content = '';
+      const filter = createThinkFilter({ onText: (t) => { content += t; }, onThink() {}, hideToolBlocks: true });
+      filter.push(r.content); filter.end();
+      content = toolCalls.length && ONLY_JSON.test(r.content) ? '' : content.trim();
+      if (content) onEvent?.({ type: 'delta', text: content });
+      return { ...r, content, toolCalls };
+    }
+  };
+}
+module.exports = { createThinkFilter, parseTextTools, toTextToolMessages, createTextClient };

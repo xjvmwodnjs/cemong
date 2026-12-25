@@ -19,6 +19,8 @@ permission:
     "align\\*": allow
   bash:
     "*": ask
+    "setup.cmd*": allow
+    ".\\setup.cmd*": allow
     "work.cmd *": allow
     ".\\work.cmd *": allow
     "./work.cmd *": allow

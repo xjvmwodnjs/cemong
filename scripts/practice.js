@@ -17,7 +17,7 @@ const HELP = `연습 회사: 진짜 회사에 붙이기 전에 내 PC 안의 가
 
 const NO_APP = '앱 실행기가 없어 앱에서 하는 단계는 건너뛰었어요. 넣는 법은 docs/RUNTIME.txt에 있어요.';
 
-async function main(argv, { say = console.log, withApp = true, electron = findElectron() } = {}) {
+async function main(argv, { say = console.log, withApp = true, electron = findElectron(), record = null } = {}) {
   const [mode = 'auto', ...rest] = argv;
   if (!['auto', 'open'].includes(mode) || rest.length) { say(HELP); return mode === '--help' ? 0 : 2; }
   const auto = mode === 'auto';
@@ -37,6 +37,7 @@ async function main(argv, { say = console.log, withApp = true, electron = findEl
     if (withApp && !electron) say(`\n${NO_APP}`);
     else if (withApp) { say('\n■ 3. 진짜 앱에서 로그인하고 물어보기'); await tryApp(root, company, step); }
     say(failed.length ? `\n${count}개 가운데 ${failed.length}개가 안 됐어요: ${failed.join(', ')}` : `\n${count}개 모두 됐어요. 진짜 회사에서도 순서는 같아요: scout.cmd → align.cmd → 앱의 설정 → 사내 연결.`);
+    if (!failed.length) record?.();
     return failed.length ? 1 : 0;
   } finally {
     await company.close();
@@ -65,4 +66,4 @@ async function openForPerson(root, company, say) {
 }
 module.exports = { main, HELP };
 
-if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => { console.error(e.message || e); process.exitCode = 1; });
+if (require.main === module) main(process.argv.slice(2), { record: () => require('./setup/state').mark(path.resolve(__dirname, '..'), 'practice') }).then((code) => { process.exitCode = code; }, (e) => { console.error(e.message || e); process.exitCode = 1; });

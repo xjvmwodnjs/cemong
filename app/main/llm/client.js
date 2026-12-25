@@ -165,7 +165,7 @@ function createClient({ fetch, getConfig, getApiKey, getLink = () => null, vault
       const key = link?.key || `${cfg.baseUrl}|${cfg.model}`;
       const onWait = (ms) => input.onEvent?.({ type: 'waiting', message: `1분에 부를 수 있는 횟수를 다 써서 ${Math.ceil(ms / 1000)}초 뒤에 이어갈게.` });
       const hasTools = Boolean(input.tools?.length);
-      let useText = hasTools && (cfg.toolMode === 'text' || (cfg.toolMode === 'auto' && nativeToolsRejected === key));
+      let useText = hasTools && (input.asText === true || cfg.toolMode === 'text' || (cfg.toolMode === 'auto' && nativeToolsRejected === key));
       let retried = false;
       for (;;) {
         let emitted = false;

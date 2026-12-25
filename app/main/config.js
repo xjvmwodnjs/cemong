@@ -9,7 +9,7 @@ const { IDS: CHARACTERS, cleanName } = require('../assets/characters/catalog');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
-  engine: { kind: 'opencode' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비)
+  engine: { kind: 'opencode', level: 'auto' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비). level은 모델에 맞춘 정도(agent/fit.js)
   opencode: { path: '', model: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { character: 'sprout', name: '', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
@@ -26,7 +26,7 @@ const DEFAULTS = {
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
-  'engine.kind': ['opencode', 'api'], 'ledger.store': ['folder', 'api'],
+  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'],
   'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS,
   'llm.toolMode': ['auto', 'native', 'text'],

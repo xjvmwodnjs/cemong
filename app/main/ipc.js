@@ -220,6 +220,8 @@ function registerIpc(d) {
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());
+  on('fit:status', () => ({ ok: true, ...actions.fit.status() })); // 모델에 맞춘 정도(agent/fit.js)
+  on('fit:measure', () => actions.fit.measure());
   // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
   on('opencode:models', () => actions.openCode.models());

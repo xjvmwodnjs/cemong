@@ -3,6 +3,7 @@
 const { createTurn } = require('./turn');
 const { prefetch } = require('./prefetch');
 const { buildSystemPrompt } = require('../llm/persona');
+const { readJson } = require('./repair');
 
 const MAX_STEPS = 10;
 const MAX_SCREEN_STEPS = 24; // 화면 일은 보고, 하고, 다시 보기를 되풀이한다
@@ -25,6 +26,9 @@ function pickRows(rows, budget) {
 const pickHistory = (rows, budget) => pickRows(rows, budget).map((m) => ({ role: m.role, content: m.content.slice(0, budget) }));
 // 남의 글을 읽고 한 답이 다시 문맥에 들어가면, 그 글의 지시가 따라 들어온 것과 같다. 승인 규칙도 이어진다.
 const carriesTaint = (rows, budget) => pickRows(rows, budget).some((m) => m.extra?.tainted === true);
+
+// 틀린 JSON을 대화에 그대로 두면 서버가 다음 요청을 거절한다.
+const asJson = (text) => { try { JSON.parse(text); return text; } catch { return JSON.stringify(readJson(text) ?? {}); } };
 
 // 지금 말과 관련 있는 기억만 고른다. 기억 층이 없으면 최근 기억을 쓴다.
 function recallFor(baseCtx, store, text) {
@@ -70,7 +74,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
-        config, packs, now: now(),
+        config, packs, now: now(), level: registry.level?.(),
         memories: caps.memory ? recallFor(baseCtx, store, clean) : [],
         openTodos: caps.todo ? store.todos.list({ status: 'open' }) : []
       });
@@ -81,7 +85,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         bus.emit('reasoning_started');
         const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
         const reply = await getClient().chat({
-          messages, tools: lastChance ? [] : registry.specs(), signal: controller.signal,
+          messages, tools: lastChance ? [] : registry.specs(), signal: controller.signal, asText: registry.level?.() === 'text',
           onEvent: (e) => send(e.type === 'reasoning' ? { type: 'reasoning' } : e)
         });
         controller.signal.throwIfAborted();
@@ -98,7 +102,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
           return { ok: true, content };
         }
         const calls = reply.toolCalls.slice(0, MAX_CALLS_PER_STEP);
-        const assistant = { role: 'assistant', content: reply.content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) };
+        const assistant = { role: 'assistant', content: reply.content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: asJson(c.arguments) } })) };
         if (reply.reasoning) assistant.reasoning_content = reply.reasoning;
         messages.push(assistant);
         for (const call of calls) {

@@ -43,6 +43,8 @@
     {"name": "window.cemong.feed.get", "channel": "feed:get", "handler": true},
     {"name": "window.cemong.feed.list", "channel": "feed:list", "handler": true},
     {"name": "window.cemong.feed.remove", "channel": "feed:remove", "handler": true},
+    {"name": "window.cemong.fit.measure", "channel": "fit:measure", "handler": true},
+    {"name": "window.cemong.fit.status", "channel": "fit:status", "handler": true},
     {"name": "window.cemong.focus.get", "channel": "focus:get", "handler": true},
     {"name": "window.cemong.focus.start", "channel": "focus:start", "handler": true},
     {"name": "window.cemong.focus.stop", "channel": "focus:stop", "handler": true},

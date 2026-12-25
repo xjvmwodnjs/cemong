@@ -17,13 +17,12 @@ const { createWindowsSessions } = require('./integrations/windowsSessions');
 const { createWebSessions } = require('./integrations/webSessions');
 const { createGuardedFetch, isAllowed, parseBaseUrl } = require('./netGuard');
 const { createClient } = require('./llm/client');
-const { createMockClient } = require('./llm/mock');
 const { createRegistry } = require('./agent/registry');
 const { loadPacks } = require('./packs');
 const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
-const { checkModel } = require('./opencode/settings');
+const { createBrain } = require('./brain');
 const { openSafeStore } = require('./store/open');
 const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
@@ -158,14 +157,9 @@ function start() {
   llmSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !isAllowed(d.url, getConfig().llm.baseUrl) }));
   const fetch = createGuardedFetch({ fetch: (url, o) => llmSession.fetch(url, o), getBaseUrl: () => getConfig().llm.baseUrl });
   const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey(), getLink: () => integrations.llm.link(), vault });
-  const mock = createMockClient();
   const policyBroken = () => Boolean(config.policy().broken);
-  const blockedClient = { mock: true, chat: async () => { throw new Error(POLICY_BLOCKED); } };
-  const useOpenCode = () => getConfig().engine.kind === 'opencode';
-  const apiSet = () => Boolean(integrations.llm.link() || (getConfig().llm.baseUrl && getConfig().llm.model));
-  // 연결 전에는 연습 모드로 답한다. 정책 파일이 깨지면 안전하게 실패(fail-closed)해 AI를 끈다.
-  const isMock = () => !policyBroken() && (DEMO || (useOpenCode() ? !checkModel(getConfig().opencode).ok : !apiSet()));
-  const getClient = () => (policyBroken() ? blockedClient : isMock() ? mock : useOpenCode() ? openCode : real);
+  const brain = createBrain({ getConfig, broken: policyBroken, blocked: POLICY_BLOCKED, demo: DEMO, real, link: () => integrations.llm.link(), openCode: () => openCode, registry: () => registry, packs, kv: store.kv, onChange: () => bus.emit('data', { kind: 'fit' }) });
+  const { isMock, getClient, fit } = brain;
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
     state: petState.get(), bubble: bubble.get(), stage: getConfig().care.enabled ? care.get().stage : 0
@@ -221,13 +215,13 @@ function start() {
   const ledger = createLedgerApp({ dir: data, store, getConfig, policy: config.policy, integrations, bus, notify, getClient, emit: (name, payload) => features.emit(name, payload) });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint });
-  const baseCtx = { store, vault, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level });
+  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
@@ -327,15 +321,7 @@ function start() {
       bus.emit('data', { kind: 'all' });
       if (secretError) throw secretError;
     },
-    async testLlm() {
-      if (policyBroken()) return { ok: false, error: POLICY_BLOCKED };
-      if (useOpenCode()) { const m = checkModel(getConfig().opencode); return m.ok ? openCode.test() : m; }
-      if (!apiSet()) return { ok: false, error: '주소와 모델 이름을 먼저 넣어줘.' };
-      try {
-        const r = await real.chat({ messages: [{ role: 'user', content: '연결 확인이야. "안녕"이라고만 답해줘.' }] });
-        return r.content || r.reasoning ? { ok: true, message: `연결됐어! ${integrations.llm.link()?.model || getConfig().llm.model}가 답했어.` } : { ok: false, error: '연결은 됐는데 빈 답이 왔어. 모델 이름을 확인해 줘.' };
-      } catch (e) { return { ok: false, error: e.name === 'LlmError' || e.name === 'NetBlockedError' ? e.message : '연결하지 못했어.' }; }
-    }
+    testLlm: brain.test, fit
   };
   bus.on('data', (p) => windows.send('data:changed', p));
   bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });
