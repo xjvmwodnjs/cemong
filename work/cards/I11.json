@@ -11,23 +11,23 @@
  "why": "팀마다 쓰는 말이 달라 결정이나 요청을 메모로 짐작할 때가 있다.",
  "result": "먹인 자료에서 고른 담을 거리의 종류가 대체로 맞아서 고칠 일이 줄어든다.",
  "files": [
-  "app/main/ledger/guess.js",
-  "tests/ledger-guess.test.js"
+  "site/words.json",
+  "site/tests/**"
  ],
  "read": [
-  "app/main/ledger/guess.js",
+  "docs/SITE.md",
   "tests/ledger-guess.test.js"
  ],
  "steps": [
-  "종류마다 맞혀야 할 글 3개와 다른 종류로 봐야 할 비슷한 글 2개를 지어내어 tests/ledger-guess.test.js에 적는다.",
-  "KIND_WORDS의 그 종류에 낱말을 더한다."
+  "종류마다 맞혀야 할 글 3개와 다른 종류로 봐야 할 비슷한 글 2개를 지어내어 site/tests/guess.test.js에 적는다. 모양은 tests/ledger-guess.test.js를 본뜬다.",
+  "site/words.json의 kinds에서 그 종류(decision, risk, request, result 등)에 낱말을 더한다."
  ],
  "commands": [
   {
    "name": "짐작하기 시험",
    "args": [
     "--test",
-    "tests/ledger-guess.test.js"
+    "site/tests/guess.test.js"
    ]
   }
  ],

@@ -1,6 +1,6 @@
 # 기능 만드는 법 (이 문서 하나면 충분하다)
 
-기능 하나는 폴더 하나다: `app/features/<이름>/feature.js`. 넣으면 자동으로 켜지고, 지우면 사라진다. 화면, 승인 카드, 알림 횟수, AI 호출 상한은 이미 만들어져 있다. 너는 **무엇을 모아 어떤 카드를 보여줄지**만 만든다.
+기능 하나는 폴더 하나다: `site/features/<이름>/feature.js`(틀에 들어 있는 47개는 `app/features/`). 넣으면 자동으로 켜지고, 지우면 사라진다. 화면, 승인 카드, 알림 횟수, AI 호출 상한은 이미 만들어져 있다. 너는 **무엇을 모아 어떤 카드를 보여줄지**만 만든다.
 
 ## 일하는 순서
 
@@ -76,7 +76,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 
 | 쓰는 법 | 하는 일 |
 |---|---|
-| `ctx.box('items')` | 이 기능만의 상자(이름은 영문 소문자와 -). `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
+| `ctx.box('items')` | 이 기능만의 상자(이름은 영문 소문자와 -). `.put({id?, …})`(있던 id면 적은 칸만 바뀜) `.get(id)`(없으면 null) `.list({where, limit})`(만든 순서. `where`는 `(항목) => true/false` 함수) `.remove(id)` `.clear()`. 항목에는 `id createdAt updatedAt`이 붙는다 |
 | `ctx.todos.list({status:'open'})` | 안 적으면 전부, `'done'`이면 끝낸 것만. 할 일 `{id,title,note,due(ISO 또는 null),customer,status:'open'\|'done',doneAt,createdAt}`. `.get(id)`, 버튼·도구에서만 `.add({title,due,note,customer,feedId})` `.done(id)` `.update(id,{…})` |
 | `ctx.feeds.list({query, limit})` | 먹인 자료, 최신 먼저(기본 50) `{id,title,text,kind,source,createdAt,meta}`. `kind`: `mail` 메일, `chat` 메신저, `text` 글. 메일은 `meta.from`(보낸 곳. 이름이 아니라 업체·부서, 내가 보냈으면 `나`) `meta.mine`(내가 보낸 메일이면 true) `meta.date`(보낸 시각)가 있을 수 있다. 제목과 앞부분만 보면 될 때는 `brief: true`를 함께 준다(본문을 앞 300자만 읽어 열 배쯤 빠르다). `.get(id)` |
 | `ctx.events({from, to})` | 가져온 일정, 시작 순서 `{id,title,start,end,place,people,text}`(ISO). 안 적으면 지금부터 24시간 |

@@ -9,12 +9,12 @@
  "align": ["파일과 화면/메일 확장자", ""],
  "why": "메일 API가 없어도 메일을 끌어다 놓거나 폴더에 저장하면 읽을 수 있어야 한다.",
  "result": "회사 메일 파일을 끌어다 놓으면 제목과 본문이 맞게 나오고, 보낸 사람은 소속으로 나온다.",
- "files": ["policy.json","app/main/ingest/**","tests/mime.test.js","tests/fixtures/**"],
- "read": ["app/main/ingest/mime.js","tests/mime.test.js"],
+ "files": ["policy.json","site/connectors/**","site/tests/**"],
+ "read": ["docs/SITE.md","app/main/connectors/_template.js","app/main/ingest/mime.js"],
  "steps": [
   "policy.json의 defaults.mail.extensions에 확장자를 더하고, 예시 파일을 사람에게 끌어다 놓아 보게 한다. 잘 나오면 여기서 끝이다.",
-  "안 나오면 그 모양을 지어낸 내용으로 줄여 tests/mime.test.js에 먼저 시험을 만든다.",
-  "ingest/mime.js에서 못 읽는 부분만 고친다."
+  "안 나오면 흔한 메일 형식(eml)이 어긋난 것인지 회사만의 형식인지 가른다. eml인데 안 나오면 틀의 고장이다: core.cmd report --where=연결 과 core.cmd shape 로 알리고 멈춘다.",
+  "회사만의 형식이면 지어낸 내용의 작은 예시로 site/tests/mail.test.js에 먼저 시험을 만들고, app/main/connectors/_template.js를 site/connectors/mail.js로 복사해 채운다."
  ],
  "commands": [{"name":"확장자를 적었나","args":["work/lib/expect.js","policy","defaults.mail.extensions"]}],
  "rules": ["예시 파일의 진짜 내용을 시험에 넣지 않는다.","원본 파일은 고치거나 옮기지 않는다."],

@@ -17,6 +17,13 @@ permission:
     "work\\accept\\*": deny
     "work/lib/*": deny
     "work\\lib\\*": deny
+    "app/*": ask
+    "app\\*": ask
+    "tests/*": ask
+    "tests\\*": ask
+    "scripts/*": deny
+    "scripts\\*": deny
+    "kit-manifest.json": deny
     "specs/*": deny
     "specs\\*": deny
   bash:
@@ -24,6 +31,12 @@ permission:
     "work.cmd *": allow
     ".\\work.cmd *": allow
     "./work.cmd *": allow
+    "core.cmd status*": allow
+    ".\\core.cmd status*": allow
+    "core.cmd report*": allow
+    ".\\core.cmd report*": allow
+    "core.cmd shape*": allow
+    ".\\core.cmd shape*": allow
     "align.cmd *": allow
     ".\\align.cmd *": allow
     "./align.cmd *": allow
@@ -46,6 +59,10 @@ permission:
 5. 뼈대나 설정을 먼저 채운 뒤 `work.cmd check`를 돌린다(한 번에 1분쯤). `[고칠 것]`이 있으면 맨 위의 것 하나만 고치고 다시 돌린다.
 6. 모두 통과하면 카드의 `does`와 "지킬 것"을 코드와 한 줄씩 견준다. 시험이 모든 약속을 보지는 않는다(할 일의 기한, 메모, 버튼 이름처럼). 빠진 것이 있으면 채우고 다시 확인한다.
 7. `work.cmd done`을 하고, 사람이 눈으로 볼 것을 알려준 뒤 멈춘다. 다음 카드는 사람이 말할 때 한다.
+
+사내 것은 site에
+- 새로 만드는 것은 모두 `site/` 안에 둔다(기능 `site/features/`, 업무 묶음 `site/packs/`, 낱말 `site/words.json`, 지시문 `site/prompt.txt`, 시험 `site/tests/`). 그 밖은 틀이다. 틀은 회사 밖에서 고쳐 통째로 바꿔 넣으므로 거기 고친 것은 다음 판에서 사라진다. 약속은 `docs/SITE.md`.
+- 틀의 고장으로 보이면 고치지 말고 사람에게 `core.cmd report --where=(화면, 연결 등)`을 권한다. 까닭을 한 줄로 함께 말한다. 회사 자료나 사내 코드를 신고서에 덧붙이지 않는다.
 
 막혔을 때
 - 같은 곳에서 세 번 실패하면 고치기를 멈춘다. 무엇을 바라고 무엇이 나왔는지, 무엇을 해 봤는지 세 줄로 적어 사람에게 보여준다.

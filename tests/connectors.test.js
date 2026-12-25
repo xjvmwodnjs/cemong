@@ -112,14 +112,14 @@ test('자동 로드는 템플릿을 제외하고 실패한 연결 이후에도 �
   const ctx = setup(t);
   const modules = path.join(ctx.dir, 'modules');
   fs.mkdirSync(modules);
-  fs.copyFileSync(require.resolve('../app/main/connectors'), path.join(modules, 'index.js'));
+  fs.writeFileSync(path.join(modules, 'index.js'), 'throw Error("index was executed");');
   fs.writeFileSync(path.join(modules, '_template.js'), 'throw Error("template was executed");');
   fs.writeFileSync(path.join(modules, 'a.js'), 'throw Error("load error");');
   fs.writeFileSync(path.join(modules, 'b.js'),
     'module.exports = {id:"b", label:"예시", isConfigured:()=>true, poll:async()=>{throw Error("poll error");}};');
   fs.writeFileSync(path.join(modules, 'c.js'),
     'module.exports = {id:"c", label:"예시", isConfigured:()=>true, poll:async()=>({added:[{id:"ok"}],skipped:1,errors:[]})};');
-  const connectors = require(modules).createConnectors(ctx);
+  const connectors = require('../app/main/connectors').createConnectors({ ...ctx, dirs: [modules, path.join(ctx.dir, '없는폴더')] });
   assert.deepEqual(connectors.list().map(({ id }) => id).sort(), ['b', 'c']);
   const result = await connectors.pollAll();
   assert.deepEqual(result.added, [{ id: 'ok' }]);

@@ -8,13 +8,14 @@
  "human": ["AI를 기다리지 않고 바로 답했으면 하는 짧은 말 10개는? (예: \"내일 할 일\", \"이번 주 회의\")"],
  "why": "AI를 부르지 않고 답하면 1초도 안 걸린다. 자주 하는 말일수록 차이가 크다.",
  "result": "정해 둔 짧은 말에는 바로 답하고, 조금이라도 다른 뜻이 섞이면 AI에게 넘긴다.",
- "files": ["app/main/agent/instant.js","app/main/agent/instant/**","tests/instant.test.js"],
- "read": ["app/main/agent/instant.js","tests/instant.test.js"],
+ "files": ["site/words.json","site/tests/**"],
+ "read": ["docs/SITE.md","tests/instant.test.js"],
  "steps": [
-  "말마다 \"바로 답해야 하는 말\" 3개와 \"AI에게 넘겨야 하는 비슷한 말\" 3개를 tests/instant.test.js에 적는다.",
-  "지금 있는 규칙과 같은 모양으로 더한다."
+  "말마다 \"바로 답해야 하는 말\" 3개와 \"AI에게 넘겨야 하는 비슷한 말\" 3개를 site/tests/instant.test.js에 적는다.",
+  "site/words.json의 say에 \"우리 말\": \"틀이 아는 말\"로 더한다. 틀이 아는 말은 tests/instant.test.js에서 고른다.",
+  "맞는 말이 틀에 없으면 만들지 말고, 어떤 말이 필요한지 적어 사람에게 준다. 틀에 더할 일이다."
  ],
- "commands": [{"name":"바로 답하기 시험","args":["--test","tests/instant.test.js"]}],
+ "commands": [{"name":"바로 답하기 시험","args":["--test","site/tests/instant.test.js"]}],
  "rules": [
   "바라는 동작을 시험으로 먼저 적고, 그 시험이 실패하는 것을 본 뒤 코드를 고친다.",
   "헷갈리면 넘긴다. 틀린 답을 빨리 하는 것이 가장 나쁘다.",

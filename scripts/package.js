@@ -3,6 +3,7 @@
 //   package.js        → dist/CEmong/        팀원에게 나눠줄 폴더 (설정은 policy.json)
 //   package.js --kit  → dist/CEmong_DevKit/ 사내 개발자에게 전달할 폴더 (소스 + 실행기)
 //   package.js --kit --slim → dist/CEmong_DevKit_Slim/ 실행 파일 반입이 막혔을 때 먼저 들여올 폴더 (실행기 없음)
+//   package.js --core  → dist/CEmong_Core/  이미 들여온 키트의 틀만 바꿀 꾸러미. --since=(전 판의 kit-manifest.json)이면 바뀐 파일만 (docs/SITE.md)
 process.noAsar = true;
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,6 +18,7 @@ const MANIFEST_EXCLUDES = Object.freeze(new Set([
   'connections.json',
   'doctor-report.txt'
 ]));
+const { coreTable, isCore, isSite, fingerprint, STATE } = require('./core/owner');
 const KIT_MANIFEST = 'kit-manifest.json'; // landing.cmd가 받은 파일이 온전한지 볼 때 쓴다
 
 const keepRuntime = (src) => !(path.basename(path.dirname(src)) === 'locales' && !LOCALES.has(path.basename(src)));
@@ -111,6 +113,9 @@ function buildApp({
   fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
   const dest = path.join(out, 'resources', 'app');
   copy(path.join(root, 'app'), path.join(dest, 'app'));
+  // 사내에서 만든 것(site). 시험은 배포본에 넣지 않는다.
+  const siteTests = path.join(root, 'site', 'tests');
+  if (fs.existsSync(path.join(root, 'site'))) copy(path.join(root, 'site'), path.join(dest, 'site'), (src) => path.normalize(src) !== siteTests);
   fs.writeFileSync(path.join(dest, 'package.json'), JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, main: pkg.main }, null, 2));
 
   const policy = path.join(root, 'policy.json');
@@ -155,8 +160,8 @@ function buildKit({
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const out = outDir || path.join(root, 'dist', slim ? 'CEmong_DevKit_Slim' : 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
-  for (const d of ['app', 'docs', 'specs', 'tests', 'scripts']) {
-    copy(path.join(root, d), path.join(out, d));
+  for (const d of ['app', 'docs', 'specs', 'tests', 'scripts', 'site']) {
+    if (d !== 'site' || fs.existsSync(path.join(root, d))) copy(path.join(root, d), path.join(out, d));
   }
   // eval/ 폴더는 다른 작업이 만드는 중일 수 있어 있을 때만 포함한다.
   const evalDir = path.join(root, 'eval');
@@ -181,7 +186,7 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd', 'core.cmd', 'setup.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }
@@ -199,13 +204,31 @@ function buildKit({
     manifest.later = Object.fromEntries(split.later);
     fs.rmSync(path.join(out, 'runtime'), { recursive: true });
   }
+  for (const rel of Object.keys(manifest.files)) if (isSite(rel)) delete manifest.files[rel]; // 사내에서 채우는 것이라 달라지는 것이 정상이다
+  manifest.core = coreTable(out); // 틀과 사내 것을 가르는 표(docs/SITE.md)
   fs.writeFileSync(path.join(out, KIT_MANIFEST), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
   return out;
 }
 
+// 틀만 담는다. 사내 것과 실행기는 넣지 않는다. since를 주면 그 판에서 바뀐 파일만 담아 사내에서 눈으로 볼 양을 줄인다.
+function buildCore({ root = path.join(__dirname, '..'), runtime = findRuntime(root), outDir, since = null, now } = {}) {
+  const out = outDir || path.join(root, 'dist', 'CEmong_Core');
+  const kit = buildKit({ root, runtime, outDir: `${out}.kit`, slim: true, ...(now ? { now } : {}) });
+  fs.rmSync(out, { recursive: true, force: true });
+  const manifest = JSON.parse(fs.readFileSync(path.join(kit, KIT_MANIFEST), 'utf8'));
+  const files = Object.keys(manifest.core).filter((rel) => isCore(rel) && since?.core?.[rel] !== manifest.core[rel]);
+  for (const rel of [...files, STATE, KIT_MANIFEST]) { if (!fs.existsSync(path.join(kit, rel))) continue; fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true }); fs.copyFileSync(path.join(kit, rel), path.join(out, rel)); }
+  fs.rmSync(kit, { recursive: true, force: true });
+  return { out, files, version: manifest.version, print: fingerprint(manifest) };
+}
+
 if (require.main === module) {
   try {
-    console.log('완성:', process.argv.includes('--kit') ? buildKit({ slim: process.argv.includes('--slim') }) : buildApp());
+    if (process.argv.includes('--core')) {
+      const from = process.argv.find((a) => a.startsWith('--since='))?.slice(8);
+      const r = buildCore({ since: from ? JSON.parse(fs.readFileSync(from, 'utf8')) : null });
+      console.log(`완성: ${r.out}\n틀 ${r.version} · 지문 ${r.print} · 담은 파일 ${r.files.length}개${from ? `\n${r.files.join('\n')}` : ''}`);
+    } else console.log('완성:', process.argv.includes('--kit') ? buildKit({ slim: process.argv.includes('--slim') }) : buildApp());
   } catch (err) {
     console.error(err.message || err);
     process.exit(1);
@@ -220,5 +243,6 @@ module.exports = {
   buildManifest,
   signExecutable,
   buildApp,
-  buildKit
+  buildKit,
+  buildCore
 };

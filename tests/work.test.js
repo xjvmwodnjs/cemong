@@ -25,7 +25,7 @@ test('모든 카드가 읽히고, 먼저 할 카드와 부르는 도구가 실�
   assert.equal(ids.size, cards.length);
   for (const c of cards) {
     for (const n of c.needs || []) assert.ok(ids.has(n), `${c.id}의 needs ${n}`);
-    for (const k of c.commands || []) { const file = k.args.find((a) => /\.js$/.test(a) && !a.startsWith('-')); if (file) assert.ok(fs.existsSync(path.join(ROOT, file)), `${c.id}: ${file}`); }
+    for (const k of c.commands || []) { const file = k.args.find((a) => /\.js$/.test(a) && !a.startsWith('-') && !a.startsWith('site/')); if (file) assert.ok(fs.existsSync(path.join(ROOT, file)), `${c.id}: ${file}`); }
     for (const r of c.read || []) { const m = /^(?:docs|app|tests|work|scripts|eval)\/[\w./-]+\.\w+/.exec(r); if (m) assert.ok(fs.existsSync(path.join(ROOT, m[0])), `${c.id}: ${m[0]}`); }
     assert.ok(!filesOf(c).some((f) => f.startsWith('work/accept')), `${c.id}: 합격 시험은 고칠 수 없다`);
   }

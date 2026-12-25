@@ -3,6 +3,7 @@
 // 단계마다 화면을 다시 읽어 찾고, guard.js에 묻고, 하고, 됐는지 확인한다. 하나라도 어긋나면 거기서 멈추고 지금 화면을 돌려준다.
 const guard = require('./guard');
 const { createTaskHelper } = require('./taskHelper');
+const { note } = require('../trace');
 
 const LIMIT = { ms: 5 * 60 * 1000, steps: 40, batch: 8 };
 const DO = ['click', 'double', 'type', 'add', 'choose', 'check', 'uncheck', 'key', 'scroll', 'wait'];
@@ -301,6 +302,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
   async function run(steps) {
     const said = [];
+    let doing = {};
     let verified = true;
     try {
       check();
@@ -309,12 +311,15 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       if (!steps.length) { spend(); await see(); } // 다시 읽기도 한 단계
       for (const step of steps) {
         spend();
+        const t0 = now(); doing = { do: step.do, step: said.length + 1, app: String(task.app).toLowerCase() };
         const r = await how[step.do](step);
+        note('screen', { ...doing, ok: r.ok, ms: now() - t0 });
         said.push(`${r.say}${r.ok ? ` (${r.saw ?? '확인함'})` : ''}`);
         verified &&= r.ok;
       }
       return { ok: true, verified, lines: said, ...view(steps.length === 0) };
     } catch (e) {
+      note('screen', { ...doing, ok: false, code: Object.keys(SAY).find((k) => SAY[k] === e.message) ?? (e.refused ? 'guard' : e.over ? 'over' : e.friendly ? 'stop' : 'error') });
       if (!e.friendly && task) console.error('[screen]', e.message);
       const problem = !task ? ended || '사용자가 멈췄어.' : e.friendly ? e.message : '하다가 막혔어. 화면을 다시 확인할 것.';
       if (e.gone) end(SAY.gone);

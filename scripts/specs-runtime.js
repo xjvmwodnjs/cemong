@@ -17,7 +17,7 @@ function catalogs() {
   const ids = sorted(files('app/packs').filter((file) => /^app\/packs\/[^/]+\/pack\.js$/.test(file))
     .map((file) => file.split('/')[2]).filter(isPackId));
   const common = loadCommonTools();
-  const packs = loadPacks({ enabled: ids, commonTools: common });
+  const packs = loadPacks({ enabled: ids, commonTools: common, site: null }); // 틀의 규격에는 틀의 것만 적는다
   const { issues } = packs.status();
   if (issues.length) throw new Error(issues.map(({ id, reason }) => id + ' · ' + reason).join('\n'));
   return { common, packs: packs.active };
@@ -62,7 +62,7 @@ function toolsSpec() {
 function featuresSpec() {
   const { common, packs } = catalogs();
   const taken = (name) => common.has(name) || packs.some((p) => (p.tools || []).some((t) => t.name === name));
-  const { features, errors } = loadFeatures({ taken });
+  const { features, errors } = loadFeatures({ taken, site: null });
   if (errors.length) throw new Error(errors.map(({ id, reason }) => id + ' · ' + reason).join('\n'));
   return {
     description: '기능이 받는 사건과 카드의 크기를 정리합니다. 기능마다 더하는 도구, 규칙, 카드, 버튼은 specs/features 폴더에 하나씩 있습니다.',

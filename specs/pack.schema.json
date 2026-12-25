@@ -52,7 +52,7 @@
   "$comment": "묶음은 폴더 이름과 ID가 같아야 하며 도구의 run과 필요한 preview 함수는 앱의 묶음 로더가 검사합니다.",
   "x-cemong-check": "pack",
   "x-cemong-sources": {
-    "app/main/packs.js": "1978ae54dad3e5977cebc16179f7109c59ad6e11536f431385bc2a510c8925aa",
+    "app/main/packs.js": "efdff9157561ae8dc6a8dbb01b2f48cef4eef7a4803c8ece20903abd8b203003",
     "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3",
     "app/main/agent/registry.js": "48e0765109b492498b228777d0901a49873358c5a5a9535334daa1937ebdc65d"
   }

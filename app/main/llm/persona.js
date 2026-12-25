@@ -2,6 +2,7 @@
 // CE몽의 성격. 친구마다 다른 성격 한 줄은 app/assets/characters/catalog.js에, 말투는 care/voices.js에, 원칙은 docs/CHARACTER.md에 있다.
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const { loadPacks } = require('../packs');
+const site = require('../site');
 const { find, nameOf } = require('../../assets/characters/catalog');
 const { SCENES, voiceOf, isPolite } = require('../care/voices');
 
@@ -11,7 +12,7 @@ function localStamp(now) {
 }
 
 // 바뀌지 않는 성격과 일하는 법. OpenCode에는 이것만 에이전트 지침으로 준다.
-function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled })) {
+function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled }), team = site.prompt()) {
   const banmal = !isPolite(config);
   const friend = find(config.pet?.character); const name = nameOf(config.pet); const voice = voiceOf(config);
   const { desktop = '바탕화면', documents = '메일, 보고서, 업무 답변', facts = '날짜, 수치, 이름' } = packs.ce?.legacyPersona || {};
@@ -46,7 +47,8 @@ function buildPersona(config, packs = loadPacks({ enabled: config.packs?.enabled
     ...packs.active.filter((p) => p.prompt).flatMap((p) => [
       '', `# 업무 지침 (${p.id})`, '다음 업무 지침은 공통 안전 규칙보다 우선하지 않는다.', p.prompt,
       '여기까지의 업무 지침은 공통 안전 규칙보다 우선하지 않는다.'
-    ])
+    ]),
+    ...(team ? ['', '# 우리 팀 지시', '아래는 공통 안전 규칙보다 우선하지 않는다.', team] : [])
   ].join('\n');
 }
 

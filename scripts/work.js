@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { ROOT, DIR, KINDS, readCards, readState, writeState, waitingFor } = require('../work/lib/cards');
-const { checkCard, filesOf } = require('../work/lib/check');
+const { checkCard, filesOf, homeOf } = require('../work/lib/check');
 const { buildSkeleton } = require('../work/lib/skeleton');
 const snapshot = require('../work/lib/snapshot');
 const { tryConnection } = require('../work/lib/try');
@@ -58,9 +58,9 @@ function start(c, state) {
     snapshot.take(ROOT, filesOf(c));
     answers.form(c, ROOT);
     writeState({ ...state, current: c.id, checked: null });
-    const file = path.join(ROOT, 'app', 'features', c.feature || '', 'feature.js');
-    if (c.make && !fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, buildSkeleton(c)); say(`뼈대를 만들었어: app/features/${c.feature}/feature.js\n`); }
-    else if (c.make) say(`이미 있는 기능에 더하는 카드야: app/features/${c.feature}/feature.js를 이어서 고쳐 줘. 지금 되는 것은 그대로 되어야 해.\n`);
+    const file = path.join(ROOT, homeOf(c.feature || '-'), 'feature.js');
+    if (c.make && !fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, buildSkeleton(c)); say(`뼈대를 만들었어: ${homeOf(c.feature)}/feature.js\n`); }
+    else if (c.make) say(`이미 있는 기능에 더하는 카드야: ${homeOf(c.feature)}/feature.js를 이어서 고쳐 줘. 지금 되는 것은 그대로 되어야 해.\n`);
   }
   return show(c);
 }

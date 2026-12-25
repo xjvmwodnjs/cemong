@@ -1,8 +1,9 @@
 'use strict';
-// app/features/<이름>/feature.js를 읽고 약속대로 만들어졌는지 검사한다. 하나가 틀려도 나머지는 켠다.
+// app/features/<이름>/feature.js(틀)와 site/features/<이름>/feature.js(사내)를 읽고 약속대로 만들어졌는지 검사한다. 하나가 틀려도 나머지는 켠다.
 const fs = require('node:fs');
 const path = require('node:path');
 const { checkTool } = require('../agent/registry');
+const { sitePath } = require('../site');
 
 const DIR = path.join(__dirname, '..', '..', 'features');
 // 기능이 귀 기울일 수 있는 일. 이름과 함께 넘어오는 값(payload)은 docs/FEATURES.md 표와 같다.
@@ -40,15 +41,20 @@ function checkFeature(f, id) {
   return f;
 }
 
-function loadFeatures({ dir = DIR, taken = () => false } = {}) {
+// site: 사내 기능 폴더. 규격(specs)을 만들 때는 null로 빼서, 틀의 규격에 사내 것이 섞이지 않게 한다.
+function loadFeatures({ dir = DIR, site = dir === DIR ? sitePath('features') : null, taken = () => false } = {}) {
   const features = [];
   const errors = [];
-  let names = [];
-  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name).sort(); } catch { /* 폴더가 없으면 기능 없이 켠다 */ }
+  const found = [];
+  for (const place of [dir, site].filter(Boolean)) {
+    let names = [];
+    try { names = fs.readdirSync(place, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name).sort(); } catch { /* 폴더가 없으면 기능 없이 켠다 */ }
+    for (const id of names) if (found.some((x) => x.id === id)) errors.push({ id, reason: `틀에 이미 있는 기능 이름이야. site/features/${id} 폴더의 이름을 바꿔 줘.` }); else found.push({ id, place });
+  }
   const tools = new Set();
-  for (const id of names) {
+  for (const { id, place } of found) {
     try {
-      const f = checkFeature(require(path.join(dir, id, 'feature.js')), id);
+      const f = checkFeature(require(path.join(place, id, 'feature.js')), id);
       const clash = (f.tools || []).find((t) => tools.has(t.name) || taken(t.name));
       if (clash) throw new Error(`도구 이름이 이미 있어: ${clash.name}`);
       for (const t of f.tools || []) tools.add(t.name);

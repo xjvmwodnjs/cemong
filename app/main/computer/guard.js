@@ -2,6 +2,7 @@
 // 맡은 창에서 무엇을 해도 되는지 정한다. AI의 판단에 기대지 않고 코드로만 막는다.
 // 원칙: 되돌리기 어려운 마지막 단추(보내기, 결재, 삭제 등)와 비밀번호는 언제나 사람이 한다.
 const { isAlwaysBlocked, canOpen } = require('./modes');
+const site = require('../site');
 
 const FINAL_KO = /보내기|전송|발송|송신|결재|승인|반려|기안|상신|제출|신청|등록|삭제|지우기|제거|비우기|폐기|파기|영구|결제|구매|주문|송금|이체|탈퇴|해지|초기화|포맷|게시|공유|배포|업로드|초대|서명|동의|설치|허용|로그아웃|시스템종료|다시시작|확정|발행|발주|마감|수락|거절|거부|회수|차단|덮어쓰|버리기|저장안|저장하지않|통화|전화(?!번호)|실행(?!취소|결과|계획)|送信|发送|發送|提交|削除|删除|刪除|承認|批准|購入|购买|支付/;
 // "등록일", "승인자", "결재 상태"는 표의 제목이지 하는 일이 아니다.
@@ -28,7 +29,8 @@ const SYSTEM = /^(?:taskmgr|mmc|systemsettings|control|securityhealth\w*|secheal
 
 const plain = (v) => String(v ?? '').normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 const words = (v) => plain(v).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase(); // btnSend, delete-item 같은 이름도 알아본다
-const final = (v) => { const w = words(v); return FINAL_KO.test(w.replace(COLUMN, '').replace(/ /g, '').replace(COLUMN, '')) || FINAL_EN.test(w); };
+const ours = (w) => site.words().final.some((x) => x.length > 1 && w.replace(/ /g, '').includes(words(x).replace(/ /g, ''))); // 사내 화면에서만 쓰는 마지막 단추의 말(site/words.json)
+const final = (v) => { const w = words(v); return FINAL_KO.test(w.replace(COLUMN, '').replace(/ /g, '').replace(COLUMN, '')) || FINAL_EN.test(w) || ours(w); };
 const goes = (v) => VIEW.test(words(v)) && !JOIN.test(words(v)) && !ORDER.test(words(v));
 
 const isBrowser = (app) => BROWSERS.has(String(app).toLowerCase());

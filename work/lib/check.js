@@ -8,10 +8,15 @@ const { runScenario } = require('./scenario');
 const { comparePromise } = require('./skeleton');
 const { changes, settings, scope } = require('./snapshot');
 const { missing } = require('./answers');
+const { isCore } = require('../../scripts/core/owner');
+
+const ROOT = path.join(__dirname, '..', '..');
 
 const GENERATED = /^specs\/(?:features\/)?[^/]+\.json$/;
 const toPattern = (glob) => new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
-const filesOf = (card) => card.files || [`app/features/${card.feature}/**`];
+// 틀에 있는 기능이 아니면 사내 폴더(site)에 만든다. 틀을 새로 바꿔 넣어도 남아 있게 하기 위해서다.
+const homeOf = (feature, root = ROOT) => (fs.existsSync(path.join(root, 'app', 'features', feature)) ? `app/features/${feature}` : `site/features/${feature}`);
+const filesOf = (card) => card.files || [`${homeOf(card.feature)}/**`];
 const allows = (card, file) => GENERATED.test(file) || filesOf(card).some((g) => toPattern(g).test(file));
 const run = (root, args) => spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, maxBuffer: 50 * 1024 * 1024 });
 
@@ -38,13 +43,14 @@ function lintSpeech(text) {
   return bad;
 }
 function lintFeature(root, feature) {
-  const dir = path.join(root, 'app', 'features', feature);
+  const home = homeOf(feature, root);
+  const dir = path.join(root, home);
   const bad = [];
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!name.endsWith('.js')) { bad.push(`${name}: 기능 폴더에는 .js 파일만 둬.`); continue; }
     const text = fs.readFileSync(path.join(dir, name), 'utf8');
-    text.split('\n').forEach((line, i) => { for (const [rx, why] of RULES) if (rx.test(line)) bad.push(`app/features/${feature}/${name}:${i + 1} ${why}`); });
-    for (const [line, why] of lintSpeech(text)) bad.push(`app/features/${feature}/${name}:${line} ${why}`);
+    text.split('\n').forEach((line, i) => { for (const [rx, why] of RULES) if (rx.test(line)) bad.push(`${home}/${name}:${i + 1} ${why}`); });
+    for (const [line, why] of lintSpeech(text)) bad.push(`${home}/${name}:${line} ${why}`);
     if (text.split('\n').length > 400) bad.push(`${name}: 400줄을 넘었어. 파일을 나눠 줘.`);
   }
   return bad;
@@ -64,6 +70,8 @@ async function checkCard(root, card, say) {
   const files = scope(root) || filesOf(card);
   const code = changed.filter((c) => c.how !== '지움' && /\.js$/.test(c.file)).map((c) => c.file);
   if (!await step('카드에 적힌 파일만 고쳤나', () => (changed.length ? changed.filter((c) => !allows({ files }, c.file)).map((c) => `${c.file} (${c.how}) 는 이 카드의 파일이 아니야. work.cmd undo ${c.file} 로 되돌려 줘.`) : ['아직 바꾼 파일이 없어.']))) return false;
+  const core = code.filter((f) => isCore(f) && !f.startsWith('tests/'));
+  if (core.length && !card.feature) say(`[알림]   이 카드는 틀을 고쳤어(${core.slice(0, 3).join(', ')}). 새 틀을 넣으면 덮이니 core.cmd report로 밖에도 알려 줘(docs/SITE.md).`);
   for (const f of settings(root)) say(`[알림]   ${f}이 카드를 시작한 때와 달라졌어. 사람이 고친 것이 아니라면 사람에게 알리고 되돌려 줘.`);
   if (!await step('문법', () => code.map((f) => { const r = run(root, ['--check', f]); return ran(r) ? '' : `${f}\n${why(r).split('\n').slice(0, 5).join('\n')}`; }))) return false;
   if (card.feature) {
@@ -71,7 +79,7 @@ async function checkCard(root, card, say) {
     // 고친 코드를 새로 읽어야 하므로 시험은 매번 새 프로세스(work.cmd)에서 돈다.
     const { features, errors } = loadFeatures();
     const mine = features.find((f) => f.id === card.feature);
-    if (!await step('기능의 모양과 카드의 약속', () => (mine ? comparePromise(card, mine) : [errors.find((e) => e.id === card.feature)?.reason || `app/features/${card.feature}/feature.js가 없어.`]))) return false;
+    if (!await step('기능의 모양과 카드의 약속', () => (mine ? comparePromise(card, mine) : [errors.find((e) => e.id === card.feature)?.reason || `${homeOf(card.feature, root)}/feature.js가 없어.`]))) return false;
     let good = true;
     for (const s of card.tests || []) good = await step(`합격 시험: ${s.name}`, async () => (await runScenario([mine], s)).problems) && good;
     if (!good) return false;
@@ -80,9 +88,9 @@ async function checkCard(root, card, say) {
   for (const command of card.commands || []) if (!await step(command.name, () => { const r = run(root, command.args); return [ran(r) ? '' : why(r).split('\n').slice(-12).join('\n')]; })) return false;
   return step('전체 시험(30초쯤)', () => {
     const all = (files) => run(root, ['--test', '--test-timeout=120000', '--test-reporter=tap', ...files]);
-    let r = all(['tests/*.test.js']);
+    let r = all(['tests/*.test.js', ...(fs.existsSync(path.join(root, 'site', 'tests')) ? ['site/tests/*.test.js'] : [])]);
     // PC가 바쁘면 시간에 기대는 시험이 가끔 어긋난다. 실패한 파일만 한 번 더 돌려 진짜 실패만 알린다.
-    const again = !ran(r) && r.stdout ? [...new Set([...r.stdout.matchAll(/location: '.*?tests[\\/]+([\w.-]+\.test\.js):/g)].map((m) => `tests/${m[1]}`))] : [];
+    const again = !ran(r) && r.stdout ? [...new Set([...r.stdout.matchAll(/location: '.*?(site[\\/]+)?tests[\\/]+([\w.-]+\.test\.js):/g)].map((m) => `${m[1] ? 'site/' : ''}tests/${m[2]}`))] : [];
     if (again.length && again.length <= 5) r = all(again);
     if (ran(r)) return [];
     const out = (r.stdout || '').split('\n');
@@ -90,4 +98,4 @@ async function checkCard(root, card, say) {
     return bad.length ? bad : [`시험을 끝까지 돌리지 못했어.\n${why(r).slice(-500)}`];
   });
 }
-module.exports = { checkCard, filesOf, allows, lintFeature };
+module.exports = { checkCard, filesOf, homeOf, allows, lintFeature };

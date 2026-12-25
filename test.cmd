@@ -7,6 +7,7 @@ set "RC=0"
 set ELECTRON_RUN_AS_NODE=1
 "%E%" --test --test-timeout=120000 "tests/*.test.js"
 if errorlevel 1 set "RC=1"
+if exist "site\tests\*.test.js" "%E%" --test --test-timeout=120000 "site/tests/*.test.js" || set "RC=1"
 set ELECTRON_RUN_AS_NODE=
 "%E%" . --demo --smoke %*
 if errorlevel 1 set "RC=1"

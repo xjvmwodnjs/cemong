@@ -2,6 +2,7 @@
 // AI 없이 글을 읽고 어느 과제의 어떤 기록인지 짐작한다. 짐작일 뿐이라 저장하기 전에 언제나 사람이 본다.
 const { createHash } = require('node:crypto');
 const { cut, oneLine } = require('./schema');
+const { words: ours } = require('../site');
 
 const squash = (v) => String(v || '').normalize('NFC').toLowerCase().replace(/[\s·_\-–—/\\.,:;'"()[\]{}<>|#]+/g, '');
 const KIND_WORDS = [
@@ -18,7 +19,10 @@ function guessKind(text, fallback = 'note') {
   if (/^(?:RE|FW|회신|전달)?\s*:?\s*회의록|회의\s?(?:록|결과|내용)/i.test(s.slice(0, 60))) return 'meeting';
   // 앞에 나온 말일수록 그 글의 뜻에 가깝다. 같은 자리면 위의 것을 고른다.
   let best = null;
-  for (const [kind, words] of KIND_WORDS) { const m = words.exec(s); if (m && (!best || m.index < best.at - 12)) best = { kind, at: m.index }; }
+  for (const [kind, words] of KIND_WORDS) {
+    const at = [words.exec(s)?.index, ...(ours().kinds[kind] || []).map((w) => s.indexOf(w))].filter((n) => n >= 0); // 뒤의 것은 우리 팀 낱말(site/words.json)
+    if (at.length && (!best || Math.min(...at) < best.at - 12)) best = { kind, at: Math.min(...at) };
+  }
   return best?.kind || fallback;
 }
 

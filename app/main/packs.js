@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isPackId } = require('./pack-id');
+const { sitePath } = require('./site');
 const { loadCommonTools, checkTool } = require('./agent/registry');
 
 const PACK_DIR = path.join(__dirname, '..', 'packs');
@@ -57,11 +58,7 @@ function checkPackFiles(folder, expectedReal) {
   }
 }
 
-// 설정에서 온 ID는 읽어 둔 목록을 찾을 때만 쓴다. 파일 경로는 앱 폴더 목록에서 만든다.
-function loadPacks({ enabled = ['ce'], dir = PACK_DIR, commonTools = loadCommonTools() } = {}) {
-  dir = path.resolve(dir);
-  const catalog = new Map();
-  const errors = new Map();
+function readPacks(dir, catalog, errors) {
   let names = [];
   let root;
   try {
@@ -72,6 +69,7 @@ function loadPacks({ enabled = ['ce'], dir = PACK_DIR, commonTools = loadCommonT
     if (e.code !== 'ENOENT') errors.set('', '앱의 업무 묶음 폴더를 읽지 못했어. 링크나 권한을 확인해 줘.');
   }
   for (const id of names) {
+    if (catalog.has(id) || errors.has(id)) { errors.set(`site/${id}`, '틀에 이미 있는 묶음 이름이야. 폴더 이름과 id를 바꿔 줘.'); continue; }
     const folder = path.join(dir, id);
     const file = path.join(folder, 'pack.js');
     try {
@@ -90,6 +88,14 @@ function loadPacks({ enabled = ['ce'], dir = PACK_DIR, commonTools = loadCommonT
     }
     try { catalog.set(id, validate(pack, id)); } catch (e) { errors.set(id, e.message); }
   }
+}
+
+// 설정에서 온 ID는 읽어 둔 목록을 찾을 때만 쓴다. 파일 경로는 앱 폴더 목록에서 만든다.
+// site: 사내 묶음 폴더. 틀의 묶음과 이름이 같으면 틀의 것을 쓴다.
+function loadPacks({ enabled = ['ce'], dir = PACK_DIR, site = dir === PACK_DIR ? sitePath('packs') : null, commonTools = loadCommonTools() } = {}) {
+  const catalog = new Map();
+  const errors = new Map();
+  for (const place of [dir, site].filter(Boolean)) readPacks(path.resolve(place), catalog, errors);
 
   const active = [];
   const occupied = new Set(commonTools.keys());

@@ -3,6 +3,7 @@
 const { createTurn } = require('./turn');
 const { calculate } = require('./instant/arithmetic');
 const { voiceOf, phrase } = require('../care/voices');
+const site = require('../site');
 const { dayPattern, dateTimePattern, parseDay, parseDue, shiftDay, midnight, serialDay, dateLabel, timeLabel, dueArg } = require('./instant/dates');
 
 const SPOKEN = { hello: 'hello', thanks: 'thanks', night: 'sleep' }; // 부탁의 종류 → voices.js의 문구
@@ -32,11 +33,12 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, care, now = () => new Date(), baseCtx }) {
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
   const previous = new Map();
   function match(text, feedIds) {
     if (typeof text !== 'string' || text.length > 80 || /[\r\n\u2028\u2029]/.test(text) || feedIds?.length) return null;
-    const clean = text.trim().replace(/[.?!。！？，]$/, '').trim();
+    const typed = text.trim().replace(/[.?!。！？，]$/, '').trim();
+    const clean = ours.get(typed) || typed; // 우리 팀이 쓰는 말(site/words.json)을 틀이 아는 말로
     if (/^(안녕|안녕하세요|하이|반가워|반가워요)$/.test(clean)) return { kind: 'hello' };
     if (/^(고마워|고마워요|고맙습니다|감사해|감사해요|감사합니다|땡큐)$/.test(clean)) return { kind: 'thanks' };
     if (/^(잘\s*자|잘\s*자요|좋은\s*밤|굿나잇)$/.test(clean)) return { kind: 'night' };

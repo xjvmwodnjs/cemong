@@ -70,6 +70,7 @@ app.setAppUserModelId('local.cemong');
 
 let extraRedact = () => [];
 const log = createLog({ dir: path.join(realDataDir, 'logs'), extraPatterns: () => extraRedact() });
+require('./trace').open({ dir: realDataDir });
 const sayRef = { fn: () => {} };
 const recovery = createRecovery({
   log,

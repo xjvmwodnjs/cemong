@@ -1,0 +1,142 @@
+'use strict';
+// 틀 관리: 무엇이 틀인가, 새 틀 넣기와 되돌리기, 회사 정보 없는 신고서, 자료의 모양.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { isCore, isSite, coreTable, compare, readManifest, MANIFEST } = require('../scripts/core/owner');
+const { update, undo } = require('../scripts/core/update');
+const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
+const { brief } = require('../scripts/core/read');
+const { shape, sample, textShape } = require('../scripts/core/shape');
+const { createTrace, clean } = require('../app/main/trace');
+const ROOT = path.join(__dirname, '..');
+
+const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-core-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
+const put = (dir, files) => { for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); } };
+const read = (dir, rel) => { try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return null; } };
+const seal = (dir, version) => fs.writeFileSync(path.join(dir, MANIFEST), JSON.stringify({ version, files: {}, core: coreTable(dir) }));
+const quiet = { say() {}, test: () => ({ ok: true, failed: [], files: [], pass: 1 }) };
+function pair(t) {
+  const [mine, next] = [temp(t), temp(t)];
+  put(mine, { 'app/main/a.js': 'a1\n', 'app/main/old.js': 'old\n', 'docs/B.md': 'b1\n', 'site/words.json': '{"say":{"우리":"말"}}', 'connections.json': '{"x":1}', 'align/맞춤표.txt': '비밀', 'work/state.json': '{"done":{"F01":1,"C02":2}}', 'server/config.json': '{}' });
+  seal(mine, '1.0.0');
+  put(next, { 'app/main/a.js': 'a2\n', 'app/main/new.js': 'new\n', 'docs/B.md': 'b1\r\n', 'work/state.json': '{"done":{"F01":1,"F02":1}}' });
+  seal(next, '1.1.0');
+  return { mine, next };
+}
+
+test('틀과 사내 것을 가른다', () => {
+  for (const f of ['site/features/x/feature.js', 'align/맞춤표.txt', 'connections.json', 'policy.json', 'server/data/a.json', 'server/config.json', '고장신고/신고.txt', 'work/answers/C01.md', 'work/cards/N01.json', 'landing-report.json', 'eval/cases/local/a.json']) assert.ok(isSite(f) && !isCore(f), f);
+  for (const f of ['app/main/main.js', 'work/cards/F01.json', 'docs/SITE.md', 'core.cmd', 'connections.example.json', 'tests/fixtures/site/words.json']) assert.ok(isCore(f) && !isSite(f), f);
+  assert.ok(!isCore('AGENTS.md') && !isCore('runtime/electron.exe') && !isCore('work/state.json'));
+});
+
+test('새 틀을 넣으면 틀만 바뀌고, 되돌리면 처음과 같다', (t) => {
+  const { mine, next } = pair(t);
+  assert.equal(update({ root: mine, from: next, ...quiet }).ok, true);
+  assert.deepEqual([read(mine, 'app/main/a.js'), read(mine, 'app/main/new.js'), read(mine, 'app/main/old.js')], ['a2\n', 'new\n', null]);
+  assert.deepEqual([read(mine, 'site/words.json'), read(mine, 'connections.json'), read(mine, 'align/맞춤표.txt')], ['{"say":{"우리":"말"}}', '{"x":1}', '비밀']);
+  assert.deepEqual(JSON.parse(read(mine, 'work/state.json')).done, { F01: 1, F02: 1, C02: 2 });
+  assert.deepEqual(compare(mine), { version: '1.1.0', changed: [], missing: [], added: [] });
+  undo(mine);
+  assert.deepEqual([read(mine, 'app/main/a.js'), read(mine, 'app/main/new.js'), read(mine, 'app/main/old.js'), readManifest(mine).version], ['a1\n', null, 'old\n', '1.0.0']);
+});
+
+test('시험이 실패하면 스스로 되돌리고, 사내에서 고친 틀은 따로 남긴다', (t) => {
+  const { mine, next } = pair(t);
+  put(mine, { 'app/main/a.js': '사내에서 고침\n' });
+  const said = [];
+  const r = update({ root: mine, from: next, say: (x) => said.push(x), test: () => ({ ok: false, failed: ['무엇이 된다'], files: [], pass: 0 }) });
+  assert.equal(r.ok, false);
+  assert.equal(read(mine, 'app/main/a.js'), '사내에서 고침\n');
+  assert.equal(read(mine, 'app/main/old.js'), 'old\n');
+  assert.match(said.join('\n'), /무엇이 된다[\s\S]*전 틀로 되돌렸어요/);
+  const kept = fs.readdirSync(path.join(mine, 'site', '틀에서-고친-것'));
+  assert.equal(read(mine, `site/틀에서-고친-것/${kept[0]}/app/main/a.js`), '사내에서 고침\n');
+});
+
+test('상했거나 사내 것을 건드리는 꾸러미, 옛 꾸러미는 하나도 바꾸지 않고 멈춘다', (t) => {
+  const { mine, next } = pair(t);
+  const same = () => assert.equal(read(mine, 'app/main/a.js'), 'a1\n');
+  const table = readManifest(next);
+  const go = (change, why) => { fs.writeFileSync(path.join(next, MANIFEST), JSON.stringify(change(structuredClone(table)))); assert.throws(() => update({ root: mine, from: next, ...quiet }), why); same(); };
+  go((m) => { m.core['connections.json'] = 'x'; return m; }, /틀이 아닌 파일/);
+  go((m) => { m.core['../밖.js'] = 'x'; return m; }, /틀이 아닌 파일/);
+  go((m) => { m.core['app/main/a.js'] = '0'.repeat(64); return m; }, /상했어요/);
+  go((m) => { m.version = '0.9.0'; return m; }, /더 새것/);
+  go((m) => { m.core['app/main/gone.js'] = '0'.repeat(64); return m; }, /모자란 파일 1개/);
+  go((m) => { delete m.core; return m; }, /틀 꾸러미가 아니에요/);
+  assert.throws(() => update({ root: mine, from: path.join(mine, '없음.zip'), ...quiet }), /없어요/);
+});
+
+const SECRET = { host: 'mail.secretcorp.example.internal', person: '홍길동비밀', lot: 'ZX99-SECRET' };
+function sick(t) {
+  const dir = temp(t);
+  const at = (rel, n) => `at run (%USERPROFILE%\\일\\kit\\${rel.replaceAll('/', '\\')}:${n}:7)`;
+  put(dir, {
+    'logs/cemong-2026-12-24.log': [
+      `2026-12-24T01:02:03.000Z [ERROR] [main] [tool] acme_lot TypeError: Cannot read properties of undefined (reading '${SECRET.lot.toLowerCase().replace(/\W/g, '')}') (${at('app/main/agent/turn.js', 55)} | ${at('site/features/acme-lot/feature.js', 12)} | ${at('app/main/agent/loop.js', 20)})`,
+      `2026-12-24T01:02:04.000Z [ERROR] [main] [tool] acme_lot TypeError: Cannot read properties of undefined (reading '${SECRET.lot.toLowerCase().replace(/\W/g, '')}') (${at('app/main/agent/turn.js', 55)} | ${at('site/features/acme-lot/feature.js', 12)} | ${at('app/main/agent/loop.js', 20)})`,
+      `2026-12-24T01:03:03.000Z [ERROR] [main] [sync] Error[ECONNREFUSED]: ${SECRET.host} ${SECRET.person} 응답 없음 (${at('app/main/sync/index.js', 9)})`,
+      `2026-12-24T01:04:03.000Z [ERROR] [main] ${SECRET.person} ${SECRET.lot}`
+    ].join('\n'),
+    'settings.json': JSON.stringify({ user: { name: SECRET.person }, llm: { baseUrl: 'https://' + SECRET.host + '/v1' } }),
+    'trace.jsonl': [{ at: 1, t: 'screen', do: 'click', app: 'secretapp', ok: false, code: 'missing' }, { at: 2, t: 'tool', tool: 'acme_lot', ok: false, code: 'failed' }, { at: 3, t: 'tool', tool: 'screen_do', ok: true, note: SECRET.lot }].map((x) => JSON.stringify(x)).join('\n')
+  });
+  return dir;
+}
+test('신고서에는 틀의 자리와 종류만 남고 회사 것은 하나도 없다', (t) => {
+  const { text, words } = build({ root: ROOT, dataDir: sick(t), where: '화면', often: '늘', now: Date.parse('2026-12-25T00:00:00Z') });
+  for (const s of [...Object.values(SECRET), 'secretcorp', 'secretapp', 'acme', 'zx99', '홍길동', os.hostname(), process.env.USERNAME, 'USERPROFILE']) if (s) assert.ok(!text.toLowerCase().includes(String(s).toLowerCase()), s);
+  assert.match(text, /1\) 2번 \[tool \(사내\)\] · TypeError · Cannot read properties of undefined \(reading '\(이름\)'\)\n {3}app\/main\/agent\/turn\.js:55:7 run\n {3}\(사내 코드\)\n {3}app\/main\/agent\/loop\.js:20:7/);
+  assert.match(text, /Error ECONNREFUSED · \(문장은 뺌/);
+  assert.match(text, /screen do=click code=missing app=\(사내\) ok=false/);
+  assert.match(text, /tool code=failed tool=\(사내\) ok=false/);
+  assert.ok(words.includes(SECRET.person) && words.some((w) => w.includes('secretcorp')));
+  assert.deepEqual(leaks(text, words), []);
+  assert.ok(text.split('\n').length < 60, '사람이 다 읽을 수 있는 길이여야 한다');
+});
+
+test('회사 것이 섞이면 마지막 확인에서 걸린다', () => {
+  for (const s of ['https://portal.example.internal', '10.1.2.3', 'a@mail.example.internal', '010-1234-5678', 'C:\\일\\a', '\\\\share\\a', '1234567']) assert.ok(leaks(`틀 1.0.0\n${s}`, []).length, s);
+  assert.equal(leaks('여기 우리회사이름 있음', ['우리회사이름']).length, 1);
+  assert.deepEqual(leaks('Windows_NT 10.0.26300 x64 · Electron 45.8.2', []), []);
+});
+
+test('밖에서는 신고서에 코드를 붙여 읽는다', (t) => {
+  const { text } = build({ root: ROOT, dataDir: sick(t), now: Date.parse('2026-12-25T00:00:00Z') });
+  const out = brief(ROOT, text);
+  assert.match(out, /### app\/main\/agent\/turn\.js:55\n```js[\s\S]*\n> {2}55 /);
+  assert.match(out, /회사의 자료, 주소, 화면, 사내 코드를 달라고 하지 않는다/);
+  assert.throws(() => brief(ROOT, '아무 글'), /신고서가 아니에요/);
+});
+
+test('틀에 있는 문장은 그대로 적고, 없는 문장은 길이만 적는다', () => {
+  const core = coreText(ROOT);
+  const line = (m) => parseLine(`2026-12-24T01:02:03.000Z [ERROR] [main] [tool] Error: ${m} (at x (app\\main\\main.js:3:1))`, core).text;
+  assert.equal(line('맡은 창이 닫혔어.'), '맡은 창이 닫혔어.');
+  assert.match(line('과제 갑을병의 창이 닫혔어.'), /^\(문장은 뺌, \d+자\)$/);
+  assert.equal(parseLine('2026-12-24T01:02:03.000Z [INFO] x', core), null);
+});
+
+test('자료의 모양에는 값이 없고, 모양에서 지어낸 자료는 같은 모양이다', () => {
+  const real = { items: [{ subject: `${SECRET.person} 확인`, LOTNO: SECRET.lot, sentAt: '2026-12-24T01:02:03Z', url: 'https://' + SECRET.host + '/a', n: 1234, ok: true, none: null }], total: 1 };
+  const s = shape(real);
+  const text = JSON.stringify(s);
+  for (const v of [...Object.values(SECRET), 'LOTNO', '1234', 'secretcorp']) assert.ok(!text.includes(v), v);
+  assert.deepEqual(shape(sample(s)), s);
+  assert.equal(textShape('보내기 2건'), '한글4 숫자1 빈칸1');
+});
+
+test('흔적은 정해진 칸만 받고, 오래된 것부터 지운다', (t) => {
+  assert.deepEqual(clean('tool', { tool: 'todo_add', ok: true, ms: 12.6, text: '비밀', name: '홍길동', code: '한글' }), { t: 'tool', tool: 'todo_add', ms: 13, ok: true });
+  const dir = temp(t);
+  const trace = createTrace({ dir, now: () => 1000 });
+  for (let i = 0; i < 450; i += 1) trace.note('screen', { do: 'click', step: i });
+  trace.note('이상한 종류', {});
+  trace.flush();
+  const all = createTrace({ dir }).list();
+  assert.deepEqual([all.length, all.at(-1).step], [400, 449]);
+});

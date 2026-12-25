@@ -1,5 +1,6 @@
 'use strict';
 // OpenCode가 준 오류를 사람이 바로 행동할 수 있는 말로 바꾼다. 원문은 주소나 키가 섞일 수 있어 보여주지 않는다.
+const { note } = require('../trace');
 class EngineError extends Error {
   constructor(message, kind = 'other') { super(message); this.name = 'LlmError'; this.kind = kind; }
 }
@@ -20,5 +21,5 @@ function classify(raw) {
   if (/context.{0,20}(length|overflow|exceed)|too many tokens/i.test(text)) return 'context';
   return 'other';
 }
-const toError = (raw) => { const kind = classify(raw); return new EngineError(TEXT[kind], kind); };
+const toError = (raw) => { const kind = classify(raw); note('engine', { code: kind }); return new EngineError(TEXT[kind], kind); };
 module.exports = { EngineError, classify, toError, TEXT };
