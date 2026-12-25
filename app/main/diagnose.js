@@ -308,10 +308,10 @@ function createDiagnose({
         }
         return { status: 'ok', detail: `${cfg.opencode.model} (허용 제공자 확인됨)` };
       }
-      if (!cfg.llm?.baseUrl || !cfg.llm?.model) {
-        return { status: 'fail', detail: '직접 API 주소나 모델 이름이 비어 있어.', fix: '설정 화면에서 사내 AI 주소와 모델 이름을 입력해 줘.' };
-      }
-      return { status: 'ok', detail: `직접 API · ${cfg.llm.model}` };
+      const link = connections?.llm?.link();
+      if (link?.error) return { status: 'fail', detail: link.error, fix: '설정 → 사내 연결에서 이 연결을 확인해 줘.' };
+      if (!link && (!cfg.llm?.baseUrl || !cfg.llm?.model)) return { status: 'fail', detail: '직접 API 주소나 모델 이름이 비어 있어.', fix: '설정 화면에서 사내 AI 주소와 모델 이름을 입력해 줘.' };
+      return { status: 'ok', detail: `직접 API · ${link?.model || cfg.llm.model}` };
     }, '설정 화면에서 AI 모델과 허용 제공자를 확인해 줘.'));
 
     // 6. OpenCode 로그인과 모델 목록 (AI 호출 없음)

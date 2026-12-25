@@ -1,4 +1,5 @@
 'use strict';
+const { randomUUID } = require('node:crypto');
 const { safeSegment, token } = require('./schema');
 
 const LIMIT = 2 * 1024 * 1024;
@@ -42,11 +43,14 @@ function lookupSecret(secretValues, name) {
   return typeof secretValues === 'string' ? secretValues : '';
 }
 
+// 고정 헤더의 {uuid}는 요청마다 새 번호가 된다. 게이트웨이가 요청 번호 헤더를 달라고 할 때 쓴다.
+const fixedHeaders = (headers) => Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k, v.replaceAll('{uuid}', () => randomUUID())]));
+
 function authHeaders(entry, secretValues) {
-  const out = { ...(entry?.headers || {}) };
+  const out = fixedHeaders(entry?.headers);
   if (Array.isArray(entry?.secretSpecs)) {
     for (const spec of entry.secretSpecs) {
-      if (spec.kind === 'env') continue;
+      if (spec.kind === 'env' || spec.kind === 'login') continue; // login은 토큰을 받을 때만 쓴다
       const value = lookupSecret(secretValues, spec.name);
       if (!value) throw new ConnectionError('설정에서 이 연결의 키를 넣어줘.');
       if (spec.kind === 'basic') out.Authorization = 'Basic ' + Buffer.from(value, 'utf8').toString('base64');
@@ -56,7 +60,7 @@ function authHeaders(entry, secretValues) {
     return out;
   }
   const { type, header } = entry?.auth || { type: 'none' };
-  if (type === 'none' || type === 'windows') return out;
+  if (['none', 'windows', 'web'].includes(type)) return out;
   const secret = lookupSecret(secretValues, type === 'header' ? header : 'Authorization');
   if (!secret) throw new ConnectionError('설정에서 이 연결의 키를 넣어줘.');
   if (type === 'basic') out.Authorization = 'Basic ' + Buffer.from(secret, 'utf8').toString('base64');
@@ -65,8 +69,8 @@ function authHeaders(entry, secretValues) {
   return out;
 }
 
-// windows 연결만 include를 쓰고, 나머지 연결과 리다이렉트는 기존 차단 규칙을 유지한다.
-const credentialsFor = (entry) => entry?.auth?.type === 'windows' ? 'include' : 'omit';
+// 자기 세션을 따로 갖는 연결(windows, web)만 include를 쓴다. 리다이렉트는 어느 연결이든 따라가지 않는다.
+const credentialsFor = (entry) => (['windows', 'web'].includes(entry?.auth?.type) ? 'include' : 'omit');
 
 async function request(fetch, url, options) {
   const credentials = options?.credentials === 'include' ? 'include' : 'omit';
@@ -214,6 +218,6 @@ async function callApi({ fetch, entry, tool, args = {}, secret, secrets, signal,
 }
 
 module.exports = {
-  callApi, probeApi, authHeaders, request, chunks, readText, decodeResponse,
+  callApi, probeApi, authHeaders, credentialsFor, request, chunks, readText, decodeResponse,
   friendly, httpError, ConnectionError, LIMIT, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
 };

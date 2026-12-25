@@ -29,7 +29,14 @@ function authOf(v, { mcp, hint = {} }) {
   if (login === '키') return { auth: header && !/^authorization$/i.test(header) ? { type: 'header', header } : { type: 'bearer' } };
   if (login === '아이디와 비밀번호') return { auth: { type: 'basic' } };
   if (login === '없음') return { auth: { type: 'none' } };
-  const server = v['로그인 서버'] || hint.issuer;
+  if (login === '토큰 발급') {
+    const tokenUrl = v['토큰 주소'] || hint.token;
+    if (!tokenUrl) return { lack: '토큰 주소(토큰을 받는 주소)' };
+    const scope = (v.권한 || hint.scopes || []).join(' ');
+    return { auth: { type: 'token', tokenUrl, ...(v['앱 번호'] ? { clientId: v['앱 번호'] } : {}), ...(scope ? { scope } : {}), ...(header && !/^authorization$/i.test(header) ? { header, prefix: '' } : {}) } };
+  }
+  if (login === '웹 로그인') return { auth: { type: 'web', ...(v['로그인 서버'] ? { loginServers: v['로그인 서버'] } : {}) } };
+  const server = v['로그인 서버']?.[0] || hint.issuer;
   const microsoft = login === 'Microsoft 로그인';
   if ((!mcp || microsoft) && !(server && v['앱 번호'] && v.권한?.length)) return { lack: HOW_FAR };
   return { auth: { type: 'oauth', ...(server ? { authServer: server } : {}), ...(v['앱 번호'] ? { clientId: v['앱 번호'] } : {}), ...(v.권한?.length ? { scopes: v.권한 } : {}), ...(microsoft ? { pkce: 'assume', resource: false, redirectHost: 'localhost' } : {}) } };
@@ -126,7 +133,7 @@ function readQueries(root, notes) {
 function addHeaders(entry, mine = { open: {}, secret: [] }) {
   const same = (a, b) => a.toLowerCase() === b.toLowerCase();
   const has = (list, h) => list.some((x) => same(x, h));
-  const sign = entry.auth?.header || 'Authorization';
+  const sign = entry.auth?.header || (entry.auth?.type === 'none' ? '' : 'Authorization');
   const own = [...Object.keys(mine.open), ...mine.secret];
   const headers = { ...Object.fromEntries(Object.entries(entry.headers || {}).filter(([k]) => !has(own, k))), ...mine.open };
   const secret = [...new Set([...mine.secret, ...(entry.secretHeaders || []).filter((h) => !has(own, h))])].filter((h) => !same(h, sign) && !has(Object.keys(headers), h));
@@ -147,6 +154,14 @@ function splitWrite(r, section, allowed, notes) {
   return { ...r, entry: read.length ? { ...r.entry, tools: read } : null, more: write };
 }
 
+// 웹 로그인의 쿠키는 그 사람의 권한을 통째로 갖는다. 그래서 읽기(GET)만 남긴다.
+function onlyReads(entry, notes) {
+  const reads = entry.tools.filter((t) => t.risk === 'read' && ['GET', 'HEAD', undefined].includes(t.method?.toUpperCase()));
+  const left = entry.tools.filter((t) => !reads.includes(t));
+  if (left.length) notes.push(`웹 로그인으로는 읽기만 할 수 있어 뺀 기능: ${left.map((t) => t.name).join(', ')}`);
+  entry.tools = reads;
+}
+
 // 구역 하나 → { bucket, entry, sync, notes, more } 또는 { lack }. 잘못된 것은 고칠 말과 함께 던진다.
 function linkOf(root, section, v, { writeOk = false } = {}) {
   const notes = [];
@@ -154,6 +169,11 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
     if (r.lack) return { ...r, notes };
     const bucket = r.bucket || 'api';
     if (bucket !== 'db') addHeaders(r.entry, v['고정 헤더']);
+    if (bucket === 'api' && v['확인 경로']) r.entry.test = v['확인 경로'];
+    if (r.entry.auth?.type === 'web') {
+      if (!r.entry.test) return { lack: '확인 경로(로그인하면 자료를 주는 GET 경로. 예: /api/me)', notes };
+      onlyReads(r.entry, notes);
+    }
     const out = { bucket, sync: null, more: [], ...splitWrite(r, section, writeOk, notes), notes };
     for (const x of [out, ...out.more]) if (x.entry) normalize(x.entry, x.bucket, 'team', section.name, false);
     return out;
@@ -164,6 +184,11 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
     if (!v.주소) return { lack: '주소', notes };
     const { auth, lack } = authOf(v, {});
     return done(lack ? { lack } : { entry: { id: section.id, label: section.label, for: 'ledger', baseUrl: v.주소, timeoutSec: 30, auth, tools: LEDGER } });
+  }
+  if (section.llm) {
+    if (!v.주소 || !v.모델) return { lack: v.주소 ? '모델' : '주소', notes };
+    const { auth, lack } = authOf(v, {});
+    return done(lack ? { lack } : { entry: { id: section.id, label: section.label, for: 'llm', baseUrl: v.주소, model: v.모델, ...(v['대화 경로'] ? { chatPath: v['대화 경로'] } : {}), ...(v['1분 횟수'] ? { perMinute: v['1분 횟수'] } : {}), auth } });
   }
   const { id, label } = common(section, v);
   const way = v.방식 || (v['API 문서'] ? 'API' : /\/mcp$/i.test(v.주소 || '') ? 'MCP' : '');

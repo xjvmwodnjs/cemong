@@ -5,16 +5,18 @@ const { loadConnections, hash } = require('./schema');
 const { createDbClient } = require('./db');
 const { createRawReader } = require('./rawRead');
 const { createLedgerCaller } = require('./ledgerCall');
+const { createLlmCaller } = require('./llmCall');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
-const { createLogin, isOauth } = require('./login');
+const { createLogins } = require('./logins');
+const { isOauth } = require('./login');
 const { isWindows, createWindowsTracker, isOriginAllowed } = require('./windowsAuth');
 const {
   callApi, probeApi, friendly, ConnectionError,
   DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS
 } = require('./httpApi');
 const {
-  secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets, secretForms, tooShort,
+  secretMap, missingSecrets, hasMovedSecret, resolveSecretTargets, tooShort,
   toolResult, mcpText, safeTools, formatSkipped, createNamer, isHostAllowed, formatListItem
 } = require('./format');
 
@@ -25,7 +27,7 @@ const movedSecret = '주소가 바뀌어서 비밀값을 다시 넣어 줘';
 const consent = (e) => e.id + ':' + e.fingerprint;
 
 function createIntegrations({
-  file, teamFiles = [], config, secrets, fetch, windowsFetch, onWindowsHosts = () => {}, openPath, openExternal = async () => false,
+  file, teamFiles = [], config, secrets, fetch, windowsFetch, webSessions, onWindowsHosts = () => {}, openPath, openExternal = async () => false,
   onChange = () => {}, active = true, loginTimeoutMs, spawn, now,
   timeoutMs, connectTimeoutMs, callTimeoutMs, listTimeoutMs = 30000
 }) {
@@ -49,8 +51,8 @@ function createIntegrations({
   const hasAllSecrets = (e) => !e.requiresSecret || missingSecrets(secrets, e).length === 0;
   // 정책 파일이 깨졌으면 허용 목록을 믿을 수 없으므로 모두 막는다.
   const hostAllowed = (e) => !policy()?.broken && isHostAllowed(e, policy(), preferences());
-  const login = createLogin({
-    secrets, fetch, openExternal, loginTimeoutMs, stepTimeoutMs: baseConnectMs, ...(now ? { now } : {}),
+  const login = createLogins({
+    secrets, fetch, webSessions, openExternal, loginTimeoutMs, stepTimeoutMs: baseConnectMs, now,
     hostAllowed: (origin) => hostAllowed({ origin }),
     loginAllowed: (e) => entries.get(e.id)?.fingerprint === e.fingerprint && enabled(e),
     refreshBindingCurrent: (e) => {
@@ -60,16 +62,14 @@ function createIntegrations({
     onChange: () => { sync(); onChange(); }
   });
   const winHosts = createWindowsTracker(onWindowsHosts);
-  const fetchFor = (e) => (isWindows(e) ? (windowsFetch || fetch) : fetch);
-  const oauthEntry = (e) => (isOauth(e) ? { ...e, secretSpecs: [...e.secretSpecs, { name: 'Authorization', kind: 'bearer' }] } : e);
-  const secretsFor = (e) => (isOauth(e) ? new Map([...secretMap(secrets, e), ['Authorization', login.access(e)]]) : secretMap(secrets, e));
-  const keysFor = (e) => [...secretForms(e, secretMap(secrets, e)), ...secretForms(e, new Map(login.keys(e).map((v, i) => [i, v])))];
+  const fetchFor = (e) => login.fetchFor(e) || (isWindows(e) ? (windowsFetch || fetch) : fetch);
+  const keysFor = login.keys;
   const enabled = (e) => {
     if (!active || closed || config.get().capabilities.connections !== true || !hostAllowed(e)) return false;
     const p = preferences();
     return e.source === 'team' ? !p.disabled.includes(e.id) : p.enabledMine.includes(consent(e));
   };
-  const ready = (e) => enabled(e) && hasAllSecrets(e) && (!isOauth(e) || login.signedIn(e));
+  const ready = (e) => enabled(e) && hasAllSecrets(e) && login.signedIn(e);
   const emitChange = (state) => { if (!state || states.get(state.entry.id) === state) onChange(); };
 
   function setStatus(state, status, error = '') {
@@ -119,7 +119,7 @@ function createIntegrations({
             error = missing.length > 1
               ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
               : '설정에서 이 연결의 키를 넣어줘.';
-          } else if (isOauth(e) && !login.signedIn(e)) { nextStatus = 'login'; error = login.needMessage(e); }
+          } else if (!login.signedIn(e)) { nextStatus = 'login'; error = login.needMessage(e); }
         }
         setStatus(state, nextStatus, error);
       } else if (state.life.signal.aborted) {
@@ -138,7 +138,7 @@ function createIntegrations({
     }));
     // 로그인 연결은 저장된 토큰을 Bearer로 붙이고, windows 연결은 전용 세션을 쓴다.
     state.client ||= createMcpClient({
-      entry: oauthEntry(e), fetch: fetchFor(e), getSecret: () => secretsFor(e),
+      entry: login.entry(e), fetch: fetchFor(e), getSecret: () => login.secrets(e),
       connectTimeoutMs: entryConnectMs(e), callTimeoutMs: entryCallMs(e), listTimeoutMs: entryListMs(e),
       onToolsChanged: () => { if (state.task) state.dirty = true; else refresh(state, true, { background: true }).catch(() => {}); },
       onDisconnect: (error) => setStatus(state, 'error', friendly(error))
@@ -146,10 +146,11 @@ function createIntegrations({
     return state.client;
   }
 
-  // 401이면 토큰을 갱신하고, 이미 전송한 쓰기 요청은 사용자에게 확인을 맡긴다.
+  // 401이면 로그인을 갱신하고, 이미 전송한 쓰기 요청은 사용자에게 확인을 맡긴다.
   async function authed(state, signal, fn) {
     const e = state.entry;
-    if (!isOauth(e)) return fn();
+    const mine = login.of(e);
+    if (!mine) return fn();
     const life = state.life;
     const renew = (token) => {
       if (state.token !== token) { state.client?.close(); state.client = undefined; }
@@ -160,14 +161,14 @@ function createIntegrations({
       if (!enabled(e)) throw new ConnectionError(changedDefinition);
       return fn();
     };
-    const before = await login.fresh(e);
+    const before = await mine.fresh(e);
     signal.throwIfAborted();
     renew(before);
     try { return await attempt(); } catch (err) {
       if (err?.status !== 401) throw err;
       try {
         if (enabled(e) && !life.signal.aborted) {
-          const token = await login.fresh(e, { force: true, stale: before });
+          const token = await mine.fresh(e, { force: true, stale: before });
           if (!signal.aborted) renew(token);
         }
       } finally {
@@ -204,7 +205,7 @@ function createIntegrations({
           await client(state).probe(life.signal);
         } else {
           const probe = await authed(state, life.signal, () => probeApi({
-            fetch: fetchFor(e), entry: oauthEntry(e), secrets: secretsFor(e), signal: life.signal, timeoutMs: entryConnectMs(e)
+            fetch: fetchFor(e), entry: login.entry(e), secrets: login.secrets(e), signal: life.signal, timeoutMs: entryConnectMs(e)
           }));
           if (life.signal.aborted) return { message: probe.message };
           message = probe.message;
@@ -274,7 +275,7 @@ function createIntegrations({
             return more ? { ...r, summary: r.summary + ' 줄이 더 있는데 앞의 ' + rows.length + '줄만 가져왔어. 전부가 아니라고 알려 줄 것.' } : r;
           }
           if (e.kind === 'api') {
-            const r = await authed(state, signal, () => (check(), callApi({ fetch: fetchFor(e), entry: oauthEntry(e), tool, args, secrets: secretsFor(e), signal, timeoutMs: entryCallMs(e) })));
+            const r = await authed(state, signal, () => (check(), callApi({ fetch: fetchFor(e), entry: login.entry(e), tool, args, secrets: login.secrets(e), signal, timeoutMs: entryCallMs(e) })));
             if (ctx.raw) return r.whole;
             state.probed = true;
             setStatus(state, 'ok');
@@ -303,7 +304,7 @@ function createIntegrations({
     let overflow = 0;
     for (const state of [...states.values()].sort((a, b) => a.entry.id.localeCompare(b.entry.id, 'en'))) {
       const e = state.entry;
-      if (e.purpose || !ready(e)) continue; // 과제 장부 저장소는 AI와 기능에게 보이지 않는다
+      if (e.purpose || !ready(e)) continue; // 과제 장부 저장소와 대화용 API는 AI와 기능에게 보이지 않는다
       if (discover && e.kind === 'mcp') refresh(state, false, { background: true }).catch(() => {});
       for (const tool of state.list) {
         if (tool.risk === 'off') continue;
@@ -319,10 +320,12 @@ function createIntegrations({
   }
 
   const ledger = createLedgerCaller({ states: () => states, enabled, ready, build });
+  const llm = createLlmCaller({ states: () => states, enabled, ready, authed, login, fetchFor });
   const readRaw = createRawReader({ states: () => states, tools: () => exposure().tools, enabled, ready, refresh });
   load();
   return {
-    allowed(url) { return active && !closed && isOriginAllowed(url, entries, enabled, (e) => login.origin(e)); },
+    allowed(url) { return active && !closed && isOriginAllowed(url, entries, enabled, login.origins); },
+    allowedWeb: (e, origin) => active && !closed && entries.get(e.id)?.fingerprint === e.fingerprint && enabled(e) && hostAllowed({ origin }),
     allowedWindows(url) { return active && !closed && isOriginAllowed(url, entries, enabled); },
     tools: () => exposure(true).tools,
     get: (name) => exposure().tools.find((t) => t.name === name) || null,
@@ -346,7 +349,7 @@ function createIntegrations({
         // 확인 중에 머물지 않게 API·db 연결은 처음 한 번 뒤에서 확인한다.
         if (e.kind !== 'mcp') autoProbe(state)?.catch(() => {});
         displayed.set(e.id, e.fingerprint);
-        return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e), login: isOauth(e) ? login.status(e) : undefined });
+        return formatListItem(state, { enabled: enabled(e), secrets, keys: keysFor(e), login: login.button(e)?.status(e) });
       });
       return { ok: true, items, errors: [...errors.filter((t) => !(secretNotices.has(t) && hasAllSecrets(entries.get(secretNotices.get(t))))), ...(overflow ? ['연결 도구는 40개까지만 쓸 수 있어. ' + overflow + '개를 숨겼어.'] : [])], file };
     },
@@ -393,7 +396,7 @@ function createIntegrations({
         if (!cleared.ok) return cleared;
       }
       const state = states.get(id);
-      stop(state); state.probed = false; state.lastTest = null;
+      login.secretChanged(id); stop(state); state.probed = false; state.lastTest = null;
       if (e.kind === 'mcp') { state.list = []; state.note = ''; }
       sync();
       onChange();
@@ -437,10 +440,10 @@ function createIntegrations({
     login: (id, confirm) => action(async () => {
       load();
       const e = entries.get(id);
-      if (!e || !isOauth(e)) return failure('로그인으로 쓰는 연결이 아니야.');
+      if (!e || !login.button(e)) return failure('로그인으로 쓰는 연결이 아니야.');
       if (!enabled(e)) return failure(hostAllowed(e) ? '먼저 연결을 켜 줘.' : '팀 정책에서 이 서버 주소를 허용하지 않아.');
       if (displayed.has(id) && displayed.get(id) !== e.fingerprint) return failure(changedDefinition);
-      const res = await login.login(e, typeof confirm === 'string' ? confirm : undefined);
+      const res = await login.button(e).login(e, typeof confirm === 'string' ? confirm : undefined);
       const state = states.get(id);
       if (res.ok && state?.entry === e) {
         stop(state);
@@ -454,8 +457,8 @@ function createIntegrations({
     logout: (id) => action(() => {
       load();
       const e = entries.get(id);
-      if (!e || !isOauth(e)) return failure('로그인으로 쓰는 연결이 아니야.');
-      const res = login.logout(e);
+      if (!e || !login.button(e)) return failure('로그인으로 쓰는 연결이 아니야.');
+      const res = login.button(e).logout(e);
       const state = states.get(id);
       stop(state);
       Object.assign(state, { ...(e.kind === 'mcp' ? { list: [] } : {}), note: '', lastTest: null, probed: false, token: undefined });
@@ -465,7 +468,7 @@ function createIntegrations({
     }),
     sync,
     // 자동 수집용: 켜져 있고 준비된 읽기 도구만 감싸지 않은 원본 값을 돌려준다.
-    readRaw: (...a) => action(() => readRaw(...a)), ledger,
+    readRaw: (...a) => action(() => readRaw(...a)), ledger, llm,
     wipe() {
       login.reset();
       for (const state of states.values()) {

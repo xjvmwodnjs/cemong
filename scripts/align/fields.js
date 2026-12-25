@@ -3,19 +3,21 @@
 // who는 물어볼 곳, help는 표에 적히는 설명, q는 담당자에게 보낼 질문이다. 칸을 더하면 build.js에서 어디에 쓸지도 함께 정한다.
 const field = (key, type, help, more = {}) => ({ key, type, help, ...more });
 
-const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '아이디와 비밀번호', '없음'];
+const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '토큰 발급', '웹 로그인', '아이디와 비밀번호', '없음'];
 const WAYS = ['API', 'MCP', 'Microsoft Graph', 'Confluence', 'Jira', '안 씀'];
 const connect = (section, id, label, kind, more = {}) => ({ name: `연결 ${section}`, id, label, sync: kind, connection: true, ...more });
 
 const CONNECT_FIELDS = [
   field('방식', ['choice', WAYS], 'API(문서 파일로 만들기), MCP, 또는 바로 쓰는 본보기 Microsoft Graph · Confluence · Jira. 안 쓸 거면 "안 씀"'),
   field('주소', 'url', '그 시스템의 https 주소. 키나 물음표(?) 뒤의 값은 빼고 적어요'),
-  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 아이디와 비밀번호 / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요'),
+  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 토큰 발급(아이디와 비밀값으로 토큰을 받아 씀) / 웹 로그인(브라우저 화면으로만 들어가는 옛 시스템. 읽기만) / 아이디와 비밀번호 / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요. 모르면 scout.cmd에 주소를 줘 봐요'),
   field('키 헤더', 'header', '키를 싣는 헤더 이름. 비워 두면 Authorization: Bearer'),
-  field('고정 헤더', 'headers', '늘 함께 보내야 하는 헤더. "X-System-Id: 값"처럼 적고 쉼표로 나눠요. 키처럼 비밀인 것은 이름만 적어요'),
-  field('로그인 서버', 'url', '회사 로그인일 때만. 담당자가 주는 issuer 주소'),
-  field('앱 번호', 'plain', '회사 로그인일 때만. 담당자가 등록해 주는 client ID(비밀값이 아니에요)'),
-  field('권한', 'list', '회사 로그인일 때만. 담당자가 정해 주는 scope 이름'),
+  field('고정 헤더', 'headers', '늘 함께 보내야 하는 헤더. "X-System-Id: 값"처럼 적고 쉼표로 나눠요. 키처럼 비밀인 것은 이름만 적어요. 요청마다 달라야 하는 번호는 {uuid}라고 적어요(예: X-Request-Id: {uuid})'),
+  field('로그인 서버', 'urls', '회사 로그인이면 담당자가 주는 issuer 주소. 웹 로그인이면 로그인하면서 거치는 서버 주소(여럿이면 쉼표)'),
+  field('토큰 주소', 'url', '토큰 발급일 때만. 토큰을 받는 주소'),
+  field('앱 번호', 'plain', '회사 로그인과 토큰 발급일 때. 담당자가 등록해 주는 client ID(비밀값이 아니에요)'),
+  field('권한', 'list', '회사 로그인과 토큰 발급일 때. 담당자가 정해 주는 scope 이름'),
+  field('확인 경로', 'path', '로그인이 됐는지 불러 볼 GET 경로(예: /api/me). 웹 로그인에는 꼭 있어야 해요. 다른 것은 비워 두면 문서에서 골라요'),
   field('API 문서', 'file', 'align 폴더에 넣은 문서 파일 이름. Swagger나 OpenAPI의 JSON 파일이면 도구를 자동으로 만들어요'),
   field('쓸 기능', 'list', '문서에 있는 기능 이름. 비워 두면 읽기 기능 가운데 알맞은 것만 골라요. 무엇이 있는지는 align.cmd api 파일이름'),
   field('자동으로 가져오기', 'yesno', '"예"면 새것을 CE몽이 알아서 가져올 수 있게 준비해요. 켜는 것은 각자 앱에서 골라요')
@@ -26,9 +28,7 @@ const SECTIONS = [
   { name: '사내 AI', who: 'AI 운영 담당', fields: [
     field('모델', 'model', '앱 설정에서 "모델 불러오기"를 누르면 나오는 이름 그대로(제공자/모델)', { q: '개인 PC의 사내 OpenCode에서 업무 도우미가 써도 되는 모델 이름은 무엇인가요? (제공자/모델)' }),
     field('1분 횟수', ['int', 1, 600], '한 사람이 1분에 AI를 부를 수 있는 횟수', { q: '한 사람이 1분에 부를 수 있는 횟수는 몇 번인가요?' }),
-    field('OpenCode 위치', 'file', '비워 두면 자동으로 찾아요. 못 찾을 때만 opencode.exe의 전체 위치', { optional: true }),
-    field('예비 API 주소', 'url', '개인 OpenCode를 못 쓸 때 쓰는 사내 LLM API. 없으면 비워 둬요', { optional: true }),
-    field('예비 모델', 'plain', '예비 API의 모델 이름', { optional: true })
+    field('OpenCode 위치', 'file', '비워 두면 자동으로 찾아요. 못 찾을 때만 opencode.exe의 전체 위치', { optional: true })
   ] },
   { name: '팀', who: '팀장', fields: [
     field('팀 이름', 'plain', '팀 보드와 보관함에 보일 이름', { q: '화면에 보일 팀 이름은 무엇으로 할까요?' }),
@@ -59,7 +59,17 @@ const SECTIONS = [
   connect('위키', 'wiki', '사내 위키', '', { who: '위키 담당', q: '위키나 문서를 검색하는 공식 API나 MCP가 있나요?' }),
   connect('이슈', 'issue', '사내 이슈 시스템', 'text', { write: { id: 'issue_write', label: '사내 이슈 등록', ok: '이슈 등록' }, who: '이슈 시스템 담당', q: '고객 이슈를 조회하는 공식 API나 MCP가 있나요?' }),
   connect('메신저', 'chat', '사내 메신저', 'chat', { who: '메신저 담당', q: '메신저의 공식 API나 봇이 있나요?' }),
-  connect('팀 보관함', 'team_ledger', '과제 장부 저장소', '', { who: '사내 서버 담당', ledger: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '로그인 서버', '앱 번호', '권한'], q: '과제 기록을 둘 사내 서버를 빌릴 수 있나요? (없으면 공유 폴더를 써요)' }),
+  connect('사내 LLM API', 'llm', '사내 LLM API', '', {
+    who: 'AI 운영 담당', llm: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '토큰 주소', '앱 번호', '권한', '로그인 서버'],
+    extra: [
+      field('모델', 'plain', '이 API의 모델 이름'),
+      field('대화 경로', 'path', '주소 뒤에 붙는 길이 /chat/completions가 아닐 때만'),
+      field('1분 횟수', ['int', 1, 600], '한 사람이 1분에 부를 수 있는 횟수. 팀이 함께 나눠 쓰면 사람 수로 나눈 값'),
+      field('이 AI로 대화하기', 'yesno', '"예"면 OpenCode 대신 이 API로 대화해요. 비워 두면 OpenCode를 쓰고 이것은 예비로 둬요')
+    ],
+    q: '개인 PC에서 도는 프로그램이 직접 부를 수 있는 사내 LLM API가 있나요? (OpenAI의 chat/completions 모양인지도 알려 주세요)'
+  }),
+  connect('팀 보관함', 'team_ledger', '과제 장부 저장소', '', { who: '사내 서버 담당', ledger: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '로그인 서버', '토큰 주소', '앱 번호', '권한'], q: '과제 기록을 둘 사내 서버를 빌릴 수 있나요? (없으면 공유 폴더를 써요)' }),
   { name: '연결 업무 DB', id: 'work', label: '업무 DB', database: true, who: 'DB 담당', q: '조회만 되는 계정으로 읽을 수 있는 DB가 있나요?', fields: [
     field('드라이버', 'plain', 'Windows의 "ODBC 데이터 원본" 프로그램 → 드라이버 탭에 보이는 이름 그대로', { optional: true }),
     field('서버', 'server', '서버 이름. 포트는 "서버,1433"처럼', { optional: true }),
@@ -76,6 +86,7 @@ const SECTIONS = [
     field('캐릭터와 승인 시험', 'approval', '캐릭터를 끌고, 단축키를 누르고, 승인·거절을 눌러 봤는지', { who: '시험하는 사람', q: '캐릭터를 끌고, 빠른 창 단축키를 누르고, 승인과 거절을 직접 눌러 봐 주세요.' }),
     field('모니터 시험', 'approval', '배율 125·150%와 모니터 2대에서 제자리에 보이는지', { who: '시험하는 사람', q: '모니터 배율 125·150%와 모니터 2대에서 제자리에 보이는지 봐 주세요.' }),
     field('먼저 써 볼 사람', 'approval', '2~3명이 2주 먼저 써 보기로 했는지', { who: '팀장', q: '2주 먼저 써 볼 2~3명을 정했나요?' }),
+    field('웹 로그인', 'approval', '앱 안의 로그인 창으로 옛 시스템에 들어가 읽어도 되는지(docs/SECURITY.md의 "웹 로그인")', { who: '보안 담당', needs: (v) => Object.values(v).some((s) => s.로그인 === '웹 로그인'), q: '브라우저 화면으로만 로그인되는 시스템에, 프로그램 안의 로그인 창으로 본인이 로그인해 읽기만 해도 되나요?' }),
     field('메일 읽기', 'approval', '개인 메일을 이 프로그램으로 읽어도 되는지', { who: '보안 담당', needs: '연결 메일', q: '본인의 메일을 이 프로그램으로 읽어도 되나요?' }),
     field('메신저 읽기', 'approval', '어디까지 읽어도 되는지 답을 받았고 대화방 사람들에게 알렸는지', { who: '보안 담당', needs: '연결 메신저', q: '메신저를 읽어도 되나요? 대화방 사람들에게는 어떻게 알리면 되나요?' }),
     field('이슈 등록', 'approval', '프로그램으로 이슈를 만들거나 댓글을 달아도 되는지', { who: '이슈 시스템 담당', needs: '연결 이슈', q: '프로그램으로 이슈를 만들거나 댓글을 달아도 되나요?' }),
@@ -83,7 +94,7 @@ const SECTIONS = [
     field('DB 조회', 'approval', '쓰는 계정이 이 DB에서 조회만 되는지', { who: 'DB 담당', needs: '연결 업무 DB', q: '쓰려는 계정이 이 DB에서 조회만 되나요?' }),
     field('대신 누르기', 'approval', '마우스와 글자 입력을 대신해도 되는지', { who: '보안 담당', needs: '파일과 화면/PC 도와주기', q: '승인받은 단계에서 마우스와 글자 입력을 대신해도 되나요?' })
   ] }
-].map((s) => (s.connection ? { ...s, fields: CONNECT_FIELDS.filter((f) => !s.only || s.only.includes(f.key)) } : s));
+].map((s) => (s.connection ? { ...s, fields: [...(s.extra || []), ...CONNECT_FIELDS.filter((f) => !s.only || s.only.includes(f.key))] } : s));
 
 const sectionOf = (name) => SECTIONS.find((s) => s.name === name);
 // '사내 AI/모델'처럼 적은 자리가 진짜 있는 칸인지. 카드와 점검 보고서가 이 자리로 답을 찾는다.

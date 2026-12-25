@@ -12,6 +12,7 @@ const lineLimits = {
   'app/main/diagnose.js': 502,
   'app/main/install.js': 557,
   'app/main/integrations/index.js': 486,
+  'specs/connections.schema.json': 480, // 만든 파일이라 나눌 수 없다
   'app/main/team/knowledge.js': 440,
   'app/main/team/store.js': 428,
   'app/renderer/settings/settings-connections.js': 641,
@@ -26,7 +27,7 @@ const electronFiles = new Set([
   'app/main/ipc.js', 'app/main/secrets.js', 'app/main/install.js',
   'app/preload/preload.js', 'scripts/eval.js', 'scripts/input-check.js',
   'scripts/soak.js', 'scripts/characters/cut.js', 'scripts/characters/film.js', 'scripts/characters/icon.js',
-  'tests/helpers/windows-auth-probe.js'
+  'tests/helpers/windows-auth-probe.js', 'tests/helpers/web-login-probe.js'
 ]);
 
 // 일부러 실패하는 주소와 이름 공간을 그 파일에서만 허용한다.

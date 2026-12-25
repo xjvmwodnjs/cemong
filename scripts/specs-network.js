@@ -80,10 +80,11 @@ const networkRows = [
   ['renderer', '화면 세션은 로컬 리소스만 읽습니다.', {
     'app/main/main.js': ['const localOnly', 'session.defaultSession.webRequest.onBeforeRequest']
   }],
-  ['llm', '설정한 사내 AI API 출처에서 대화 엔드포인트로 요청합니다.', {
+  ['llm', '설정한 사내 AI API 출처나, 대화용으로 적은 사내 연결(for: "llm")의 대화 주소로 요청합니다.', {
     'app/main/main.js': ['llmSession.webRequest.onBeforeRequest'],
     'app/main/netGuard.js': ['function isAllowed', "redirect: 'error'"],
-    'app/main/llm/client.js': ['fetch(endpoint']
+    'app/main/llm/client.js': ['fetch(endpoint', 'link.send('],
+    'app/main/integrations/llmCall.js': ['fetchFor(e)(url', "redirect: 'error'"]
   }],
   ['rest', '켜진 사내 REST 연결로 요청하며 연결의 출처와 경로를 확인합니다.', {
     'app/main/main.js': ['connectionSession.webRequest.onBeforeRequest'],
@@ -108,6 +109,17 @@ const networkRows = [
     'app/main/integrations/windowsAuth.js': ['formatNtlmDomains'],
     'app/main/integrations/index.js': ['allowedWindows(url)'],
     'app/main/integrations/httpApi.js': ["redirect: 'error'"]
+  }],
+  ['token-login', '토큰 발급형 연결이 적어 둔 토큰 서버에 아이디와 비밀값을 보내 잠깐 쓰는 토큰을 받습니다. 토큰은 메모리에만 둡니다.', {
+    'app/main/integrations/tokenLogin.js': ['fetch(a.tokenUrl', "redirect: 'error'", 'hostAllowed(new URL(a.tokenUrl).origin)'],
+    'app/main/integrations/index.js': ['login.origins']
+  }],
+  ['web-login', '웹 로그인 연결이 앱 안의 로그인 창으로 적어 둔 로그인 서버까지만 다니고, 비저장 세션의 쿠키로 읽기 요청을 보냅니다.', {
+    'app/main/main.js': ['createWebSessions({ session, BrowserWindow'],
+    'app/main/integrations/webSessions.js': ['session.fromPartition(`cemong-web-', 'webRequest.onBeforeRequest', "wc.on('will-redirect', guard)", 'setWindowOpenHandler', 'will-download'],
+    'app/main/integrations/webLogin.js': ['wanted(e).every(hostAllowed)'],
+    'app/main/integrations/webConfig.js': ['checkWebEntry'],
+    'app/main/integrations/index.js': ['allowedWeb: (e, origin)']
   }],
   ['opencode', '전용 로컬 서버와 통신합니다. AI 제공자와 선택적 모델 목록 주소로의 통신은 OpenCode가 맡습니다.', {
     [settings]: ['allowedProviders.includes', 'OPENCODE_MODELS_URL', 'enabled_providers'],

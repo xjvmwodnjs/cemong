@@ -57,6 +57,9 @@ async function connectionsGate({ check, landing, proxied }) {
       return explain(await knock(e.kind === 'api' && e.test ? `${base.replace(/\/$/, '')}${e.test}` : base), { proxied, auth: e.auth?.type });
     }, 15000);
   }
+  // 로그인하러 가는 서버가 막혀 있으면 연결 주소가 열려 있어도 쓸 수 없다.
+  const logins = [...new Set(entries.flatMap((e) => [e.auth?.authServer, e.auth?.tokenUrl, ...(e.auth?.loginServers || [])]).filter(Boolean).map((u) => new URL(u).origin))];
+  for (const [i, origin] of logins.slice(0, 5).entries()) await check(`login_${i + 1}`, `로그인 서버 ${new URL(origin).host}`, async () => explain(await knock(origin), { proxied }), 15000);
 }
 
 module.exports = { connectionsGate, knock, explain };

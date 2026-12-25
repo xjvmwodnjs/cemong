@@ -4,7 +4,7 @@ const { SECTIONS } = require('./fields');
 
 const LINK_ASK = [
   ['API 문서', '그 API의 Swagger나 OpenAPI 문서를 JSON 파일로 받을 수 있나요? (MCP라면 주소)'],
-  ['로그인', '로그인은 어떻게 하나요? (PC의 Windows 로그인 그대로 / 발급받은 키 / 회사 로그인 창이면 client ID와 scope)'],
+  ['로그인', '로그인은 어떻게 하나요? (PC의 Windows 로그인 그대로 / 발급받은 키 / 회사 로그인 창이면 client ID와 scope / 아이디와 비밀값으로 토큰을 받는 방식이면 토큰 주소와 scope)'],
   ['', '개인 PC에서 도는 프로그램이 본인 권한으로 불러도 되나요? 1분에 몇 번까지 되나요?']
 ];
 const SELF = ['쓰는 사람', '시험하는 사람']; // 남에게 보낼 글이 아니라 우리가 직접 볼 것
@@ -21,6 +21,11 @@ function questions(sheet) {
       const started = Object.keys(own).length > 0;
       if (!started) add(s.who, s.q);
       if (s.database) { if (!own.서버 && !own.파일) add(s.who, 'DB의 종류와 서버, 데이터베이스 이름, 로그인 방식은 무엇인가요?'); continue; }
+      if (s.llm) {
+        if (!own.주소) add(s.who, '주소와 모델 이름, 1분에 부를 수 있는 횟수(한 사람 기준인지, 모두 합친 것인지)는 무엇인가요?');
+        if (!own.로그인) add(s.who, '로그인은 어떻게 하나요? (Windows 로그인 / 발급받은 키와 헤더 이름 / 토큰을 받아 쓰면 토큰 주소와 scope). 늘 함께 보내야 하는 헤더가 있나요?');
+        continue;
+      }
       if (s.ledger) { if (!own.주소) add(s.who, '함께 드리는 과제 저장 서버(server 폴더, docs/SERVER.md)를 올릴 곳과 주소, 로그인 방식을 알려 주세요.'); continue; }
       for (const [key, q] of LINK_ASK) {
         if (key === 'API 문서' ? own['API 문서'] || (own.방식 && own.방식 !== 'API') : key ? own[key] : started) continue;
@@ -31,7 +36,7 @@ function questions(sheet) {
     for (const f of s.fields) {
       if (!f.q || own[f.key] !== undefined) continue;
       // 붙이지 않을 시스템의 허락까지 미리 묻지 않는다.
-      if (f.needs && skipped(v, f.needs)) continue;
+      if (typeof f.needs === 'function' ? !f.needs(v) : f.needs && skipped(v, f.needs)) continue;
       add(f.who || s.who, f.q);
     }
   }

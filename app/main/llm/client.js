@@ -72,39 +72,44 @@ function addToolDelta(calls, deltas) {
 }
 
 // 사내 AI로 나가는 글은 여기서 개인정보를 가린다(OpenCode 방식의 같은 자리는 opencode/engine.js의 askNow).
-function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
+// getLink: 사내 연결로 만든 LLM API가 있으면 그것으로 보낸다(integrations/llmCall.js). 없으면 설정의 주소와 키를 쓴다.
+function createClient({ fetch, getConfig, getApiKey, getLink = () => null, vault = createVault() }) {
   let nativeToolsRejected = ''; // tools를 거절한 주소+모델. 바뀌면 다시 시도한다.
 
-  async function request({ messages, tools, signal, onEvent }, useText) {
+  async function request({ messages, tools, signal, onEvent, onWait }, useText) {
     const cfg = getConfig().llm;
     const timeout = AbortSignal.timeout(cfg.timeoutSec * 1000);
-    const apiKey = getApiKey();
+    const link = getLink();
+    if (link?.error) throw new LlmError(link.error);
+    const apiKey = link ? '' : getApiKey();
     if (apiKey === null) throw new LlmError('사내 AI 주소가 바뀌었어. 설정에서 API 키를 다시 넣어줘.');
     const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const body = {
-      model: cfg.model, stream: true, temperature: cfg.temperature, max_tokens: cfg.maxTokens,
+      ...link?.extra, model: link?.model || cfg.model, stream: true, temperature: cfg.temperature, max_tokens: cfg.maxTokens,
       messages: vault.hideMessages(useText ? toTextToolMessages(messages, tools) : messages)
     };
     if (tools?.length && !useText) { body.tools = tools; body.tool_choice = 'auto'; }
 
     let res;
     try {
-      res = await fetch(endpoint(cfg.baseUrl), {
+      const text = JSON.stringify(body);
+      res = link ? await link.send(text, { signal: both, onWait: (ms) => onWait?.(ms) }) : await fetch(endpoint(cfg.baseUrl), {
         method: 'POST', signal: both,
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(body)
+        body: text
       });
       if (!res.ok) throw new LlmError(friendlyStatus(res.status), { status: res.status, retryable: res.status === 429 || res.status >= 500 });
-      return await readResult(res, { useText, onEvent, apiKey });
+      return await readResult(res, { useText, onEvent, keys: link ? link.keys() : [apiKey] });
     } catch (e) {
       if (signal?.aborted) throw e;
       if (timeout.aborted) throw new LlmError('사내 AI 답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?');
       if (e instanceof LlmError || e.name === 'NetBlockedError') throw e;
+      if (e.say) throw new LlmError(e.say, { retryable: e.unreached });
       throw new LlmError('사내 AI에 연결이 안 돼. 사내망과 설정의 주소를 확인해 줘.', { retryable: !res });
     }
   }
 
-  async function readResult(res, { useText, onEvent, apiKey }) {
+  async function readResult(res, { useText, onEvent, keys }) {
     const calls = [];
     let content = '';
     let reasoning = '';
@@ -112,8 +117,8 @@ function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
     let usage = null;
     const emitText = (text) => { if (text) { content += text; onEvent?.({ type: 'delta', text }); } };
     const emitReason = (text) => { if (text) { reasoning += text; onEvent?.({ type: 'reasoning', text }); } };
-    const mask = createKeyMask(apiKey, emitText);
-    const filter = createThinkFilter({ onText: (t) => mask.push(t), onThink: emitReason, hideToolBlocks: useText });
+    const masks = keys.reduceRight((all, key) => [createKeyMask(key, all[0]?.push || emitText), ...all], []);
+    const filter = createThinkFilter({ onText: (t) => (masks[0]?.push || emitText)(t), onThink: emitReason, hideToolBlocks: useText });
 
     const take = (choice, part) => {
       if (!part) return;
@@ -145,7 +150,7 @@ function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
       if (!finished && !finishReason) throw new LlmError('답을 받는 중에 연결이 끊겼어. 다시 해볼까?');
     }
     const raw = filter.end();
-    mask.end();
+    masks.forEach((m) => m.end());
     let toolCalls = calls.filter((c) => c.name).map((c, i) => ({ id: c.id || `call_${Date.now()}_${i}`, name: c.name, arguments: c.arguments || '{}' }));
     if (useText) toolCalls = parseTextTools(raw);
     return { content: content.trim(), reasoning, toolCalls, finishReason, usage };
@@ -154,8 +159,10 @@ function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
   return {
     async chat(input) {
       const cfg = getConfig().llm;
-      if (!cfg.baseUrl || !cfg.model) throw new LlmError('아직 사내 AI랑 연결이 안 됐어. 설정에서 주소와 모델 이름을 넣어줘.');
-      const key = `${cfg.baseUrl}|${cfg.model}`;
+      const link = getLink();
+      if (!link && (!cfg.baseUrl || !cfg.model)) throw new LlmError('아직 사내 AI랑 연결이 안 됐어. 설정에서 주소와 모델 이름을 넣어줘.');
+      const key = link?.key || `${cfg.baseUrl}|${cfg.model}`;
+      const onWait = (ms) => input.onEvent?.({ type: 'waiting', message: `1분에 부를 수 있는 횟수를 다 써서 ${Math.ceil(ms / 1000)}초 뒤에 이어갈게.` });
       const hasTools = Boolean(input.tools?.length);
       let useText = hasTools && (cfg.toolMode === 'text' || (cfg.toolMode === 'auto' && nativeToolsRejected === key));
       let retried = false;
@@ -163,7 +170,7 @@ function createClient({ fetch, getConfig, getApiKey, vault = createVault() }) {
         let emitted = false;
         const onEvent = (e) => { emitted = true; input.onEvent?.(e); };
         try {
-          return await request({ ...input, onEvent }, useText);
+          return await request({ ...input, onEvent, onWait }, useText);
         } catch (e) {
           if (hasTools && !useText && cfg.toolMode === 'auto' && (e.status === 400 || e.status === 422)) {
             useText = true;

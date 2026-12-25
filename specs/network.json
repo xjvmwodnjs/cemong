@@ -2,7 +2,11 @@
   "description": "앱의 네트워크 출구와 127.0.0.1에 여는 포트를 정리합니다.",
   "outbound": [
     {"id": "renderer", "description": "화면 세션은 로컬 리소스만 읽습니다.", "sources": ["app/main/main.js"]},
-    {"id": "llm", "description": "설정한 사내 AI API 출처에서 대화 엔드포인트로 요청합니다.", "sources": ["app/main/main.js", "app/main/netGuard.js", "app/main/llm/client.js"]},
+    {
+      "id": "llm",
+      "description": "설정한 사내 AI API 출처나, 대화용으로 적은 사내 연결(for: \"llm\")의 대화 주소로 요청합니다.",
+      "sources": ["app/main/main.js", "app/main/netGuard.js", "app/main/llm/client.js", "app/main/integrations/llmCall.js"]
+    },
     {
       "id": "rest",
       "description": "켜진 사내 REST 연결로 요청하며 연결의 출처와 경로를 확인합니다.",
@@ -22,6 +26,16 @@
       "id": "windows-auth",
       "description": "켜진 Windows 자동 로그인 연결의 허용 호스트에만 비저장 세션으로 Kerberos/NTLM 요청을 보냅니다.",
       "sources": ["app/main/main.js", "app/main/integrations/windowsSessions.js", "app/main/integrations/windowsAuth.js", "app/main/integrations/index.js", "app/main/integrations/httpApi.js"]
+    },
+    {
+      "id": "token-login",
+      "description": "토큰 발급형 연결이 적어 둔 토큰 서버에 아이디와 비밀값을 보내 잠깐 쓰는 토큰을 받습니다. 토큰은 메모리에만 둡니다.",
+      "sources": ["app/main/integrations/tokenLogin.js", "app/main/integrations/index.js"]
+    },
+    {
+      "id": "web-login",
+      "description": "웹 로그인 연결이 앱 안의 로그인 창으로 적어 둔 로그인 서버까지만 다니고, 비저장 세션의 쿠키로 읽기 요청을 보냅니다.",
+      "sources": ["app/main/main.js", "app/main/integrations/webSessions.js", "app/main/integrations/webLogin.js", "app/main/integrations/webConfig.js", "app/main/integrations/index.js"]
     },
     {
       "id": "opencode",

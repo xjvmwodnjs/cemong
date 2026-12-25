@@ -3,7 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { secureUrl, oauthConfig } = require('./oauthConfig');
+const { tokenConfig, tokenSlots } = require('./tokenConfig');
+const { webConfig, checkWebEntry } = require('./webConfig');
+const { llmConfig } = require('./llmConfig');
 const { normalizeDb } = require('./db');
+const PURPOSES = ['ledger', 'llm']; // 도구로 보이지 않는 연결: 과제 장부 저장소, 대화에 쓰는 사내 LLM API
 const { validParameters } = require('./parameters');
 const { apiTools, validPath, overlapsTest, safeSegment, token } = require('./apiTools');
 
@@ -11,6 +15,7 @@ const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const identifier = /^[a-zA-Z0-9_-]{1,80}$/;
 const envName = /^[A-Za-z_][A-Za-z_0-9]*$/;
 const risks = ['read', 'write', 'external', 'off'];
+const SECURE_LOGINS = ['oauth', 'windows', 'token', 'web']; // 로그인이 새지 않게 https(또는 내 PC)만
 const LEDGER_TOOLS = ['segments', 'read', 'append', 'replace', 'info', 'save_info']; // specs/ledger-storage.json
 const headerName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const forbiddenTransportHeader = /^(host|set-cookie|content-.*|connection|transfer-encoding|upgrade|accept|origin|referer|proxy-.*|sec-.*|mcp-.*)$/i;
@@ -73,10 +78,15 @@ function address(value, field, check) {
   return url;
 }
 
-function authConfig(v, check) {
+function authConfig(v, check, kind) {
   if (v === undefined) return { type: 'none' };
-  check(object(v) && ['none', 'bearer', 'basic', 'header', 'oauth', 'windows'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
+  check(object(v) && ['none', 'bearer', 'basic', 'header', 'oauth', 'windows', 'token', 'web'].includes(v.type), 'auth.type', '인증 방식을 확인해 줘');
   if (v.type === 'oauth') return oauthConfig(v, check, address);
+  if (v.type === 'token') return tokenConfig(v, check, { address, headerName, forbiddenHeader: forbiddenAuthHeader, isSecretName });
+  if (v.type === 'web') {
+    check(kind === 'api', 'auth.type', '웹 로그인(web)은 api 연결에만 쓸 수 있어');
+    return webConfig(v, check, { address, validPath });
+  }
   if (v.type === 'windows') {
     check(Object.keys(v).every((k) => k === 'type'), 'auth', 'windows 인증에는 다른 값을 넣지 않아');
     return { type: 'windows' };
@@ -100,7 +110,9 @@ function parseHttpHeaders(raw, auth, imported, check) {
     used.add(lower);
   };
 
-  if (auth.type === 'oauth' || auth.type === 'windows') reserve('Authorization', 'auth');
+  if (['oauth', 'windows', 'web'].includes(auth.type)) reserve('Authorization', 'auth');
+  if (auth.type === 'web') reserve('Cookie', 'auth');
+  if (auth.type === 'token') { reserve(auth.header, 'auth.header'); secretSpecs.push(...tokenSlots(auth)); }
   if (auth.type === 'bearer') {
     reserve('Authorization', 'auth');
     secretSpecs.push({ name: 'Authorization', label: 'Authorization (Bearer)', kind: 'bearer' });
@@ -201,8 +213,8 @@ function normalize(raw, kind, source, at, imported) {
   };
   check(object(raw) && id, 'id', '영문, 숫자, 밑줄, 하이픈으로 이름을 넣어줘');
   check(raw.label === undefined || (typeof raw.label === 'string' && raw.label.trim()), 'label', '표시 이름을 확인해 줘');
-  check(raw.for === undefined || (raw.for === 'ledger' && kind === 'api'), 'for', '"ledger"만 쓸 수 있고, api 연결에만 적을 수 있어');
-  const e = { id, label: raw.label?.trim() || id, kind, source, auth: authConfig(raw.auth, check), ...(raw.for ? { purpose: raw.for } : {}) };
+  check(raw.for === undefined || (PURPOSES.includes(raw.for) && kind === 'api'), 'for', '"ledger"나 "llm"만 쓸 수 있고, api 연결에만 적을 수 있어');
+  const e = { id, label: raw.label?.trim() || id, kind, source, auth: authConfig(raw.auth, check, kind), ...(raw.for ? { purpose: raw.for } : {}) };
   if (raw.timeoutSec !== undefined) {
     check(typeof raw.timeoutSec === 'number' && Number.isFinite(raw.timeoutSec) && raw.timeoutSec >= 1 && raw.timeoutSec <= 300,
       'timeoutSec', '1에서 300 사이의 초 값을 넣어줘');
@@ -213,7 +225,7 @@ function normalize(raw, kind, source, at, imported) {
   if (kind === 'api') {
     check(raw.env === undefined && raw.secretEnv === undefined, 'env', 'API 연결에는 환경 변수를 쓸 수 없어');
     e.baseUrl = address(raw.baseUrl, 'baseUrl', check).href;
-    check(!['oauth', 'windows'].includes(e.auth.type) || secureUrl(new URL(e.baseUrl)), 'baseUrl', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
+    check(!SECURE_LOGINS.includes(e.auth.type) || secureUrl(new URL(e.baseUrl)), 'baseUrl', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
     if (e.auth.type === 'oauth') {
       check(Boolean(e.auth.authServer && e.auth.clientId && e.auth.scopes?.length), 'auth', 'REST API 로그인(oauth)에는 authServer, clientId, scopes를 모두 넣어줘');
     }
@@ -225,8 +237,13 @@ function normalize(raw, kind, source, at, imported) {
     e.headers = h.headers;
     e.secretSpecs = h.secretSpecs;
     importedSecrets = h.importedSecrets;
-    e.tools = canonicalTools(apiTools(raw.tools, check, { identifier, risks }));
-    if (e.purpose) {
+    if (e.purpose === 'llm') {
+      check(e.auth.type !== 'web', 'auth.type', '대화에 쓰는 API에는 웹 로그인을 쓸 수 없어');
+      check(raw.tools === undefined || (Array.isArray(raw.tools) && !raw.tools.length), 'tools', '대화에 쓰는 API에는 도구를 넣지 않아. 다른 기능은 연결을 따로 만들어줘');
+      e.chat = llmConfig(raw, check, { validPath });
+    }
+    e.tools = e.purpose === 'llm' ? [] : canonicalTools(apiTools(raw.tools, check, { identifier, risks }));
+    if (e.purpose === 'ledger') {
       const missing = LEDGER_TOOLS.filter((name) => !e.tools.some((t) => t.name === name && t.risk !== 'off'));
       check(!missing.length, 'tools', '과제 장부 저장소에는 도구가 더 필요해: ' + missing.join(', '));
     }
@@ -234,6 +251,7 @@ function normalize(raw, kind, source, at, imported) {
       const overlap = e.tools.find((tool) => tool.risk !== 'read' && overlapsTest(e.test, tool.path));
       check(!overlap, 'test', overlap?.name + ' 도구의 경로와 겹쳐. 다른 확인 경로를 넣어줘');
     }
+    checkWebEntry(e, check);
   } else if (kind === 'db') {
     // db 연결의 검사는 db.js가 한다. origin·binding·target도 그 결과를 그대로 쓴다.
     Object.assign(e, normalizeDb(raw, check));
@@ -243,7 +261,7 @@ function normalize(raw, kind, source, at, imported) {
     if (raw.url !== undefined) {
       check(raw.env === undefined && raw.environment === undefined && raw.secretEnv === undefined, 'env', '원격 MCP에는 환경 변수를 쓸 수 없어');
       e.url = address(raw.url, 'url', check).href;
-      check(!['oauth', 'windows'].includes(e.auth.type) || secureUrl(new URL(e.url)), 'url', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
+      check(!SECURE_LOGINS.includes(e.auth.type) || secureUrl(new URL(e.url)), 'url', '로그인 연결은 https 주소만 쓸 수 있어 (http는 내 PC 주소만 돼)');
       const h = parseHttpHeaders(raw, e.auth, imported, check);
       e.headers = h.headers;
       e.secretSpecs = h.secretSpecs;
@@ -271,7 +289,11 @@ function normalize(raw, kind, source, at, imported) {
   else if (kind !== 'db') {
     const url = new URL(e.url || e.baseUrl);
     // 루트 경로의 슬래시는 생략해도 같은 주소다.
-    Object.assign(e, { origin: url.origin, binding: url.origin + (url.pathname === '/' ? '' : url.pathname), target: new URL(url.origin).host });
+    // 비밀값은 토큰 서버로도 가므로 그 주소까지 묶어 둔다. 어느 쪽이든 바뀌면 비밀값을 다시 넣게 한다.
+    const others = e.auth.type === 'token' ? [e.auth.tokenUrl] : [];
+    const helpers = [...others, ...(e.auth.loginServers || [])].map((u) => new URL(u).host).filter((host) => host !== url.host);
+    Object.assign(e, { origin: url.origin, binding: [url.origin + (url.pathname === '/' ? '' : url.pathname), ...others].join(' '),
+      target: url.host + (helpers.length ? ` (로그인: ${[...new Set(helpers)].join(', ')})` : '') });
   }
   e.requiresSecret = e.secretSpecs.length > 0;
   if (importedSecrets.length) e.importedSecrets = importedSecrets;

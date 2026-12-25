@@ -1,6 +1,6 @@
 'use strict';
 // 1분에 부를 수 있는 횟수를 넘기지 않게 천천히 간다. 한도에 걸린 뒤에는 잠깐 아예 쉬어서 헛호출을 막는다.
-function createPacer({ getLimit, now = Date.now, sleep = (ms, signal) => new Promise((resolve, reject) => { const t = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason); }, { once: true }); }) }) {
+function createPacer({ getLimit, now = Date.now, sleep = (ms, signal) => new Promise((resolve, reject) => { if (signal?.aborted) { reject(signal.reason); return; } const t = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason); }, { once: true }); }) }) {
   let calls = [];
   let coolUntil = 0;
   let day = '';

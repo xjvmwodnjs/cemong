@@ -1,6 +1,6 @@
 {
  "kind": "connect",
- "needs": ["C01"],
+ "needs": [],
  "id": "C06",
  "title": "내 일정 읽기",
  "size": "M",

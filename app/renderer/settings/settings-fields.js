@@ -296,6 +296,18 @@
     );
   }
 
+  // 팀이 연결 파일에 대화용 API를 넣어 두었으면 아래 주소와 키 칸은 쓰지 않는다.
+  function llmLinkNote(ctx) {
+    const note = ui.el('p', { className: 'status-box hidden', role: 'note' });
+    Promise.resolve(ctx.connections?.list()).then((res) => {
+      const link = (res?.items || []).find((x) => x.purpose === 'llm' && x.enabled);
+      if (!link) return;
+      note.className = 'status-box';
+      note.textContent = `팀이 정한 "${link.label}" 연결로 대화해. 아래 주소, 모델, 키 칸은 비워 둬도 돼.${link.hasSecret || !link.needsSecret ? '' : ' 키는 "사내 연결"의 그 카드에 넣어 줘.'}`;
+    }).catch(() => {});
+    return note;
+  }
+
   const exported = {
     CAPABILITY_ITEMS: CAPABILITY_ITEMS,
     getPath: getPath,
@@ -307,7 +319,8 @@
     selectField: selectField,
     radioCardsField: radioCardsField,
     apiKeyField: apiKeyField,
-    llmTestControl: llmTestControl
+    llmTestControl: llmTestControl,
+    llmLinkNote: llmLinkNote
   };
 
   if (root && typeof root === 'object') root.CEmongSettingsFields = exported;

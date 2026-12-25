@@ -164,6 +164,7 @@
             { value: 'api', label: '사내 API 직접', desc: '공용 API를 직접 불러. 여럿이 함께 쓰면 분당 제한에 걸릴 수 있어.', warn: true }
           ]
         }),
+        f.llmLinkNote(ctx),
         f.textField(ctx, { path: 'llm.baseUrl', label: '사내 AI 주소', placeholder: 'https://llm.example.internal/v1' }),
         f.textField(ctx, { path: 'llm.model', label: '모델 이름', placeholder: '예: internal-chat-v1' }),
         f.apiKeyField(ctx),

@@ -34,8 +34,6 @@ function wantedPolicy(v, todo) {
   if (ai.모델) { set['defaults.opencode.model'] = ai.모델; add['locked.opencode.allowedProviders'] = [ai.모델.split('/')[0]]; }
   if (ai['1분 횟수']) set['defaults.opencode.maxCallsPerMinute'] = ai['1분 횟수'];
   if (ai['OpenCode 위치']) set['defaults.opencode.path'] = ai['OpenCode 위치'];
-  if (ai['예비 API 주소']) { set['defaults.llm.baseUrl'] = ai['예비 API 주소']; set['locked.llm.baseUrl'] = ai['예비 API 주소']; }
-  if (ai['예비 모델']) set['defaults.llm.model'] = ai['예비 모델'];
   if (team['업무 묶음']) set['defaults.packs.enabled'] = team['업무 묶음'];
   if (team['공유 폴더']) set['defaults.team.dir'] = team['공유 폴더'];
   if (team['PC 자료 보관 일'] !== undefined) set['defaults.app.keepDays'] = team['PC 자료 보관 일'];
@@ -142,7 +140,8 @@ function mergeLinks(current, links, last = {}, again = []) {
   return { connections: out, changes, kept, last: wrote };
 }
 
-const hostsOf = (e) => [e.baseUrl, e.url].filter(Boolean).map((u) => new URL(u).host);
+// 로그인하러 가는 서버도 허용 주소에 있어야 로그인이 된다.
+const hostsOf = (e) => [e.baseUrl, e.url, e.auth?.authServer, e.auth?.tokenUrl, ...(e.auth?.loginServers || [])].filter(Boolean).map((u) => new URL(u).host);
 function linkHosts(connections) {
   const out = [];
   for (const b of BUCKETS) for (const e of Array.isArray(connections[b]) ? connections[b] : []) {
@@ -178,7 +177,7 @@ function build({ sheet, root, policy, connections, last = {}, again = [] }) {
       notes.push(...r.notes.filter((n) => !(fitted && n.startsWith('자동으로 가져올 칸은'))).map((n) => `[${section.name}] ${n}`));
       if (r.lack) todo.push(`[${section.name}] 더 필요한 것: ${r.lack}`);
       // 팀 연결은 넣는 순간 모두의 앱에서 켜진다. 허락이 먼저인 것은 틀린 칸만 알려 주고, 답을 받기 전에는 넣지 않는다.
-      const first = FIRST[section.name];
+      const first = r.entry?.auth?.type === 'web' && !ok['웹 로그인'] ? '웹 로그인' : FIRST[section.name];
       if (first && !ok[first]) todo.push(`[${section.name}] 허락이 먼저예요. 답을 받아 [확인받은 것]의 "${first}"를 채우면 넣어요.`);
       else if (!r.lack) for (const x of [r, ...r.more].filter((y) => y.entry)) {
         if (links.some((l) => idOf(l.entry) === idOf(x.entry))) problems.push(`[${section.name}] 영문 이름 "${x.entry.id}"를 다른 연결이 쓰고 있어요.`);
@@ -191,6 +190,7 @@ function build({ sheet, root, policy, connections, last = {}, again = [] }) {
   const wanted = wantedPolicy(v, todo);
   if (links.some((l) => l.entry.id === 'chat')) wanted.set['locked.sync.chat'] = true;
   if (links.some((l) => l.entry.for === 'ledger')) wanted.set['defaults.ledger.store'] = 'api';
+  if (links.some((l) => l.entry.for === 'llm') && v['연결 사내 LLM API']['이 AI로 대화하기']) wanted.set['defaults.engine.kind'] = 'api';
   const hosts = [...new Set([...(wanted.add['locked.connections.allowedHosts'] || []), ...linkHosts(linked.connections)])];
   if (hosts.length) wanted.add['locked.connections.allowedHosts'] = hosts;
   const merged = mergePolicy(policy, wanted, last.policy);

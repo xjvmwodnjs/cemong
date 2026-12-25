@@ -6,6 +6,8 @@ const dbFile = 'app/main/integrations/db.js';
 const sqlFile = 'app/main/integrations/dbSql.js';
 const toolFile = 'app/main/integrations/apiTools.js';
 const rx = (name, from = file) => find(from, new RegExp('const ' + name + ' = /(.+)/[a-z]*;'));
+const { TOKEN_SENDS, TOKEN_TTL } = require('../app/main/integrations/tokenConfig');
+const { LLM_OURS, LLM_PER_MINUTE } = require('../app/main/integrations/llmConfig');
 const risk = { enum: find(file, /const risks = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1)) };
 const text = { type: 'string' };
 const nonblank = { ...text, pattern: '\\S' };
@@ -61,13 +63,22 @@ function connectionsSchema() {
       { if: { required: ['resource'] }, then: { required: ['authServer'] } }
     ]
   };
-  const basicAuth = object({ type: { enum: authTypes.filter((t) => !['header', 'oauth', 'windows'].includes(t)) }, header: true }, ['type'], { additionalProperties: false });
+  const basicAuth = object({ type: { enum: authTypes.filter((t) => !['header', 'oauth', 'windows', 'token', 'web'].includes(t)) }, header: true }, ['type'], { additionalProperties: false });
   const headerAuth = object({ type: { const: 'header' }, header: usableHeader('forbiddenAuthHeader') }, ['type', 'header'], { additionalProperties: false });
   const windowsAuth = object({ type: { const: 'windows' } }, ['type'], { additionalProperties: false });
+  // 비밀값이 본문에 그대로 적혔는지 같은 것은 앱의 검사가 이름까지 알려 준다.
+  const dotted = { ...text, pattern: '^[\\w-]+(?:\\.[\\w-]+)*$' };
+  const tokenAuth = object({
+    type: { const: 'token' }, tokenUrl: secure, send: { enum: TOKEN_SENDS, default: 'form' }, clientId: oauthProps.clientId, scope: { ...text, pattern: '^[\\x20-\\x7e]{1,1000}$' },
+    body: { type: 'object', minProperties: 1, additionalProperties: { anyOf: ['string', 'number', 'boolean'].map((type) => ({ type })) } },
+    pick: { ...dotted, default: 'access_token' }, expiresPick: { ...dotted, default: 'expires_in' }, ttlSec: { type: 'integer', minimum: TOKEN_TTL[0], maximum: TOKEN_TTL[1] },
+    header: { ...usableHeader('forbiddenAuthHeader'), default: 'Authorization' }, prefix: { ...text, pattern: '^[\\x20-\\x7e]{0,40}$', default: 'Bearer ' }
+  }, ['type', 'tokenUrl'], { additionalProperties: false });
+  const webAuth = object({ type: { const: 'web' }, start: { ...text, format: 'cemong-test-path', default: '/' }, loginServers: { ...array(secure), maxItems: 8 } }, ['type'], { additionalProperties: false });
   const mcpOauth = object(oauthProps, ['type'], { additionalProperties: false, ...oauthAssume });
   const apiOauth = object({ ...oauthProps, scopes: { ...oauthProps.scopes, minItems: 1 } }, ['type', 'authServer', 'clientId', 'scopes'], { additionalProperties: false });
   const secureWhenLogin = (field) => ({
-    if: { required: ['auth'], properties: { auth: { properties: { type: { enum: ['oauth', 'windows'] } } } } },
+    if: { required: ['auth'], properties: { auth: { properties: { type: { enum: find(file, /const SECURE_LOGINS = \[(.+?)\]/).match(/'[^']+'/g).map((s) => s.slice(1, -1)) } } } } },
     then: { properties: { [field]: secure } }
   });
   const commands = { ...noNul, format: 'cemong-command' };
@@ -125,15 +136,24 @@ function connectionsSchema() {
       envMap: map(envName, noNul),
       secretEnv: array(envName),
       stdioAuth: { anyOf: [object({ type: { enum: ['none'] }, header: true }, ['type'], { additionalProperties: false })] },
-      mcpAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, mcpOauth] },
-      apiAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, apiOauth] },
+      mcpAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, tokenAuth, mcpOauth] },
+      apiAuth: { anyOf: [basicAuth, headerAuth, windowsAuth, tokenAuth, webAuth, apiOauth] },
       mcpList: { anyOf: [array(ref('mcp')), map(id, ref('importedMcp'))] },
       mcp: mcp(false),
       importedMcp: mcp(true),
       api: object({
-        id, ...common, for: { const: 'ledger' }, ...http, baseUrl: address, auth: ref('apiAuth'),
-        test: { ...text, format: 'cemong-test-path' }, tools: array(ref('apiTool'))
-      }, ['id', 'baseUrl', 'tools'], { ...absent('env', 'secretEnv'), ...secureWhenLogin('baseUrl') }),
+        id, ...common, for: { enum: find(file, /const PURPOSES = \[(.+?)\]/).match(/'[^']+'/g).map((s) => s.slice(1, -1)) }, ...http, baseUrl: address, auth: ref('apiAuth'),
+        test: { ...text, format: 'cemong-test-path' }, tools: array(ref('apiTool')),
+        model: { ...text, pattern: '^\\S.{0,199}$' }, chatPath: { ...text, format: 'cemong-test-path', default: '/chat/completions' },
+        perMinute: { type: 'integer', minimum: LLM_PER_MINUTE[0], maximum: LLM_PER_MINUTE[1] },
+        body: { type: 'object', propertyNames: { not: { enum: LLM_OURS } } }
+      }, ['id', 'baseUrl'], {
+        ...absent('env', 'secretEnv'), ...secureWhenLogin('baseUrl'),
+        allOf: [
+          { if: { required: ['for'], properties: { for: { const: 'llm' } } }, then: { required: ['model'], properties: { tools: { maxItems: 0 } } }, else: { required: ['tools'], ...absent('model', 'chatPath', 'perMinute', 'body') } },
+          { if: { required: ['auth'], properties: { auth: { properties: { type: { const: 'web' } } } } }, then: { required: ['test'], properties: { auth: true, for: { not: { const: 'llm' } } } } }
+        ]
+      }),
       db,
       apiTool: object({
         name: id, description: nonblank, risk,
@@ -167,7 +187,7 @@ function connectionsSchema() {
     $comment: 'x-cemong-check는 앱과 같은 검사로 이름 중복, 경로 겹침, 헤더·환경 변수와 불러온 비밀 슬롯을 확인합니다. db 항목의 실제 파일·조회문 검사도 앱이 파일을 읽을 때 적용합니다. 파일 크기는 앱이 파일을 읽을 때 적용합니다.',
     'x-cemong-check': 'connections',
     'x-cemong-fileMaxBytes': find(file, /stat\.size > ([\d *]+)\)/).split('*').map(Number).reduce((a, b) => a * b),
-    'x-cemong-sources': revisions(file, toolFile, dbFile, sqlFile, 'app/main/integrations/oauthConfig.js', 'app/main/sync/rules.js')
+    'x-cemong-sources': revisions(file, toolFile, dbFile, sqlFile, 'app/main/integrations/oauthConfig.js', 'app/main/integrations/tokenConfig.js', 'app/main/integrations/webConfig.js', 'app/main/integrations/llmConfig.js', 'app/main/sync/rules.js')
   };
 }
 

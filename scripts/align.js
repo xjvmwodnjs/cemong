@@ -140,12 +140,13 @@ async function apply(root, again, say) {
 }
 
 function after(r, team) {
-  const secrets = r.links.flatMap((l) => { try { const e = normalize(l.entry, l.bucket, 'team', '', false); return e.auth.type === 'oauth' ? [`${e.label}: 로그인`] : e.secretSpecs.length ? [`${e.label}: 비밀 칸 ${e.secretSpecs.length}개`] : []; } catch { return []; } });
+  const secrets = r.links.flatMap((l) => { try { const e = normalize(l.entry, l.bucket, 'team', '', false); return ['oauth', 'web'].includes(e.auth.type) ? [`${e.label}: 로그인`] : e.secretSpecs.length ? [`${e.label}: 비밀 칸 ${e.secretSpecs.length}개`] : []; } catch { return []; } });
   const months = team['끝난 과제 보관 개월'];
   return [
     'landing.cmd --only=files,links 로 규격과 주소를 확인해요.',
     ...(r.links.length ? [`run.cmd로 앱을 켜고 설정 → 사내 연결에서 연결마다 "연결 확인"을 눌러 봐요.${secrets.length ? ` 넣을 것이 있는 연결: ${secrets.join(', ')}` : ''}`] : []),
     ...r.links.filter((l) => l.wantsSync).map((l) => (l.sync ? `앱을 끄고 work.cmd try sync:${l.entry.id} 로 ${l.entry.label}이 제대로 오는지 봐요.` : `앱을 끄고 align.cmd fit ${l.entry.id} 로 ${l.entry.label}의 칸을 맞춰요.`)),
+    ...(r.links.some((l) => l.entry.for === 'llm') ? ['앱의 설정 → 사내 AI → 고급에서 "사내 API 직접"을 고르고 "연결 확인"을 눌러 사내 LLM API가 답하는지 봐요.'] : []),
     ...(r.links.some((l) => l.entry.for === 'ledger') ? ['앱을 끄고 ledger.cmd check 로 과제 저장 서버가 약속을 지키는지 봐요.', ...(team['공유 폴더'] ? [`공유 폴더에 쌓아 둔 과제 기록이 있으면 옮겨요. 키트의 서버면 서버를 끄고 server.cmd import ${team['공유 폴더']}, 다른 서버면 ledger.cmd backup 사본 "--dir=${team['공유 폴더']}" 다음에 ledger.cmd restore 사본폴더 --yes`] : [])] : []),
     ...(team['팀 이름'] || months !== undefined ? [`관리자가 될 사람이 한 번: ledger.cmd team${team['팀 이름'] ? ` "--name=${team['팀 이름'].replace(/"/g, '')}"` : ''}${months !== undefined ? ` --keep=${months}` : ''} --manager=me`] : []),
     'work.cmd list 에서 답이 채워진 카드를 봐요. 남은 일은 work.cmd next 로 이어 가요.'

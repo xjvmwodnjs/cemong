@@ -1,6 +1,6 @@
 {
  "kind": "connect",
- "needs": ["C01"],
+ "needs": [],
  "id": "C07",
  "title": "사내 위키에서 찾기",
  "size": "M",

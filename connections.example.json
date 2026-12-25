@@ -137,6 +137,37 @@
       ]
     },
     {
+      "id": "token_api",
+      "label": "사내 토큰 발급형 API",
+      "baseUrl": "https://gateway.example.internal/hr/v1",
+      "test": "/health",
+      "auth": { "type": "token", "tokenUrl": "https://sso.example.internal/oauth/token", "scope": "read" },
+      "headers": { "X-Request-Id": "{uuid}" },
+      "tools": [
+        { "name": "list", "description": "항목 목록을 조회한다", "risk": "read", "method": "GET", "path": "/items", "pick": "items" }
+      ]
+    },
+    {
+      "id": "old_portal",
+      "label": "웹 화면으로만 로그인되는 포털",
+      "baseUrl": "https://old-portal.example.internal",
+      "test": "/api/me",
+      "auth": { "type": "web", "start": "/", "loginServers": ["https://sso.example.internal"] },
+      "tools": [
+        { "name": "notices", "description": "공지 목록을 조회한다", "risk": "read", "method": "GET", "path": "/api/notices" }
+      ]
+    },
+    {
+      "id": "llm",
+      "label": "사내 LLM API",
+      "for": "llm",
+      "baseUrl": "https://llm.example.internal/v1",
+      "model": "모델-이름",
+      "perMinute": 10,
+      "auth": { "type": "token", "tokenUrl": "https://sso.example.internal/oauth/token", "scope": "llm" },
+      "headers": { "X-Request-Id": "{uuid}" }
+    },
+    {
       "id": "team_ledger",
       "label": "과제 장부 저장소",
       "for": "ledger",

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { SECTIONS, CONNECT_FIELDS, OWN_ID, sectionOf } = require('./fields');
 const { isSecretName } = require('../../app/main/integrations/schema');
+const { validPath } = require('../../app/main/integrations/apiTools');
 
 const DIR = 'align';
 const FILE = path.join(DIR, '맞춤표.txt');
@@ -68,6 +69,8 @@ const READ = {
     if (u.search || u.hash || u.username || u.password) return { bad: '주소에서 물음표(?) 뒤와 아이디·비밀번호를 빼요' };
     return { value: u.href.replace(/\/+$/, '') };
   },
+  urls(v) { const all = pieces(v).map((x) => READ.url(x)); return all.find((x) => x.bad) || { value: unique(all.map((x) => x.value)) }; },
+  path: (v) => (validPath(v, false) ? { value: v } : { bad: '"/api/me"처럼 슬래시로 시작하는 길만 적어요. 물음표(?) 뒤는 빼요' }),
   list: (v) => ({ value: unique(pieces(v)) }),
   hosts: (v) => { const all = pieces(v); const bad = all.find((x) => !host(x)); return bad ? { bad: '주소의 앞부분만 쉼표로 나눠 적어요(예: portal.회사도메인)' } : { value: unique(all.map(host)) }; },
   exts: (v) => { const all = pieces(v).map((x) => `.${x.replace(/^\*?\.?/, '').toLowerCase()}`); return all.every((x) => /^\.[a-z0-9]{1,10}$/.test(x)) ? { value: unique(all) } : { bad: '확장자만 적어요(예: .eml, .msg)' }; },
@@ -133,6 +136,7 @@ function parse(text, context = {}) {
     const name = m[1].trim();
     const value = m[2].trim();
     const f = current.fields.find((x) => tight(x.key) === tight(name));
+    if (!f && !value) return; // 옛 맞춤표에만 있던 빈칸
     if (!f) {
       const like = near(name, current.fields.map((x) => x.key));
       say(line, isSecretName(name) || /비밀번호|암호|토큰|비밀값/.test(name) ? '비밀값은 여기에 적지 않아요. 이 줄을 지우고, 앱의 설정 화면에 넣어요' : `[${current.name}]에 "${name.slice(0, 30)}" 칸은 없어요.${like ? ` "${like}"인가요?` : ''}`);
@@ -153,7 +157,7 @@ function parse(text, context = {}) {
 // 빈 맞춤표. raw를 주면 이미 적은 값을 그대로 넣는다(새 버전에서 칸이 늘었을 때).
 function render(raw = {}) {
   const out = [HEAD];
-  const put = (s) => { for (const f of s.fields) { if (!s.connection) out.push(`# ${f.help}`); out.push(`${f.key} =${raw[s.name]?.[f.key] ? ` ${raw[s.name][f.key]}` : ''}`); } };
+  const put = (s) => { for (const f of s.fields) { if (!s.connection || s.extra?.includes(f)) out.push(`# ${f.help}`); out.push(`${f.key} =${raw[s.name]?.[f.key] ? ` ${raw[s.name][f.key]}` : ''}`); } };
   let told = false;
   for (const s of SECTIONS) {
     if (s.connection && !told) {

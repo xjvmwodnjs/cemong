@@ -62,7 +62,7 @@ function isOriginAllowed(url, entries, isEnabled, extraOrigin) {
   try { origin = new URL(url).origin; } catch { return false; }
   return [...entries.values()].some((e) => {
     if (!isEnabled(e)) return false;
-    return extraOrigin ? (e.origin === origin || extraOrigin(e) === origin) : (isWindows(e) && e.origin === origin);
+    return extraOrigin ? (e.origin === origin || extraOrigin(e).includes(origin)) : (isWindows(e) && e.origin === origin);
   });
 }
 

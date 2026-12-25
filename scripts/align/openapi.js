@@ -147,6 +147,9 @@ function loginOf(doc, follow) {
     if (s.type === 'http' && scheme === 'bearer') return { login: '키' };
     if (s.type === 'basic' || (s.type === 'http' && scheme === 'basic')) return { login: '아이디와 비밀번호' };
     if (s.type === 'http' && /negotiate|ntlm/.test(scheme)) return { login: 'Windows' };
+    // 사람이 로그인하는 길이 없고 프로그램용 길만 있는 문서
+    const program = s.flows?.clientCredentials || (s.flow === 'application' ? s : null);
+    if (s.type === 'oauth2' && program?.tokenUrl && !s.flows?.authorizationCode) return { login: '토큰 발급', token: String(program.tokenUrl), scopes: Object.keys(program.scopes || {}) };
     if (['oauth2', 'openIdConnect'].includes(s.type)) return { login: '회사 로그인', issuer: String(s.openIdConnectUrl || '').replace(/\/\.well-known\/.*$/, '') };
   }
   return all.some((s) => s.type === 'apiKey') ? { login: '', note: '키를 주소나 쿠키에 싣는 방식이라 CE몽이 쓰지 않아요. 헤더로 받는 방법이 있는지 담당자에게 물어봐요.' } : { login: '' };

@@ -125,6 +125,31 @@
         {
           "type": "object",
           "properties": {
+            "type": {"const": "token"},
+            "tokenUrl": {"type": "string", "format": "cemong-https-or-loopback"},
+            "send": {"enum": ["form", "json", "basic"], "default": "form"},
+            "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
+            "scope": {"type": "string", "pattern": "^[\\x20-\\x7e]{1,1000}$"},
+            "body": {"type": "object", "minProperties": 1, "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}]}},
+            "pick": {"type": "string", "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$", "default": "access_token"},
+            "expiresPick": {"type": "string", "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$", "default": "expires_in"},
+            "ttlSec": {"type": "integer", "minimum": 30, "maximum": 86400},
+            "header": {
+              "type": "string",
+              "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+              "not": {
+                "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+              },
+              "default": "Authorization"
+            },
+            "prefix": {"type": "string", "pattern": "^[\\x20-\\x7e]{0,40}$", "default": "Bearer "}
+          },
+          "required": ["type", "tokenUrl"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "type": {"const": "oauth"},
             "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
             "scopes": {"type": "array", "items": {"type": "string", "pattern": "^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$"}, "maxItems": 30},
@@ -158,6 +183,41 @@
           "additionalProperties": false
         },
         {"type": "object", "properties": {"type": {"const": "windows"}}, "required": ["type"], "additionalProperties": false},
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "token"},
+            "tokenUrl": {"type": "string", "format": "cemong-https-or-loopback"},
+            "send": {"enum": ["form", "json", "basic"], "default": "form"},
+            "clientId": {"type": "string", "pattern": "^[\\x21-\\x7e]{1,200}$"},
+            "scope": {"type": "string", "pattern": "^[\\x20-\\x7e]{1,1000}$"},
+            "body": {"type": "object", "minProperties": 1, "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}]}},
+            "pick": {"type": "string", "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$", "default": "access_token"},
+            "expiresPick": {"type": "string", "pattern": "^[\\w-]+(?:\\.[\\w-]+)*$", "default": "expires_in"},
+            "ttlSec": {"type": "integer", "minimum": 30, "maximum": 86400},
+            "header": {
+              "type": "string",
+              "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+              "not": {
+                "pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Tt]-[Cc][Oo][Oo][Kk][Ii][Ee]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*|[Cc][Oo][Nn][Nn][Ee][Cc][Tt][Ii][Oo][Nn]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg]|[Uu][Pp][Gg][Rr][Aa][Dd][Ee]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Oo][Rr][Ii][Gg][Ii][Nn]|[Rr][Ee][Ff][Ee][Rr][Ee][Rr]|[Pp][Rr][Oo][Xx][Yy]-.*|[Ss][Ee][Cc]-.*|[Mm][Cc][Pp]-.*)$"
+              },
+              "default": "Authorization"
+            },
+            "prefix": {"type": "string", "pattern": "^[\\x20-\\x7e]{0,40}$", "default": "Bearer "}
+          },
+          "required": ["type", "tokenUrl"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {"const": "web"},
+            "start": {"type": "string", "format": "cemong-test-path", "default": "/"},
+            "loginServers": {"type": "array", "items": {"type": "string", "format": "cemong-https-or-loopback"}, "maxItems": 8}
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
         {
           "type": "object",
           "properties": {
@@ -196,7 +256,7 @@
           },
           "required": ["id", "url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -232,7 +292,7 @@
           },
           "required": ["url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -268,18 +328,33 @@
         "id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$"},
         "label": {"type": "string", "pattern": "\\S"},
         "timeoutSec": {"type": "number", "minimum": 1, "maximum": 300},
-        "for": {"const": "ledger"},
+        "for": {"enum": ["ledger", "llm"]},
         "headers": {"$ref": "#/$defs/headers"},
         "secretHeaders": {"$ref": "#/$defs/secretHeaders"},
         "baseUrl": {"type": "string", "format": "cemong-http-address"},
         "auth": {"$ref": "#/$defs/apiAuth"},
         "test": {"type": "string", "format": "cemong-test-path"},
-        "tools": {"type": "array", "items": {"$ref": "#/$defs/apiTool"}}
+        "tools": {"type": "array", "items": {"$ref": "#/$defs/apiTool"}},
+        "model": {"type": "string", "pattern": "^\\S.{0,199}$"},
+        "chatPath": {"type": "string", "format": "cemong-test-path", "default": "/chat/completions"},
+        "perMinute": {"type": "integer", "minimum": 1, "maximum": 600},
+        "body": {"type": "object", "propertyNames": {"not": {"enum": ["model", "messages", "stream", "tools", "tool_choice"]}}}
       },
-      "required": ["id", "baseUrl", "tools"],
+      "required": ["id", "baseUrl"],
       "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]},
-      "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows"]}}}}},
-      "then": {"properties": {"baseUrl": {"type": "string", "format": "cemong-https-or-loopback"}}}
+      "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
+      "then": {"properties": {"baseUrl": {"type": "string", "format": "cemong-https-or-loopback"}}},
+      "allOf": [
+        {
+          "if": {"required": ["for"], "properties": {"for": {"const": "llm"}}},
+          "then": {"required": ["model"], "properties": {"tools": {"maxItems": 0}}},
+          "else": {"required": ["tools"], "not": {"anyOf": [{"required": ["model"]}, {"required": ["chatPath"]}, {"required": ["perMinute"]}, {"required": ["body"]}]}}
+        },
+        {
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"const": "web"}}}}},
+          "then": {"required": ["test"], "properties": {"auth": true, "for": {"not": {"const": "llm"}}}}
+        }
+      ]
     },
     "db": {
       "type": "object",
@@ -367,11 +442,14 @@
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "b9d495394cb2264e2cceb31fa83a2470a89c61fe0dabba8bc261221a6fe2a222",
+    "app/main/integrations/schema.js": "8d1949f29e940772d64ec2cd20fd64fa359f227490bbf3db01dcd45afb55fa62",
     "app/main/integrations/apiTools.js": "755654d9bbaa7b6318287b29c3bdbac7a68d0bb6382d3c29d1f242ee45acb7cd",
     "app/main/integrations/db.js": "81fe1cffe6d41fef6f68c3836a2351f79abd98923a8f719504afd48a1f46bdb3",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
     "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
+    "app/main/integrations/tokenConfig.js": "1f06ea7abe459129e8b2e4cf29d48c9c19024102a467bc8ab4cf15eef2c070db",
+    "app/main/integrations/webConfig.js": "422b98fdc9faecf345003e58f81f84b3efc50fb3027df5365e4cf1faedd670d8",
+    "app/main/integrations/llmConfig.js": "a0f2bac2b8d8f5f0c973adc13e4701dc741f7d31d454b793fd91cb5c25e21cd0",
     "app/main/sync/rules.js": "a723be365d1a71b9ff91a10872518b5954750902134625715674a5e00112a245"
   }
 }
