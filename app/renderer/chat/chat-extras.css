@@ -374,7 +374,7 @@
 .drop-overlay-desc { margin: 0; font-size: 12.5px; color: var(--ink-muted); }
 
 /* 화면 대신 하기: 고른 창과 켜기 단추 */
-.screen-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px 0; }
+.screen-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; }
 .screen-slot.hidden { display: none; }
 .screen-line { margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-muted); }
 .screen-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

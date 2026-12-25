@@ -8,7 +8,7 @@ const LINK_ASK = [
   ['', '개인 PC에서 도는 프로그램이 본인 권한으로 불러도 되나요? 1분에 몇 번까지 되나요?']
 ];
 const SELF = ['쓰는 사람', '시험하는 사람']; // 남에게 보낼 글이 아니라 우리가 직접 볼 것
-const skipped = (v, place) => { const [name, key] = place.split('/'); const s = v[name] || {}; return key ? !s[key] || (key === 'PC 도와주기' && s[key] !== '대신 누르기') : !Object.keys(s).length || s.방식 === '안 씀'; };
+const skipped = (v, place) => { const [name, key] = place.split('/'); const s = v[name] || {}; return key ? !s[key] || (key === '화면 대신 하기' && s[key] !== '대신 누르기') : !Object.keys(s).length || s.방식 === '안 씀'; };
 
 function questions(sheet) {
   const v = sheet?.values || {};

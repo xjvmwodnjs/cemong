@@ -42,7 +42,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 **빨라지려고 미리 해 두는 일은 아무것도 보거나 보내지 않습니다.**
 
-- 창 도움(지금 창 읽기 또는 PC 도와주기)을 켠 사람에게만, 대화창을 열 때 PC 도우미 프로그램(PowerShell)을 미리 켜 두고 5분 쉬면 끕니다. 부탁을 받기 전에는 어떤 창도 읽거나 찍지 않습니다. 글자 인식 준비도 인식 프로그램을 불러 두는 것까지이고, 승인할 때 고른 창을 들어야 한 번 찍습니다. 확인하는 것은 매번 새로 켤 때와 똑같습니다(`app/main/computer/windowsAdapter.js`, `stay.ps1`).
+- 창 도움(지금 창 읽기 또는 화면 대신 하기)을 켠 사람에게만, 대화창을 열 때 PC 도우미 프로그램(PowerShell)을 미리 켜 두고 5분 쉬면 끕니다. 부탁을 받기 전에는 어떤 창도 읽거나 찍지 않습니다. 글자 인식 준비도 인식 프로그램을 불러 두는 것까지이고, 승인할 때 고른 창을 들어야 한 번 찍습니다. 확인하는 것은 매번 새로 켤 때와 똑같습니다(`app/main/computer/windowsAdapter.js`, `stay.ps1`).
 - 대화창을 열면 내 PC의 OpenCode에 작업 폴더 이름만 한 번 물어 준비시킵니다(127.0.0.1). AI는 부르지 않습니다(`app/main/opencode/server.js`, `tests/opencode-ready.test.js`).
 - 곧 열 것 같은 창은 보이지 않게 미리 만들어 둡니다. 창이 하는 일은 직접 열 때와 같고, 소식을 읽은 것으로 치지 않습니다(`app/main/windows.js`).
 
@@ -118,7 +118,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
 | write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
 | external | 항상 매번 | 5 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기 |
-| control | 항상 매번 | 1 | PC 도와주기(클릭·입력·앱 열기) |
+| control | 항상 매번 | 1 | 화면 대신 하기(클릭·입력·앱 열기) |
 
 동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
 

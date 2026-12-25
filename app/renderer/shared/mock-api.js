@@ -198,12 +198,10 @@
       timers.push(setTimeout(() => emit('chat:event', { type: 'final', content: content, instant: true }), 60));
       return;
     }
-
     const callId = 'call-' + (seq++);
     const needsExternal = /이슈|공유|저장|보내/.test(userText) && !/초안|요약|영어/.test(userText);
     const needsSensitive = /클립보드|화면/.test(userText);
     const sources = (usedFeeds.length ? usedFeeds : feeds.slice(0, 1)).map((f) => ({ id: f.id, title: f.title }));
-
     emit('pet:state', { state: 'think', bubble: null });
     emit('chat:event', { type: 'start', session: session });
     emit('chat:event', { type: 'reasoning' });
@@ -371,6 +369,9 @@
       pickFolder: async (purpose) => ({ ok: true, path: { allowedDir: 'C:\\work\\고객B_자료', mail: 'C:\\work\\메일함_보관', team: '\\\\share.example.internal\\ce-team' }[purpose] || 'C:\\work\\선택폴더' }),
       policy: async () => ({ ok: true, item: clone(policy) })
     },
+    fit: { status: async () => ({ ok: true, level: 'full', measured: Boolean(settings.opencode.model), running: false, text: settings.opencode.model ? '도구를 잘 다뤄서 모든 도구를 그대로 쓰게 해 뒀어.' : '' }), measure: async () => ({ ok: true }) },
+    opencode: { inspect: async () => ({ ok: true, version: '2.3.2', path: '' }), models: async () => ({ ok: true, items: ['corp/glm-5.3', 'corp/glm-5.3-flash'] }), stats: async () => ({ ok: false }), pick: async () => ({ ok: false }), login: async () => ({ ok: true }), find: async () => ({ ok: true, version: '2.3.2', state: params.get('ai') || (settings.opencode.model ? 'ready' : 'choose'), error: '모델이 안 보여.', model: 'corp/glm-5.3', outside: false, fixed: false, others: [{ model: 'corp/glm-5.3-flash', outside: false }, { model: 'openai/gpt-x', outside: true }] }),
+      connect: async (model) => { mergeDeep(settings, { opencode: { model: model, allowedProviders: [model.split('/')[0]] } }); return { ok: true, message: '연결됐어!' }; } },
     app: {
       open: async (screen) => { console.info('[mock-api] app.open:', screen); return { ok: true }; },
       info: async () => ({ ok: true, name: 'CE몽', version: '0.8.0', mock: true, privacy: { removed: { 이름: 12, 전화번호: 3 }, refused: 1 } }),

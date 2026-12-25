@@ -112,6 +112,7 @@ function decode(buffer) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); } catch { return new TextDecoder('euc-kr').decode(buffer); }
 }
 
+const OLD_NAMES = { 'PC 도와주기': '화면 대신 하기' }; // 전에 만든 맞춤표도 그대로 읽는다
 // { raw: 적은 글 그대로, values: 읽은 값, sections: 값이 있는 구역 정의, problems: [{ line, text }] }
 function parse(text, context = {}) {
   const raw = {};
@@ -140,7 +141,7 @@ function parse(text, context = {}) {
     if (!current) { if (!problems.length) say(line, '구역 이름([사내 AI] 같은 줄) 아래에 적어요'); return; }
     const name = m[1].trim();
     const value = m[2].trim();
-    const f = current.fields.find((x) => tight(x.key) === tight(name));
+    const f = current.fields.find((x) => tight(x.key) === tight(OLD_NAMES[name] || name));
     if (!f && !value) return; // 옛 맞춤표에만 있던 빈칸
     if (!f) {
       const like = near(name, current.fields.map((x) => x.key));

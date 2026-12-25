@@ -146,7 +146,7 @@ test('손으로 고치거나 지운 것은 두고, 비운 칸은 맞춤표가 �
 
 test('허락이 필요한 것은 답을 적기 전까지 넣지 않는다', async (t) => {
   const r = makeRoot(t);
-  const wants = { '연결 메신저/방식': 'MCP', '연결 메신저/주소': 'https://chat.example/mcp', '연결 메신저/로그인': 'Windows', '연결 메신저/쓸 기능': 'list', '연결 공통/메신저 읽기 허용': '예', '파일과 화면/PC 도와주기': '대신 누르기', '연결 메일/API 문서': 'mail.json', '연결 메일/쓸 기능': 'getMessageList, getMessage, sendMessage', '연결 메일/고정 헤더': 'X-System-Id: a' };
+  const wants = { '연결 메신저/방식': 'MCP', '연결 메신저/주소': 'https://chat.example/mcp', '연결 메신저/로그인': 'Windows', '연결 메신저/쓸 기능': 'list', '연결 공통/메신저 읽기 허용': '예', '파일과 화면/화면 대신 하기': '대신 누르기', '연결 메일/API 문서': 'mail.json', '연결 메일/쓸 기능': 'getMessageList, getMessage, sendMessage', '연결 메일/고정 헤더': 'X-System-Id: a' };
   r.fill(wants);
   await r.run('apply');
   assert.deepEqual([r.has('connections.json'), r.json('policy.json').locked.computer.mode, r.json('policy.json').locked.sync, r.json('policy.json').locked.connections], [false, 'guide', undefined, undefined]);
@@ -159,7 +159,19 @@ test('허락이 필요한 것은 답을 적기 전까지 넣지 않는다', asyn
   await r.run('apply');
   const c = r.json('connections.json');
   assert.deepEqual([c.mcp[0].tools, c.api.map((e) => [e.id, e.tools.map((x) => x.risk).join()])], [{ list: 'read' }, [['mail', 'read,read'], ['mail_send', 'external']]]);
-  assert.deepEqual([r.json('policy.json').locked.computer.mode, r.json('policy.json').locked.sync.chat], ['drive', true]);
+  assert.deepEqual([r.json('policy.json').locked.computer, r.json('policy.json').locked.sync.chat], [{ mode: 'drive' }, true]);
+});
+
+test('"바로 하기"는 아니오일 때만 잠그고, 옛 칸 이름으로 적은 맞춤표도 읽는다', async (t) => {
+  const r = makeRoot(t);
+  const sheet = (answer) => { r.fill({ '파일과 화면/화면 대신 하기': '대신 누르기', '파일과 화면/바로 하기': answer, '확인받은 것/대신 누르기': '보안 담당 2027-01-05' }); };
+  sheet('아니오');
+  await r.run('apply');
+  assert.deepEqual(r.json('policy.json').locked.computer, { mode: 'drive', direct: false });
+  sheet('예');
+  r.write(fs.readFileSync(path.join(r.root, FILE), 'utf8').replace(/^화면 대신 하기/m, 'PC 도와주기'));
+  await r.run('apply');
+  assert.deepEqual(r.json('policy.json').locked.computer, { mode: 'drive' });
 });
 
 test('조회문 파일로 DB 연결을 만들고, 비밀번호 자리는 이름만 남긴다', async (t) => {

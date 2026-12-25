@@ -23,6 +23,7 @@ const { createGate } = require('./agent/gate');
 const { createAgent } = require('./agent/loop');
 const { createOpenCodeEngine } = require('./opencode/engine');
 const { createBrain } = require('./brain');
+const { createEasy, openConsole } = require('./opencode/easy');
 const { openSafeStore } = require('./store/open');
 const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
@@ -219,6 +220,7 @@ function start() {
   const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
+  const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
   const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, commands: require('./computer/command').createCommands({ tasks, getConfig }), now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, onTalk: () => care.visit() });
@@ -321,7 +323,7 @@ function start() {
       bus.emit('data', { kind: 'all' });
       if (secretError) throw secretError;
     },
-    testLlm: brain.test, fit
+    testLlm: brain.test, fit, easy
   };
   bus.on('data', (p) => windows.send('data:changed', p));
   bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });

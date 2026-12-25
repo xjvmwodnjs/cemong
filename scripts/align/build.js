@@ -40,11 +40,12 @@ function wantedPolicy(v, todo) {
   if (team['PC 자료 보관 일'] !== undefined) set['defaults.app.keepDays'] = team['PC 자료 보관 일'];
   if (screen['메일 확장자']) set['defaults.mail.extensions'] = [...new Set(['.eml', ...screen['메일 확장자']])];
   if (screen['꺼 둘 기능']) set['defaults.features.off'] = screen['꺼 둘 기능'];
-  if (screen['PC 도와주기']) {
-    const drive = screen['PC 도와주기'] === '대신 누르기';
-    if (drive && !ok['대신 누르기']) todo.push('PC 도와주기: [확인받은 것]의 "대신 누르기"에 답을 적을 때까지는 보여주기만 해요.');
-    set['locked.computer.mode'] = { 끔: 'off', 보여주기: 'guide', '대신 누르기': ok['대신 누르기'] ? 'drive' : 'guide' }[screen['PC 도와주기']];
+  if (screen['화면 대신 하기']) {
+    const drive = screen['화면 대신 하기'] === '대신 누르기';
+    if (drive && !ok['대신 누르기']) todo.push('화면 대신 하기: [확인받은 것]의 "대신 누르기"에 답을 적을 때까지는 보여주기만 해요.');
+    set['locked.computer.mode'] = { 끔: 'off', 보여주기: 'guide', '대신 누르기': ok['대신 누르기'] ? 'drive' : 'guide' }[screen['화면 대신 하기']];
   }
+  if (screen['바로 하기'] === false) set['locked.computer.direct'] = false; // "예"는 막지 않는다는 뜻이고, 켜는 것은 각자 고른다
   if (screen['도와줄 주소']) add['locked.computer.urlHosts'] = screen['도와줄 주소'];
   if (screen['도와줄 프로그램']) add['locked.computer.apps'] = screen['도와줄 프로그램'];
   if (v['연결 공통']?.['더 허용할 주소']) add['locked.connections.allowedHosts'] = v['연결 공통']['더 허용할 주소'];

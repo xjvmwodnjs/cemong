@@ -96,7 +96,7 @@ async function pcGate({ check, dataDir, env = process.env }) {
   await check('pc_powershell', 'PowerShell 도우미', async () => {
     const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$ExecutionContext.SessionState.LanguageMode']);
     if (r.ok && /FullLanguage/.test(r.out)) return ok('사용 가능');
-    return warn(r.ok ? `제한 모드(${r.out.slice(0, 40)})` : '실행이 막혀 있음', '"지금 창 읽기"와 "PC 도와주기"만 못 써요. 나머지는 그대로 되니 두 기능을 끈 채로 써도 돼요.');
+    return warn(r.ok ? `제한 모드(${r.out.slice(0, 40)})` : '실행이 막혀 있음', '"지금 창 읽기"와 "화면 대신 하기"만 못 써요. 나머지는 그대로 되니 두 기능을 끈 채로 써도 돼요.');
   }, 20000);
   await check('pc_proxy', '회사 프록시', async () => {
     const names = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].filter((k) => env[k] || env[k.toLowerCase()]);

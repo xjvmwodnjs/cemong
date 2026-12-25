@@ -1,0 +1,74 @@
+/* 설정 첫 화면: 큰 카드 몇 장과 단추 하나씩 */
+.home { display: flex; flex-direction: column; gap: 14px; }
+
+.home-card {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.home-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 800; }
+.home-title svg { color: var(--mint-deep); }
+.home-links { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+.ai-easy { display: flex; flex-direction: column; gap: 10px; }
+.ai-line { display: flex; align-items: center; gap: 9px; }
+.ai-title { font-size: 15px; }
+.ai-text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-muted); }
+.ai-model { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); background: var(--mint-soft); border: 1px solid var(--mint-border); font-size: 13px; overflow-wrap: anywhere; }
+.ai-model strong { font-size: 16px; }
+.ai-warn { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-ink); font-size: 13px; }
+.ai-warn.hidden { display: none; }
+.ai-steps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.8; }
+.ai-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-fit { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ai-fit:empty { display: none; }
+
+.oc-dot.is-wait { background: var(--mint-border); animation: ai-wait 1.1s ease-in-out infinite alternate; }
+@keyframes ai-wait { to { opacity: 0.35; } }
+
+.pick-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  text-align: left;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font: inherit;
+  word-break: keep-all;
+  cursor: pointer;
+}
+.pick-card strong { font-size: 13.5px; }
+.pick-card span { font-size: 12px; line-height: 1.45; color: var(--ink-muted); }
+.pick-card:hover:not(:disabled) { border-color: var(--mint-border); }
+.pick-card.is-on { border-color: var(--mint-deep); background: var(--mint-soft); }
+.pick-card:focus-visible { outline: 2px solid var(--mint-deep); outline-offset: 2px; }
+.pick-card:disabled { cursor: default; opacity: 0.6; background: var(--bg-subtle); }
+
+.nav-more {
+  margin-top: 8px;
+  padding: 9px 12px;
+  text-align: left;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.nav-more:hover { color: var(--ink); }
+.nav-item.is-sub { padding-left: 20px; font-size: 13px; }
+
+@media (max-width: 720px) {
+  .settings-body { grid-template-columns: 132px minmax(0, 1fr); gap: 14px; padding: 14px 14px 32px; }
+  .home .field-grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) { .pick-row { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .oc-dot.is-wait { animation: none; } }

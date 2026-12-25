@@ -1,4 +1,4 @@
-/* 전체 설정 카드: 메일 폴더, PC 도와주기, 내 데이터(2단계 삭제 확인). 팀 보관함 카드는 settings-team.js에 있다 */
+/* 전체 설정 카드: 메일 폴더, 화면 대신 하기, 내 데이터(2단계 삭제 확인). 팀 보관함 카드는 settings-team.js에 있다 */
 (function (root) {
   'use strict';
 
@@ -85,7 +85,7 @@
     );
   }
 
-  // 7) PC 도와주기 카드. 권한("볼 수 있는 것")이 꺼져 있으면 수준을 골라도 안 되니, 여기서 알려 주고 바로 켜게 한다.
+  // 7) 화면 대신 하기 카드. 권한("볼 수 있는 것")이 꺼져 있으면 수준을 골라도 안 되니, 여기서 알려 주고 바로 켜게 한다.
   let syncComputer = null;
   if (root.cemong && root.cemong.on) root.cemong.on('settings:changed', (next) => { if (syncComputer) syncComputer(next); });
   function buildComputer(ctx, makeCard) {
@@ -96,16 +96,18 @@
       if (toggle) toggle.checked = allowed;
       ui.clear(notice);
       notice.classList.toggle('hidden', allowed || f.getPath(settings, 'computer.mode', 'off') === 'off');
-      if (f.isLocked(ctx.policy, 'capabilities.computer')) { notice.appendChild(ui.el('span', { text: '팀 정책으로 PC 도와주기 권한이 꺼져 있어서 지금은 도와줄 수 없어.' })); return; }
-      notice.appendChild(ui.el('span', { text: "'볼 수 있는 것'에서 'PC 도와주기' 권한이 꺼져 있어서 지금은 도와줄 수 없어. " }));
+      if (f.isLocked(ctx.policy, 'capabilities.computer')) { notice.appendChild(ui.el('span', { text: '팀 정책으로 화면 대신 하기 권한이 꺼져 있어서 지금은 도와줄 수 없어.' })); return; }
+      notice.appendChild(ui.el('span', { text: "'볼 수 있는 것'에서 '화면 대신 하기' 권한이 꺼져 있어서 지금은 도와줄 수 없어. " }));
       notice.appendChild(ui.el('button', { type: 'button', className: 'btn btn-sm', text: '권한 켜기', onClick: () => ctx.savePatch({ capabilities: { computer: true } }) }));
     };
     syncComputer(ctx.settings);
-    return makeCard('computer', 'PC 도와주기', '기본은 꺼져 있어. 부탁하면 어느 창에서 무엇을 할지 카드로 먼저 물어봐. 보내기·결재·삭제 단추와 비밀번호는 늘 직접 해.',
+    return makeCard('computer', '화면 대신 하기', '채팅으로 시키면 창에서 대신 누르고 적어 줘. 기본은 꺼져 있어.',
       notice,
-      f.radioCardsField(ctx, {
+      root.CEmongSettingsHome.buildScreenChoice(ctx),
+      ui.el('details', { className: 'adv-box' }, ui.el('summary', { className: 'adv-summary' }, ui.icon('settings', 14), ui.el('span', { text: '고급: 어디까지 할지 자세히 고르기' })),
+      ui.el('div', { className: 'adv-body' }, f.radioCardsField(ctx, {
         path: 'computer.mode',
-        label: 'PC 도움 수준',
+        label: '도와주는 범위',
         options: [
           { value: 'off', label: '끔 (기본)', desc: 'PC 창이나 앱을 조작하지 않아.' },
           { value: 'guide', label: '말로 안내만', desc: '어디를 누르면 되는지 말로만 알려줘.' },
@@ -120,7 +122,7 @@
           { value: 'windows', label: 'Windows 기본', desc: '설치 없이 바로 쓰는 내장 어댑터야.' },
           { value: 'opendive', label: 'OpenDive 호환', desc: 'OpenDive 규격 어댑터와 연결해.' }
         ]
-      })
+      })))
     );
   }
 

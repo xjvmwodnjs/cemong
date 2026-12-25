@@ -226,6 +226,10 @@ function registerIpc(d) {
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
   on('opencode:models', () => actions.openCode.models());
   on('opencode:stats', () => ({ ok: true, ...actions.openCode.stats() }));
+  // 누르기 한 번으로 잇기(opencode/easy.js). connect만 AI를 부른다.
+  on('opencode:find', () => actions.easy.find());
+  on('opencode:connect', (model) => actions.easy.connect(model));
+  on('opencode:login', () => actions.easy.login());
   on('opencode:pick', async (_p, event) => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openFile'], title: 'opencode.exe 고르기', filters: [{ name: '실행 파일', extensions: ['exe'] }] });
     return r.canceled ? { ok: false, canceled: true, error: '파일을 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };

@@ -169,7 +169,7 @@ module.exports = [
     }
   },
   {
-    name: 'computer_action', label: 'PC 도와주기', risk: 'control', capability: 'computer',
+    name: 'computer_action', label: '화면 대신 하기', risk: 'control', capability: 'computer',
     description: 'PC를 한 동작씩 조작한다(앱 열기, 클릭, 글자 입력, 단축키). 좌표는 주 화면 기준 0~1000. 메일 발송이나 결재 버튼은 누르지 말고 사용자가 직접 누르게 안내한다.',
     parameters: {
       type: 'object', required: ['action', 'why'],

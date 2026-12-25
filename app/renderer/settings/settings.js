@@ -22,8 +22,10 @@
     settings: {},
     policy: { defaults: {}, locked: {} },
     hasApiKey: false,
-    activeNav: 'profile'
+    activeNav: 'home',
+    detail: false // 왼쪽 "자세한 설정"을 펼쳤는지
   };
+  let fitListeners = []; // 모델 맞추기가 끝났을 때 지금 화면의 카드에 알린다
   let headerMascot = null;
   let wizardCtrl = null;
   let saveFeedbackTimer = null;
@@ -122,6 +124,22 @@
         pick: async () => (api && api.opencode && api.opencode.pick ? api.opencode.pick() : { ok: false, error: '이 화면 미리보기에서는 위치를 고를 수 없어.' })
       },
       // 사내 연결. 백엔드가 아직 붙지 않은 실행(구버전 배포본)에서도 화면이 죽지 않게 감싼다.
+      // 누르기 한 번으로 잇기(opencode/easy.js)와 모델에 맞추기(agent/fit.js)
+      easy: {
+        find: async () => (api && api.opencode && api.opencode.find ? api.opencode.find() : { ok: false, error: '이 실행에서는 AI를 찾아볼 수 없어.' }),
+        connect: async (model) => {
+          const res = await api.opencode.connect(model);
+          const fresh = await api.settings.get(); // 고른 모델이 저장됐으니 화면이 가진 값도 새로 맞춘다
+          Object.assign(state.settings, unwrap(fresh));
+          return res;
+        },
+        login: async () => (api && api.opencode && api.opencode.login ? api.opencode.login() : { ok: false, error: '이 실행에서는 창을 열 수 없어.' })
+      },
+      fit: {
+        status: async () => (api && api.fit ? api.fit.status() : { ok: false }),
+        measure: async () => (api && api.fit ? api.fit.measure() : { ok: false, error: '이 실행에서는 잴 수 없어.' })
+      },
+      onFit: (cb) => { fitListeners.push(cb); },
       connections: {
         list: connFn('list'),
         setEnabled: connFn('setEnabled'),
@@ -175,25 +193,27 @@
     };
   }
 
-  // 좌측 탐색 메뉴를 그리고 클릭 시 해당 설정 카드로 스크롤한다.
+  // 고른 묶음 하나만 보여 준다. 첫 화면은 꼭 필요한 것만 있다.
+  function goTo(id) {
+    state.activeNav = id;
+    if (id !== 'home') state.detail = true;
+    renderNav();
+    renderContent();
+    window.scrollTo(0, 0);
+  }
+
+  function renderContent() {
+    fitListeners = [];
+    sections.renderSection(sectionContent, makeContext(), state.activeNav, goTo);
+  }
+
+  // 왼쪽 목록: 기본 설정, 그리고 접어 둔 자세한 설정.
   function renderNav() {
     ui.clear(sectionNav);
-    for (const sec of sections.SECTION_LIST) {
-      const btn = ui.el('button', {
-        type: 'button',
-        className: 'nav-item' + (state.activeNav === sec.id ? ' is-active' : ''),
-        text: sec.label,
-        onClick: () => {
-          state.activeNav = sec.id;
-          for (const b of sectionNav.querySelectorAll('.nav-item')) {
-            b.classList.toggle('is-active', b === btn);
-          }
-          const target = document.getElementById('sec-' + sec.id);
-          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      });
-      sectionNav.appendChild(btn);
-    }
+    const item = (id, label, more) => ui.el('button', { type: 'button', className: 'nav-item' + (more || '') + (state.activeNav === id ? ' is-active' : ''), 'aria-current': state.activeNav === id ? 'page' : 'false', text: label, onClick: () => goTo(id) });
+    sectionNav.appendChild(item('home', '기본 설정'));
+    sectionNav.appendChild(ui.el('button', { type: 'button', className: 'nav-more', 'aria-expanded': String(state.detail), text: (state.detail ? '▾ ' : '▸ ') + '자세한 설정', onClick: () => { state.detail = !state.detail; renderNav(); } }));
+    if (state.detail) for (const sec of sections.SECTION_LIST) sectionNav.appendChild(item(sec.id, sec.label, ' is-sub'));
   }
 
   // 전체 설정 화면을 표시한다.
@@ -214,7 +234,7 @@
       });
     }
     renderNav();
-    sections.renderAllSections(sectionContent, makeContext());
+    renderContent();
   }
 
   // 첫 실행 여부에 따라 3단계 안내 또는 전체 설정 화면을 연다.
@@ -267,6 +287,7 @@
         if (kept && state.settings.shortcut) state.settings.shortcut = { ...state.settings.shortcut, registered: kept.registered };
       }
     });
+    api.on('data:changed', (p) => { if (p && p.kind === 'fit') for (const cb of fitListeners) cb(); });
     api.on('pet:state', (payload) => {
       if (headerMascot && payload && payload.state) {
         headerMascot.setState(payload.state);

@@ -10,7 +10,7 @@
     {"name": "screen_guide", "label": "화면에 위치 안내", "description": "주 화면 기준 0~1000의 x, y 또는 box 위치를 고리와 80자 이내 안내문으로 6초간 표시한다.", "risk": "read", "capability": "capabilities.window", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "required": ["text"], "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1000}, "y": {"type": "number", "minimum": 0, "maximum": 1000}, "box": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1000}, "minItems": 4, "maxItems": 4}, "text": {"type": "string", "maxLength": 80}}}},
     {
       "name": "computer_action",
-      "label": "PC 도와주기",
+      "label": "화면 대신 하기",
       "description": "PC를 한 동작씩 조작한다(앱 열기, 클릭, 글자 입력, 단축키). 좌표는 주 화면 기준 0~1000. 메일 발송이나 결재 버튼은 누르지 말고 사용자가 직접 누르게 안내한다.",
       "risk": "control",
       "capability": "capabilities.computer",

@@ -55,7 +55,8 @@ contextBridge.exposeInMainWorld('cemong', {
     press: (p) => call('features:press', p)
   },
   fit: { status: () => call('fit:status'), measure: () => call('fit:measure') },
-  opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick') },
+  opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick'),
+    find: () => call('opencode:find'), connect: (model) => call('opencode:connect', model), login: () => call('opencode:login') },
   settings: {
     get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
     testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy')

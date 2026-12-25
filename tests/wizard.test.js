@@ -20,7 +20,8 @@ async function open(kind, items) {
   const window = {
     CEmongUI: ui,
     CEmongSettingsFields: { getPath: (o, p, d) => p.split('.').reduce((v, k) => (v == null ? undefined : v[k]), o) ?? d, textField: part('text'), radioCardsField: part('radio'), toggleField: part('toggle'), llmTestControl: part('talk-test'), CAPABILITY_ITEMS: [{ key: 'mail' }] },
-    CEmongSettingsOpenCode: { buildOpenCodeBlock: part('opencode') },
+    CEmongSettingsAi: { buildEasyAi: part('opencode') },
+    CEmongSettingsHome: { buildScreenChoice: part('screen') },
     CEmongSettingsCast: { release() {}, buildCastPicker: part('cast') },
     CEmongSettingsTeam: { promise: part('promise') },
     CEmongSettingsConnections: { setRefresh() {}, connItem: (ctx, item) => ui.el('div', { className: 'link', dataset: { id: item.id } }) }
@@ -52,7 +53,7 @@ test('로그인이나 키가 필요한 팀 연결이 있을 때만 "회사 시�
   const mine = { ...MAIL, id: 'mine', source: 'user' };
   assert.equal((await open('opencode', [done, off, mine])).steps().length, 4);
   const w = await open('opencode', [done, MAIL, login, off, mine]);
-  assert.deepEqual(w.steps().slice(3), ['4. 회사 시스템', '5. 볼 수 있는 것']);
+  assert.deepEqual(w.steps().slice(3), ['4. 회사 시스템', '5. 도와줄 범위']);
   await w.next(); await w.next(); await w.next();
   assert.deepEqual(w.links(), ['mail', 'issue']);
   await w.next();

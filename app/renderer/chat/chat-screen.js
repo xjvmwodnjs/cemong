@@ -19,7 +19,7 @@
     // 켜는 방법은 두 가지뿐이다. 고르면 바로 저장하고 이어서 한다.
     function choices(then) {
       const pick = (direct) => async () => {
-        const res = await api.settings.set({ computer: { mode: 'drive', direct: direct } });
+        const res = await api.settings.set({ capabilities: { computer: true }, computer: { mode: 'drive', direct: direct } });
         const got = res && res.item && res.item.computer;
         if (!res || res.ok === false || !got || got.mode !== 'drive' || got.direct !== direct) { opts.onToast('팀 설정이 막아 둔 기능이라 켤 수 없어.', 'error'); then(false); return; }
         opts.onToast(direct ? '이제 말하면 화면에서 바로 할게. 멈추려면 Esc!' : '이제 할 일을 먼저 보여 주고, 좋다고 하면 할게.');

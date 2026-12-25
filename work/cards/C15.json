@@ -2,7 +2,7 @@
  "kind": "connect",
  "needs": [],
  "id": "C15",
- "title": "PC 도와주기 켤 곳 정하기",
+ "title": "화면 대신 하기 켤 곳 정하기",
  "size": "S",
  "order": 115,
  "human": [
@@ -11,11 +11,11 @@
   "어디까지 도와줄까? (어디를 누를지 보여주기만 guide / 창 하나를 맡아 대신 누르기 drive)",
   "마우스와 글자 입력을 대신해도 된다는 보안 담당의 답은? (누가, 언제. 창 하나를 맡기면 여러 단계를 이어서 한다는 것까지 알린다)"
  ],
- "align": ["파일과 화면/도와줄 주소", "파일과 화면/도와줄 프로그램", "파일과 화면/PC 도와주기", "확인받은 것/대신 누르기"],
+ "align": ["파일과 화면/도와줄 주소", "파일과 화면/도와줄 프로그램", "파일과 화면/화면 대신 하기", "확인받은 것/대신 누르기"],
  "why": "자주 하는 클릭을 대신하되, 허락한 화면에서만 움직이게 한다.",
  "result": "정해 둔 화면에서만 도와주고, 보내기·결재·삭제 버튼은 사람이 누른다.",
  "files": ["policy.json"],
- "read": ["docs/SECURITY.md의 PC 도와주기 절","docs/ARCHITECTURE.md의 화면 제어 절"],
+ "read": ["docs/SECURITY.md의 화면 대신 하기 절","docs/ARCHITECTURE.md의 화면 제어 절"],
  "steps": [
   "맞춤표(align/맞춤표.txt)에 답을 옮겨 적고 align.cmd show 로 바뀔 것을 본 뒤 align.cmd apply 를 한다. 설정 파일은 이것으로 만들어진다. 아래 순서는 그래도 모자란 것만 한다.",
   "policy.json의 locked.computer.mode, locked.computer.urlHosts(사이트), locked.computer.apps(프로그램)를 답대로 적는다. 처음에는 guide를 권한다. 한 동작마다 승인받아야 한다는 답이면 locked.computer.tasks를 false로 적는다.",

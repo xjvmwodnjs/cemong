@@ -51,7 +51,7 @@ function carryIn({ root, version }) {
   const exe = manifest?.files?.['runtime/electron.exe'];
   return { file: '반입과 실행', to: '보안 담당', when: '가장 먼저', keep: ['[확인받은 것] 실행 파일과 데이터 흐름'], body: {
     '무엇을 들여오나요': [`CE몽 개발 키트 ${version}: 소스 코드, 문서, 실행기(Electron ${sbomVersion(root)}, MIT 라이선스). 약 320MB`, '설치 프로그램이 아니라 폴더입니다. 관리자 권한이 필요 없고 시스템 폴더와 서비스를 건드리지 않습니다', '따로 받아야 하는 패키지가 없습니다(npm 의존성 0개)', ...(exe ? [`실행기의 SHA-256: ${exe.sha256}`, '나머지 파일의 SHA-256은 kit-manifest.json에 모두 있습니다'] : [])],
-    '알고 계셔야 할 것': ['실행 파일에 회사 서명이 없습니다. 서명이 필요하면 방법을 알려 주시면 넣겠습니다(docs/DEPLOY.md 2절)', '앱에서 창 읽기나 PC 도와주기를 켠 사람에게만 PowerShell 도우미가 돕니다. 처음에는 둘 다 꺼져 있습니다', '실행기 반입이 어려우면 소스와 문서만 먼저 들여올 수 있습니다(실행기를 뺀 가벼운 키트, 약 10MB)'],
+    '알고 계셔야 할 것': ['실행 파일에 회사 서명이 없습니다. 서명이 필요하면 방법을 알려 주시면 넣겠습니다(docs/DEPLOY.md 2절)', '앱에서 창 읽기나 화면 대신 하기를 켠 사람에게만 PowerShell 도우미가 돕니다. 처음에는 둘 다 꺼져 있습니다', '실행기 반입이 어려우면 소스와 문서만 먼저 들여올 수 있습니다(실행기를 뺀 가벼운 키트, 약 10MB)'],
     '어디와 통신하나요': ['인터넷은 쓰지 않습니다. 사내 OpenCode(또는 사내 AI API), 사람이 켠 사내 시스템, 회사 로그인 서버와만 통신합니다', '로컬 포트는 127.0.0.1에만 엽니다', '전체 목록은 specs/network.json, 구성품은 specs/sbom.cdx.json에 있습니다'],
     '여쭙는 것': lines(['반입 절차와 걸리는 시간', '서명 없는 실행 파일을 시험 PC 2~3대에서 돌려도 되는지', '데이터 흐름(docs/SECURITY.md 2절)에 더 막아야 할 것이 있는지']),
     '함께 드리는 것': bullets(['docs/SECURITY.md', 'docs/PRIVACY.md', 'specs/sbom.cdx.json', 'specs/network.json'])

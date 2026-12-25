@@ -30,7 +30,7 @@
     { id: 'capabilities', label: '볼 수 있는 것' },
     { id: 'mail', label: '메일 폴더' },
     { id: 'team', label: '팀 보관함' },
-    { id: 'computer', label: 'PC 도와주기' },
+    { id: 'computer', label: '화면 대신 하기' },
     { id: 'diagnose', label: '진단' },
     { id: 'data', label: '내 데이터' }
   ];
@@ -153,7 +153,7 @@
     const advanced = ui.el('details', { className: 'adv-box', open: isApi },
       ui.el('summary', { className: 'adv-summary' },
         ui.icon('settings', 14),
-        ui.el('span', { text: '고급: 사내 LLM API 직접 연결 (예비)' })
+        ui.el('span', { text: '고급: 사내 API로 직접 잇기, 모델에 맞추기' })
       ),
       ui.el('div', { className: 'adv-body' },
         f.radioCardsField(ctx, {
@@ -169,6 +169,16 @@
         f.textField(ctx, { path: 'llm.model', label: '모델 이름', placeholder: '예: internal-chat-v1' }),
         f.apiKeyField(ctx),
         f.llmTestControl(ctx),
+        f.radioCardsField(ctx, {
+          path: 'engine.level',
+          label: '모델에 맞추기',
+          options: [
+            { value: 'auto', label: '저절로 (추천)', desc: '연결할 때 한 번 재서 맞춰.' },
+            { value: 'full', label: '그대로', desc: '모든 도구와 지시를 줘. 잘하는 모델용이야.' },
+            { value: 'simple', label: '간단히', desc: '자주 쓰는 도구와 짧은 지시만 줘.' },
+            { value: 'text', label: '글로', desc: '도구를 바로 못 부르는 모델용이야.' }
+          ]
+        }),
         f.radioCardsField(ctx, {
           path: 'llm.toolMode',
           label: '도구 호출 방식',
@@ -187,8 +197,8 @@
       )
     );
 
-    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode를 통해 사내 AI를 써. 공용 API보다 팀이 함께 쓰기 좋아.',
-      oc.buildOpenCodeBlock(ctx),
+    const byHand = ui.el('details', { className: 'adv-box' }, ui.el('summary', { className: 'adv-summary' }, ui.icon('settings', 14), ui.el('span', { text: '직접 고르기: 위치, 모델, 연결 방식, 횟수' })));
+    byHand.appendChild(ui.el('div', { className: 'adv-body' }, oc.buildOpenCodeBlock(ctx),
       f.radioCardsField(ctx, {
         path: 'opencode.transport',
         label: 'OpenCode 연결 방식',
@@ -203,9 +213,8 @@
         label: '1분 최대 호출 횟수',
         type: 'number', min: 0, max: 600, step: 1,
         help: '0이면 제한 없어. 낮추면 사내 AI를 팀이 골고루 쓸 수 있어.'
-      }),
-      advanced
-    );
+      })));
+    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode로 이야기해. 보통은 아래 단추 하나면 끝나.', root.CEmongSettingsAi.buildEasyAi(ctx, true), byHand, advanced);
   }
 
   // 3) 캐릭터 카드
@@ -343,37 +352,26 @@
       ...issues.map(({ id, reason }) => ui.el('p', { className: 'field-help', text: [id, reason].filter(Boolean).join(' · ') })));
   }
 
-  // 설정 섹션 카드를 모두 순서대로 조립해 넣는다. 창을 처음 열 때는 화면에 보이는 앞쪽부터 그려 먼저 띄우고 나머지를 바로 뒤에 붙인다.
-  const FIRST = 3;
-  let later = null;
-  function renderAllSections(container, ctx) {
-    const opening = !container.childElementCount && typeof root.requestAnimationFrame === 'function';
-    if (later) later.cancelled = true;
+  // 고른 묶음 하나만 그린다. 모르는 이름이면 첫 화면을 보여 준다.
+  function renderSection(container, ctx, id, goTo) {
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
-    const builders = [
-      () => buildProfile(ctx),
-      () => buildLlm(ctx),
-      () => conn.buildConnectionsCard(ctx, makeCard),
-      () => sync.buildSyncCard(ctx, makeCard),
-      () => buildPacks(ctx),
-      () => feat.buildFeaturesCard(ctx, makeCard),
-      () => buildPet(ctx),
-      () => buildProactive(ctx),
-      () => buildCapabilities(ctx),
-      () => extra.buildMail(ctx, makeCard),
-      () => root.CEmongSettingsTeam.buildTeam(ctx, makeCard),
-      () => extra.buildComputer(ctx, makeCard),
-      () => diag.buildDiagnoseCard(ctx, makeCard),
-      () => extra.buildData(ctx, makeCard)
-    ];
-    const add = (list) => { for (const build of list) container.appendChild(build()); };
-    if (!opening) { add(builders); return; }
-    add(builders.slice(0, FIRST));
-    const job = later = { cancelled: false };
-    const rest = () => { if (job.cancelled) return; job.cancelled = true; add(builders.slice(FIRST)); };
-    root.requestAnimationFrame(() => setTimeout(rest, 0));
-    setTimeout(rest, 200); // 가려진 창에서는 그리기 신호가 오지 않는다
+    const builders = {
+      profile: [() => buildProfile(ctx)],
+      llm: [() => buildLlm(ctx)],
+      connections: [() => conn.buildConnectionsCard(ctx, makeCard), () => sync.buildSyncCard(ctx, makeCard)],
+      packs: [() => buildPacks(ctx)],
+      features: [() => feat.buildFeaturesCard(ctx, makeCard)],
+      pet: [() => buildPet(ctx)],
+      proactive: [() => buildProactive(ctx)],
+      capabilities: [() => buildCapabilities(ctx)],
+      mail: [() => extra.buildMail(ctx, makeCard)],
+      team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard)],
+      computer: [() => extra.buildComputer(ctx, makeCard)],
+      diagnose: [() => diag.buildDiagnoseCard(ctx, makeCard)],
+      data: [() => extra.buildData(ctx, makeCard)]
+    };
+    for (const build of builders[id] || [() => root.CEmongSettingsHome.buildHome(ctx, goTo)]) container.appendChild(build());
   }
 
   const exported = {
@@ -381,7 +379,7 @@
     SHORTCUT_OPTIONS: SHORTCUT_OPTIONS,
     buildShortcutBlock: buildShortcutBlock,
     buildPet: buildPet,
-    renderAllSections: renderAllSections,
+    renderSection: renderSection,
     resetShortcutNotice: () => { shortcutFailNotice = ''; }
   };
 

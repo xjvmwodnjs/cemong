@@ -33,8 +33,9 @@ function createMiniDom() {
     replaceChildren(...nodes) { for (const c of this.children) c.parentNode = null; this.children = []; this._text = ''; for (const n of nodes) this.appendChild(n); }
     replaceWith(node) { const p = this.parentNode; const i = p.children.indexOf(this); p.appendChild(node); p.children.pop(); p.children[i] = node; this.parentNode = null; }
     addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
-    dispatch(type, ev = {}) { const e = Object.assign({ type, target: this, preventDefault() {}, stopPropagation() {} }, ev); for (const fn of (this.listeners.get(type) || []).slice()) fn(e); return e; }
+    dispatch(type, ev = {}) { const e = Object.assign({ type, target: this, currentTarget: this, preventDefault() {}, stopPropagation() {} }, ev); for (const fn of (this.listeners.get(type) || []).slice()) fn(e); return e; }
     click() { if (!this.disabled) this.dispatch('click'); }
+    remove() { this.parentNode?.removeChild(this); }
     scrollIntoView() { this.scrolledIntoView += 1; }
     findAll(pred, acc = []) { for (const c of this.children) { if (pred(c)) acc.push(c); c.findAll(pred, acc); } return acc; }
     querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }

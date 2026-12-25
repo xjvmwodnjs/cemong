@@ -4,7 +4,8 @@
 
   const ui = root.CEmongUI;
   const f = root.CEmongSettingsFields;
-  const oc = root.CEmongSettingsOpenCode;
+  const easy = root.CEmongSettingsAi;
+  const home = root.CEmongSettingsHome;
   const cast = root.CEmongSettingsCast;
   const conn = root.CEmongSettingsConnections;
 
@@ -25,8 +26,8 @@
     {
       key: 'ai',
       title: 'AI 연결',
-      hero: '이제 OpenCode랑 연결해 볼까?',
-      desc: '설치하고 로그인해 둔 OpenCode를 통해 사내 AI를 써. 아직 설치 전이면 팀 안내서를 따라 먼저 설치해 줘.',
+      hero: '이제 사내 AI랑 연결해 볼까?',
+      desc: '내가 알아서 찾아볼게. 맞는지만 봐 줘.',
       state: 'guide'
     },
     {
@@ -38,9 +39,9 @@
     },
     {
       key: 'see',
-      title: '볼 수 있는 것',
-      hero: '내가 먹인 것만 볼게! 원하는 것만 켜둬.',
-      desc: '끄면 절대 건드리지 않아. 나가는 일은 늘 실행 전에 물어볼게.',
+      title: '도와줄 범위',
+      hero: '화면에서 하는 일도 대신 해줄까?',
+      desc: '먹여 준 자료와 허락한 것만 봐. 나중에 설정에서 언제든 바꿀 수 있어.',
       state: 'listen'
     }
   ];
@@ -137,19 +138,22 @@
         if (aiLink) {
           body.appendChild(linkBox(Object.assign({ hideTest: true }, wizardCtx), [aiLink])); // 아래 단추가 실제로 대화까지 해 본다
           body.appendChild(f.llmTestControl(wizardCtx));
-        } else body.appendChild(oc.buildOpenCodeBlock(wizardCtx));
+        } else body.appendChild(easy.buildEasyAi(wizardCtx));
         body.appendChild(ui.el('p', {
           className: 'field-help',
-          text: ui.petText('지금 건너뛰면 {이름}{은/는} 연습 모드(가상으로만 답하는)로 시작해! 나중에 설정의 "사내 AI"에서 언제든 다시 연결할 수 있어.')
+          text: ui.petText('지금 안 해도 돼. 그동안 {이름}{은/는} 가상으로만 답하고, 설정에서 언제든 연결할 수 있어.')
         }));
       } else {
-        for (const cap of f.CAPABILITY_ITEMS) {
-          body.appendChild(f.toggleField(wizardCtx, {
+        body.appendChild(home.buildScreenChoice(wizardCtx));
+        const each = ui.el('details', { className: 'adv-box' }, ui.el('summary', { className: 'adv-summary' }, ui.el('span', { text: '볼 수 있는 것을 하나씩 고르기' })));
+        for (const cap of f.CAPABILITY_ITEMS.filter((c) => c.key !== 'computer')) {
+          each.appendChild(f.toggleField(wizardCtx, {
             path: 'capabilities.' + cap.key,
             label: cap.label,
             desc: cap.desc
           }));
         }
+        body.appendChild(each);
         body.appendChild(ui.el('p', { className: 'field-label', text: '팀이 함께 쓰는 보관함은 이렇게 지켜' }));
         body.appendChild(root.CEmongSettingsTeam.promise());
       }
@@ -157,7 +161,7 @@
       const skipBtn = ui.el('button', {
         type: 'button',
         className: 'btn btn-ghost btn-sm',
-        text: '전체 설정 바로 보기',
+        text: '안내 건너뛰기',
         onClick: async () => {
           await ctx.savePatch({ app: { firstRunDone: true } });
           onDone();
@@ -236,5 +240,5 @@
     };
   }
 
-  root.CEmongSettingsWizard = { renderWizard: renderWizard };
+  root.CEmongSettingsWizard = { renderWizard: renderWizard, linkBox: linkBox, waits: waits };
 })(window);

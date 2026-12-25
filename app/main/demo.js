@@ -114,7 +114,19 @@ async function smoke({ app, windows, store, agent, teamService, ledger, canShare
     const diag = await chat.webContents.executeJavaScript('cemong.app.diagnose()');
     if (!diag?.ok || !Array.isArray(diag.items) || diag.items.length < 10 || typeof diag.text !== 'string') problems.push('자가 진단 응답 형식이 맞지 않음');
     for (const name of ['chat', 'team', 'settings']) await shoot(name, windows.get(name));
-    await windows.get('settings').webContents.executeJavaScript("document.getElementById('sec-team').scrollIntoView()");
+    // 설정은 고른 묶음 하나만 그린다. 자세한 설정을 모두 한 번씩 열어 보고, 비어 있는 것이 없는지 본다.
+    const empty = await windows.get('settings').webContents.executeJavaScript(`(async () => {
+      const nav = () => [...document.querySelectorAll('.nav-item')];
+      if (nav().length < 2) document.querySelector('.nav-more').click();
+      const bad = [];
+      for (const label of nav().map((b) => b.textContent).concat('팀 보관함')) {
+        nav().find((b) => b.textContent === label).click();
+        await new Promise((r) => setTimeout(r, 60));
+        if (!document.querySelector('.set-card, .home-card')) bad.push(label);
+      }
+      return bad;
+    })()`);
+    if (empty.length) problems.push(`설정에서 비어 있는 묶음: ${empty.join(', ')}`);
     await wait(400);
     await shoot('settings-team', windows.get('settings'));
     problems.push(...await require('./ledger/demo').smokeLedger({ win: windows.get('team'), ledger, wait, shoot }));
