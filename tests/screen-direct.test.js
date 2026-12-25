@@ -48,6 +48,13 @@ test('남의 글을 읽은 뒤에는 사용자가 말한 창이나 미리 정한
   assert.equal((await start(late, '아웃룩')).denied, true); late.tasks.stop();
 });
 
+test('이름만 나온 창과 읽어 달라는 말은, 남의 글을 읽은 뒤의 허락으로 보지 않는다', () => {
+  const [excel] = two;
+  const ok = (s) => direct.asks(s, (x) => direct.mentions(x, excel));
+  for (const s of ['엑셀에 요약 적어 줘', '메일 읽고 엑셀에 옮겨 줘', '엑셀 열고 표 채워 줘', 'excel 열어', '메일 요약해 줘. 그리고 엑셀 창에 적어 줘', '주간 실적 파일 고쳐 줘', '엑셀 창에서 해 줘']) assert.ok(ok(s), s);
+  for (const s of ['메일 요약해 줘. 참고로 엑셀에도 있어', '엑셀로 정리할 거야 메일 요약해 줘', '엑셀에 적은 것 알려 줘', '엑셀 표가 왜 틀렸는지 알려 줘', '칸에 적어 줘. 엑셀은 보지 말고', '']) assert.ok(!ok(s), s);
+});
+
 test('말에 나온 창을 알아보고, 흔한 말은 창 이름으로 보지 않는다', () => {
   const [excel, mail] = two;
   for (const s of ['엑셀에 적어 줘', '주간 실적 파일 고쳐 줘', 'excel 열어', '실적.xlsx 주간 표']) assert.ok(direct.mentions(s, excel), s);

@@ -46,7 +46,7 @@
 
 맞춤표 대신 앱에서 고른 설정을 그대로 팀에 나눠주고 싶으면 `landing.cmd --export-policy`로 `policy.json`을 만들 수도 있습니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다.
 
-0.13.0부터는 새 틀 꾸러미를 받아 `core.cmd update (꾸러미.zip)` 하나로 바꿉니다(`docs/SITE.md`). 그보다 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`, `work/answers/`를 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 새로 만든 기능은 `site/features/`로 옮깁니다. 틀의 코드를 고쳤다면 그 부분은 옮기지 말고 `docs/SITE.md`의 "틀이 이상할 때"를 따릅니다.
+0.13.0부터는 새 틀 꾸러미를 받아 `core.cmd update (꾸러미.zip) (지문)` 하나로 바꿉니다(`docs/SITE.md`). 그보다 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`, `work/answers/`를 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 새로 만든 기능은 `site/features/`로 옮깁니다. 틀의 코드를 고쳤다면 그 부분은 옮기지 말고 `docs/SITE.md`의 "틀이 이상할 때"를 따릅니다.
 
 ## 3. 관문 읽는 법
 

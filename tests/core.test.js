@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { isCore, isSite, coreTable, compare, readManifest, MANIFEST } = require('../scripts/core/owner');
+const { isCore, isSite, coreTable, compare, readManifest, fingerprint, MANIFEST } = require('../scripts/core/owner');
 const { update, undo } = require('../scripts/core/update');
 const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
 const { brief } = require('../scripts/core/read');
@@ -64,11 +64,43 @@ test('상했거나 사내 것을 건드리는 꾸러미, 옛 꾸러미는 하나
   const go = (change, why) => { fs.writeFileSync(path.join(next, MANIFEST), JSON.stringify(change(structuredClone(table)))); assert.throws(() => update({ root: mine, from: next, ...quiet }), why); same(); };
   go((m) => { m.core['connections.json'] = 'x'; return m; }, /틀이 아닌 파일/);
   go((m) => { m.core['../밖.js'] = 'x'; return m; }, /틀이 아닌 파일/);
+  // Windows에서는 모두 사내 폴더나 틀 밖을 가리킬 수 있는 이름이다
+  for (const rel of ['SITE/words.json', 'Connections.JSON', 'site./words.json', 'site /words.json', 'SITE~1/words.json', 'app\\..\\x.js', 'C:/x.js', 'app/a.js:숨김', '/x.js', 'Work/State.json']) go((m) => { m.core[rel] = 'x'; return m; }, /틀이 아닌 파일/);
   go((m) => { m.core['app/main/a.js'] = '0'.repeat(64); return m; }, /상했어요/);
   go((m) => { m.version = '0.9.0'; return m; }, /더 새것/);
   go((m) => { m.core['app/main/gone.js'] = '0'.repeat(64); return m; }, /모자란 파일 1개/);
   go((m) => { delete m.core; return m; }, /틀 꾸러미가 아니에요/);
   assert.throws(() => update({ root: mine, from: path.join(mine, '없음.zip'), ...quiet }), /없어요/);
+});
+
+test('옛 표에 적힌 이상한 자리는 지우지 않고, 이어진 폴더(링크)가 있으면 멈춘다', (t) => {
+  const { mine, next } = pair(t);
+  const out = temp(t); put(out, { 'keep.js': '밖' });
+  const m = readManifest(mine);
+  Object.assign(m.core, { [`../${path.basename(out)}/keep.js`]: 'x', 'SITE/words.json': 'x' });
+  fs.writeFileSync(path.join(mine, MANIFEST), JSON.stringify(m));
+  assert.equal(update({ root: mine, from: next, ...quiet }).ok, true);
+  assert.deepEqual([read(out, 'keep.js'), read(mine, 'site/words.json')], ['밖', '{"say":{"우리":"말"}}']);
+  const two = pair(t);
+  fs.rmSync(path.join(two.mine, 'app', 'main'), { recursive: true });
+  fs.symlinkSync(out, path.join(two.mine, 'app', 'main'), 'junction');
+  assert.throws(() => update({ root: two.mine, from: two.next, ...quiet }), /다른 곳으로 이어진/);
+  assert.deepEqual(fs.readdirSync(out), ['keep.js']);
+});
+
+test('지문을 적기 전에는 보여 주기만 하고, 지문이 다르면 넣지 않는다', (t) => {
+  const { mine, next } = pair(t);
+  const said = [];
+  const go = (print) => update({ root: mine, from: next, ...quiet, say: (x) => said.push(x), print });
+  assert.equal(go(null).waiting, true);
+  assert.equal(read(mine, 'app/main/a.js'), 'a1\n');
+  const print = fingerprint(readManifest(next));
+  assert.match(print, /^[0-9a-f]{4}(?:-[0-9a-f]{4}){3}$/); // 숫자가 길게 이어지면 신고서가 "긴 번호"로 막힌다
+  assert.ok(said.join('\n').includes(print) && said.join('\n').includes('app/main/old.js (없어짐)'));
+  assert.throws(() => go('0000-0000-0000-0000'), /지문이 달라서/);
+  assert.equal(read(mine, 'app/main/a.js'), 'a1\n');
+  assert.equal(go(print.toUpperCase().replace(/-/g, ' ')).ok, true);
+  assert.equal(read(mine, 'app/main/a.js'), 'a2\n');
 });
 
 const SECRET = { host: 'mail.secretcorp.example.internal', person: '홍길동비밀', lot: 'ZX99-SECRET' };

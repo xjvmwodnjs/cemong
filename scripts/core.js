@@ -11,7 +11,7 @@ const site = require('../app/main/site');
 
 const say = (text = '') => console.log(text);
 const HELP = ['틀 관리 도구', '  core.cmd status              틀이 받은 그대로인지, 사내 것이 제자리에 있는지', '  core.cmd report --where=화면  고장 신고서 만들기(회사 정보 없이)', `                               어디서: ${Object.keys(WHERE).join(', ')} / --often=늘, 가끔, "한 번"`,
-  '  core.cmd shape 파일.json      자료의 모양만 뽑기(값과 칸 이름은 빠짐)', '  core.cmd update 꾸러미.zip    새 틀 넣기(사내 것은 그대로, 시험이 실패하면 저절로 되돌림)', '  core.cmd undo                방금 넣은 틀 되돌리기', '',
+  '  core.cmd shape 파일.json      자료의 모양만 뽑기(값과 칸 이름은 빠짐)', '  core.cmd update 꾸러미.zip    새 틀에서 무엇이 바뀌는지와 지문 보기(아직 넣지 않음)', '  core.cmd update 꾸러미.zip 지문  새 틀 넣기(사내 것은 그대로, 시험이 실패하면 저절로 되돌림)', '  core.cmd undo                방금 넣은 틀 되돌리기', '',
   '회사 밖에서 쓰는 것', '  core.cmd read 신고서.txt      신고서에 코드를 붙여 틀을 고칠 AI에게 줄 글로', '  core.cmd sample 모양.json     모양대로 지어낸 자료 만들기'];
 const need = (text) => { say(text); process.exitCode = 1; };
 const option = (args, name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -63,9 +63,9 @@ const commands = {
   sample([file]) { say(JSON.stringify(sample(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\ufeff/, ''))), null, 1)); },
   read([file]) { say(brief(ROOT, fs.readFileSync(file, 'utf8').replace(/^\ufeff/, '').replace(/\r\n/g, '\n'))); },
   update(args) {
-    const from = args.find((a) => !a.startsWith('--'));
+    const [from, print] = args.filter((a) => a && !a.startsWith('--'));
     if (!from) return need('새 틀 꾸러미(ZIP이나 푼 폴더)를 알려 주세요. 예: core.cmd update CEmong_Core_v0.13.1.zip');
-    if (!update({ root: ROOT, from, say, keep: args.includes('--keep'), force: args.includes('--force') }).ok) process.exitCode = 1;
+    if (!update({ root: ROOT, from, print: print || null, say, keep: args.includes('--keep'), force: args.includes('--force') }).ok) process.exitCode = 1;
   },
   undo() { const r = undo(ROOT); say(`전 틀${r.from ? ` ${r.from}` : ''}로 되돌렸어요(파일 ${r.count}개). 사내 것은 그대로예요.`); }
 };

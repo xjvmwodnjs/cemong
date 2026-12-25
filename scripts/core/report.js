@@ -95,7 +95,7 @@ function build({ root, dataDir, where = '', often = '', now = Date.now(), versio
   const core = coreText(root);
   const manifest = readManifest(root);
   const now0 = manifest ? compare(root, manifest) : null;
-  const version = manifest?.version || json(path.join(root, 'package.json'))?.version || '?';
+  const version = /^\d+(?:\.\d+){0,3}/.exec(String(manifest?.version || json(path.join(root, 'package.json'))?.version || ''))?.[0] || '?'; // 뒤에 붙인 글에 사람 이름이 있을 수 있다
   const touched = now0 ? [...now0.changed.map((f) => `고침 ${f}`), ...now0.missing.map((f) => `없음 ${f}`)].slice(0, 20) : [];
   const landing = json(path.join(root, 'landing-report.json')) || json(path.join(dataDir, 'landing-report.json'));
   const opencode = /(\d+\.\d+\.\d+)/.exec(String((landing?.items || []).find((i) => /version/.test(i.id || ''))?.detail || ''))?.[1];

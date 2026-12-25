@@ -4,15 +4,15 @@
 const { isAlwaysBlocked, canOpen } = require('./modes');
 const site = require('../site');
 
-const FINAL_KO = /보내기|전송|발송|송신|결재|승인|반려|기안|상신|제출|신청|등록|삭제|지우기|제거|비우기|폐기|파기|영구|결제|구매|주문|송금|이체|탈퇴|해지|초기화|포맷|게시|공유|배포|업로드|초대|서명|동의|설치|허용|로그아웃|시스템종료|다시시작|확정|발행|발주|마감|수락|거절|거부|회수|차단|덮어쓰|버리기|저장안|저장하지않|통화|전화(?!번호)|실행(?!취소|결과|계획)|送信|发送|發送|提交|削除|删除|刪除|承認|批准|購入|购买|支付/;
+const FINAL_KO = /보내기|전송|발송|송신|결재|승인|반려|기안|상신|제출|신청|등록|삭제|지우기|제거|비우기|폐기|파기|영구|결제|구매|주문|송금|이체|탈퇴|해지|초기화|포맷|게시|공유|배포|업로드|초대|서명|동의|설치|허용|로그아웃|시스템종료|다시시작|확정|발행|발주|마감|수락|거절|거부|회수|차단|덮어쓰|버리기|저장안|저장하지않|통화|전화(?!번호)|접수|가입|종결|전결|합의|예약하기|실행(?!취소|결과|계획)|送信|发送|發送|提交|削除|删除|刪除|承認|批准|購入|购买|支付/;
 // "등록일", "승인자", "결재 상태"는 표의 제목이지 하는 일이 아니다.
-const COLUMN = /(?:등록|신청|제출|승인|결재|마감|발행|배포|주문|전송|삭제)(?:일시?|일자|날짜|자|번호|상태|순)(?![가-힣])/g;
-const FINAL_EN = /(?:^|[^a-z])(?:send|submit|approve|reject|delete|remove|erase|trash|discard|wipe|reset|format|pay|payment|purchase|buy|order|checkout|transfer|unsubscribe|publish|post|share|deploy|upload|invite|sign|agree|accept all|allow|grant|install|uninstall|log ?out|sign ?out|shut ?down|restart|accept|decline|finalize|revoke|run|execute|overwrite|don'?t save|clear all|call)(?:$|[^a-z])/;
+const COLUMN = /(?:등록|신청|제출|승인|결재|마감|발행|배포|주문|전송|삭제|접수|가입|종결)(?:일시?|일자|날짜|자|번호|상태|순)(?![가-힣])/g;
+const FINAL_EN = /(?:^|[^a-z])(?:send|submit|approve|reject|delete|remove|erase|trash|discard|wipe|reset|format|pay|payment|purchase|buy|order|checkout|transfer|unsubscribe|publish|post|share|deploy|upload|invite|sign|agree|accept all|allow|grant|install|uninstall|log ?out|sign ?out|shut ?down|restart|accept|decline|finalize|revoke|run|execute|overwrite|register|enrol|enroll|sign ?up|subscribe|reserve|commit|terminate|purge|destroy|don'?t save|clear all|call)(?:$|[^a-z])/;
 // "결재 목록", "삭제 내역 보기"처럼 어디로 가는 이름. 단추는 더 좁게 본다("승인 완료"는 단추면 승인일 수 있다).
 const VIEW = /(?:목록|내역|현황|조회|이력|열기|보기|검색|찾기|폴더|안내|방법|list|history|view|open|search|guide|preview)$/;
 const JOIN = /하고|보내고|한 뒤|(?:^| )후 | 및 |[&+]|(?:^| )(?:and|then) /; // "승인하고 목록 보기"는 보기가 아니다
 const PLACE = /(?:목록|내역|현황|조회|대기|완료|이력|보관|함|폴더|항목|설정|방법|안내|규정|메뉴|건|history|list|folder|items?|settings|guide)$/;
-const ORDER = /^(?:send|submit|approve|reject|delete|remove|erase|discard|wipe|reset|pay|buy|unsubscribe|publish|deploy|upload|invite|agree|accept|allow|grant|install|uninstall|decline|revoke|clear) /; // "Delete this list"
+const ORDER = /^(?:send|submit|approve|reject|delete|remove|erase|discard|wipe|reset|pay|buy|unsubscribe|publish|deploy|upload|invite|agree|accept|allow|grant|install|uninstall|decline|revoke|clear|register|enroll?|purge|destroy) /; // "Delete this list"
 const DONE = /(?:대기|완료|건)$/; // 메뉴와 링크에서는 "승인 완료"가 모아 보는 자리지만, 누르는 그림이나 글에서는 승인일 수 있다
 const DOING = new RegExp(`(?:${FINAL_KO.source})(?:하기|합니다|하세요|할게요)$`); // 길어도 끝이 이러면 하는 일이다
 const CONFIRM = /^(?:확인|예|네|그래|계속|진행|적용|닫고 계속|ok|okay|yes|y|continue|proceed|apply|confirm|done)$/;

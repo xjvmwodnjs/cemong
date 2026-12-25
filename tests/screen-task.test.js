@@ -21,11 +21,11 @@ test('마지막 단추는 이름이 어떻게 적혀 있어도 누르지 않고,
 test('이름을 돌려 말해도 막고, 표의 제목처럼 하는 일이 아닌 것은 막지 않는다', () => {
   const no = (item, around) => assert.notEqual(guard.refusePress(item, around), '', item.name || item.code);
   const yes = (item, around) => assert.equal(guard.refusePress(item, around), '', item.name);
-  for (const name of ['승인 후 닫기', '승인하고 목록 보기', '삭제하고 다음 보기', '저장 안 함', '덮어쓰기', '최종 확정', '통화', '매크로 실행', 'Approve and close', 'Approve & open', 'Accept', "Don't save", '送信', '删除', '다시 시작', '시스템 종료']) no(button(name));
+  for (const name of ['승인 후 닫기', '승인하고 목록 보기', '삭제하고 다음 보기', '저장 안 함', '덮어쓰기', '최종 확정', '통화', '매크로 실행', 'Approve and close', 'Approve & open', 'Accept', "Don't save", '送信', '删除', '다시 시작', '시스템 종료', 'Register', 'Register now', 'Sign up', 'Enroll', '접수', '접수하기', '회원 가입', '이슈 종결', '전결', '합의']) no(button(name));
   for (const name of ['이 항목을 영구 삭제하기', 'Unsubscribe from this list', '지금 바로 구독 신청하기']) no(button(name, { type: 'Hyperlink' }));
   for (const type of ['Hyperlink', 'ListItem', 'Group']) no(button('', { type }));
   no(button('', { help: '새로 고침' })); no(button('처리', { type: 'Hyperlink', code: 'btnDelete' })); no(button('승인 완료', { type: 'Group' })); no(button('설치 안내.pdf.exe', { type: 'ListItem' }));
-  for (const name of ['등록일', '등록일시', '결재 상태', '승인자', '마감일', '실행 취소', '삭제 내역', '검색']) yes(button(name));
+  for (const name of ['접수번호', '접수 목록', '가입일', 'Registered', '등록일', '등록일시', '결재 상태', '승인자', '마감일', '실행 취소', '삭제 내역', '검색']) yes(button(name));
   yes(button('승인 완료', { type: 'TabItem' })); yes(button('고객A 회신 관련 견적서 제출 일정 공유', { type: 'Hyperlink' })); yes(button('결재 목록', { help: '결재 목록' }));
   no(button('확인')); no(button('예'), '같은 이름의 파일이 있습니다. 바꾸시겠습니까?'); no(button('Yes'), 'You will lose your changes.'); yes(button('OK'), 'Close this window?');
   no(button('확장 프로그램 사용', { aside: true })); no(button('열기', { aside: true })); no(button('허용', { aside: true })); yes(button('취소', { aside: true }));

@@ -5,7 +5,7 @@
 ```
 회사 안                                     회사 밖
 core.cmd report  → 신고서 한 장  →  core.cmd read 신고서.txt → 외부 AI가 고침 → 시험
-core.cmd update  ← 틀 꾸러미     ←  node scripts/package.js --core
+core.cmd update  ← 틀 꾸러미+지문 ←  node scripts/package.js --core
 ```
 
 ## 밖에 두지 않는 것
@@ -31,7 +31,7 @@ core.cmd update  ← 틀 꾸러미     ←  node scripts/package.js --core
    ```
 
    `dist\CEmong_Core` 폴더와 담긴 파일 이름, 지문이 나옵니다. 회사에서 눈으로 살펴볼 것은 이 파일들뿐입니다. 지난 판이 무엇인지 모르면 `--since` 없이 틀 전체를 만듭니다.
-7. 지문을 따로 적어 두었다가, 회사 안에서 `core.cmd update`가 보여 주는 지문과 같은지 봅니다.
+7. 지문은 꾸러미와 다른 길로 알려 줍니다(종이에 적거나 따로 말하기). 회사 안에서는 `core.cmd update (꾸러미.zip) (지문)` 처럼 지문을 함께 적어야 들어가고, 다르면 들어가지 않습니다.
 
 ## 신고서만으로 모자랄 때
 

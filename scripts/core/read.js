@@ -7,7 +7,7 @@ const { HEAD } = require('./report');
 
 function brief(root, text) {
   if (!text.replace(/^\ufeff/, '').startsWith(HEAD)) throw Object.assign(new Error('CE몽 고장 신고서가 아니에요. 첫 줄이 "CE몽 틀 고장 신고서 1"이어야 해요.'), { friendly: true });
-  const said = /틀 (\S+) · 지문 ([0-9a-f]{12})/.exec(text);
+  const said = /틀 (\S+) · 지문 ([0-9a-f]{4}(?:-[0-9a-f]{4}){3})/.exec(text);
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   const manifest = readManifest(root) || { core: coreTable(root) };
   const same = said && fingerprint(manifest) === said[2];

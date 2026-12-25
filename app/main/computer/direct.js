@@ -36,6 +36,16 @@ function mentions(text, { title, app }) {
   const parts = guard.plain(title).split(/[\s\-–—|·()[\]{}<>/\\,:]+/).map((p) => p.replace(/\.[a-z]{2,5}$/i, '')).filter((p) => p.length >= 2 && !TITLE_SKIP.test(p) && !names(app).includes(p.toLowerCase()));
   return parts.some((p) => p.length >= 4 && said.includes(norm(p))) || parts.filter((p) => said.includes(norm(p))).length >= 2;
 }
+// 읽어 달라는 말이 아니라 그 창을 만져 달라는 말인가. 남의 글을 읽은 뒤에는 이름만 나온 창("참고로 엑셀에도 있어")을 허락으로 보지 않는다. 헷갈리면 카드로 묻는다.
+const TOUCH = /(?:적어|입력해|써|넣어|채워|눌러|클릭해|골라|선택해|체크해|표시해|바꿔|고쳐|수정해|저장해|열어|켜|띄워|옮겨|붙여|복사해|작성해|만들어|추가해|지워|내려|올려|넘겨|이동해|(?:에서|에|좀|도|대로)\s*해)\s*(?:넣어\s*|놓고\s*)?(?:줘|주세요|줄래|주라|봐|놔|둬|$)|(?:적|입력하|쓰|써넣|넣|채우|누르|클릭하|고르|선택하|체크하|바꾸|고치|수정하|저장하|열|켜|옮기|붙이|복사하|작성하|만들|추가하)고(?:\s|$)/;
+function asks(text, names) {
+  return guard.plain(String(text ?? '').replace(/\r?\n/g, ' . ')).split(/[.!?]+(?=\s|$)/).some((part) => {
+    if (!names(part)) return false;
+    const parts = part.trim().split(' ');
+    const at = parts.findIndex((_, i) => names(parts.slice(0, i + 1).join(' ')));
+    return at >= 0 && TOUCH.test(parts.slice(at).join(' ').trim());
+  });
+}
 const HERE = /(?:이|지금|현재|보고\s*있는|열려\s*있는|앞에\s*있는|맨\s*앞)\s*(?:창|화면|페이지|문서|파일|표|시트|양식)|화면(?:에|에서|을|의)|여기(?:에|서|다)?(?:\s|$)/;
 
 // 이 창을 카드 없이 맡아도 되는가. name은 AI가 부른 이름(없으면 맨 앞 창).
@@ -45,7 +55,7 @@ function mayStart(ctx, config, bound, name) {
   if (config.computer.direct !== true) return false;
   if (!ctx.tainted || ctx.screens?.has(bound.handle)) return true;
   if ((ctx.plannedScreens || []).some((p) => p && (norm(bound.title).includes(p) || names(bound.app).some((n) => norm(n) === p)))) return true;
-  return mentions(ctx.asked, bound) || (!name && HERE.test(ctx.asked));
+  return asks(ctx.asked, (t) => mentions(t, bound)) || (!name && asks(ctx.asked, (t) => HERE.test(t)));
 }
 // 카드의 "앞으로는 바로 하기"를 눌렀을 때. 팀 정책이 막아 두었으면 설정이 바뀌지 않으므로 묻지 않고 넘어가지 않는다.
 const offerOf = ({ config, apply }) => ({
@@ -93,4 +103,4 @@ async function openScreen({ ctx, config, computer, text }) {
     return '';
   }
 }
-module.exports = { NICK, offerOf, frontWindow, names, norm, usable, isDirect, programOf, mentions, mayStart, remember, openScreen, JOB };
+module.exports = { NICK, offerOf, frontWindow, names, norm, usable, isDirect, programOf, mentions, asks, mayStart, remember, openScreen, JOB };
