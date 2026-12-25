@@ -6,16 +6,13 @@ const guard = require('./guard');
 const { createTaskHelper } = require('./taskHelper');
 const { note } = require('../trace');
 const { names, norm } = require('./direct');
+const { match, many: listed, label, rowName } = require('./pick');
 
-const LIMIT = { ms: 5 * 60 * 1000, steps: 40, batch: 8, direct: { ms: 10 * 60 * 1000, steps: 100 } };
-const DO = ['click', 'double', 'type', 'add', 'choose', 'check', 'uncheck', 'key', 'scroll', 'wait'];
-const SAY = { gone: '맡은 창이 닫혔어.', missing: '그사이 화면이 바뀌어서 그 자리를 찾을 수 없어.', busy: '네가 마우스나 키보드를 쓰고 있어서 기다리다 멈췄어.', covered: '다른 창에 가려져 있어서 누르지 못했어.',
-  refused: 'Windows가 입력을 막았어. 관리자 권한으로 켠 프로그램일 수 있어.', nofocus: '그 칸을 고르지 못했어.', disabled: '지금은 누를 수 없게 꺼져 있어.', changed: '누르려는 사이에 화면이 바뀌어서 누르지 않았어.', oneline: '이 칸에는 줄바꿈을 대신 넣을 수 없어. 줄바꿈 없이 적거나 사용자가 직접 적을 것.', none: '목록에 그 이름이 없어.', many: '목록에 같은 이름이 여러 개야.', mouse: '이 자리는 대신 누를 수 없어.' };
-const DOING = { click: '누르는 중', double: '여는 중', type: '적는 중', add: '이어 적는 중', choose: '고르는 중', check: '표시하는 중', uncheck: '표시를 지우는 중', key: '키를 누르는 중', scroll: '넘기는 중', wait: '기다리는 중' };
+const { LIMIT, DO, SAY, DOING } = require('./words'); const { plan } = require('./fill');
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
 const stop = (message, extra) => Object.assign(new Error(message), { friendly: true }, extra);
 const SAW = '화면이 바뀐 것을 봄'; // 눌러서 무언가 바뀌었다는 뜻일 뿐, 일이 끝났다는 뜻은 아니다
-const signature = (s) => JSON.stringify([s.title, s.site, s.windows, s.text, s.items.map((i) => [i.name, i.type, i.value, i.state, i.enabled])]);
+const signature = (s) => JSON.stringify([s.title, s.site, s.windows, s.text, s.items.map((i) => [i.name, i.type, i.value, i.state, i.enabled]), s.cells?.map((c) => c.text)]);
 
 // 허락은 task 하나에 묶는다. 옛 허락의 타이머나 신호가 새 허락을 건드리지 않는다.
 // border: 맡은 창 둘레의 표시. overlay: "여기는 직접 눌러 줘" 고리(일이 끝나도 잠깐 남는다). onEscape(fn): Esc를 누르면 부르고, 푸는 함수를 돌려준다(다른 프로그램이 쓰고 있으면 null).
@@ -101,7 +98,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
   // direct: 카드 없이 맡음. quiet: 첫 단계를 할 때까지 테두리를 그리지 않는다(미리 읽기만 한 것일 수 있다)
   const spent = new WeakMap(); // 말 한 번(signal) → 바로 하기로 쓴 단계와 시작한 때
-  async function begin(bound, { signal, session, direct = false, quiet = false } = {}) {
+  async function begin(bound, { signal, session, direct = false, quiet = false, look: only = false } = {}) {
     need();
     signal?.throwIfAborted();
     if (task) end('', task.direct && direct);
@@ -120,7 +117,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       if (browser && guard.siteOf(screen.site) !== bound.site) throw stop('승인한 뒤에 다른 사이트로 바뀌어서 멈췄어.');
       signal?.throwIfAborted();
       need(); // 창을 읽는 사이 설정이 꺼졌을 수 있다
-      const mine = { ...bound, session, browser, from: screen.site, screen, shown: screen, used, most, direct, until: now() + left };
+      const mine = { ...bound, look: only, session, browser, from: screen.site, screen, shown: screen, used, most, direct, until: now() + left };
       const finish = (why) => { if (task === mine) end(why); };
       const onAbort = () => finish();
       signal?.addEventListener('abort', onAbort, { once: true });
@@ -133,8 +130,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       return screen;
     } finally { rest(); }
   }
-  let ended = '';
-  // keep: 하던 명령이 없을 때 다른 창으로 옮겨 가는 것이라 도우미를 그대로 쓴다. 다시 켜면 1초쯤 걸린다
+  let ended = ''; // keep: 하던 명령이 없을 때 다른 창으로 옮겨 가는 것이라 도우미를 그대로 쓴다. 다시 켜면 1초쯤 걸린다
   function end(why = '', keep = false) {
     if (!task) return;
     ended = why;
@@ -176,28 +172,21 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     for (const late = now() + ms; ;) { if (await test()) return true; if (now() > late) return false; await pause(100); }
   }
 
-  const label = (i) => `${i.name || i.code || i.type}`;
   // 번호는 방금 본 화면의 것만 통한다. 이름은 똑같은 것, 그다음 품은 것 하나일 때만.
   async function find(target, kinds) {
     if (target === undefined || target === '') throw stop('무엇에 할지 target에 번호나 이름이 필요해.');
-    const id = /^#?\d+$/.test(String(target).trim()) ? Number(String(target).trim().replace('#', '')) : 0;
     let many = [];
     const found = await until(async () => {
-      const all = (task.screen ?? await see()).items;
-      const byId = id && all.find((i) => i.id === id);
-      if (byId) { many = [byId]; return true; }
-      const wanted = norm(target);
-      const fits = (test) => { const hit = all.filter((i) => test(norm(i.name)) || test(norm(i.code))); const right = hit.filter((i) => kinds?.has(i.type)); return right.length ? right : hit; };
-      many = fits((n) => n === wanted); if (!many.length && wanted.length > 1) many = fits((n) => n.includes(wanted));
+      many = match(task.screen ?? await see(), target, kinds);
       if (many.length) return true;
       await see();
       return false;
     }, 2500);
     if (!found) throw stop(`화면에 "${String(target).slice(0, 40)}"이(가) 없어.`);
-    if (many.length > 1) throw stop(`"${String(target).slice(0, 40)}"에 맞는 것이 ${many.length}개야. 번호로 고를 것: ${many.slice(0, 6).map((i) => `#${i.id} ${label(i).slice(0, 30)}(${i.type})`).join(', ')}`);
+    if (many.length > 1) throw stop(`"${String(target).slice(0, 40)}"에 맞는 것이 ${many.length}개야. 번호로 고를 것: ${listed(task.screen, many)}`);
     const r = await ask({ op: 'item', id: many[0].id, around: true });
     if (r.code !== 'ok') { await see(); throw stop(SAY[r.code] ?? '그 자리를 읽지 못했어.'); }
-    return { ...r.item, around: r.around };
+    return { ...r.item, around: r.around, line: rowName(task.screen, many[0]) };
   }
   const allow = (no, item) => { if (no) throw stop(no, { refused: true, rect: item?.rect }); };
   const done = (code) => { if (code !== 'ok') throw stop(SAY[code] ?? '대신 하지 못했어.', { gone: code === 'gone' }); };
@@ -251,13 +240,16 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     const old = await read() ?? '';
     if (step.do === 'type' && old.length > 200 && old !== text) throw stop(`"${label(item)}" 칸에 이미 긴 글(${old.length}자)이 있어서 덮어쓰지 않았어. 이어 적으려면 add를, 바꿔도 되는지는 사용자에게 먼저 물어볼 것.`);
     const want = step.do === 'add' && old ? lines(`${old}${/\n/.test(text) || old.includes('\n') ? '\n' : ' '}${text}`) : text;
-    const same = (v) => v !== null && v.replace(/\s+/g, ' ').trim() === want.replace(/\s+/g, ' ').trim();
+    const flat = (v) => { const t = v.replace(/\s+/g, ' ').trim(); return item.type === 'DataItem' && /^[₩$]?-?[\d,.]+%?$/.test(t) ? t.replace(/[₩$,%]/g, '') : t; }; // 표의 칸은 1200을 1,200으로 보여 주기도 한다
+    const same = (v) => v !== null && flat(v) === flat(want);
     const seen = () => until(async () => same(await read()), 3000);
     if (!same(old)) {
       // 서식이 있는 글(문서)은 통째로 바꾸면 서식이 사라져서 뒤에 이어 친다.
       const quiet = !(step.do === 'add' && old && item.type === 'Document') && (await ask({ op: 'set', id: item.id, text: want })).code === 'ok' && await seen();
       if (!quiet) {
         const got = await read() ?? '';
+        // 표의 칸은 키보드로 고쳐 적지 않는다. 지우려고 누르는 Ctrl+A와 Delete가 엑셀에서는 표 전체를 지운다.
+        if (item.type === 'DataItem' && got === old) throw stop(`"${label(item)}" 칸에는 대신 적을 수 없어. 잠긴 칸일 수 있어.`);
         if (got !== old) { await see(); return { ok: false, say: `"${label(item)}"에 적었더니 "${got.slice(0, 60)}"로 들어갔어` }; } // 날짜처럼 칸이 모양을 바꾸기도 한다
         const more = step.do === 'add' && old;
         try { await byHand({ op: 'type', id: item.id, text: more ? want.slice(old.length) : want, clear: !more, end: Boolean(more) }); } catch (e) { if (!task || !await seen()) throw e; } // 늦게 들어가는 화면도 있다
@@ -265,7 +257,15 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       }
     }
     await see();
-    return { ok: true, say: `"${label(item)}"에 ${want.length}자 적기` };
+    return { ok: true, say: `"${label(item)}"에 ${want.length}자 적기${item.type === 'DataItem' && old && old !== want ? `(전에는 "${old.slice(0, 40)}")` : ''}` };
+  }
+  // 엑셀 같은 표에 여러 칸을 한 번에. 비어 있는 칸에만 적고, 끝에 한 번 다시 읽어 확인한다.
+  async function fill(step) {
+    const p = plan(await see(), step.target, step.text);
+    if (p.problem) throw stop(p.problem, { refused: p.refused === true });
+    for (const c of p.cells) if ((await ask({ op: 'set', id: c.item.id, text: c.text })).code !== 'ok') { await see(); throw stop(`"${c.item.name}" 칸에는 대신 적을 수 없어. 잠긴 칸일 수 있어. 그 앞 칸까지는 적었어.`); }
+    const now = new Map((await see()).items.map((i) => [i.name, i.value])); const lost = p.cells.filter((c) => !now.get(c.item.name));
+    return { ok: !lost.length, say: `${step.target}부터 ${p.cells.length}칸 적기${lost.length ? `: 확인하지 못한 칸 ${lost.slice(0, 5).map((c) => c.item.name).join(', ')}` : ''}${p.next ? `. 화면에 보이는 데까지만 적었어. 남은 ${p.left}줄은 scroll한 다음 ${p.next}부터 이어서 할 것` : ''}` };
   }
   async function choose(step) {
     const item = await find(step.target, new Set(['ComboBox']));
@@ -323,19 +323,18 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   async function wait(step) {
     const text = norm(step.text ?? '');
     if (!text) { await settle(signature(await see()), 5000); return { ok: true, say: '잠깐 기다리기' }; }
-    const ok = await until(async () => { const s = await see(); return [...s.text, ...s.items.map((i) => i.name)].some((v) => norm(v).includes(text)); }, 15000);
+    const ok = await until(async () => { const s = await see(); return [...s.text, ...(s.cells ?? []).map((c) => c.text), ...s.items.flatMap((i) => [i.name, i.value])].some((v) => norm(v).includes(text)); }, 15000);
     if (!ok) throw stop(`15초를 기다렸지만 "${step.text.slice(0, 40)}"이(가) 나타나지 않았어.`);
     return { ok, say: `"${step.text}" 나타나길 기다리기` };
   }
-  const how = { click: press, double: press, type: write, add: write, choose, check: tick, uncheck: tick, key, scroll, wait };
+  const how = { click: press, double: press, type: write, add: write, cells: fill, choose, check: tick, uncheck: tick, key, scroll, wait };
 
   // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
   function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
   // 여러 단계를 차례로 한다. { ok, verified, lines: [한 일], problem: 멈춘 까닭, refused, pointed: 화면에 짚었는가, over, screen, before }
   async function run(steps) {
     const said = [];
-    let doing = {};
-    let verified = true;
+    let doing = {}; let verified = true;
     try {
       check();
       if (steps.length > LIMIT.batch) throw stop(`한 번에 ${LIMIT.batch}단계까지만 할 수 있어. 나눠서 할 것.`);
@@ -343,6 +342,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       if (!steps.length) { spend(); await see(); } // 다시 읽기도 한 단계
       for (const step of steps) {
         spend();
+        if (task.look && !['scroll', 'wait'].includes(step.do)) throw stop('이 창은 보기만 하기로 맡았어. 여기에 적거나 누르려면 screen_start를 다시 부를 것.');
         const t0 = now(); doing = { do: step.do, step: said.length + 1, app: String(task.app).toLowerCase() };
         task.doing = `${/^[^#]/.test(String(step.target ?? '')) ? `"${String(step.target).slice(0, 20)}" ` : ''}${DOING[step.do]}`; frame();
         const r = await how[step.do](step);

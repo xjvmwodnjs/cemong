@@ -47,7 +47,8 @@ app/main/            Electron 메인 프로세스 (Node)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
              task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
-             direct.js(카드 없이 바로 해도 되는가) command.js(뜻이 하나인 화면 말은 AI 없이)
+             tables.js(표를 줄과 칸으로) pick.js(부른 이름이 화면의 무엇인가) fill.js(엑셀 여러 칸 채우기) words.js(한도와 말)
+             direct.js(카드 없이 바로 해도 되는가) asks.js(그 창에 해 달라는 말인가) command.js(뜻이 하나인 화면 말은 AI 없이)
   powershell.js PowerShell을 부르는 단 하나의 자리(실행 정책, 막힌 까닭)
   overlay.js 화면에 고리와 안내 글 띄우기
 app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md

@@ -77,7 +77,7 @@ const refuseOpen = (app) => (/^explorer$/i.test(app) ? '탐색기에서 파일�
 const refuseChoose = (item, option) => (/작업|동작|실행|처리|일괄|action|command|bulk/.test(`${words(item.name)} ${words(item.code)}`) && final(option) ? `"${plain(option).slice(0, 30)}"은(는) 고르는 순간 실행될 수 있어서 직접 골라 줘.` : '');
 function refuseWrite(item, text = '') {
   if (item.password || /비밀번호|패스워드|암호|인증 ?번호|주민|카드 ?번호|password|passwd|\botp\b|\bpin\b/i.test(`${plain(item.name)} ${words(item.code)} ${plain(item.help)}`)) return '비밀번호나 인증번호 칸은 직접 적어 줘.';
-  if (!FIELDS.has(item.type)) return '글을 적는 칸이 아니야.';
+  if (!FIELDS.has(item.type) && !(item.type === 'DataItem' && item.writable)) return '글을 적는 칸이 아니야.'; // 엑셀처럼 적을 수 있는 표의 칸은 된다
   if (item.aside) return '브라우저가 따로 띄운 창에는 적지 않아. 직접 해 줘.';
   if (OUTWARD.test(text)) return '바깥으로 연결하는 수식은 직접 적어 줘.';
   return '';

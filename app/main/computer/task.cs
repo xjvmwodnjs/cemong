@@ -42,16 +42,21 @@ public static class CemongTask {
   public class Item {
     public int id; public string name; public string type; public string value; public string state; public string code; public string help;
     public bool enabled; public bool password; public bool writable; public bool focus; public bool aside; public double[] rect;
+    public int grid; public int row = -1; public int col = -1; public bool cell; public bool bar; // 몇 번째 표의 어느 칸인가, 도구 모음의 단추인가
   }
+  public class Cell { public int grid; public int row; public int col; public string text; public double[] rect; }
+  public class Grid { public string name; public int rows; }
   public class Screen {
-    public string title; public string site; public string[] windows; public List<Item> items = new List<Item>(); public List<string> text = new List<string>(); public bool more; public double[] rect;
+    public string title; public string site; public string[] windows; public List<Item> items = new List<Item>(); public List<string> text = new List<string>(); public List<double[]> spots = new List<double[]>(); public bool more; public double[] rect;
+    public List<Grid> grids = new List<Grid>(); public List<Cell> cells = new List<Cell>(); // 표와, 표 안의 글
   }
 
-  const int MaxItems = 160, MaxText = 4000, MaxNodes = 8000;
+  const int MaxItems = 160, MaxBars = 160, MaxCells = 900, MaxText = 4000, MaxNodes = 8000;
   static readonly HashSet<string> Controls = new HashSet<string> { "Button", "SplitButton", "Edit", "ComboBox", "MenuItem", "TabItem", "CheckBox", "Hyperlink", "ListItem", "TreeItem", "RadioButton", "DataItem", "Slider", "Spinner" };
   // UI Automation이 정한 번호들
   const int RuntimeId = 30000, Rect_ = 30001, ControlType = 30003, Name = 30005, HasFocus = 30008, IsEnabled = 30010, AutomationId = 30011, HelpText = 30013, IsPassword = 30019, WindowHandle = 30020, IsOffscreen = 30022,
-    CanInvoke = 30031, ValueText = 30045, ValueReadOnly = 30046, ExpandState = 30070, Selected = 30079, ToggleState = 30086, DefaultAction = 30100, AriaRole = 30101, AriaProperties = 30102;
+    CanInvoke = 30031, ValueText = 30045, ValueReadOnly = 30046, ExpandState = 30070, Selected = 30079, ToggleState = 30086, DefaultAction = 30100, AriaRole = 30101, AriaProperties = 30102,
+    IsCell = 30029, IsGrid = 30030, GridRows = 30062, CellRow = 30064, CellColumn = 30065;
   const int InvokeP = 10000, ValueP = 10002, ScrollP = 10004, ExpandP = 10005, SelectP = 10010, TextP = 10014, ToggleP = 10015, LegacyP = 10018;
   static readonly string[] Types = { "Button", "Calendar", "CheckBox", "ComboBox", "Edit", "Hyperlink", "Image", "ListItem", "List", "Menu", "MenuBar", "MenuItem", "ProgressBar", "RadioButton", "ScrollBar", "Slider", "Spinner", "StatusBar", "Tab", "TabItem",
     "Text", "ToolBar", "ToolTip", "Tree", "TreeItem", "Custom", "Group", "Thumb", "DataGrid", "DataItem", "Document", "SplitButton", "Window", "Pane", "Header", "HeaderItem", "Table", "TitleBar", "Separator" };
@@ -112,7 +117,7 @@ public static class CemongTask {
 
   static ICache Wanted(int scope) {
     var c = ui.CreateCacheRequest(); c.SetTreeScope(scope); c.SetTreeFilter(ui.ControlViewCondition());
-    foreach (var p in new[] { RuntimeId, Rect_, ControlType, Name, HasFocus, IsEnabled, AutomationId, HelpText, IsPassword, IsOffscreen, WindowHandle, CanInvoke, ValueText, ValueReadOnly, ExpandState, Selected, ToggleState, DefaultAction }) c.AddProperty(p);
+    foreach (var p in new[] { RuntimeId, Rect_, ControlType, Name, HasFocus, IsEnabled, AutomationId, HelpText, IsPassword, IsOffscreen, WindowHandle, CanInvoke, ValueText, ValueReadOnly, ExpandState, Selected, ToggleState, DefaultAction, IsCell, IsGrid, GridRows, CellRow, CellColumn }) c.AddProperty(p);
     return c;
   }
   static string Clip(string s, int max) { s = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim(); return s.Length > max ? s.Substring(0, max) + "…" : s; }
@@ -128,7 +133,7 @@ public static class CemongTask {
     var item = new Item { name = Str(e, Name, 160), type = TypeName(Cached(e, ControlType)), enabled = !false.Equals(Cached(e, IsEnabled)), password = Yes(e, IsPassword), focus = Yes(e, HasFocus),
       code = Str(e, AutomationId, 80), help = Str(e, HelpText, 120), rect = Box(e) };
     item.writable = false.Equals(Cached(e, ValueReadOnly)) && item.enabled;
-    if (!item.password && (item.type == "Edit" || item.type == "ComboBox" || item.type == "Document" || item.type == "Spinner")) item.value = Str(e, ValueText, 200);
+    if (!item.password && (item.type == "Edit" || item.type == "ComboBox" || item.type == "Document" || item.type == "Spinner" || item.type == "DataItem")) item.value = Str(e, ValueText, 200);
     var toggle = Cached(e, ToggleState);
     if (toggle is int) item.state = (int)toggle == 1 ? "on" : "off";
     else if (Yes(e, Selected)) item.state = "selected";
@@ -148,7 +153,7 @@ public static class CemongTask {
       try { root = ui.ElementFromHandleBuildCache(h, tree); } catch (COMException) { if (h == main) throw; continue; } // 읽는 사이에 닫힌 대화상자
       if (h == main && browser) { page = root = Page(root, screen.title); if (root == null) continue; screen.site = Cached(root, ValueText) as string ?? ""; }
       away = browser && h != main;
-      Walk(root, screen, "", "", false, ref nodes, ref chars);
+      bars = cells = 0; Walk(root, screen, "", "", false, new At { row = -1, col = -1 }, ref nodes, ref chars);
     }
     screen.windows = titles.ToArray();
     Rect r; if (GetWindowRect(main, out r)) screen.rect = new double[] { r.Left, r.Top, r.Right, r.Bottom };
@@ -173,20 +178,32 @@ public static class CemongTask {
     }
     return best;
   }
-  static void Walk(IElement e, Screen s, string above, string parent, bool open, ref int nodes, ref int chars) {
+  struct At { public int grid, row, col; public bool bar; } // 지금 어느 표의 어느 칸 안인가, 도구 모음 안인가
+  static int bars, cells;
+  static readonly HashSet<string> Frame = new HashSet<string> { "닫기", "최소화", "최대화", "이전 크기로 복원", "Close", "Minimize", "Maximize", "Restore Down" };
+  static int Int(IElement e, int p, int none) { var v = Cached(e, p); return v is int ? (int)v : none; }
+  static void Walk(IElement e, Screen s, string above, string parent, bool open, At at, ref int nodes, ref int chars) {
     if ((nodes += 1) > MaxNodes) { s.more = true; return; }
     var own = Cached(e, WindowHandle); if (parent != "" && own is int && done.Contains((int)own)) return; // 대화상자는 주인 창 안에도 들어 있다. 이미 읽었다
     var type = TypeName(Cached(e, ControlType)); var name = Str(e, Name, 160); var shown = open || !Yes(e, IsOffscreen);
     if (type == "TitleBar" || type == "ScrollBar" || (type == "Button" && parent == "ComboBox")) return; // 창 닫기, 스크롤 화살표, 펼침 화살표
+    if (type == "ToolBar") at.bar = true;
+    // 오피스 위쪽 띠에는 로그인한 사람의 이름과, 창을 닫는 단추도 있다. 읽지도 누르지도 않는다.
+    if (Str(e, AutomationId, 80).StartsWith("MeControl") || (at.bar && type == "Button" && Frame.Contains(name) && Str(e, AutomationId, 80) == "")) return;
+    if (shown && (type == "Table" || type == "DataGrid" || Yes(e, IsGrid))) { s.grids.Add(new Grid { name = name, rows = Int(e, GridRows, 0) }); at.grid = s.grids.Count; at.row = at.col = -1; at.bar = false; }
+    var isCell = at.grid > 0 && Yes(e, IsCell); if (isCell) { at.row = Int(e, CellRow, -1); at.col = Int(e, CellColumn, -1); }
     if (shown && Box(e) != null) {
       var press = !Controls.Contains(type) && (Yes(e, CanInvoke) || Clickable(e, type));
       if (press && name == "") name = Label(e);
       var control = Controls.Contains(type) || (type == "Document" && false.Equals(Cached(e, ValueReadOnly))) || (press && name != "");
       if (control) {
-        if (s.items.Count < MaxItems) { var item = Describe(e); item.id = Number(e); item.name = name; item.aside = away; if (away) asides.Add(item.id); live[item.id] = e; s.items.Add(item); } else s.more = true;
+        // 표의 칸과 도구 모음의 단추가 많아도 다른 단추와 칸이 밀려나지 않게 따로 센다
+        if (at.grid > 0 ? (cells += 1) <= MaxCells : at.bar ? (bars += 1) <= MaxBars : s.items.Count - Math.Min(bars, MaxBars) - Math.Min(cells, MaxCells) < MaxItems) { var item = Describe(e); item.grid = at.grid; item.row = at.row; item.col = at.col; item.cell = isCell || (at.grid > 0 && type == "DataItem"); item.bar = at.bar; item.id = Number(e); item.name = name; item.aside = away; if (away) asides.Add(item.id); live[item.id] = e; s.items.Add(item); } else s.more = true;
+      } else if (at.grid > 0 && name != "" && (type == "Text" || type == "Header" || type == "HeaderItem" || isCell)) {
+        if (name != above && (cells += 1) <= MaxCells) s.cells.Add(new Cell { grid = at.grid, row = at.row, col = at.col, text = name, rect = Box(e) });
       } else if (type == "Text" && name != "" && name != above) {
         if (spots.Count < 1500) spots.Add(new KeyValuePair<double[], string>(Box(e), name));
-        if (chars < MaxText) { s.text.Add(name); chars += name.Length; } else s.more = true;
+        if (chars < MaxText) { s.text.Add(name); s.spots.Add(Box(e)); chars += name.Length; } else s.more = true;
       }
     }
     if (Yes(e, IsPassword)) return; // 암호칸 안쪽은 보지 않는다
@@ -194,7 +211,7 @@ public static class CemongTask {
     // 펼친 메뉴에서 지금 짚고 있는 항목을 "안 보임"이라고 알려 주는 프로그램이 있다. 형제가 보이면 함께 보이는 것이다.
     var menu = false;
     if (type == "MenuItem" || type == "Menu") for (int n = 0, all = children.Length(); n < all && !menu; n += 1) { var x = children.GetElement(n); menu = 50011.Equals(Cached(x, ControlType)) && !Yes(x, IsOffscreen); }
-    for (int n = 0, all = children.Length(); n < all; n += 1) Walk(children.GetElement(n), s, name, type, menu && 50011.Equals(Cached(children.GetElement(n), ControlType)), ref nodes, ref chars);
+    for (int n = 0, all = children.Length(); n < all; n += 1) Walk(children.GetElement(n), s, name, type, menu && 50011.Equals(Cached(children.GetElement(n), ControlType)), at, ref nodes, ref chars);
   }
   // 이름은 없고 글만 품은 것의 이름. 글이 길면 단추가 아니라 넓은 자리다.
   static string Label(IElement e) {
