@@ -89,6 +89,7 @@ function registerIpc(d) {
   on('quick:clipboard', async (_p, e) => {
     const win = windows.get('quick');
     if (!win?.isVisible() || e.sender !== win.webContents) return { ok: false, error: '빠른 창에서 붙여넣기 버튼을 눌러줘.' };
+    if (cozy.clipboardLocked()) return { ok: false, error: '회사 설정이 복사한 글 읽기를 잠가 뒀어. 입력칸에 직접 붙여넣어 줘.' };
     const text = await clipboard.readText(); // 이 Electron 판부터는 나중에 답한다
     return { ok: true, text: text.slice(0, 20000), truncated: text.length > 20000 };
   });

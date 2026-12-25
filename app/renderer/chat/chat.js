@@ -373,7 +373,6 @@
     // 한꺼번에 여러 번 바뀌어도 한 번만, 바뀐 것만 다시 읽는다.
     const changed = new Set();
     api.on('data:changed', (p) => {
-      if (p && p.kind === 'learned') suggestCtrl.refresh();
       if (changed.add((p && p.kind) || 'all').size === 1) setTimeout(() => { tabsCtrl.refresh(changed); todayCtrl.refresh(); changed.clear(); }, 40);
     });
     api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });

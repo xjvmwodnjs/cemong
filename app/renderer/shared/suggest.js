@@ -44,16 +44,18 @@
   // opts: { api, ui, input, slot(목록이 놓일 자리), examples(), off(글)이면 안 띄움, onTake(), onChange() }
   function createSuggest(opts) {
     const { api, ui, input, slot } = opts;
-    let given = null; let shown = []; let at = -1; let composing = false; let owed = null; let tookAt = 0; let dropped = '';
+    let given = null; let shown = []; let at = -1; let composing = false; let owed = null; let tookAt = 0; let dropped = ''; let held = false; let asking = 0;
     const id = 'suggest-' + (input.id || 'input');
     slot.id = id; slot.setAttribute('role', 'listbox'); slot.setAttribute('aria-label', '이어 쓰기 추천'); slot.classList.add('suggest', 'hidden');
     input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-controls', id); input.setAttribute('aria-expanded', 'false');
 
     async function refresh() {
       if (!api || !api.chat || !api.chat.suggest) return;
-      const res = await Promise.resolve(api.chat.suggest()).catch(() => null);
-      if (res && res.ok) given = res;
+      const mine = ++asking; const res = await Promise.resolve(api.chat.suggest()).catch(() => null);
+      if (res && res.ok && mine === asking) given = res;
     }
+    // 습관 알아채기를 끄거나 자료를 다 지우면, 들고 있던 말도 그 자리에서 버리고 다시 묻는다.
+    function forget() { asking += 1; given = null; close(); void refresh(); }
     function close() {
       if (!shown.length) return;
       shown = []; at = -1; ui.clear(slot); slot.classList.add('hidden');
@@ -100,12 +102,14 @@
         if (composing || e.isComposing) { owed = item; setTimeout(() => { if (owed === item) take(item); }, 80); } else take(item); // 글자를 만드는 중이면 끝난 뒤에 넣는다
         return;
       }
+      if (e.key === 'Enter') { if (e.repeat && held) { mine(); return; } held = false; } // 추천을 고른 Enter를 누르고 있어도 보내지지 않게
       if (!shown.length || e.isComposing || composing || e.keyCode === 229) return;
       if (e.key === 'ArrowDown') { mine(); mark((at + 1) % shown.length); }
       else if (e.key === 'ArrowUp') { mine(); mark(at <= 0 ? shown.length - 1 : at - 1); }
-      else if (e.key === 'Enter' && !e.shiftKey && at >= 0) { mine(); take(shown[at]); }
+      else if (e.key === 'Enter' && !e.shiftKey && at >= 0) { mine(); held = true; take(shown[at]); }
       else if (e.key === 'Escape') { mine(); dropped = input.value; close(); }
     }, true);
+    if (api && api.on) { api.on('settings:changed', forget); api.on('data:changed', (p) => { const kind = (p && p.kind) || 'all'; if (kind === 'all') forget(); else if (kind === 'learned') void refresh(); }); }
     refresh();
     return { refresh: refresh, close: close, look: look, isOpen: () => shown.length > 0 };
   }

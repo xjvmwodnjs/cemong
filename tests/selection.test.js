@@ -18,8 +18,8 @@ function make({ window = { title: '제목 없음 - 메모장', app: 'notepad' },
 
 test('고른 글이라고 말할 때만 알아듣는다', () => {
   const { selection } = make();
-  for (const t of ['고른 글 영어로 바꿔 줘', '고른 문장을 짧게 줄여 줘', '드래그한 부분 요약해 줘', '선택한 내용으로 답장 써 줘', '블록 씌운 거 할 일로 넣어 줘']) assert.equal(selection.wants(t), true, t);
-  for (const t of ['고른 글', '메뉴 골라 줘', '글 영어로 바꿔 줘', '선택지를 정리해 줘', '고른 이유를 써 줘', '어제 고른 글 찾아 줘']) assert.equal(selection.wants(t), false, t);
+  for (const t of ['고른 글 영어로 바꿔 줘', '고른 문장을 짧게 줄여 줘', '드래그한 부분 요약해 줘', '선택한 내용으로 답장 써 줘', '블록 씌운 거 할 일로 넣어 줘', '고른 글 반말 쓰지 말고 고쳐 줘', '고른 글 왜 이렇게 어색해?', '고른 문장 어떻게 번역하면 좋아?']) assert.equal(selection.wants(t), true, t);
+  for (const t of ['고른 글', '메뉴 골라 줘', '글 영어로 바꿔 줘', '선택지를 정리해 줘', '고른 이유를 써 줘', '어제 고른 글 찾아 줘', '고른 글을 읽지 마', '고른 글은 절대 보내지 말아 줘', '고른 글 기능이 뭐야?', '고른 글 왜 못 읽어?', '고른 글 어떻게 써?']) assert.equal(selection.wants(t), false, t);
   assert.equal(make({ locked: true }).selection.wants('고른 글 영어로 바꿔 줘'), false);
 });
 

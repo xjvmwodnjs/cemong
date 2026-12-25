@@ -277,7 +277,7 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
   const handlers = new Map();
   const sender = {};
   const win = { webContents: sender, isVisible: () => true };
-  let reads = 0;
+  let reads = 0; let locked = true;
   const posted = [];
   registerIpc({
     ipcMain: { handle: (c, fn) => handlers.set(c, fn) },
@@ -285,7 +285,7 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
     windows: { pet: () => ({ webContents: 'pet' }), get: () => win, resizeQuick: (h) => h === 520 },
     actions: { quickOpen: (source) => posted.push(source) },
     agent: { launch: (p) => { posted.push(p); return { ok: true, done: Promise.resolve() }; } },
-    focus: { start: () => ({ ok: true }) }
+    focus: { start: () => ({ ok: true }) }, cozy: { clipboardLocked: () => locked }
   });
   const call = (c, p, from = sender) => handlers.get(c)({ sender: from, senderFrame: { url: 'file:///quick/index.html' } }, p);
   const blocked = await handlers.get('quick:clipboard')({ sender, senderFrame: { url: 'https://example.internal/' } });
@@ -293,6 +293,7 @@ test('IPC는 file://와 입력을 검사하고 빠른 창의 명시적 요청에
   assert.equal((await call('quick:clipboard', null, {})).ok, false);
   await call('quick:open', null, 'pet');
   assert.deepEqual(posted, ['pet']);
+  assert.match((await call('quick:clipboard')).error, /잠가/, '회사가 잠갔으면 단추로도 읽지 않는다'); locked = false;
   assert.equal(reads, 0);
   const pasted = await call('quick:clipboard');
   assert.equal(pasted.text.length, 20000);

@@ -31,6 +31,7 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
     breath = setTimeout(() => { breath = null; say({ event: 'breathed', text: line('breathed'), ttlMs: 6000 }); }, 60500); breath.unref?.();
     return true;
   }
+  const clipboardLocked = () => isLocked('capabilities.clipboard') && !getConfig().capabilities.clipboard; // 회사가 복사한 글 읽기를 잠갔는가
   function stopBreath() { clearTimeout(breath); breath = null; bus.emit('breathe_end'); }
 
   // 먼저 건네는 말 하나. 말해도 되는 때인지는 스케줄러가 이미 봤다. 다른 말이 떠 있으면 다음에 한다.
@@ -59,6 +60,6 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
     return false;
   }
 
-  return { kits, nudge, press, wardrobe, habits, zones, selection, heard(text) { card = null; habits.heard(text); }, card: () => card && restore(card), quickOpened: () => selection.warm(), settingsChanged(before, next) { if (before.proactive.habits && !next.proactive.habits) habits.forget(); }, wipe() { undo.clear(); }, close: () => clearTimeout(breath) };
+  return { kits, nudge, press, wardrobe, habits, zones, selection, heard(text) { card = null; habits.heard(text); }, card: () => card && restore(card), quickOpened: () => selection.warm(), settingsChanged(before, next) { if (before.proactive.habits && !next.proactive.habits) habits.forget(); }, clipboardLocked, wipe() { undo.clear(); card = null; }, close: () => clearTimeout(breath) };
 }
 module.exports = { createCozy };

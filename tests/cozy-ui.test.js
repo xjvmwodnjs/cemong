@@ -45,6 +45,16 @@ test('이어 쓰기: Enter는 친 글을 그대로 보내고, 고른 것은 입�
   const s = setup(); await new Promise((r) => setTimeout(r, 5));
   s.type('오늘'); assert.deepEqual(s.list(), ['오늘 할 일 보여줘', '오늘 할 일 정리해 줘']); assert.equal(s.key('Enter'), false, '고르지 않았으면 가로채지 않는다'); assert.equal(s.input.value, '오늘');
   assert.equal(s.key('ArrowDown'), true); assert.equal(s.key('ArrowDown'), true); assert.equal(s.input.getAttribute('aria-activedescendant'), s.slot.children[1].id); assert.equal(s.key('Enter'), true); assert.equal(s.input.value, '오늘 할 일 정리해 줘'); assert.deepEqual(s.took, ['오늘 할 일 정리해 줘']); assert.equal(s.ctrl.isOpen(), false);
+  assert.equal(s.key('Enter', { repeat: true }), true, '고른 Enter를 누르고 있어도 보내지 않는다'); assert.equal(s.key('Enter'), false, '새로 누른 Enter는 보낸다'); assert.equal(s.key('Enter', { repeat: true }), false);
+});
+
+test('이어 쓰기: 설정이 바뀌거나 자료를 다 지우면 들고 있던 말을 바로 버리고, 늦게 온 옛 답도 쓰지 않는다', async () => {
+  const on = {}; const waits = []; const answer = (often) => ({ ok: true, jobs: [], often, places: [] });
+  const s = setup({ examples: () => [], api: { on: (name, fn) => { on[name] = fn; }, chat: { suggest: () => new Promise((r) => waits.push(r)) } } });
+  waits[0](answer(['비밀스러운 부탁 하나'])); await new Promise((r) => setTimeout(r, 1)); s.type('비밀스'); assert.equal(s.ctrl.isOpen(), true);
+  void s.ctrl.refresh(); on['data:changed']({ kind: 'all' }); assert.equal(s.ctrl.isOpen(), false); s.ctrl.look(); assert.equal(s.ctrl.isOpen(), false);
+  waits[2](answer([])); waits[1](answer(['비밀스러운 부탁 하나'])); await new Promise((r) => setTimeout(r, 1)); s.type('비밀스러'); assert.equal(s.ctrl.isOpen(), false);
+  on['settings:changed']({}); assert.equal(waits.length, 4);
 });
 
 test('이어 쓰기: Tab은 목록이 있을 때만 받고, Esc로 닫으면 그 글에는 다시 안 띄우고, 글자를 만드는 중이면 끝난 뒤에 넣는다', async () => {

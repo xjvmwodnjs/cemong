@@ -37,6 +37,7 @@ test('시차: 서머타임과 날짜 넘김을 맞게 셈하고, 두 쪽 근무 
   assert.match((await winter.tell('미국 서부 지금 몇 시야?')).content, /12\/27\(일\) 오후 5:00.*17시간 늦/s); assert.match((await summer.tell('미국 서부 지금 몇 시야?')).content, /오후 6:00.*16시간 늦/s);
   const xmas = makeCozy({ at: new Date(2026, 11, 25, 22, 0) }); assert.match((await xmas.tell('미국 서부 지금 몇 시야?')).content, /오전 9시는 우리 시각으로 12\/29\(화\) 오전 2:00/, '성탄절은 그쪽도 쉰다'); assert.match((await xmas.tell('일본 지금 몇 시야?')).content, /12\/28\(월\) 오전 9:00/);
   assert.match((await winter.tell('인도 내일 오후 3시면 우리 몇 시야?')).content, /12\/29\(화\) 오후 6:30/);
+  const back = makeCozy({ at: new Date('2026-11-01T04:30:00Z') }); assert.match((await back.tell('뉴욕 3시간 뒤면 한국 몇 시야?')).content, /오전 2:30 → 우리 \*\*11\/1\(일\) 오후 4:30/, '한 시간이 되풀이되는 밤에도 흐른 시간으로 센다');
   const meet = await winter.tell('인도랑 회의하기 좋은 시간'); assert.match(meet.content, /둘 다 근무 시간/); assert.match(meet.chips[0].copy, /^Would .*work for you\?$/); assert.match((await winter.tell('미국 동부랑 회의하기 좋은 시간')).content, /넓혀 봤어/);
 });
 

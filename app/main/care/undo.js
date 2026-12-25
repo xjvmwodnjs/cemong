@@ -8,12 +8,15 @@ const KEEP = 20;
 const LAST_MS = 30 * 60000;
 const short = (t) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > 24 ? `${s.slice(0, 24).replace(/[\uD800-\uDBFF]$/, '')}...` : s; };
 const FIELDS = ['title', 'note', 'due', 'customer', 'status'];
+const PARTS = { todo: FIELDS, memory: ['text', 'title'] };
 
 // riskOf(도구 이름): 되돌릴 수 없는 바깥 일(사내 시스템에 쓰기 등)을 했는지 알아보는 데 쓴다.
 function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now }) {
   let store = null;
   let open = null;  // 지금 담는 묶음
   let stack = [];
+  let era = 0;      // 전부 지운 뒤에는 그 전에 열린 묶음도 버린다
+  const clear = () => { stack = []; era += 1; };
   const fresh = () => { const from = now() - LAST_MS; stack = stack.filter((g) => g.at >= from).slice(-KEEP); return stack; };
   const put = (step) => { if (open) open.steps.push(step); };
 
@@ -22,9 +25,9 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
     store = given;
     return {
       ...given,
-      settle: () => given.settle(), wipe() { stack = []; given.wipe(); },
+      settle: () => given.settle(), wipe() { clear(); given.wipe(); },
       todos: { ...given.todos,
-        add(p) { const t = given.todos.add(p); put({ kind: 'todo', verb: 'add', id: t.id, title: t.title }); return t; },
+        add(p) { const t = given.todos.add(p); put({ kind: 'todo', verb: 'add', id: t.id, title: t.title, after: { ...t } }); return t; },
         update(id, patch) {
           const before = open && given.todos.get(id); const after = given.todos.update(id, patch);
           if (before && after) { const at = FIELDS.filter((f) => before[f] !== after[f]); if (at.length) put({ kind: 'todo', verb: at.includes('status') ? after.status : 'edit', id, title: before.title, before, after: { ...after }, at }); }
@@ -34,7 +37,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
       },
       feeds: { ...given.feeds, remove(id) { const row = open && given.feeds.get(id); const ok = given.feeds.remove(id); if (ok && row) put({ kind: 'feed', verb: 'remove', id, title: row.title, before: row }); return ok; } },
       memories: { ...given.memories,
-        add(p) { const m = given.memories.add(p); put({ kind: 'memory', verb: 'add', id: m.id, title: m.title || m.text, quiet: m.kind === 'work' }); return m; },
+        add(p) { const m = given.memories.add(p); put({ kind: 'memory', verb: 'add', id: m.id, title: m.title || m.text, after: { ...m }, quiet: m.kind === 'work' }); return m; },
         update(id, patch) {
           const before = open && given.memories.get(id); const after = given.memories.update(id, patch);
           if (before && after && (before.text !== after.text || before.title !== after.title)) put({ kind: 'memory', verb: 'edit', id, title: before.title || before.text, before, after: { ...after } });
@@ -46,9 +49,9 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
 
   // 묶음 하나를 연다. 대화는 길어서, 그사이 화면의 단추로 한 일(during)은 따로 담고 원래 묶음으로 돌아온다.
   function begin() {
-    const group = { id: randomUUID(), at: now(), steps: [], beyond: '' };
+    const group = { id: randomUUID(), at: now(), steps: [], beyond: '' }; const born = era;
     open = group;
-    return () => { if (open === group) open = null; group.at = now(); if (group.steps.some((s) => !s.quiet) || group.beyond) { stack.push(group); fresh(); return group.id; } return ''; };
+    return () => { if (open === group) open = null; group.at = now(); if (born !== era) return ''; if (group.steps.some((s) => !s.quiet) || group.beyond) { stack.push(group); fresh(); return group.id; } return ''; };
   }
   function during(fn) {
     const outer = open; const end = begin(); let id = '';
@@ -66,6 +69,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
   function back(step) {
     const box = { todo: store.todos, feed: store.feeds, memory: store.memories }[step.kind]; const noun = { todo: '할 일', feed: '자료', memory: '기억' }[step.kind];
     const name = `${noun} "${short(step.title)}"`; const row = box.get(step.id);
+    if (step.verb === 'add' && row && PARTS[step.kind].some((f) => (row[f] ?? '') !== (step.after[f] ?? ''))) return { skipped: `${name}${josa(step.title, '은', '는')} 그 뒤에 고쳐서 그대로 뒀어` };
     if (step.verb === 'add') return row && box.remove(step.id) ? { did: `${name}${josa(step.title, '을', '를')} 뺐어` } : { skipped: `${name}${josa(step.title, '은', '는')} 이미 없어` };
     if (step.verb === 'remove') return row ? { skipped: `${name}${josa(step.title, '은', '는')} 이미 있어` } : (box.restore(step.before), { did: `${name}${josa(step.title, '을', '를')} 다시 넣었어` });
     if (!row) return { skipped: `${name}${josa(step.title, '은', '는')} 그 뒤에 지워졌어` };
@@ -92,12 +96,12 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
   // 대화로 되돌리기
   const WHAT = '(?:방금|아까|좀\\s*전에?|마지막에?)\\s*(?:한|지운|넣은|추가한|바꾼|고친|끝낸|적은)?\\s*(?:거|것|건|일|할\\s*일|자료|기억)?(?:을|를)?';
   const HOW = '(?:되돌려|되살려|살려|취소해|취소|원래대로(?:\\s*(?:해|돌려))?|무르기|없던\\s*일로(?:\\s*해)?)(?:\\s*(?:줘|주세요|줄래|놔))?';
-  const clear = new RegExp(`^(?:${WHAT}\\s*${HOW}|(?:다시\\s*)?(?:되돌려|되살려|원래대로\\s*(?:해|돌려))\\s*(?:줘|주세요|줄래)|실행\\s*취소|되돌리기|undo)$`, 'i');
+  const plainly = new RegExp(`^(?:${WHAT}\\s*${HOW}|(?:다시\\s*)?(?:되돌려|되살려|원래대로\\s*(?:해|돌려))\\s*(?:줘|주세요|줄래)|실행\\s*취소|되돌리기|undo)$`, 'i');
   const vague = /^(?:취소|취소해\s*(?:줘|주세요)|무르기)$/;
   const before = /^그\s*전에\s*한\s*(?:거|것)\s*되돌려\s*(?:줘|주세요)$/;
   function match(clean) {
     if (before.test(clean)) return { kind: 'undo', past: true };
-    if (clear.test(clean)) return { kind: 'undo' };
+    if (plainly.test(clean)) return { kind: 'undo' };
     return vague.test(clean) && fresh().at(-1)?.steps.length ? { kind: 'undo' } : null; // 무엇을 취소하라는지 모르면 AI가 되묻는다
   }
   function answer(intent, { say, polite }) {
@@ -116,7 +120,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
     return { ok: false, content: formal(r.error) };
   }
 
-  return { watch, watchScreen, begin, during, touched, saw, run, clear() { stack = []; }, kinds: ['undo'], match, answer };
+  return { watch, watchScreen, begin, during, touched, saw, run, clear, kinds: ['undo'], match, answer };
 }
 
 module.exports = { createUndo };

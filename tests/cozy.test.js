@@ -36,6 +36,12 @@ test('되돌리기: 먹인 자료와 기억도 되살리고, 전부 지우기는
   const { undo: back } = undo.during(() => store.feeds.remove(f.id)); assert.equal(undo.run(back).ok, true); assert.deepEqual(store.feeds.get(f.id), row);
   assert.equal(store.feeds.list({ query: '보정값', limit: 5 }).length, 1);
   const { undo: gone } = undo.during(() => store.feeds.remove(f.id)); store.wipe(); assert.equal(undo.run(gone).ok, false); assert.equal(store.feeds.get(f.id), undefined);
+  // 말이 끝나기 전에 전부 지워도, 그 말이 지운 것이 되살아나지 않는다
+  const secret = store.todos.add({ title: '남기지 않을 일' }); const settle = undo.begin(); store.todos.remove(secret.id); store.wipe(); assert.equal(settle(), ''); assert.equal(undo.run().code, 'none'); assert.equal(store.todos.get(secret.id), undefined);
+  // 넣은 뒤에 고친 것은 통째로 지우지 않는다
+  const added = undo.during(() => store.todos.add({ title: '처음 적은 일' })); store.todos.update(added.result.id, { note: '나중에 적은 메모' });
+  const kept = undo.run(added.undo); assert.equal(kept.ok, false); assert.match(kept.error, /그대로 뒀어/); assert.equal(store.todos.get(added.result.id).note, '나중에 적은 메모');
+  const plain = undo.during(() => store.memories.add({ text: '그대로인 기억', kind: 'fact' })); assert.equal(undo.run(plain.undo).ok, true); assert.equal(store.memories.get(plain.result.id), undefined);
 });
 
 test('되돌리기: 다른 시스템에 보낸 일과 창에서 한 일은 되돌렸다고 하지 않는다', async () => {
@@ -120,6 +126,7 @@ test('습관: 그만 물어보라면 그만두고, 끄면 적어 둔 것을 지�
 test('마음 엽서: 종류와 받는 사람을 알아듣고, 다음 말을 하면 잊는다. 정해진 그림 말고는 꺼내지 않는다', async () => {
   const { cozy, tell, store } = makeCozy();
   assert.deepEqual((await tell('고객A 담당자에게 고마워 엽서 만들어 줘')).card, { kind: 'thanks', to: '고객A 담당자' }); assert.deepEqual(cozy.card(), { kind: 'thanks', to: '고객A 담당자' });
+  cozy.wipe(); assert.equal(cozy.card(), null, '전부 지우면 엽서도 잊는다'); await tell('생일 엽서 만들어 줘'); assert.equal(cozy.card().kind, 'birthday');
   cozy.heard(''); assert.equal(cozy.card(), null); assert.equal((await tell('엽서 만들어 줘')).chips.length, 7); assert.equal(await tell('보고서 카드 만들어 줘'), null);
   assert.equal(store.chat.list({ session: 'main', limit: 20 }).some((m) => m.extra.card), false);
   const art = postcard.art({ character: 'cat', pose: 'heart', props: ['heart'] }); assert.match(art.item.friend, /^data:image\/webp;base64,/);

@@ -111,7 +111,7 @@
       clearTimeout(slow); showNotice('');
       if (res && res.ok) showPreview(action, res, true);
       else if (res && res.code === 'refused') showNotice(res.error, true); // 비밀번호 관리 프로그램 같은 창이다. 복사한 글로도 넘어가지 않는다
-      else await openClipboardPreview(action, '고른 글이 없어. 다른 창에서 글을 마우스로 끌거나 복사한 다음 눌러 줘.');
+      else await openClipboardPreview(action, res && res.code === 'locked' ? '회사 설정이 다른 창의 글 읽기를 잠가 뒀어. 글을 복사한 다음 눌러 줘.' : '고른 글이 없어. 다른 창에서 글을 마우스로 끌거나 복사한 다음 눌러 줘.');
     }
 
     // quick.clipboard()로 복사한 글을 읽어 미리보기를 띄운다.

@@ -170,7 +170,9 @@ function createZones({ store, home = 'Asia/Seoul', site = () => require('../../s
     }
     if (kind === 'zoneTo') {
       const [src, dst] = intent.from === 'there' ? [zone, home] : [home, zone];
-      const local = parseAt(intent.when, wall(now, src)); const at = local && instantOf(local, src);
+      // "3시간 뒤"는 시계의 칸이 아니라 흐른 시간이다. 서머타임이 바뀌는 밤에는 둘이 다르다.
+      const later = intent.when.trim().match(/^(\d{1,4})\s*(분|시간)\s*뒤에?$/); const local = later ? null : parseAt(intent.when, wall(now, src));
+      const at = later ? (Number(later[1]) ? new Date(+now + Number(later[1]) * (later[2] === '시간' ? 3600000 : 60000)) : null) : local && instantOf(local, src);
       if (!at) return { ok: false, content: say('그 시각은 없거나 내가 못 알아들었어. "내일 오전 9시"처럼 말해 줘.', '그 시각은 없거나 제가 못 알아들었어요. "내일 오전 9시"처럼 말씀해 주세요.') };
       const [a, b] = intent.from === 'there' ? [place, '우리'] : ['우리', place];
       const late = wall(at, dst).getHours(); const note = dst === home || (late >= 8 && late < 19 && isAwake(wall(at, dst), dst)) ? '' : say(` 그쪽은 ${isAwake(wall(at, dst), dst) ? '근무 시간이' : '근무일이'} 아니야.`, ` 그쪽은 ${isAwake(wall(at, dst), dst) ? '근무 시간이' : '근무일이'} 아니에요.`);
