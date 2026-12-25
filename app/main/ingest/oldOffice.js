@@ -42,11 +42,12 @@ const packed = (v) => { const n = v & 2 ? v >> 2 : (() => { const b = Buffer.all
 function xls(files) {
   const b = files.read('Workbook'); if (!b) throw Object.assign(new Error('옛 엑셀'), { say: '아주 오래된 엑셀 파일이라 못 읽어. 엑셀에서 .xlsx로 저장해서 다시 줘.' });
   const names = []; const formats = new Map(); const styles = []; let shared = []; let from1904 = false; const tables = []; let cells = null; let waiting = null;
+  let room = 12e6;
   const text = (d, at, length, wideFlag) => (wideFlag & 1 ? wide(d.subarray(at, at + length * 2)) : d.toString('latin1', at, at + length));
   for (let p = 0; p + 4 <= b.length;) {
     const type = b.readUInt16LE(p); const length = b.readUInt16LE(p + 2); const start = p; const d = b.subarray(p + 4, p + 4 + length); p += 4 + length;
     if (type === 0x2f) throw LOCKED();
-    const put = (at, value) => { if (cells && value !== '') { const row = d.readUInt16LE(0); (cells.get(row) || cells.set(row, []).get(row)).push([at, String(value).replace(/\s*\n\s*/g, ' ')]); } };
+    const put = (at, value) => { if (cells && value !== '' && (room -= String(value).length) > 0) { const row = d.readUInt16LE(0); (cells.get(row) || cells.set(row, []).get(row)).push([at, String(value).replace(/\s*\n\s*/g, ' ')]); } };
     const number = (xf, v) => (isDate(styles[xf], formats.get(styles[xf])) ? dateText(v, from1904) : tidy(String(v)));
     if (type === 0x809) { cells = null; const name = names.find((x) => x.at === start); if (name) { cells = new Map(); tables.push({ name: name.name, cells }); } } else if (type === 0x85) names.push({ at: d.readUInt32LE(0), name: text(d, 8, d[6], d[7]) });
     else if (type === 0x22) from1904 = d.readUInt16LE(0) === 1; else if (type === 0x41e) formats.set(d.readUInt16LE(0), text(d, 5, d.readUInt16LE(2), d[4])); else if (type === 0xe0) styles.push(d.readUInt16LE(2));

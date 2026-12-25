@@ -94,7 +94,7 @@ function createVision({ eye, openCode, useOpenCode, off = () => false, kv, now =
     const api = e && { key: e.key, label: e.label, model: e.model, sure: e.sure, via: 'api', ask: (given) => viaApi(e, given) };
     if (api?.sure || !useOpenCode()) return api || null;
     const model = await openCode().imageModel();
-    if (!model) return null;
+    if (!model) return api || null; // 사내 API의 대화 모델이 그림도 보는지 재 볼 만하다
     return { key: `opencode|${model}`, label: 'OpenCode', model, sure: openCode().imageModelSet(), via: 'opencode', ask: async (given) => ({ answer: plain(await openCode().see({ ...given, model })), style: 'opencode' }) };
   }
   // 시력 검사. 우연히 맞힐 확률은 만 번에 한 번이다.

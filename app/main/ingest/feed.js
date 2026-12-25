@@ -21,8 +21,8 @@ const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx?|doc
 function aside(job, signal) {
   return new Promise((resolve) => {
     let worker = null;
-    let online = false;
-    const finish = (result) => { signal?.removeEventListener('abort', stop); void worker?.terminate(); resolve(result); };
+    let online = false; let ended = false;
+    const finish = (result) => { ended = true; signal?.removeEventListener('abort', stop); void worker?.terminate(); resolve(result); };
     const stop = () => finish({ error: STOPPED });
     const failed = () => finish(online ? { error: '자료가 너무 커서 읽다가 멈췄어. 더 작게 나눠서 넣어 줘.' } : work(job));
     try { worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: job }); } catch { return failed(); }
@@ -30,6 +30,7 @@ function aside(job, signal) {
     worker.once('online', () => { online = true; });
     worker.once('message', finish);
     worker.once('error', failed);
+    worker.once('exit', () => { if (!ended) failed(); }); // 말없이 죽어도 기다리게 두지 않는다
   });
 }
 

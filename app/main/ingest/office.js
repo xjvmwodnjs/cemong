@@ -84,7 +84,7 @@ function sheets(zip) {
         if (type === 'b') value = value === '1' ? 'TRUE' : 'FALSE';
         else if (!type || type === 'n') value = value && dated[Number(attr(attrs, 's') || 0)] ? dateText(Number(value), from1904) : tidy(value);
         const next = ref >= 0 ? ref : at + 1; // 빈 칸은 파일에 없으므로 자리로 맞춘다
-        if (!value) { if (ref < 0) { line += at >= 0 ? '\t' : ''; at = next; } continue; }
+        if (!value || line.length > MOST_TEXT) { if (ref < 0) { line += at >= 0 ? '\t' : ''; at = next; } continue; }
         line += '\t'.repeat(Math.min(60, Math.max(0, next - Math.max(0, at)))) + value.replace(/\s*\n\s*/g, ' '); at = next;
       }
       size += Buffer.byteLength(line) + 1; if (size > 100 * 1024 * 1024) throw new Error('표가 압축 해제 한도를 넘어.');

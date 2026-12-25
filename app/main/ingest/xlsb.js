@@ -22,7 +22,7 @@ function xlsb(zip, links, { isDate, dateText, tidy, packed }) {
   let from1904 = false; const sheets = [];
   for (const [type, d] of of('xl/workbook.bin')) { if (type === PROPS) from1904 = Boolean(d.readUInt32LE(0) & 1); else if (type === SHEET) { const [id, next] = string(d, 8); sheets.push({ title: string(d, next)[0], file: links.get(id) }); } }
   const number = (style, v) => (isDate(styles[style], codes.get(styles[style])) ? dateText(v, from1904) : tidy(String(v)));
-  const out = [];
+  const out = []; let room = 12e6; // 같은 긴 글을 수많은 칸이 가리키는 파일이 있다
   for (const { title, file } of sheets) {
     const lines = []; let line = ''; let at = 0; const flush = () => { if (line.trim()) lines.push(line); line = ''; at = 0; };
     for (const [type, d] of of(file)) {
@@ -30,7 +30,7 @@ function xlsb(zip, links, { isDate, dateText, tidy, packed }) {
       if (type < 2 || type > 10 || type === 3 || d.length < 9) continue;
       const column = d.readUInt32LE(0); const style = d.readUInt32LE(4) & 0xffffff;
       const value = type === 7 ? shared[d.readUInt32LE(8)] ?? '' : type === 6 || type === 8 ? string(d, 8)[0] : type === 4 || type === 10 ? (d[8] ? 'TRUE' : 'FALSE') : number(style, type === 2 ? packed(d.readInt32LE(8)) : d.readDoubleLE(8));
-      if (!value) continue;
+      if (!value || (room -= value.length) < 0) continue;
       line += '\t'.repeat(Math.min(60, Math.max(0, column - at))) + value.replace(/\s*\n\s*/g, ' '); at = column;
     }
     flush();

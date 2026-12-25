@@ -44,10 +44,10 @@ function createReader(b, at = 0, end = b.length) {
 }
 
 function ascii85(b) {
-  const out = []; let n = 0; let v = 0;
-  for (const c of b) { if (c === 126) break; if (c === 122 && !n) { out.push(0, 0, 0, 0); continue; } if (c < 33 || c > 117) continue; v = v * 85 + c - 33; n += 1; if (n === 5) { out.push((v / 16777216) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255); n = 0; v = 0; } }
-  if (n > 1) { for (let i = n; i < 5; i += 1) v = v * 85 + 84; out.push(...[(v / 16777216) & 255, (v >> 16) & 255, (v >> 8) & 255].slice(0, n - 1)); }
-  return Buffer.from(out);
+  const out = Buffer.alloc(Math.min(ONE, b.length * 4 + 8)); let at = 0; let n = 0; let v = 0;
+  for (const c of b) { if (c === 126 || at + 8 > out.length) break; if (c === 122 && !n) { at += 4; continue; } if (c < 33 || c > 117) continue; v = v * 85 + c - 33; n += 1; if (n === 5) { at = out.writeUInt32BE(v % 4294967296, at); n = 0; v = 0; } }
+  if (n > 1) { for (let i = n; i < 5; i += 1) v = v * 85 + 84; out.writeUInt32BE(v % 4294967296, at); at += n - 1; }
+  return out.subarray(0, at);
 }
 const inflate = (b) => { for (const f of [inflateSync, inflateRawSync]) { try { return f(b, { maxOutputLength: ONE, finishFlush: 2 }); } catch { /* 다른 방식으로 한 번 더 */ } } return null; };
 
@@ -75,17 +75,17 @@ function openPdf(b) {
   }
   function bytes(stream) {
     if (!stream?.dict) return null;
-    let data = stream.data; const filters = [get(stream.dict.Filter)].flat().filter(Boolean).map(get);
+    let data = stream.data; const filters = [get(stream.dict.Filter)].flat().filter(Boolean).map(get); if (filters.length > 6) return null;
     for (const f of filters) { if (f === '/FlateDecode' || f === '/Fl') data = inflate(data); else if (f === '/ASCII85Decode' || f === '/A85') data = ascii85(data); else if (f === '/ASCIIHexDecode' || f === '/AHx') data = Buffer.from(data.toString('latin1').replace(/[^0-9a-fA-F]/g, ''), 'hex'); else return null; if (!data) return null; }
     return data;
   }
   // 쪽은 나무 모양으로 달려 있고, 글꼴 같은 것은 위에서 물려받는다.
   const pages = []; const seen = new Set();
-  (function climb(node, up) {
-    const at = get(node); if (!at || seen.has(at) || pages.length >= PAGES) return; seen.add(at);
+  (function climb(node, up, depth) {
+    const at = get(node); if (!at || depth > 200 || seen.has(at) || pages.length >= PAGES) return; seen.add(at);
     const own = { Resources: get(at.Resources) || up.Resources };
-    if (at.Kids) for (const kid of get(at.Kids) || []) climb(kid, own); else if (at.Type === '/Page' || at.Contents) pages.push({ ...at, ...own });
-  }(get(root)?.Pages ?? [...objects.values()].findLast((o) => o?.Type === '/Catalog')?.Pages, {}));
+    if (at.Kids) for (const kid of get(at.Kids) || []) climb(kid, own, depth + 1); else if (at.Type === '/Page' || at.Contents) pages.push({ ...at, ...own });
+  }(get(root)?.Pages ?? [...objects.values()].findLast((o) => o?.Type === '/Catalog')?.Pages, {}, 0));
   // 잠근 까닭: 'copy'는 내용 복사를 막아 둔 것, 'other'는 문서 보안 프로그램이 건 것, 'view'는 인쇄나 고치기만 막은 것
   const rule = lock && get(lock);
   return { pages, get, bytes, locked: lock ? rule?.Filter !== '/Standard' ? 'other' : Number(get(rule.P)) & 16 ? 'view' : 'copy' : '' };

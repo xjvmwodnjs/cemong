@@ -111,6 +111,8 @@ test('OpenCode를 두뇌로 쓸 때: 적어 둔 이미지 모델, 그림도 보�
   settings.opencode.command = 'x'; list = [{ id: 'glm', providerID: 'corp', capabilities: { input: ['text', 'image'] } }]; assert.equal((await a.look()).model, 'corp/glm');
   // 사내 API에 이미지 모델을 적었으면 OpenCode를 쓰는 사람도 그쪽으로 본다.
   const g = await gateway(t, { v: 'openai' }); const b = open(t, [llm(g.url, { imageModel: 'v' })], { openCode: tools, useOpenCode: true }); assert.equal((await b.test()).via, 'api');
+  // OpenCode에 그림을 볼 모델이 없으면, 사내 API의 대화 모델이 그림도 보는지 재 본다.
+  settings.opencode.command = 'y'; list = []; const both = await gateway(t, { 'corp-text': 'openai' }); const c = open(t, [llm(both.url)], { openCode: tools, useOpenCode: true }); assert.equal((await c.look()).model, 'corp-text');
 });
 
 test('연결 설정: 잘못 적으면 어느 칸인지 알려 준다', () => {

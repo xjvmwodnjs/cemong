@@ -121,6 +121,19 @@ test('그림도 다른 자료와 같은 문을 지난다: 개인정보를 빼고
   assert.match((await none.addPicture({ bytes: png, title: '사진' })).error, /글자를 못 찾았어/);
 });
 
+test('여러 쪽 문서는 모든 쪽을 읽은 뒤에 보내고, 뒤쪽이 사적이면 앞쪽도 보내지 않는다', async (t) => {
+  const scan = { kind: 'pdf', name: '스캔.pdf', bytes: Buffer.from('x'), pages: 'all' };
+  const h = helper([{ lines: [line('표 1')] }, { lines: [line('급여명세서'), line('기본급 3,000,000', 0, 40), line('실수령액 2,500,000', 0, 80)] }]); const m = model(); const eyes = createEyes({ look: m.look, spawn: h.spawn }); t.after(() => eyes.close());
+  assert.deepEqual(await eyes.read({ looks: [scan], title: '스캔' }), { private: true }); assert.equal(m.seen.length, 0);
+  const h2 = helper([{ lines: [line('첫 쪽')] }, { lines: [line('둘째 쪽')] }]); const m2 = model(); const e2 = createEyes({ look: m2.look, spawn: h2.spawn }); t.after(() => e2.close());
+  await e2.read({ looks: [scan], title: '스캔' }); assert.deepEqual(m2.seen.map((s) => s.image), ['jpeg1', 'jpeg2'], '보낼 때 그 쪽을 다시 연다');
+});
+test('앞의 그림을 기다리는 동안 멈추면 바로 끝난다', async (t) => {
+  let free; const eyes = createEyes({ look: () => ({ see: () => new Promise((r) => { free = () => r('끝'); }) }), spawn: helper([{ lines: [line('글')] }]).spawn }); t.after(() => eyes.close());
+  const first = eyes.read({ looks: [picture()], title: 'a' }); const stop = new AbortController(); const second = eyes.read({ looks: [picture()], title: 'b', signal: stop.signal });
+  setTimeout(() => stop.abort(), 20); await assert.rejects(second, { name: 'AbortError' }); free(); assert.equal((await first).shown, 1);
+});
+
 test('묶음 속의 사적인 그림은 그것만 빼고, 그림뿐인 자료면 통째로 받지 않는다', async (t) => {
   const { zip } = require('./fixtures/zip'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-eyes-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const store = openStore(':memory:'); t.after(() => store.close()); const eyes = createEyes({ spawn: helper([{ lines: [line('급여명세서'), line('기본급 3,000,000', 0, 40), line('실수령액 2,500,000', 0, 80)] }]).spawn }); t.after(() => eyes.close());

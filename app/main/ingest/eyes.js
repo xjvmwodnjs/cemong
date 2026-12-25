@@ -91,15 +91,19 @@ function createEyes({ look = () => null, spawn = nodeSpawn, onStep = () => {}, w
   }
   const explain = async (code) => { if (WHY[code]) return WHY[code]; const { detail, fix } = await why(); return `그림을 읽는 Windows 도우미가 켜지지 않아. ${detail} ${fix}`; };
 
-  async function page(number, { title, options, signal, budget, model }) {
+  // 글자만 읽는다. 모델에는 문서의 모든 쪽을 읽고 사적인 서류가 아닌 것을 안 뒤에 보인다.
+  async function readPage(number, { title, signal }) {
     const seen = await ask({ do: 'read', page: number }, null, signal);
     if (!seen.ocr) throw Object.assign(new Error('no_ocr'), { code: 'no_ocr' }); // 글자를 못 읽으면 사적인 서류인지도 모르므로 모델에도 보내지 않는다
     const lines = seen.lines.filter(([text]) => text.trim());
     const text = layout(lines);
-    if (isPrivate({ title, text })) return { private: true };
+    return { number, lines, text, angle: seen.angle, private: isPrivate({ title, text }) };
+  }
+  async function showPage({ number, lines, text, angle }, { title, options, signal, budget, model, again }) {
     if (!model || budget.shown >= MOST_SHOWN) return { text };
     const hide = hideBoxes(lines, options);
-    if (hide.length && Math.abs(seen.angle) > 1) return { text, note: '기울어진 그림이라 개인정보를 가릴 자리가 확실하지 않아 이미지 모델에는 보이지 않음' };
+    if (hide.length && Math.abs(angle) > 1) return { text, note: '기울어진 그림이라 개인정보를 가릴 자리가 확실하지 않아 이미지 모델에는 보이지 않음' };
+    if (again) await ask({ do: 'read', page: number }, null, signal); // 도우미는 마지막에 읽은 쪽을 들고 있다
     try {
       budget.shown += 1;
       const { jpeg } = await ask({ do: 'show', hide, max: SIDE }, null, signal);
@@ -127,15 +131,24 @@ function createEyes({ look = () => null, spawn = nodeSpawn, onStep = () => {}, w
         const opened = await ask({ do: look_.kind }, Buffer.from(look_.bytes.buffer, look_.bytes.byteOffset, look_.bytes.byteLength), signal);
         const pages = Array.isArray(look_.pages) ? look_.pages : Array.from({ length: opened.pages }, (_, n) => n + 1);
         const take = pages.slice(0, budget.left);
+        const about = { title: `${title}\n${look_.name}`, options, signal, budget, model, again: take.length > 1 }; const read = [];
         for (const number of take) {
           onStep({ page: done += 1, total: Math.max(total, looks.length === 1 ? take.length : total) });
           budget.left -= 1;
-          const r = await page(number, { title: `${title}\n${look_.name}`, options, signal, budget, model });
-          if (r.private) { hidden += 1; if (!more && looks.length === 1 && (look_.pages === 'all' || look_.kind === 'picture')) return { private: true }; continue; }
+          read.push(await readPage(number, about));
+        }
+        // 한 쪽이라도 사적이면 그 문서의 그림은 하나도 보내지도 담지도 않는다.
+        const drop = () => { hidden += 1; return !more && looks.length === 1; };
+        if (read.some((r) => r.private) || isPrivate({ title: about.title, text: read.map((r) => r.text).join('\n') })) { if (drop()) return { private: true }; continue; }
+        const mine = [];
+        for (const one of read) {
+          const number = one.number; const r = await showPage(one, about);
+          if (r.private) { mine.length = 0; if (drop()) return { private: true }; break; }
           if (r.note && !notes.includes(r.note)) notes.push(r.note);
           modelError ||= r.failed || '';
-          parts.push({ look: i, name: look_.name, page: number, many: pages.length > 1, blind: Array.isArray(look_.pages), text: r.text.trim(), about: r.about || '' });
+          mine.push({ look: i, name: look_.name, page: number, many: pages.length > 1, blind: Array.isArray(look_.pages), text: r.text.trim(), about: r.about || '' });
         }
+        parts.push(...mine);
         if (pages.length > take.length) notes.push(`${look_.name}: 뒤의 ${pages.length - take.length}쪽은 너무 많아서 읽지 않음`);
       } catch (e) {
         if (e.name === 'AbortError') throw e;
@@ -150,11 +163,16 @@ function createEyes({ look = () => null, spawn = nodeSpawn, onStep = () => {}, w
 
   async function drawSample(text, signal) { await ask({ do: 'sample', text }, null, signal); return (await ask({ do: 'show', hide: [], max: SIDE }, null, signal)).jpeg; }
   function rest() { if (!helper) return; clearTimeout(helper.timer); const me = helper; me.timer = setTimeout(() => me.drop(), restMs); me.timer.unref?.(); }
-  const inTurn = (work) => { const job = queue.then(work).finally(rest); queue = job.catch(() => {}); return job; };
+  // 앞의 그림을 기다리는 동안 멈춰도 바로 끝난다.
+  const inTurn = (work, signal) => {
+    const job = queue.then(() => { if (signal?.aborted) throw stopped(); return work(); }).finally(rest); queue = job.catch(() => {});
+    if (!signal) return job;
+    return new Promise((resolve, reject) => { const stop = () => reject(stopped()); if (signal.aborted) stop(); signal.addEventListener('abort', stop, { once: true }); job.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop)); });
+  };
   return {
-    read: (given) => inTurn(() => readAll(given)),
+    read: (given) => inTurn(() => readAll(given), given.signal),
     // 이미지 모델 연결을 시험하는 그림. 내 자료를 쓰지 않는다.
-    sample: (text, signal) => inTurn(() => drawSample(text, signal)),
+    sample: (text, signal) => inTurn(() => drawSample(text, signal), signal),
     close() { helper?.drop(); }
   };
 }

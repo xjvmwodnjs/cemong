@@ -138,6 +138,11 @@ test('PDF는 글자를 자리에 맞게 읽고, 그림뿐인 쪽만 그림으로
     assert.equal(r.text, '[1쪽]\nYield report for week 51\nLot A\t97.3\n\n[2쪽]\n\u00012\u0001'); assert.deepEqual(r.looks[0].pages, [2]);
   }
   assert.equal(read('스캔.pdf', '%PDF-1.4\n깨진 파일').looks[0].pages, 'all');
+  // 글자로 바꿔 담은 것(ASCII85)도 푼다. 필터를 겹겹이 쌓은 것은 풀지 않고 그림으로 본다.
+  const a85 = (s) => { let out = ''; const b = Buffer.from(s, 'latin1'); for (let i = 0; i < b.length; i += 4) { const n = Math.min(4, b.length - i); let v = Buffer.concat([b.subarray(i, i + n), Buffer.alloc(4 - n)]).readUInt32BE(0); let five = ''; for (let k = 0; k < 5; k += 1) { five = String.fromCharCode(33 + (v % 85)) + five; v = Math.floor(v / 85); } out += n === 4 && five === '!!!!!' ? 'z' : five.slice(0, n + 1); } return `${out}~>`; };
+  const coded = a85(page(['Yield report for week 51'])); const wrap = (filter) => Buffer.from(pdf([coded]).toString('latin1').replace(`/Length ${coded.length} >>`, `/Length ${coded.length} /Filter ${filter} >>`), 'latin1');
+  assert.equal(read('글자.pdf', wrap('/ASCII85Decode')).text, 'Yield report for week 51');
+  assert.deepEqual(read('겹겹.pdf', wrap(`[${'/FlateDecode '.repeat(9)}]`)).looks[0].pages, [1]);
 });
 test('잠근 PDF는 풀지 않는다: 복사를 막았으면 읽지 않고, 인쇄만 막았으면 보이는 대로 읽는다', () => {
   const one = [page(['Secret text that is long enough'])];
