@@ -116,7 +116,7 @@
     const fields = ctx.fields || f;
     return makeCard('profile', '나와 말투', '부를 이름, 말투, 화면 색과 빠른 창 단축키를 정해.',
       u.el('div', { className: 'field-grid-2' },
-        fields.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 나' }),
+        fields.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 홍길동' }),
         fields.textField(ctx, { path: 'user.nickname', label: '별명', placeholder: '예: 동료A' })
       ),
       fields.radioCardsField(ctx, {

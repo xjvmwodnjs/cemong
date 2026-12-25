@@ -11,7 +11,7 @@ const { createBreath } = require('../breath');
 const track = require('./track');
 const guess = require('./guess');
 
-const NO_STORE = '팀 저장소가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
+const NO_STORE = '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
 const fail = (error) => ({ ok: false, verified: false, error });
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 

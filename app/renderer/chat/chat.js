@@ -19,7 +19,7 @@
   const panels = { chat: $('panelChat'), todos: $('panelTodos'), feeds: $('panelFeeds') };
   const petStatusText = $('petStatusText'), badgeTodos = $('badgeTodos'), badgeFeeds = $('badgeFeeds');
   const todayDrawer = $('todayDrawer'), emptyTodaySlot = $('emptyTodaySlot'), chatScroll = $('chatScroll');
-  const emptyState = $('emptyState'), starterList = $('starterList'), messageList = $('messageList');
+  const emptyState = $('emptyState'), messageList = $('messageList');
   const btnNewReply = $('btnNewReply'), chatInput = $('chatInput'), fileInput = $('fileInput');
   const btnSend = $('btnSend'), btnQueueSend = $('btnQueueSend'), btnStop = $('btnStop'), toastSlot = $('toastSlot');
   const btnToggleToday = $('btnToggleToday'), btnHelp = $('btnHelp');
@@ -158,9 +158,10 @@
     }
   });
 
+  const startersCtrl = window.CEmongChatStarters.createStartersController({ ui: ui, list: $('starterList'), onSay: (text) => sendOrQueue(text), onMore: () => helpCtrl.open() });
   const tabsCtrl = window.CEmongChatTabs.init({
-    onTodoCount: (n) => { badgeTodos.textContent = String(n); badgeTodos.classList.toggle('hidden', n <= 0); },
-    onFeedCount: (n) => { badgeFeeds.textContent = String(n); badgeFeeds.classList.toggle('hidden', n <= 0); },
+    onTodoCount: (n) => { badgeTodos.textContent = String(n); badgeTodos.classList.toggle('hidden', n <= 0); startersCtrl.count('todo', n); },
+    onFeedCount: (n) => { badgeFeeds.textContent = String(n); badgeFeeds.classList.toggle('hidden', n <= 0); startersCtrl.count('feed', n); },
     onPickFile: () => fileInput.click(),
     onToast: (msg, kind) => ui.showToast(toastSlot, msg, kind),
     onRequestIssueFromFeed: (item) => sendOrQueue(
@@ -310,11 +311,10 @@
     document.querySelector('label[for="todoCustomerInput"]').textContent = customer;
     $('todoCustomerInput').placeholder = customer + ' (선택)';
     tabsCtrl.setIssueTerm(issueTerm);
-    helpCtrl.setIssueTerm(issueTerm);
-    ui.clear(starterList);
-    starterList.append(...(packs.starters || []).map(({ label, text }) => ui.el('button', {
-      type: 'button', className: 'starter-btn', text: label, onClick: () => sendOrQueue(text)
-    })));
+    const policy = api.settings.policy ? await api.settings.policy() : null;
+    const screen = window.CEmongChatStarters.screenAllowed(res.item, policy && policy.item && policy.item.locked);
+    helpCtrl.set({ issueTerm: issueTerm, screen: screen });
+    startersCtrl.set({ starters: packs.starters, screen: screen });
   }
 
   tabBtns.forEach((btn, idx) => {

@@ -70,6 +70,7 @@ function createMiniDom() {
       return node;
     },
     clear: (n) => n && n.replaceChildren(),
+    petText: (t) => t.replace('{이름}', 'CE몽'),
     icon: (name) => ui.el('svg', { 'data-icon': name }),
     formatTime: () => '오전 9:00',
     formatShortDate: () => '12/24'

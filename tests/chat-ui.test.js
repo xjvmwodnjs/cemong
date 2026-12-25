@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 
 const md = require('../app/renderer/chat/markdown');
 const chatToday = require('../app/renderer/chat/chat-today');
-const chatHelp = require('../app/renderer/chat/chat-help');
 const chatAttach = require('../app/renderer/chat/chat-attach');
 const chatActions = require('../app/renderer/chat/chat-actions');
 const chatStream = require('../app/renderer/chat/chat-stream');
@@ -242,23 +241,6 @@ test('오늘 카드: 밀린 것·오늘 최대 3개·새싹 단계를 보여주�
   await ctrl.refresh();
   assert.ok(emptySlot.textContent.includes('끌어다 놓으면'));
   ctrl.destroy();
-});
-
-test('도움말: 예시 카드 8개와 바로 답함 배지를 보여주고 클릭 시 입력으로 넘긴다', () => {
-  const { ui, doc } = createMiniDom();
-  const overlay = doc.createElement('div');
-  overlay.classList.add('hidden');
-  const triggerBtn = doc.createElement('button');
-  let picked = '';
-
-  const ctrl = chatHelp.createHelpController({ ui, overlay, triggerBtn, onPick: (p) => { picked = p; } });
-  ctrl.open();
-  const cards = overlay.querySelectorAll('.help-card');
-  assert.equal(cards.length, 8);
-  assert.ok(overlay.querySelectorAll('.help-instant-badge').length >= 3, '바로 답함 표시가 붙어 있다');
-  cards[0].click();
-  assert.equal(picked, '오늘 할 일 보여줘');
-  assert.equal(ctrl.isOpen(), false);
 });
 
 test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 빠른 버튼 4개, 1개 줄 세우기/취소', async () => {

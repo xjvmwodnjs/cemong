@@ -10,7 +10,7 @@ module.exports = {
   // 업무 절차와 결과물 형식을 설명해. 앱의 말투와 승인 규칙은 공통 지침에서 관리해.
   prompt: '공유할 문서의 날짜와 담당자는 먹인 자료에서 확인한다.',
   // label은 버튼에 보이고, text는 버튼을 눌렀을 때 대화로 보내.
-  starters: [{ label: '자료 핵심을 알려줘', text: '방금 먹인 자료의 핵심을 알려줘.' }],
+  starters: [{ label: '자료 핵심을 알려줘', text: '방금 먹인 자료의 핵심을 알려줘.', needs: 'feed' }], // needs: 먹인 자료(feed)나 남은 할 일(todo)이 있어야 보여 줄 말
   // 화면에 보일 이름이야. 저장 필드 이름은 바꾸지 않아.
   terms: { customer: '고객', issue: '이슈' },
   categories: ['요청', '기타'],

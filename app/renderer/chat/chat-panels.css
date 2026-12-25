@@ -38,6 +38,8 @@
   font-size: 11.5px;
 }
 
+.msg-status-bar.is-asking .typing-dots { display: none; }
+
 .msg-slow-hint {
   padding: 1px 7px;
   border-radius: var(--radius-pill);

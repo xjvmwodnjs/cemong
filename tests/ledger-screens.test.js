@@ -106,7 +106,7 @@ test('빠른 창: 사적인 글, 모르는 과제, 저장소가 없을 때를 �
   assert.equal(q.line.open(), false);
   q.a.config.team.dir = '';
   await q.type('#고객A');
-  assert.match(q.box.textContent, /팀 저장소가 아직 연결 안 됐어/);
+  assert.match(q.box.textContent, /팀 폴더가 아직 연결 안 됐어/);
   q.button('설정 열기').click();
   assert.deepEqual(q.shown, ['settings']);
 });

@@ -116,7 +116,8 @@
         body.appendChild(f.textField(wizardCtx, {
           path: 'user.name',
           label: '이름',
-          placeholder: '예: 나'
+          placeholder: '예: 홍길동',
+          help: '메일과 메신저 글에서 너를 알아볼 때 써. 비워도 돼.'
         }));
         body.appendChild(f.textField(wizardCtx, {
           path: 'user.nickname',

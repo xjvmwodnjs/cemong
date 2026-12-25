@@ -57,6 +57,7 @@
       turn.phase = phase;
       turn.statusLabel.textContent = text;
       turn.statusBar.classList.toggle('is-writing', phase === 'write');
+      turn.statusBar.classList.toggle('is-asking', phase === 'ask');
       if (opts.onPhase) opts.onPhase(phase, text);
     }
 
@@ -137,7 +138,7 @@
       chip.className = 'tool-chip is-' + (ev.status || 'running');
       if (ev.status === 'running') {
         chip.appendChild(ui.el('span', { className: 'dot-pulse', 'aria-hidden': 'true' }));
-        if (!turn.writingStarted) setPhase(turn, 'read');
+        if (!turn.writingStarted) setPhase(turn, 'read', /^screen_/.test(ev.name) ? '화면에서 하는 중' : '');
       } else if (ev.status === 'done') chip.appendChild(ui.icon('check', 13));
       else if (ev.status === 'sent') chip.appendChild(ui.el('span', { text: '확인 필요' }));
       else if (ev.status === 'failed') chip.appendChild(ui.icon('alert', 13));
@@ -152,10 +153,11 @@
     function closeApprovalCard(id, decision) {
       const entry = approvalCards.get(id);
       if (!entry) return;
-      for (const btn of entry.actionRow.querySelectorAll('button')) btn.disabled = true;
-      const labels = { once: '이번 한 번만 하기로 했어.', session: '이번 대화 동안 허용했어.', always: '이제부터 바로 할게. 설정에서 언제든 바꿀 수 있어.', deny: '안 하기로 했어.' };
+      entry.actionRow.classList.add('hidden'); // 끝난 단추를 남겨 두면 다시 누를 수 있는 것처럼 보인다
+      const labels = { once: '하기로 했어.', session: '이번 대화에서는 바로 할게.', always: '이제부터 바로 할게. 설정에서 언제든 바꿀 수 있어.', deny: '안 하기로 했어.' };
       entry.resultNote.textContent = labels[decision] || '처리가 끝났어.';
       entry.resultNote.classList.remove('hidden');
+      if (currentTurn && currentTurn.phase === 'ask') setPhase(currentTurn, 'think');
     }
 
     // 사용자의 승인 선택을 메인 프로세스로 전달한다.
@@ -213,6 +215,10 @@
 
       turn.approvalSlot.appendChild(card);
       approvalCards.set(ev.id, { actionRow: actionRow, resultNote: resultNote });
+      // 이제 기다리는 것은 사용자의 답이다. "생각하는 중"이나 "조금만 더!"라고 하지 않는다.
+      if (turn.slowTimer !== null) { clearTimeout(turn.slowTimer); turn.slowTimer = null; }
+      turn.slowHint.classList.add('hidden');
+      setPhase(turn, 'ask', '위에서 골라 주면 이어서 할게');
       if (opts.onScroll) opts.onScroll();
       raf(() => { if (btnDeny.focus) btnDeny.focus(); });
     }

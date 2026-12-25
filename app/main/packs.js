@@ -8,8 +8,8 @@ const { loadCommonTools, checkTool } = require('./agent/registry');
 
 const PACK_DIR = path.join(__dirname, '..', 'packs');
 const DEFAULT_TERMS = { customer: '고객', issue: '이슈' };
-const COMMON_STARTERS = ['오늘 마감인 할 일부터 정리해 줘', '방금 먹인 자료 핵심만 3줄로 요약해 줘']
-  .map((text) => ({ label: text, text }));
+const COMMON_STARTERS = [['오늘 마감인 할 일부터 정리해 줘', 'todo'], ['방금 먹인 자료 핵심만 3줄로 요약해 줘', 'feed']]
+  .map(([text, needs]) => ({ label: text, text, needs }));
 const isText = (v) => typeof v === 'string';
 const isObject = (v) => v && Object.getPrototypeOf(v) === Object.prototype;
 const isJob = (v) => isObject(v) && isPackId(v.id)
@@ -25,7 +25,7 @@ function validate(pack, id) {
     throw new Error('terms는 용어 이름과 표시할 글을 담은 객체여야 해.');
   }
   const lists = {
-    starters: (v) => isObject(v) && isText(v.label) && isText(v.text),
+    starters: (v) => isObject(v) && isText(v.label) && isText(v.text) && [undefined, 'feed', 'todo'].includes(v.needs),
     categories: isText,
     jobs: isJob,
     tools: (v) => { checkTool(v, id); return true; }

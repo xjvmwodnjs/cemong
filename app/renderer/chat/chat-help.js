@@ -1,60 +1,31 @@
-/* 대화창 도움말("?") 패널: 누르면 바로 입력창에 들어가는 예시 카드 8개 */
+/* 대화창 도움말("?") 패널: 누르면 입력창에 들어가는 예시 말. 하는 일이 다른 세 묶음으로 나눈다. */
 (function (root) {
   'use strict';
 
-  // 업무 묶음 용어에 맞춘 예시 카드 8개를 돌려준다. instant는 AI 없이 바로 답하는 항목이다.
-  function getHelpExamples(issueTerm) {
+  // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
+  function getHelpGroups(issueTerm, screen) {
     const issue = issueTerm || '이슈';
-    return [
-      {
-        title: '오늘 할 일 보기',
-        desc: '밀린 일과 오늘 할 일을 바로 정리해 줘.',
-        prompt: '오늘 할 일 보여줘',
-        instant: true
-      },
-      {
-        title: '할 일 바로 추가',
-        desc: '말로 적으면 할 일 목록에 바로 들어가.',
-        prompt: '내일까지 고객A 로그 회신 할 일로 추가해줘',
-        instant: true
-      },
-      {
-        title: '집중 타이머 시작',
-        desc: '정한 시간 동안 집중 모드로 함께 있어 줘.',
-        prompt: '25분 집중 시작',
-        instant: true
-      },
-      {
-        title: '꽃 키우기 보기',
-        desc: '얼마나 자랐는지 바로 알려줘.',
-        prompt: '우리 얼마나 자랐어?',
-        instant: true
-      },
-      {
-        title: '먹인 자료 3줄 요약',
-        desc: '긴 메일이나 문서를 핵심만 추려 줘.',
-        prompt: '방금 먹인 자료 핵심만 3줄로 요약해 줘',
-        instant: false
-      },
-      {
-        title: '답장 초안 쓰기',
-        desc: '먹인 자료를 바탕으로 정중한 답장을 잡아 줘.',
-        prompt: '고객A 문의에 보낼 답장 초안 써줘',
-        instant: false
-      },
-      {
-        title: '영어로 자연스럽게',
-        desc: '메일이나 안내문을 자연스러운 영어로 옮겨 줘.',
-        prompt: '다음 문장을 자연스러운 영어로 옮겨줘: ',
-        instant: false
-      },
-      {
-        title: '팀 공유 ' + issue + ' 초안',
-        desc: '민감한 정보는 가리고 팀 보드 초안을 써 줘.',
-        prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘',
-        instant: false
-      }
+    const groups = [
+      { title: '바로 답해 줘', instant: true, items: [
+        { title: '오늘 할 일 보기', prompt: '오늘 할 일 보여줘' },
+        { title: '할 일 추가', prompt: '내일까지 고객A 로그 회신 할 일로 추가해줘' },
+        { title: '집중 시간', prompt: '25분 집중 시작' },
+        { title: '꽃 키우기', prompt: '우리 얼마나 자랐어?' }
+      ] },
+      { title: '화면에서 대신 해 줘', screen: true, desc: '보내기, 결재, 삭제는 내가 누르지 않고 어디인지만 알려줘.', items: [
+        { title: '열고 적기', prompt: '메모장 열고 "회의 메모" 적어 줘' },
+        { title: '여러 창 오가기', prompt: '엑셀 표에서 고객A 줄을 찾아서 신청 화면에 옮겨 적어 줘' },
+        { title: '순서 외워 두기', prompt: '방금 한 거 "주간 신청"으로 외워 줘' },
+        { title: '외운 일 보기', prompt: '외운 일 보여 줘' }
+      ] },
+      { title: '읽고 써 줘', items: [
+        { title: '3줄 요약', prompt: '방금 먹인 자료 핵심만 3줄로 요약해 줘' },
+        { title: '답장 초안', prompt: '고객A 문의에 보낼 답장 초안 써줘' },
+        { title: '영어로 옮기기', prompt: '다음 문장을 자연스러운 영어로 옮겨줘: ' },
+        { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' }
+      ] }
     ];
+    return screen === false ? groups.filter((g) => !g.screen) : groups;
   }
 
   // 도움말 다이얼로그 열기/닫기와 카드 렌더링을 관리한다.
@@ -62,7 +33,7 @@
     const ui = opts.ui || root.CEmongUI;
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
-    let issueTerm = '이슈';
+    let issueTerm = '이슈'; let screen = true;
     let isOpen = false;
 
     // 예시 카드 목록을 다시 그린다.
@@ -78,7 +49,7 @@
         onClick: () => close()
       }, ui.icon('close', 15));
 
-      const cards = getHelpExamples(issueTerm).map((item) => ui.el('button', {
+      const card = (item) => ui.el('button', {
         type: 'button',
         className: 'help-card',
         onClick: () => {
@@ -86,12 +57,13 @@
           if (opts.onPick) opts.onPick(item.prompt);
         }
       },
-        ui.el('div', { className: 'help-card-head' },
-          ui.el('span', { className: 'help-card-title', text: item.title }),
-          item.instant ? ui.el('span', { className: 'badge help-instant-badge', text: '바로 답함' }) : null
-        ),
-        ui.el('span', { className: 'help-card-desc', text: item.desc }),
+        ui.el('span', { className: 'help-card-title', text: item.title }),
         ui.el('span', { className: 'help-card-prompt', text: item.prompt })
+      );
+      const groups = getHelpGroups(issueTerm, screen).map((g) => ui.el('section', { className: 'help-group' },
+        ui.el('h3', { className: 'help-group-title', text: g.title }),
+        g.desc ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
+        ui.el('div', { className: 'help-grid' }, ...g.items.map(card))
       ));
 
       const dialog = ui.el('div', {
@@ -104,11 +76,11 @@
         ui.el('div', { className: 'help-head' },
           ui.el('div', null,
             ui.el('h2', { id: 'helpDialogTitle', className: 'help-title', text: ui.petText('{이름}한테 이런 걸 시켜봐') }),
-            ui.el('p', { className: 'help-sub', text: '카드를 누르면 입력창에 바로 들어가.' })
+            ui.el('p', { className: 'help-sub', text: '누르면 입력창에 들어가. 고쳐서 보내도 돼.' })
           ),
           closeBtn
         ),
-        ui.el('div', { className: 'help-grid' }, ...cards)
+        ui.el('div', { className: 'help-body' }, ...groups)
       );
 
       overlay.appendChild(dialog);
@@ -155,15 +127,15 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
-      setIssueTerm: (term) => {
-        issueTerm = term || '이슈';
+      set: (next) => {
+        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false;
         if (isOpen) render();
       }
     };
   }
 
   const exported = {
-    getHelpExamples: getHelpExamples,
+    getHelpGroups: getHelpGroups,
     createHelpController: createHelpController
   };
 

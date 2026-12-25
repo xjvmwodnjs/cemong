@@ -63,7 +63,7 @@
     mark();
     for (const c of cards) group.appendChild(c);
     return ui.el('div', null, group, other, state,
-      ui.el('p', { className: 'field-help', text: '보내기·결재·삭제 단추와 비밀번호는 어느 쪽이든 내가 누르지 않아. 누를 자리를 짚어 줄게.' }),
+      ui.el('p', { className: 'field-help', text: '어느 쪽이든 보내기·결재·삭제 단추는 누르지 않고 자리만 짚어 줘. 비밀번호도 적지 않아.' }),
       patches.includes(null) ? ui.el('p', { className: 'field-help' }, f.lockBadge(), ui.el('span', { text: ' 팀이 정해 둔 것이라 고를 수 없는 칸이 있어.' })) : null);
   }
 

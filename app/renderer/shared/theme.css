@@ -116,6 +116,8 @@ body {
   font-family: var(--font-main);
   font-size: 14px;
   line-height: 1.5;
+  word-break: keep-all; /* 낱말 가운데서 줄이 바뀌지 않게 */
+  overflow-wrap: break-word;
   color: var(--ink);
   background: var(--bg-app);
   -webkit-font-smoothing: antialiased;

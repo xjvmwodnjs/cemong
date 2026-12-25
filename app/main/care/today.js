@@ -37,7 +37,8 @@ function createToday({ store, getConfig, focus, care, lines, now = () => new Dat
       const open = getConfig().capabilities.todo ? store.todos.list({ status: 'open' }) : [];
       const groups = splitTodos(open, date);
       const title = urgentTodo(open)?.title;
-      return { greeting: lines.greeting({ date, title }), dateLabel: date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }),
+      const fresh = !open.length && care.get().days <= 1 && !store.todos.list({}).length && !store.feeds.list({ limit: 1 }).length;
+      return { greeting: fresh ? lines.welcome() : lines.greeting({ date, title }), dateLabel: date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }),
         ...groups, openCount: open.length, focus: focus.get(), care: care.get() };
     }
   };

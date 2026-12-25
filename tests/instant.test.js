@@ -9,7 +9,10 @@ const { createGate } = require('../app/main/agent/gate');
 const { openStore } = require('../app/main/store/db');
 const { createFocus } = require('../app/main/care/focus');
 const { createGrowth } = require('../app/main/care/growth');
-const { getHelpExamples } = require('../app/renderer/chat/chat-help');
+const { getHelpGroups } = require('../app/renderer/chat/chat-help');
+const { pickStarters } = require('../app/renderer/chat/chat-starters');
+const { createCommands } = require('../app/main/computer/command');
+const { createReplay } = require('../app/main/computer/replay');
 const { createBus } = require('../app/main/bus');
 
 const now = () => new Date(2026, 11, 23, 10, 0);
@@ -108,8 +111,17 @@ function setup(t, { approve = true } = {}) {
   return { store, settings, instant, run, registry, events, focus, care, fired };
 }
 
-test('도움말에서 "바로 답함"이라고 적은 예시는 정말 AI 없이 답한다', () => {
-  for (const example of getHelpExamples('이슈')) assert.equal(Boolean(matcher().match(example.prompt)), example.instant, example.prompt);
+test('도움말에서 "바로 답해 줘"에 적은 예시는 정말 AI 없이 답한다', () => {
+  for (const group of getHelpGroups('이슈')) for (const { prompt } of group.items) if (!group.screen) assert.equal(Boolean(matcher().match(prompt)), Boolean(group.instant), prompt);
+});
+
+test('도움말의 화면 예시와 추천 말은 바로 알아듣는다. 여러 창을 오가는 것만 AI가 맡는다', () => {
+  const tasks = {}; const config = () => ({ capabilities: { computer: true }, computer: { mode: 'drive', direct: true } });
+  const learned = { list: () => [], draft: () => ({ ok: true }) };
+  const heard = (text) => Boolean(createCommands({ tasks, getConfig: config }).match(text) || createReplay({ tasks, learned, getConfig: config }).match(text));
+  const items = getHelpGroups('이슈').find((g) => g.screen).items;
+  assert.deepEqual(items.filter((i) => !heard(i.prompt)).map((i) => i.title), ['여러 창 오가기']);
+  for (const s of pickStarters([], {}, true)) assert.ok(heard(s.text), s.text);
 });
 
 test('얼마나 자랐는지는 함께 지낸 날과 다음 모습을 알려주고, 꺼져 있으면 켜는 곳을 알려준다', async (t) => {

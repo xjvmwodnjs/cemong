@@ -10,7 +10,7 @@ const { createLedger, aliasOf } = require('./service');
 const { createBasket } = require('./basket');
 const { letterOf, word } = require('./letters');
 
-const NO_TEAM = '팀 저장소가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
+const NO_TEAM = '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
 const NO_API = '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.';
 const MAX_WAIT_MIN = 30;
 

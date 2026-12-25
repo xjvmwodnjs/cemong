@@ -109,7 +109,7 @@ test('화면 대신 하기는 세 칸 중 하나이고, 볼 권한까지 함께 
   await w.press('말하면 바로 하기');
   assert.deepEqual(w.log, [['save', { capabilities: { computer: true }, computer: { mode: 'drive', direct: true } }]]);
   assert.deepEqual(on(), ['말하면 바로 하기']);
-  assert.match(w.text(), /보내기·결재·삭제 단추와 비밀번호는 어느 쪽이든 내가 누르지 않아/);
+  assert.match(w.text(), /어느 쪽이든 보내기·결재·삭제 단추는 누르지 않고/);
   assert.match(w.text(), /준비됐어! 채팅에서/);
   await w.press('안 해');
   assert.doesNotMatch(w.text(), /준비됐어/);

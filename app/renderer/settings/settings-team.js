@@ -26,7 +26,7 @@
   function promise() {
     const list = (cls, title, items) => el('div', { className: `keep-box ${cls}` }, el('strong', { text: title }), el('ul', null, items.map((text) => el('li', { text }))));
     return el('div', { className: 'keep-grid' },
-      list('is-yes', '팀 보관함에 담는 것', ['내가 직접 적거나 고른 업무 기록', '결정, 위험, 요청, 일정, 결과 같은 글자', '정한 별명과 적은 날짜']),
+      list('is-yes', '팀 보관함에 담는 것', ['네가 직접 적거나 고른 업무 기록', '결정, 위험, 요청, 일정, 결과를 적은 글', '정한 별명과 적은 날짜']),
       list('is-no', '절대 담지 않는 것', ['이름, 연락처, 메일 주소, 각종 번호', '급여, 인사, 건강, 가족 같은 사적인 이야기', '파일 원본, 화면, 사람별 순위나 통계']));
   }
 
@@ -98,7 +98,7 @@
   }
 
   function statusLine(s) {
-    if (!s.on) return ['', s.why || s.error || '아직 팀 저장소가 연결되지 않았어.'];
+    if (!s.on) return ['', s.why || s.error || '팀 폴더가 아직 연결 안 됐어.'];
     const parts = [`${s.name || '팀 보관함'}에 연결돼 있어`, `기록 ${s.records || 0}개`];
     if (s.waiting) parts.push(`보낼 것 ${s.waiting}개`);
     if (s.erasing) parts.push(`지우는 중 ${s.erasing}개`);

@@ -119,7 +119,7 @@ body {
 }
 
 .field-label-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.field-label { font-size: 13.5px; font-weight: 700; }
+.field-label { margin: 0; font-size: 13.5px; font-weight: 700; }
 .field-help { margin: 0; font-size: 12px; color: var(--ink-muted); }
 
 .field-grid-2 {

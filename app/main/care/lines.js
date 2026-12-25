@@ -30,6 +30,7 @@ function createLines({ getConfig, now = () => new Date(), random = Math.random }
       const task = String(title || '').trim().slice(0, 60);
       return task && (morning || at === 'early') ? `${text} "${task}"${phrase(getConfig(), lines.first[0])}` : text;
     },
+    welcome: () => say('welcome'), // 처음 만난 날. 아직 아무것도 없는 사람에게 "오늘 몫은 충분히 했어"라고 하지 않는다
     todo: () => pickReaction('todo'),
     feed: () => pickReaction('feed'),
     // 개인정보를 뺐으면 몇 곳인지 말해 준다. 원문과 다르다는 것을 모르면 헷갈린다.

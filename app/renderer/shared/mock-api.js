@@ -77,9 +77,9 @@
       { id: 'general', label: '일반 사무', description: '자료 요약, 회의 후속 작업, 업무 문서 초안을 도와줘.' }
     ],
     starters: [
-      '오늘 마감인 할 일부터 정리해 줘', '방금 먹인 자료 핵심만 3줄로 요약해 줘',
-      '고객A 문의에 보낼 답변 초안 같이 써볼래?', '이번 주 팀에 공유할 만한 이슈를 골라줘'
-    ].map((text) => ({ label: text, text: text }))
+      ['오늘 마감인 할 일부터 정리해 줘', 'todo'], ['방금 먹인 자료 핵심만 3줄로 요약해 줘', 'feed'],
+      ['고객A 문의에 보낼 답변 초안 같이 써볼래?'], ['이번 주 팀에 공유할 만한 이슈를 골라줘', 'feed']
+    ].map(([text, needs]) => ({ label: text, text: text, needs: needs }))
   };
 
   let todos = [
