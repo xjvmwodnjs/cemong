@@ -179,7 +179,7 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'server.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }

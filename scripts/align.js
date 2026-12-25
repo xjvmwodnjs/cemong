@@ -9,6 +9,7 @@ const { build, digest } = require('./align/build');
 const { readFileIn } = require('./align/links');
 const { readApi } = require('./align/openapi');
 const { letters } = require('./align/ask');
+const { writeSafe, keepCopy } = require('./align/files');
 const { validate } = require('./specs-validate');
 const { readRule } = require('../app/main/sync/rules');
 const { normalize } = require('../app/main/integrations/schema');
@@ -28,7 +29,6 @@ const HELP = `사내 맞춤 도구
   align.cmd sheet               새 버전에서 늘어난 칸을 내 맞춤표에 더해요
 값은 모두 align 폴더에 있어요. 새 버전을 받으면 align 폴더, policy.json, connections.json을 옮겨요.`;
 
-const stampOf = (d = new Date()) => d.toLocaleString('sv-SE').replace(/[-:]/g, '').replace(' ', '-');
 const at = (root, ...p) => path.join(root, ...p);
 
 function readJson(file) {
@@ -36,19 +36,7 @@ function readJson(file) {
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return undefined; throw new Error(`${path.basename(file)}을 읽지 못했어요(${e.code}).`); }
   try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { throw new Error(`${path.basename(file)}의 문법이 깨져 있어요: ${e.message.slice(0, 120)}. 고치거나 다른 이름으로 바꾼 뒤 다시 해요.`); }
 }
-// 쓰다 만 파일이 남지 않게 옆에 쓴 뒤 이름을 바꾼다.
-function writeSafe(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, text, 'utf8');
-  try { fs.renameSync(temp, file); } catch (e) { fs.rmSync(temp, { force: true }); throw new Error(`${path.basename(file)}을 쓰지 못했어요(${e.code}). 다른 프로그램이 열고 있으면 닫아요.`); }
-}
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
-function keepCopy(root, names) {
-  const dir = at(root, DIR, '사본', stampOf());
-  for (const name of names) { const from = at(root, name); if (!fs.existsSync(from)) continue; fs.mkdirSync(dir, { recursive: true }); fs.copyFileSync(from, path.join(dir, path.basename(name))); }
-  return fs.existsSync(dir) ? path.relative(root, dir) : '';
-}
 const readLast = (root) => { try { return JSON.parse(fs.readFileSync(at(root, DIR, '.last.json'), 'utf8')); } catch { return {}; } };
 
 function compute(root, sheet, again) {
