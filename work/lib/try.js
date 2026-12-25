@@ -37,7 +37,9 @@ async function runInApp(root, spec, say, { limitMs = LIMIT_MS } = {}) {
   // 값은 앱의 명령줄이 아니라 환경 값으로 넘긴다. 앱은 읽자마자 지운다.
   const env = { ...process.env, CEMONG_TRY: Buffer.from(JSON.stringify(spec)).toString('base64url') };
   delete env.ELECTRON_RUN_AS_NODE;
-  const exe = process.versions.electron ? process.execPath : path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
+  const places = ['runtime', 'node_modules/electron/dist'].map((d) => path.join(root, d, 'electron.exe'));
+  const exe = process.versions.electron ? process.execPath : places.find((p) => fs.existsSync(p)) || places[0];
+  if (!fs.existsSync(exe)) { say('앱 실행기가 없어. docs/RUNTIME.txt대로 넣은 뒤에 다시 해 줘.'); process.exitCode = 1; return; }
   let out = '';
   const code = await new Promise((done) => {
     const child = spawn(exe, [root, '--try'], { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });

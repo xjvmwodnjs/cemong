@@ -55,7 +55,7 @@ function connectionsSchema() {
     type: { const: 'oauth' }, clientId: { ...text, pattern: '^[\\x21-\\x7e]{1,200}$' },
     scopes: { ...array({ ...text, pattern: '^[\\x21\\x23-\\x5b\\x5d-\\x7e]{1,200}$' }), maxItems: 30 },
     authServer: secure, pkce: { const: 'assume' }, resource: { const: false },
-    redirectHost: { enum: ['127.0.0.1', 'localhost'] }
+    redirectHost: { enum: ['127.0.0.1', 'localhost'] }, redirectPort: { type: 'integer', minimum: 1024, maximum: 65535 }
   };
   const oauthAssume = {
     allOf: [

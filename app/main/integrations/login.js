@@ -162,7 +162,7 @@ function createLogin({
     const resource = e.auth.authServer && e.auth.resource === false ? undefined : (found.resource || targetUrl(e));
     const record = await oauth.authorize({
       fetch, openBrowser: (url) => openBrowser(url, e, signal), server, resource, clientId: e.auth.clientId,
-      scope: scopes.filter(Boolean).join(' '), redirectHost: e.auth.redirectHost, signal, timeoutMs: loginTimeoutMs, stepMs: stepTimeoutMs, now
+      scope: scopes.filter(Boolean).join(' '), redirectHost: e.auth.redirectHost, redirectPort: e.auth.redirectPort, signal, timeoutMs: loginTimeoutMs, stepMs: stepTimeoutMs, now
     });
     if (signal.aborted) throw new ConnectionError(oauth.MSG.cancelled);
     if (!loginAllowed(e) || !hostAllowed(issuerUrl.origin)) throw new ConnectionError(POLICY);

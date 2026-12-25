@@ -22,7 +22,8 @@ const MSG = {
   notDone: '로그인을 마치지 못했어. 다시 해 줘.',
   token: '로그인은 했는데 토큰을 받지 못했어. 다시 해 줘.',
   expired: '로그인이 풀렸어. 다시 로그인해 줘.',
-  browser: '브라우저를 열지 못했어. 기본 브라우저 설정을 확인해 줘.'
+  browser: '브라우저를 열지 못했어. 기본 브라우저 설정을 확인해 줘.',
+  portBusy: '로그인하고 돌아올 포트를 다른 프로그램이 쓰고 있어. 그 프로그램을 끄거나 잠시 뒤에 다시 해 줘.'
 };
 const fail = (message) => new ConnectionError(message);
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -158,14 +159,14 @@ function page(res, status, text, after) {
   res.end('<!doctype html><meta charset="utf-8"><title>CE몽</title><p>' + text + '</p>', after);
 }
 
-// 127.0.0.1 임의 포트에서 콜백을 한 번만 받는다. 시간이 지나거나 취소되면 포트를 바로 닫는다.
-async function listenOnce({ state, issuer, requireIss, redirectHost = '127.0.0.1', timeoutMs = LOGIN_TIMEOUT_MS, signal }) {
+// 127.0.0.1에서(정해 둔 포트가 없으면 아무 포트나) 콜백을 한 번만 받는다. 시간이 지나거나 취소되면 포트를 바로 닫는다.
+async function listenOnce({ state, issuer, requireIss, redirectHost = '127.0.0.1', redirectPort = 0, timeoutMs = LOGIN_TIMEOUT_MS, signal }) {
   const server = http.createServer();
   const sockets = new Set();
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+    server.once('error', (e) => reject(['EADDRINUSE', 'EACCES'].includes(e.code) ? fail(MSG.portBusy) : e));
+    server.listen(redirectPort, '127.0.0.1', () => { server.removeAllListeners('error'); resolve(); });
   });
   const port = server.address().port;
   let done = false;
@@ -255,7 +256,7 @@ async function register(fetch, server, redirectUri, signal) {
 }
 
 // 3단계: 브라우저 로그인 → 콜백 → 토큰 교환. 돌려주는 기록은 암호화 저장소에만 들어간다.
-async function authorize({ fetch, openBrowser, server, resource, clientId, scope, redirectHost, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
+async function authorize({ fetch, openBrowser, server, resource, clientId, scope, redirectHost, redirectPort, signal, timeoutMs, stepMs = 15000, now = Date.now }) {
   const state = random(32);
   async function step(fn) {
     const deadline = new AbortController();
@@ -273,7 +274,7 @@ async function authorize({ fetch, openBrowser, server, resource, clientId, scope
       combined.removeEventListener('abort', clear);
     }
   }
-  const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, redirectHost, timeoutMs, signal });
+  const listener = await listenOnce({ state, issuer: server.issuer, requireIss: server.iss, redirectHost, redirectPort, timeoutMs, signal });
   try {
     let client = { clientId, authMethod: 'none' };
     if (!clientId) {

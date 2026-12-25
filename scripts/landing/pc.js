@@ -31,13 +31,15 @@ async function compareKit(root) {
   }
   const missing = [];
   const changed = [];
-  for (const [file, want] of Object.entries(manifest.files || {})) {
+  const later = manifest.later && !fs.existsSync(path.join(root, 'runtime', 'electron.exe')); // 가벼운 키트에 아직 실행기를 안 넣음
+  const files = { ...manifest.files, ...(later ? {} : manifest.later) };
+  for (const [file, want] of Object.entries(files)) {
     const full = path.join(root, file);
     const stat = await fsp.stat(full).catch(() => null);
     if (!stat) missing.push(file);
     else if (stat.size !== want.size || await sha256(full) !== want.sha256) changed.push(file);
   }
-  return { version: manifest.version, total: Object.keys(manifest.files || {}).length, missing, changed };
+  return { version: manifest.version, total: Object.keys(files).length, missing, changed, later };
 }
 
 async function kitGate({ check, root }) {
@@ -49,6 +51,7 @@ async function kitGate({ check, root }) {
     if (kit.missing.length) return fail(`없는 파일 ${kit.missing.length}개: ${some(kit.missing)}`, 'ZIP을 새 폴더에 다시 풀어요. 계속 사라지면 보안 프로그램의 격리 기록을 확인해요.');
     const runtime = kit.changed.filter((f) => f.startsWith('runtime/'));
     if (runtime.length) return fail(`실행기 파일이 받은 것과 다름: ${some(runtime)}`, '쓰지 말고 ZIP을 새 폴더에 다시 풀어요. 서명을 새로 했다면 이 결과를 보안 담당자에게 보여줘요.');
+    if (kit.later) return fail(`v${kit.version} · 실행기(runtime 폴더)가 아직 없음. 나머지 파일 ${kit.total}개는 있음`, 'docs/RUNTIME.txt대로 실행기를 반입해 넣어요. 그전에도 scout.cmd, align.cmd, work.cmd는 돼요.');
     return ok(`v${kit.version} · 파일 ${kit.total}개${kit.changed.length ? ` (사내에서 고친 파일 ${kit.changed.length}개)` : ' 모두 받은 그대로'}`);
   }, 180000);
   await check('kit_blocked', 'Windows 차단 표시', async () => {

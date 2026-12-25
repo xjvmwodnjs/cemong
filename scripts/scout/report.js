@@ -4,11 +4,12 @@ const { WAYS } = require('../align/fields');
 
 const SECTION = { confluence: '위키', jira: '이슈', exchange: '메일', llm: '사내 LLM API', mattermost: '메신저' };
 const WAY = { confluence: 'Confluence', jira: 'Jira' };
+const kindOf = (section) => Object.keys(SECTION).find((k) => SECTION[k] === section) || '';
 const has = (r, kind) => r.kinds.find((k) => k.kind === kind);
 const sectionOf = (r) => SECTION[r.kinds.find((k) => SECTION[k.kind])?.kind] || '';
 
-// 맞춤표 [연결 …]에 적을 칸. 확실한 것만 넣는다.
-function fieldsOf(r, docFile = '') {
+// 맞춤표 [연결 …]에 적을 칸. 확실한 것만 넣는다. as는 사람이 말해 준 구역이고, 그때는 정체를 몰라도 주소와 로그인은 적는다.
+function fieldsOf(r, { docFile = '', as = '' } = {}) {
   const product = ['confluence', 'jira'].find((k) => has(r, k));
   const mcp = has(r, 'mcp');
   const llm = has(r, 'llm');
@@ -28,6 +29,9 @@ function fieldsOf(r, docFile = '') {
     out.방식 = 'API';
     out.주소 = r.doc.base || r.origin;
     if (docFile) out['API 문서'] = docFile;
+  } else if (as || (has(r, 'web') && ways.length)) {
+    out.방식 = 'API';
+    out.주소 = as === '사내 LLM API' ? r.address : r.origin;
   } else return {};
   const login = wants.login || (ways.includes('Windows') ? 'Windows' : ways.length === 1 ? ways[0] : '');
   // 화면이 웹 로그인이어도 이런 제품의 API는 개인 키로 되는 일이 많아 사람이 고르게 둔다.
@@ -71,20 +75,20 @@ function nextSteps(r, docFile) {
   else if (ways.includes('키') || ways.includes('토큰 발급')) out.push('키나 앱 번호가 있어야 해요. align.cmd forms가 만드는 "API 사용" 신청서를 써요.');
   if (!product && ways.includes('웹 로그인') && !has(r, 'oidc')) out.push('공식 API가 있는지 담당자에게 먼저 물어봐요. 없을 때만 "웹 로그인"을 써요(읽기만 되고 보안 담당의 허락이 필요해요).');
   if (r.kinds.some((k) => !k.sure)) out.push('"아마도"라고 적힌 것은 키가 있어야 확실해져요.');
-  if (!r.kinds.some((k) => k.kind !== 'web')) out.push('API 주소가 따로 있을 수 있어요. 담당자에게 "API 문서(Swagger) 주소"를 물어 그 주소로 다시 해 봐요.');
+  if (!r.kinds.some((k) => k.kind !== 'web')) out.push('담당자에게 "API 문서(Swagger) 주소"를 물어 그 주소로 다시 해 봐요. 문서 파일이 없으면 길만 받아 align\\이름.txt에 한 줄에 하나씩 적어요(docs/ALIGN.md의 "문서가 없을 때").');
   return out;
 }
 
 // 화면에는 short, 파일에는 long
-function lines(r, { docFile = '', filled = '' } = {}) {
+function lines(r, { docFile = '', as = '', filled = '' } = {}) {
   if (r.error) {
     const body = [r.error, '사내망(VPN)에 연결됐는지 봐요. 브라우저에서는 열리면 프록시를 거치는 주소예요.'];
     return { short: [`■ ${r.address}`, ...body.map((x) => `  ${x}`)], long: body };
   }
   const what = r.kinds.map((k) => `${k.sure ? '' : '아마도 '}${k.name}`).join(' / ');
   const models = has(r, 'llm')?.models;
-  const fields = Object.entries(fieldsOf(r, docFile));
-  const section = sectionOf(r);
+  const fields = Object.entries(fieldsOf(r, { docFile, as }));
+  const section = as || sectionOf(r);
   const body = [
     `무엇: ${what || '모르겠어요'}`, loginLine(r), ...(has(r, 'oidc') ? oidcLines(has(r, 'oidc').about) : []),
     ...(models ? [`모델: ${more(models, 10)}`] : []), ...(r.doc ? [`문서: ${r.doc.title || '제목 없음'} · 기능 ${r.doc.all}개 가운데 읽기 ${r.doc.reads}개`] : []),
@@ -116,4 +120,4 @@ function pcLines(p) {
     ...(ai?.models.length ? [`다음: 맞춤표 [사내 AI]의 "모델"에 위 이름 하나를 그대로 적어요.${ai.models.length > 1 ? ' 어느 것을 써도 되는지는 AI 운영 담당에게 물어봐요.' : ''}`] : [])
   ];
 }
-module.exports = { lines, pcLines, fieldsOf, sectionOf };
+module.exports = { lines, pcLines, fieldsOf, sectionOf, kindOf };

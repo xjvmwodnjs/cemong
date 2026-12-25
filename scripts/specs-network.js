@@ -143,16 +143,18 @@ function networkSpec() {
     { service: 'OpenCode 전용 서버', host: serve()[2], port: Number(serve()[4]), source: server },
     { service: 'CE몽 도구 MCP 서버', host: listen(mcp), port: Number(find(mcp, /\.listen\((\d+),/)), source: mcp },
     { service: 'OAuth 브라우저 콜백', host: listen('app/main/integrations/oauth.js'),
-      port: Number(find('app/main/integrations/oauth.js', /\.listen\((\d+),/)), source: 'app/main/integrations/oauth.js' }
+      port: Number(find('app/main/integrations/oauth.js', /redirectPort = (\d+)/)), source: 'app/main/integrations/oauth.js', note: '포트까지 정해 등록하는 로그인 서버면 연결의 auth.redirectPort로 정한 포트를 씁니다.' }
   ];
   const practicePort = Number(find('scripts/fake-corp.js', /const DEFAULT_PORT = (\d+)/));
   const dev = [
     { service: '가짜 사내 REST·MCP·로그인 서버', host: listen('scripts/fake-corp.js'), port: practicePort, source: 'scripts/fake-corp.js' },
     { service: '과제 장부 서버 흉내', host: listen('scripts/fake-storage.js'), port: 0, source: 'scripts/fake-storage.js' },
     { service: '착륙 점검용 가짜 AI 서버', host: listen('scripts/landing/fake-ai.js'), port: 0, source: 'scripts/landing/fake-ai.js' },
-    { service: '장시간 시험용 AI 및 화면 점검 포트', host: listen('scripts/soak.js'), port: 0, source: 'scripts/soak.js' }
+    { service: '장시간 시험용 AI 및 화면 점검 포트', host: listen('scripts/soak.js'), port: 0, source: 'scripts/soak.js' },
+    { service: '시험할 앱을 조종하는 빈 포트 찾기', host: listen('scripts/app-drive.js'), port: 0, source: 'scripts/app-drive.js' },
+    { service: '연습 회사(로그인, LLM, 메일, 위키, 이슈, 포털)', host: listen('scripts/practice/servers.js'), port: Number(find('scripts/practice/servers.js', /const FIRST_PORT = (\d+)/)), source: 'scripts/practice/servers.js' }
   ];
-  anchors('scripts/soak.js', ['--remote-debugging-address=127.0.0.1']);
+  anchors('scripts/app-drive.js', ['--remote-debugging-address=127.0.0.1']);
   // 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켠다. 앱 배포본에는 들어가지 않는다.
   const { check, DEFAULTS } = require('../server/config');
   anchors('server/app.js', ['server.listen(config.port, config.host']);

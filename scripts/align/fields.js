@@ -17,6 +17,7 @@ const CONNECT_FIELDS = [
   field('토큰 주소', 'url', '토큰 발급일 때만. 토큰을 받는 주소'),
   field('앱 번호', 'plain', '회사 로그인과 토큰 발급일 때. 담당자가 등록해 주는 client ID(비밀값이 아니에요)'),
   field('권한', 'list', '회사 로그인과 토큰 발급일 때. 담당자가 정해 주는 scope 이름'),
+  field('돌아올 주소', 'back', '회사 로그인일 때. 로그인 서버에 포트까지 정해 등록했을 때만 그 주소를 그대로 적어요(예: http://127.0.0.1:43210/callback). 비워 두면 남는 포트를 써요'),
   field('확인 경로', 'path', '로그인이 됐는지 불러 볼 GET 경로(예: /api/me). 웹 로그인에는 꼭 있어야 해요. 다른 것은 비워 두면 문서에서 골라요'),
   field('API 문서', 'file', 'align 폴더에 넣은 문서 파일 이름. Swagger나 OpenAPI의 JSON 파일이면 도구를 자동으로 만들어요'),
   field('쓸 기능', 'list', '문서에 있는 기능 이름. 비워 두면 읽기 기능 가운데 알맞은 것만 골라요. 무엇이 있는지는 align.cmd api 파일이름'),
@@ -32,6 +33,7 @@ const SECTIONS = [
   ] },
   { name: '팀', who: '팀장', fields: [
     field('팀 이름', 'plain', '팀 보드와 보관함에 보일 이름', { q: '화면에 보일 팀 이름은 무엇으로 할까요?' }),
+    field('쓸 사람 수', ['int', 1, 100000], '함께 쓸 사람의 수. 신청서(align.cmd forms)에서 호출량을 어림할 때 써요', { q: '이 프로그램을 함께 쓸 사람은 모두 몇 명인가요?' }),
     field('업무 묶음', 'packs', 'app/packs의 폴더 이름. 고객 대응이면 ce, 그 밖에는 general', { optional: true }),
     field('공유 폴더', 'share', '\\\\서버\\폴더 모양. 팀원 모두에게 "수정" 권한이 있어야 해요', { q: '팀원 모두가 고칠 수 있는 공유 폴더 주소는 어디인가요? (\\\\서버\\폴더)' }),
     field('고객', 'list', '화면에 보일 고객 이름. 쉼표로 나눠요', { q: '화면에 보일 고객 이름 목록을 알려 주세요.' }),
@@ -60,7 +62,7 @@ const SECTIONS = [
   connect('이슈', 'issue', '사내 이슈 시스템', 'text', { write: { id: 'issue_write', label: '사내 이슈 등록', ok: '이슈 등록' }, who: '이슈 시스템 담당', q: '고객 이슈를 조회하는 공식 API나 MCP가 있나요?' }),
   connect('메신저', 'chat', '사내 메신저', 'chat', { who: '메신저 담당', q: '메신저의 공식 API나 봇이 있나요?' }),
   connect('사내 LLM API', 'llm', '사내 LLM API', '', {
-    who: 'AI 운영 담당', llm: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '토큰 주소', '앱 번호', '권한', '로그인 서버'],
+    who: 'AI 운영 담당', llm: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '토큰 주소', '앱 번호', '권한', '로그인 서버', '돌아올 주소'],
     extra: [
       field('모델', 'plain', '이 API의 모델 이름'),
       field('대화 경로', 'path', '주소 뒤에 붙는 길이 /chat/completions가 아닐 때만'),
@@ -69,7 +71,7 @@ const SECTIONS = [
     ],
     q: '개인 PC에서 도는 프로그램이 직접 부를 수 있는 사내 LLM API가 있나요? (OpenAI의 chat/completions 모양인지도 알려 주세요)'
   }),
-  connect('팀 보관함', 'team_ledger', '과제 장부 저장소', '', { who: '사내 서버 담당', ledger: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '로그인 서버', '토큰 주소', '앱 번호', '권한'], q: '과제 기록을 둘 사내 서버를 빌릴 수 있나요? (없으면 공유 폴더를 써요)' }),
+  connect('팀 보관함', 'team_ledger', '과제 장부 저장소', '', { who: '사내 서버 담당', ledger: true, only: ['주소', '로그인', '키 헤더', '고정 헤더', '로그인 서버', '토큰 주소', '앱 번호', '권한', '돌아올 주소'], q: '과제 기록을 둘 사내 서버를 빌릴 수 있나요? (없으면 공유 폴더를 써요)' }),
   { name: '연결 업무 DB', id: 'work', label: '업무 DB', database: true, who: 'DB 담당', q: '조회만 되는 계정으로 읽을 수 있는 DB가 있나요?', fields: [
     field('드라이버', 'plain', 'Windows의 "ODBC 데이터 원본" 프로그램 → 드라이버 탭에 보이는 이름 그대로', { optional: true }),
     field('서버', 'server', '서버 이름. 포트는 "서버,1433"처럼', { optional: true }),

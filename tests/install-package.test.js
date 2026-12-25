@@ -22,6 +22,7 @@ const {
   KIT_MANIFEST,
   signExecutable
 } = require('../scripts/package');
+const { compareKit } = require('../scripts/landing/pc');
 
 // 임시 폴더 생성 및 테스트 후 자동 정리
 async function makeTemp(t, prefix = 'cemong-inst-') {
@@ -375,6 +376,16 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   assert.equal(fs.readFileSync(path.join(kit2, '.gitignore'), 'utf8'), 'node_modules/\n/server/data/\nruntime/\n'); // 팀 설정과 맞춤표는 사내 저장소에서 함께 관리한다
   for (const file of ['work/answers', 'work/.snapshot', 'align', 'server/config.json', 'server/data', '.opencode/node_modules']) assert.ok(!fs.existsSync(path.join(kit2, file)), `${file}에는 개인 답이나 임시 파일이 있어 넣지 않는다`);
 
+  // 5-1. 가벼운 키트: 실행기는 빼고 지문만 남긴다. 나중에 넣은 실행기가 시험한 것과 다르면 착륙 점검이 막는다.
+  const slim = buildKit({ root: fakeRoot, runtime: fakeRuntime, outDir: path.join(tmp, 'dist-kit-slim'), slim: true });
+  const light = JSON.parse(fs.readFileSync(path.join(slim, KIT_MANIFEST), 'utf8'));
+  assert.deepEqual([Object.keys(light.files).filter((f) => f.startsWith('runtime/')), Object.keys(light.later)], [[], ['runtime/electron.exe', 'runtime/locales/ko.pak']]);
+  const lookKit = async () => { const { later, missing, changed } = await compareKit(slim); return { later, missing, changed }; };
+  assert.deepEqual([fs.existsSync(path.join(slim, 'runtime')), await lookKit()], [false, { later: true, missing: [], changed: [] }]);
+  fs.cpSync(fakeRuntime, path.join(slim, 'runtime'), { recursive: true });
+  assert.deepEqual(await lookKit(), { later: false, missing: [], changed: [] });
+  fs.appendFileSync(path.join(slim, 'runtime/electron.exe'), 'x');
+  assert.deepEqual((await lookKit()).changed, ['runtime/electron.exe']);
   // 6. 자기 폴더 되돌리기 스크립트에 UTF-8 코드페이지와 복원 안전장치가 포함된다.
   const script = buildSelfRollbackScript({
     to: 'C:\\Users\\홍길동\\AppData\\Local\\Programs\\CEmong',

@@ -9,7 +9,7 @@ const { keepCopy, writeSafe } = require('./align/files');
 const { createGetter } = require('./scout/http');
 const { identify } = require('./scout/identify');
 const { lookPc } = require('./scout/pc');
-const { lines, pcLines, fieldsOf, sectionOf } = require('./scout/report');
+const { lines, pcLines, fieldsOf, sectionOf, kindOf } = require('./scout/report');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(DIR, '둘러본것.txt');
@@ -56,7 +56,12 @@ function save(root, parts) {
   writeSafe(file, `\uFEFF둘러본 것. scout.cmd가 적어요.\n\n${[...kept.values()].join('\n\n')}\n`.replace(/\n/g, '\r\n'));
 }
 
-const slug = (r) => new URL(r.origin).hostname.split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '') || 'api';
+// 파일과 연결의 이름. wiki.사내도메인 → wiki, 이름이 없는 서버는 주소와 포트로
+function slug(r) {
+  const { hostname, port } = new URL(r.origin);
+  const name = /^[\d.]+$|:/.test(hostname) ? hostname.replace(/[^\da-f]+/gi, '-') : hostname.split('.')[0].replace(/[^a-z0-9-]/g, '');
+  return [name, port].filter(Boolean).join('-') || 'api';
+}
 function saveDoc(root, r) {
   if (!r.doc) return '';
   const name = `${slug(r)}-api.json`;
@@ -66,7 +71,7 @@ function saveDoc(root, r) {
 
 // 빈칸만 채운다. 사람이 적은 값은 그대로 둔다.
 function fill(root, as, r, docFile) {
-  const fields = fieldsOf(r, docFile);
+  const fields = fieldsOf(r, { docFile, as });
   if (!Object.keys(fields).length) return '맞춤표에 적을 만큼 확실한 것이 없어 그대로 뒀어요.';
   const sheet = readSheet(root);
   if (sheet?.problems.length) return '맞춤표에 고칠 것이 있어 적지 않았어요. align.cmd로 먼저 봐요.';
@@ -97,9 +102,9 @@ async function main(argv, { root = ROOT, say = console.log, pc = lookPc, getter 
   }
   const results = [];
   for (const url of urls) {
-    const r = await identify(url, getter({ origin: new URL(url).origin }));
+    const r = await identify(url, getter({ origin: new URL(url).origin }), { expect: kindOf(as) });
     const docFile = saveDoc(root, r);
-    const { short, long } = lines(r, { docFile, filled: as && !r.error ? fill(root, as, r, docFile) : '' });
+    const { short, long } = lines(r, { docFile, as, filled: as && !r.error ? fill(root, as, r, docFile) : '' });
     say(`${short.join('\n')}\n`);
     if (!as && sectionOf(r) && Object.keys(fieldsOf(r)).length) say(`맞춤표에 바로 적으려면: scout.cmd ${url} "--as=${sectionOf(r)}"\n`);
     save(root, [[r.address, long]]);

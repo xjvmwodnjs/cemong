@@ -110,7 +110,8 @@ function loginWays(seen, origin) {
     const to = form ? new URL(form) : sent;
     if (!to || !/^https?:$/.test(to.protocol)) continue;
     // http를 https로, www를 붙이는 식의 이사는 로그인이 아니다.
-    const moved = to.hostname.replace(/^www\./, '') === new URL(origin).hostname.replace(/^www\./, '');
+    const here = new URL(origin);
+    const moved = to.hostname.replace(/^www\./, '') === here.hostname.replace(/^www\./, '') && (to.protocol !== here.protocol || to.port === here.port);
     if (moved && !form && !LOGIN_PATH.test(to.pathname)) continue;
     ways.add('웹 로그인');
     if (!moved) servers.add(to.origin);
@@ -126,7 +127,8 @@ function readDoc(text, origin) {
   } catch { return { text, title: '', login: {}, base: '', all: 0, reads: 0 }; }
 }
 
-async function identify(address, getter) {
+// expect는 사람이 말해 준 종류다. 무엇을 물어도 로그인부터 시키는 서버에서는 그 말이 가장 큰 단서다.
+async function identify(address, getter, { expect = '' } = {}) {
   const url = new URL(address);
   const out = { address: url.origin + (url.pathname === '/' ? '' : url.pathname), origin: url.origin, kinds: [], login: { ways: [], servers: [], saml: false }, tried: [], error: '', doc: null, note: '' };
   const seen = [];
@@ -144,9 +146,9 @@ async function identify(address, getter) {
   if (!first.ok) { out.error = first.error; return out; }
   const text = url.hostname + url.pathname;
   const guarded = [401, 403].includes(first.status);
-  const check = (kind, r, path) => put(judge(kind, r, path, { guarded, hinted: Boolean(HINTS[kind]?.test(text)), known: Boolean(found.get(kind)?.sure) }));
+  const check = (kind, r, path) => put(judge(kind, r, path, { guarded, hinted: kind === expect || Boolean(HINTS[kind]?.test(text)), known: Boolean(found.get(kind)?.sure) }));
   for (const kind of ['openapi', 'oidc', 'llm', 'mcp']) check(kind, first, url.pathname);
-  const steps = plan(url, first);
+  const steps = plan(url, first).sort((a, b) => Number(b.kind === expect) - Number(a.kind === expect));
   // 정체를 알아도 맞춤표에 적을 것(깔린 자리, 로그인 서버)을 모르면 더 물어본다.
   const lacks = { confluence: 'base', jira: 'base', mcp: 'servers' };
   const done = (kind) => { const x = found.get(kind); return x?.sure && !(lacks[kind] && x[lacks[kind]] === undefined); };

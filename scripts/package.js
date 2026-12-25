@@ -2,6 +2,7 @@
 // 배포본과 개발 키트 만들기. Node가 없으면 build.cmd로 실행한다(Electron이 Node 역할을 한다).
 //   package.js        → dist/CEmong/        팀원에게 나눠줄 폴더 (설정은 policy.json)
 //   package.js --kit  → dist/CEmong_DevKit/ 사내 개발자에게 전달할 폴더 (소스 + 실행기)
+//   package.js --kit --slim → dist/CEmong_DevKit_Slim/ 실행 파일 반입이 막혔을 때 먼저 들여올 폴더 (실행기 없음)
 process.noAsar = true;
 const fs = require('node:fs');
 const path = require('node:path');
@@ -147,11 +148,12 @@ function buildKit({
   root = path.join(__dirname, '..'),
   runtime = findRuntime(root),
   outDir,
+  slim = false,
   now = () => new Date()
 } = {}) {
   if (!runtime) throw new Error('실행기를 찾을 수 없어: runtime/electron.exe');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const out = outDir || path.join(root, 'dist', 'CEmong_DevKit');
+  const out = outDir || path.join(root, 'dist', slim ? 'CEmong_DevKit_Slim' : 'CEmong_DevKit');
   fs.rmSync(out, { recursive: true, force: true });
   for (const d of ['app', 'docs', 'specs', 'tests', 'scripts']) {
     copy(path.join(root, d), path.join(out, d));
@@ -190,13 +192,20 @@ function buildKit({
   fs.copyFileSync(path.join(root, 'docs', 'GLM_GUIDE.md'), path.join(out, 'AGENTS.md')); // 코딩 에이전트가 자동으로 읽는 이름
   copy(runtime, path.join(out, 'runtime'), keepRuntime);
   const manifest = buildManifest(out, { name: `${pkg.productName || pkg.name}_DevKit`, version: pkg.version, dbSchemaVersion: readDbSchemaVersion(root), now });
+  if (slim) {
+    // 나중에 따로 넣을 실행기가 시험한 것과 같은지 볼 수 있게 지문만 남긴다.
+    const split = Object.groupBy(Object.entries(manifest.files), ([f]) => (f.startsWith('runtime/') ? 'later' : 'files'));
+    manifest.files = Object.fromEntries(split.files);
+    manifest.later = Object.fromEntries(split.later);
+    fs.rmSync(path.join(out, 'runtime'), { recursive: true });
+  }
   fs.writeFileSync(path.join(out, KIT_MANIFEST), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
   return out;
 }
 
 if (require.main === module) {
   try {
-    console.log('완성:', process.argv.includes('--kit') ? buildKit() : buildApp());
+    console.log('완성:', process.argv.includes('--kit') ? buildKit({ slim: process.argv.includes('--slim') }) : buildApp());
   } catch (err) {
     console.error(err.message || err);
     process.exit(1);

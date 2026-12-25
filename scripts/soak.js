@@ -7,12 +7,11 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
-const net = require('node:net');
 const crypto = require('node:crypto');
-const { spawn, execFile } = require('node:child_process');
+const { execFile } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const ROOT = path.join(__dirname, '..');
+const { findElectron, getFreePort, cdpEval, waitForTarget, waitForWindowClosed, launchApp, quitApp } = require('./app-drive');
 
 function parseArgs(argv) {
   const opts = { minutes: 30, intervalSec: 20, keepTemp: false, reportPath: '' };
@@ -28,25 +27,6 @@ function parseArgs(argv) {
   if (!Number.isFinite(opts.minutes) || opts.minutes <= 0) opts.minutes = 30;
   if (!Number.isFinite(opts.intervalSec) || opts.intervalSec < 2) opts.intervalSec = 20;
   return opts;
-}
-
-function findElectron(root = ROOT) {
-  return [
-    path.join(root, 'runtime', 'electron.exe'),
-    path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe')
-  ].find((p) => fs.existsSync(p));
-}
-
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
 }
 
 // 127.0.0.1 전용 가짜 사내 AI(OpenAI SSE 호환) 서버. 일반 답변과 할 일 도구 호출을 번갈아 응답한다.
@@ -98,56 +78,6 @@ async function startFakeAiServer() {
     getRequests: () => requests,
     close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve); })
   };
-}
-
-function fetchJson(url, timeoutMs = 4000) {
-  return new Promise((resolve, reject) => {
-    const req = http.get(url, { timeout: timeoutMs }, (res) => {
-      let raw = '';
-      res.setEncoding('utf8');
-      res.on('data', (c) => { raw += c; });
-      res.on('end', () => {
-        try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
-      });
-    });
-    req.on('timeout', () => req.destroy(new Error('CDP HTTP timeout')));
-    req.on('error', reject);
-  });
-}
-
-// Node 내장 WebSocket으로 대상 Electron 창의 window.cemong API를 실행한다.
-function cdpEval(wsUrl, expression, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    let done = false;
-    const finish = (err, val) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch { /* 무시 */ }
-      if (err) reject(err); else resolve(val);
-    };
-    const timer = setTimeout(() => finish(new Error('CDP evaluate timeout')), timeoutMs);
-    ws.addEventListener('open', () => {
-      ws.send(JSON.stringify({
-        id: 1,
-        method: 'Runtime.evaluate',
-        params: { expression, awaitPromise: true, returnByValue: true }
-      }));
-    });
-    ws.addEventListener('message', (ev) => {
-      let msg;
-      try { msg = JSON.parse(String(ev.data)); } catch { return; }
-      if (msg.id !== 1) return;
-      if (msg.error) return finish(new Error(msg.error.message || 'CDP error'));
-      if (msg.result?.exceptionDetails) {
-        return finish(new Error(msg.result.exceptionDetails.text || 'Renderer exception'));
-      }
-      finish(null, msg.result?.result?.value);
-    });
-    ws.addEventListener('error', () => finish(new Error('CDP socket error')));
-    ws.addEventListener('close', () => finish(new Error('CDP socket closed before reply')));
-  });
 }
 
 // Windows 프로세스 트리(루트 + 모든 자식 프로세스)의 메모리·핸들·개수를 한 번에 조회한다.
@@ -323,31 +253,6 @@ function analyzeSamples(samples, options = {}) {
   };
 }
 
-async function waitForTarget(cdpPort, matchFn, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const list = await fetchJson(`http://127.0.0.1:${cdpPort}/json`);
-      const found = Array.isArray(list) && list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl && matchFn(t));
-      if (found) return found;
-    } catch { /* 앱 기동 대기 */ }
-    await delay(250);
-  }
-  throw new Error('대상 창을 찾지 못했어.');
-}
-
-async function waitForWindowClosed(cdpPort, matchFn, timeoutMs = 5000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const list = await fetchJson(`http://127.0.0.1:${cdpPort}/json`);
-      if (Array.isArray(list) && !list.some((t) => t.type === 'page' && matchFn(t))) return true;
-    } catch { return true; }
-    await delay(200);
-  }
-  return false;
-}
-
 async function runSoak(rawOpts = {}) {
   const opts = { minutes: 30, intervalSec: 20, keepTemp: false, reportPath: '', ...rawOpts };
   const electronExe = findElectron();
@@ -377,35 +282,9 @@ async function runSoak(rawOpts = {}) {
     pet: { visible: true, dnd: false, lowPower: false }
   }, null, 2), 'utf8');
 
-  // Windows에서 Electron의 app.getPath('appData')는 APPDATA 환경 변수를 무시하므로
-  // 임시 부트스트랩에서 app.setPath('appData', ...)를 먼저 호출해 실제 %APPDATA%\CEmong을 절대 건드리지 않는다.
-  const bootScript = path.join(tmpRoot, 'soak-boot.js');
-  await fsp.writeFile(bootScript, [
-    "'use strict';",
-    "const { app } = require('electron');",
-    "app.setPath('appData', process.env.CEMONG_SOAK_APPDATA);",
-    "process.on('message', (msg) => { if (msg === 'soak-quit') app.quit(); });",
-    "require(process.env.CEMONG_SOAK_MAIN);"
-  ].join('\n') + '\n', 'utf8');
-
-  const env = {
-    ...process.env,
-    APPDATA: appData,
-    LOCALAPPDATA: localAppData,
-    CEMONG_SOAK_APPDATA: appData,
-    CEMONG_SOAK_MAIN: path.join(ROOT, 'app', 'main', 'main.js')
-  };
-  delete env.ELECTRON_RUN_AS_NODE;
-
   let unexpectedExit = false;
   let shuttingDown = false;
-  const child = spawn(electronExe, [bootScript, `--remote-debugging-port=${cdpPort}`, '--remote-debugging-address=127.0.0.1'], {
-    cwd: ROOT,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc']
-  });
-  let stderrTail = '';
-  child.stderr.on('data', (c) => { stderrTail = (stderrTail + c).slice(-1000); });
+  const { child } = launchApp({ dir: tmpRoot, appData, localAppData, cdpPort });
   child.on('exit', () => { if (!shuttingDown) unexpectedExit = true; });
 
   const samples = [];
@@ -503,15 +382,7 @@ async function runSoak(rawOpts = {}) {
     if (!unexpectedExit) await recordSample();
   } finally {
     shuttingDown = true;
-    // 먼저 정상 종료(app.quit)를 보내 before-quit 정리 경로가 모두 실행되게 한다.
-    try { if (child.connected) child.send('soak-quit'); } catch { /* 무시 */ }
-    const gracefulWait = Date.now() + 6000;
-    while (child.exitCode === null && Date.now() < gracefulWait) await delay(200);
-    if (child.exitCode === null) {
-      try { child.kill(); } catch { /* 무시 */ }
-      const forceWait = Date.now() + 3000;
-      while (child.exitCode === null && Date.now() < forceWait) await delay(200);
-    }
+    await quitApp(child);
     // 종료 후에도 자식 프로세스가 남아 있는지 확인한다.
     try {
       const after = await sampleProcessTree(child.pid);

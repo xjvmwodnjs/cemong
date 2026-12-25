@@ -3,6 +3,7 @@
 // 읽기는 GET만 자동으로 고른다. 그 밖의 것은 맞춤표의 "쓸 기능"에 이름을 적었을 때만 넣고, 부를 때마다 승인을 받게 한다.
 const { isSecretName } = require('../../app/main/integrations/schema');
 const { validPath } = require('../../app/main/integrations/apiTools');
+const { listDoc } = require('./list');
 
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete'];
@@ -174,7 +175,8 @@ function baseUrl(doc, address) {
 
 function readApi(text) {
   let doc;
-  try { doc = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch {
+  try { doc = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { doc = listDoc(text); }
+  if (doc === null) {
     throw new Error(/^\s*(?:openapi|swagger)\s*:/m.test(String(text)) ? 'YAML 문서예요. JSON으로 저장한 것이 필요해요. 사내 OpenCode에게 "이 파일을 JSON으로 바꿔 줘"라고 하면 돼요.' : 'JSON 파일이 아니에요. Swagger 화면 위쪽의 문서 주소(swagger.json이나 api-docs)를 열어 저장한 파일을 넣어요.');
   }
   if (!object(doc) || !object(doc.paths) || !(doc.swagger || doc.openapi)) throw new Error('Swagger나 OpenAPI 문서가 아니에요. 맨 위에 "swagger"나 "openapi"가 있는 JSON 파일이 필요해요.');

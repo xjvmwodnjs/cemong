@@ -1,4 +1,4 @@
-/* 첫 실행 4단계 안내: 1) 친구 고르기 -> 2) 이름과 말투 -> 3) 사내 AI 연결과 확인 -> 4) 무엇을 봐도 되는지 고르기 */
+/* 첫 실행 안내: 친구 고르기 -> 이름과 말투 -> 사내 AI 연결 -> (로그인이나 키가 필요한 회사 시스템이 있으면) 회사 시스템 -> 볼 수 있는 것 */
 (function (root) {
   'use strict';
 
@@ -6,37 +6,92 @@
   const f = root.CEmongSettingsFields;
   const oc = root.CEmongSettingsOpenCode;
   const cast = root.CEmongSettingsCast;
+  const conn = root.CEmongSettingsConnections;
 
-  const STEP_META = [
+  const STEPS = [
     {
-      title: '1. 친구 고르기',
+      key: 'pet',
+      title: '친구 고르기',
       hero: '누구랑 같이 지낼래?',
       desc: '바탕화면에서 매일 만날 친구야. 하는 일은 모두 똑같으니까 마음 가는 친구로 골라줘.'
     },
     {
-      title: '2. 이름과 말투',
+      key: 'name',
+      title: '이름과 말투',
       hero: '반가워! 나는 {이름}{이야/야}.',
       desc: '널 어떻게 부르면 좋을지, 어떤 말투가 편한지 알려줘.',
       state: 'greet'
     },
     {
-      title: '3. AI 연결',
+      key: 'ai',
+      title: 'AI 연결',
       hero: '이제 OpenCode랑 연결해 볼까?',
       desc: '설치하고 로그인해 둔 OpenCode를 통해 사내 AI를 써. 아직 설치 전이면 팀 안내서를 따라 먼저 설치해 줘.',
       state: 'guide'
     },
     {
-      title: '4. 볼 수 있는 것',
+      key: 'links',
+      title: '회사 시스템',
+      hero: '회사 시스템도 볼 수 있게 해줄래?',
+      desc: '쓰고 싶은 것만 로그인하거나 키를 넣어줘. 나중에 설정의 "사내 연결"에서 해도 돼.',
+      state: 'guide'
+    },
+    {
+      key: 'see',
+      title: '볼 수 있는 것',
       hero: '내가 먹인 것만 볼게! 원하는 것만 켜둬.',
       desc: '끄면 절대 건드리지 않아. 나가는 일은 늘 실행 전에 물어볼게.',
       state: 'listen'
     }
   ];
 
+  // 팀이 사내 LLM API로 대화하기로 정했을 때의 3단계
+  const AI_LINK = {
+    hero: '이제 사내 AI랑 연결해 볼까?',
+    desc: '담당자에게 받은 값을 넣고 "연결 확인"을 눌러줘. 값은 이 PC에만 암호화해서 보관해.'
+  };
+  const waits = (x) => x.enabled && (Boolean(x.login && !x.login.signedIn) || (x.secrets || []).some((s) => !s.set));
+
+  // 연결 몇 개만 골라 설정 화면과 같은 카드로 보여 준다. 저장하거나 로그인하면 이 칸만 다시 그린다.
+  function linkBox(ctx, ids) {
+    const box = ui.el('div', { className: 'conn-list' });
+    async function refresh() {
+      const res = await ctx.connections.list();
+      const items = ((res && res.items) || []).filter((x) => ids.includes(x.id));
+      ui.clear(box);
+      for (const item of items) box.appendChild(conn.connItem(ctx, item, refresh));
+    }
+    conn.setRefresh(refresh);
+    refresh();
+    return box;
+  }
+
   // 첫 실행 온보딩 화면을 그리고 완료 콜백을 연결한다.
   function renderWizard(container, ctx, onDone) {
     let step = 0;
     let mascotCtrl = null;
+    let aiLink = '';
+    let linkIds = [];
+    const steps = () => STEPS.filter((s) => s.key !== 'links' || linkIds.length);
+
+    function drawBar() {
+      const bar = ui.el('div', { className: 'wizard-steps', role: 'list', 'aria-label': '초기 설정 단계' });
+      steps().forEach((m, idx) => {
+        const cls = idx === step ? 'step-pill is-current' : idx < step ? 'step-pill is-done' : 'step-pill';
+        bar.appendChild(ui.el('div', { className: cls, role: 'listitem', text: (idx + 1) + '. ' + m.title }));
+      });
+      return bar;
+    }
+
+    // 팀이 정한 연결을 보고 단계를 정한다. 첫 단계를 보는 동안 끝난다.
+    Promise.resolve(ctx.connections && ctx.connections.list()).then((res) => {
+      const items = (res && res.items) || [];
+      const link = items.find((x) => x.purpose === 'llm' && x.enabled);
+      aiLink = link && f.getPath(ctx.settings, 'engine.kind', 'opencode') === 'api' ? link.id : '';
+      linkIds = items.filter((x) => x.source === 'team' && x.purpose !== 'llm' && waits(x)).map((x) => x.id);
+      const bar = container.querySelector('.wizard-steps');
+      if (step === 0 && bar) bar.replaceWith(drawBar());
+    }).catch(() => {});
 
     // 현재 단계에 맞는 마법사 본문을 다시 그린다.
     function drawStep() {
@@ -47,21 +102,16 @@
       cast.release();
       ui.clear(container);
 
-      const meta = STEP_META[step];
+      const list = steps();
+      const meta = list[step].key === 'ai' && aiLink ? Object.assign({}, list[step], AI_LINK) : list[step];
       const canvas = ui.el('canvas', { className: 'wizard-pet', 'aria-hidden': 'true' });
-
-      const stepBar = ui.el('div', { className: 'wizard-steps', role: 'list', 'aria-label': '초기 설정 단계' });
-      STEP_META.forEach((m, idx) => {
-        const cls = idx === step ? 'step-pill is-current' : idx < step ? 'step-pill is-done' : 'step-pill';
-        stepBar.appendChild(ui.el('div', { className: cls, role: 'listitem', text: m.title }));
-      });
 
       const body = ui.el('div', { className: 'field-list' });
       const wizardCtx = Object.assign({}, ctx, { keySuffix: 'wizard' });
 
-      if (step === 0) {
+      if (meta.key === 'pet') {
         body.appendChild(cast.buildCastPicker(wizardCtx));
-      } else if (step === 1) {
+      } else if (meta.key === 'name') {
         body.appendChild(f.textField(wizardCtx, {
           path: 'user.name',
           label: '이름',
@@ -81,8 +131,13 @@
             { value: 'jondaemal', label: '부드러운 존댓말', desc: '"오셨어요? 오늘도 같이 해봐요!"' }
           ]
         }));
-      } else if (step === 2) {
-        body.appendChild(oc.buildOpenCodeBlock(wizardCtx));
+      } else if (meta.key === 'links') {
+        body.appendChild(linkBox(wizardCtx, linkIds));
+      } else if (meta.key === 'ai') {
+        if (aiLink) {
+          body.appendChild(linkBox(Object.assign({ hideTest: true }, wizardCtx), [aiLink])); // 아래 단추가 실제로 대화까지 해 본다
+          body.appendChild(f.llmTestControl(wizardCtx));
+        } else body.appendChild(oc.buildOpenCodeBlock(wizardCtx));
         body.appendChild(ui.el('p', {
           className: 'field-help',
           text: ui.petText('지금 건너뛰면 {이름}{은/는} 연습 모드(가상으로만 답하는)로 시작해! 나중에 설정의 "사내 AI"에서 언제든 다시 연결할 수 있어.')
@@ -122,7 +177,7 @@
         }));
       }
 
-      if (step < STEP_META.length - 1) {
+      if (step < list.length - 1) {
         rightBtns.appendChild(ui.el('button', {
           type: 'button',
           className: 'btn btn-primary',
@@ -155,7 +210,7 @@
             ui.el('p', { className: 'wizard-hero-desc', text: meta.desc })
           )
         ),
-        stepBar,
+        drawBar(),
         body,
         ui.el('div', { className: 'wizard-footer' }, skipBtn, rightBtns)
       );

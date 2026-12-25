@@ -1,0 +1,15 @@
+이 폴더에는 실행기(runtime 폴더)가 없어요. 실행 파일을 뺀 가벼운 키트이거나, 보안 프로그램이 지웠을 수 있어요.
+
+실행기 없이 되는 것
+  - 문서 읽기, 사내 OpenCode로 이 폴더를 열어 카드와 문서 보기
+  - 이 PC에 Node 22.13 이상이 있으면: scout.cmd, align.cmd, work.cmd, landing.cmd, 앱을 켜지 않는 practice.cmd
+
+실행기가 있어야 되는 것
+  - 앱 켜기(run.cmd, demo.cmd), 화면 점검(test.cmd), 채점(eval.cmd), 배포본 만들기(build.cmd)
+
+실행기 넣는 법
+  1. 이 파일 하나를 반입 신청해요: electron-v45.8.2-win32-x64.zip (Electron 공식 배포 파일, MIT 라이선스)
+     회사에 npm 패키지 저장소가 있으면 담당자에게 Electron 배포 파일도 받아 두는지 물어봐요.
+     신청서 초안은 align.cmd forms가 만드는 "반입과 실행"을 써요.
+  2. 이 폴더 안에 runtime 폴더를 만들고 그 안에 풀어요. runtime\electron.exe가 보이면 돼요.
+  3. landing.cmd --only=kit 을 해요. 넣은 실행기가 우리가 시험한 것과 같은 파일인지 지문(SHA-256)으로 봐 줘요.

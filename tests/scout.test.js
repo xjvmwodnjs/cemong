@@ -79,7 +79,7 @@ test('로그인 방식: Windows, 키, 아이디와 비밀번호, 웹 로그인(S
     [[401, { 'www-authenticate': 'Negotiate, NTLM' }, ''], ['Windows'], []],
     [[401, { 'www-authenticate': 'Bearer realm="secret-zone"' }, ''], ['키'], []],
     [[401, { 'www-authenticate': 'Basic realm="secret-zone"' }, ''], ['아이디와 비밀번호'], []],
-    [[302, { location: `${other.origin}/saml/login?SAMLRequest=abc` }, ''], ['웹 로그인'], []],
+    [[302, { location: `${other.origin}/saml/login?SAMLRequest=abc` }, ''], ['웹 로그인'], [other.origin]],
     [[302, { location: 'https://sso.example.internal/authorize?state=hidden' }, ''], ['웹 로그인'], ['https://sso.example.internal']],
     [html('<form method="post" action="https://sso.example.internal/idp"><input name="SAMLRequest"></form>'), ['웹 로그인'], ['https://sso.example.internal']],
     [[302, { location: '/home' }, ''], [], []]
@@ -98,6 +98,16 @@ test('무엇을 물어도 로그인부터 시키는 서버의 401을 LLM이나 �
   const s = await serve(t, {}, [401, { 'www-authenticate': 'Negotiate' }, { error: 'login' }]);
   const { results: [r] } = await makeRoot(t).run(`${s.origin}/portal`);
   assert.deepEqual([kindsOf(r), r.login.ways], [[], ['Windows']]);
+  // 사람이 무엇인지 말해 주면 그 말을 믿고, 아는 것(주소와 로그인)을 적는다.
+  const gate = await serve(t, {}, [401, { 'www-authenticate': 'Bearer' }, { error: 'login' }]);
+  const w = makeRoot(t);
+  const { results: [llm] } = await w.run(`${gate.origin}/v1`, '--as=사내 LLM API');
+  assert.deepEqual(kindsOf(llm), ['llm?']);
+  assert.deepEqual([readSheet(w.root).values['연결 사내 LLM API'].주소, readSheet(w.root).values['연결 사내 LLM API'].로그인], [`${gate.origin}/v1`, '키']);
+  const portal = await serve(t, {}, [302, { location: `${s.origin}/start` }, '']);
+  await w.run(portal.origin, '--as=포털');
+  const p = readSheet(w.root).values['연결 포털'];
+  assert.deepEqual([p.방식, p.주소, p.로그인, p['로그인 서버']], ['API', portal.origin, '웹 로그인', [s.origin]]);
 });
 
 test('서버가 바쁘다고 하면 바로 멈추고, 물어보는 횟수와 답의 크기에 끝이 있고, 다른 서버는 부르지 못한다', async (t) => {
@@ -125,8 +135,8 @@ test('찾은 문서를 저장하고 맞춤표의 빈칸만 채운다. 사람이 
   const w = makeRoot(t);
   await w.run(s.origin, '--as=메일');
   const sheet = readSheet(w.root);
-  assert.deepEqual([sheet.problems, sheet.values['연결 메일'].방식, sheet.values['연결 메일']['API 문서']], [[], 'API', '127-api.json']);
-  assert.equal(fs.readFileSync(path.join(w.root, 'align', '127-api.json'), 'utf8'), DOC);
+  assert.deepEqual([sheet.problems, sheet.values['연결 메일'].방식, sheet.values['연결 메일']['API 문서']], [[], 'API', `127-0-0-1-${new URL(s.origin).port}-api.json`]);
+  assert.equal(fs.readFileSync(path.join(w.root, 'align', sheet.values['연결 메일']['API 문서']), 'utf8'), DOC);
   assert.match(w.text(), /\[연결 메일\]에 적었어요: .*주소/);
 
   fs.writeFileSync(path.join(w.root, FILE), render({ '연결 메일': { 주소: 'https://mail.example.internal' }, '사내 AI': { 모델: 'corp/glm' } }));
@@ -138,7 +148,7 @@ test('찾은 문서를 저장하고 맞춤표의 빈칸만 채운다. 사람이 
   assert.match(w.text(), /이미 채워져/);
 
   await w.run(s.origin, '--as=회의실');
-  assert.deepEqual([readSheet(w.root).problems, readSheet(w.root).values['연결 회의실']['영문 이름']], [[], 's-127']);
+  assert.deepEqual([readSheet(w.root).problems, readSheet(w.root).values['연결 회의실']['영문 이름']], [[], `s-127-0-0-1-${new URL(s.origin).port}`]);
 
   const broken = '[연결 메일]\r\n주소 = 그냥 글\r\n';
   fs.writeFileSync(path.join(w.root, FILE), broken);

@@ -7,7 +7,7 @@ const secureUrl = (url) => url.protocol === 'https:' || (url.protocol === 'http:
 const scopeToken = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/;
 
 // clientId와 범위는 공개 값이라 파일에 적고, 토큰·client secret은 암호화 저장소에만 둔다.
-const oauthKeys = ['type', 'clientId', 'scopes', 'authServer', 'pkce', 'resource', 'redirectHost'];
+const oauthKeys = ['type', 'clientId', 'scopes', 'authServer', 'pkce', 'resource', 'redirectHost', 'redirectPort'];
 const redirectHosts = ['127.0.0.1', 'localhost'];
 
 function oauthConfig(v, check, address) {
@@ -41,6 +41,11 @@ function oauthConfig(v, check, address) {
   if (v.redirectHost !== undefined) {
     check(redirectHosts.includes(v.redirectHost), 'auth.redirectHost', 'redirectHost는 127.0.0.1 또는 localhost만 쓸 수 있어');
     out.redirectHost = v.redirectHost;
+  }
+  // 돌아올 주소를 포트까지 똑같이 등록해야 하는 로그인 서버가 있다.
+  if (v.redirectPort !== undefined) {
+    check(Number.isInteger(v.redirectPort) && v.redirectPort >= 1024 && v.redirectPort <= 65535, 'auth.redirectPort', 'redirectPort는 1024에서 65535 사이의 숫자로 적어 줘');
+    out.redirectPort = v.redirectPort;
   }
   return out;
 }

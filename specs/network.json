@@ -51,13 +51,15 @@
   "local": [
     {"service": "OpenCode 전용 서버", "host": "127.0.0.1", "port": 0, "source": "app/main/opencode/server.js"},
     {"service": "CE몽 도구 MCP 서버", "host": "127.0.0.1", "port": 0, "source": "app/main/opencode/mcpServer.js"},
-    {"service": "OAuth 브라우저 콜백", "host": "127.0.0.1", "port": 0, "source": "app/main/integrations/oauth.js"}
+    {"service": "OAuth 브라우저 콜백", "host": "127.0.0.1", "port": 0, "source": "app/main/integrations/oauth.js", "note": "포트까지 정해 등록하는 로그인 서버면 연결의 auth.redirectPort로 정한 포트를 씁니다."}
   ],
   "developmentOnly": [
     {"service": "가짜 사내 REST·MCP·로그인 서버", "host": "127.0.0.1", "port": 43100, "source": "scripts/fake-corp.js"},
     {"service": "과제 장부 서버 흉내", "host": "127.0.0.1", "port": 0, "source": "scripts/fake-storage.js"},
     {"service": "착륙 점검용 가짜 AI 서버", "host": "127.0.0.1", "port": 0, "source": "scripts/landing/fake-ai.js"},
-    {"service": "장시간 시험용 AI 및 화면 점검 포트", "host": "127.0.0.1", "port": 0, "source": "scripts/soak.js"}
+    {"service": "장시간 시험용 AI 및 화면 점검 포트", "host": "127.0.0.1", "port": 0, "source": "scripts/soak.js"},
+    {"service": "시험할 앱을 조종하는 빈 포트 찾기", "host": "127.0.0.1", "port": 0, "source": "scripts/app-drive.js"},
+    {"service": "연습 회사(로그인, LLM, 메일, 위키, 이슈, 포털)", "host": "127.0.0.1", "port": 43110, "source": "scripts/practice/servers.js"}
   ],
   "separateServer": [
     {

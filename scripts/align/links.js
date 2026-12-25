@@ -38,8 +38,9 @@ function authOf(v, { mcp, hint = {} }) {
   if (login === '웹 로그인') return { auth: { type: 'web', ...(v['로그인 서버'] ? { loginServers: v['로그인 서버'] } : {}) } };
   const server = v['로그인 서버']?.[0] || hint.issuer;
   const microsoft = login === 'Microsoft 로그인';
+  const back = v['돌아올 주소'];
   if ((!mcp || microsoft) && !(server && v['앱 번호'] && v.권한?.length)) return { lack: HOW_FAR };
-  return { auth: { type: 'oauth', ...(server ? { authServer: server } : {}), ...(v['앱 번호'] ? { clientId: v['앱 번호'] } : {}), ...(v.권한?.length ? { scopes: v.권한 } : {}), ...(microsoft ? { pkce: 'assume', resource: false, redirectHost: 'localhost' } : {}) } };
+  return { auth: { type: 'oauth', ...(server ? { authServer: server } : {}), ...(v['앱 번호'] ? { clientId: v['앱 번호'] } : {}), ...(v.권한?.length ? { scopes: v.권한 } : {}), ...(microsoft ? { pkce: 'assume', resource: false, redirectHost: 'localhost' } : {}), ...(back ? { redirectHost: back.host, ...(back.port ? { redirectPort: back.port } : {}) } : {}) } };
 }
 
 const common = (section, v) => ({ id: section.own ? v['영문 이름'] : section.id, label: section.label });
@@ -207,4 +208,4 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
   const r = fromRecipe(recipe, section, v, notes);
   return done({ ...r, entry: { ...r.entry, auth } });
 }
-module.exports = { linkOf, readFileIn };
+module.exports = { linkOf, readFileIn, EVERY };

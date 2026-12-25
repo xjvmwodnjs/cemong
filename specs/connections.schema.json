@@ -156,7 +156,8 @@
             "authServer": {"type": "string", "format": "cemong-https-or-loopback"},
             "pkce": {"const": "assume"},
             "resource": {"const": false},
-            "redirectHost": {"enum": ["127.0.0.1", "localhost"]}
+            "redirectHost": {"enum": ["127.0.0.1", "localhost"]},
+            "redirectPort": {"type": "integer", "minimum": 1024, "maximum": 65535}
           },
           "required": ["type"],
           "additionalProperties": false,
@@ -227,7 +228,8 @@
             "authServer": {"type": "string", "format": "cemong-https-or-loopback"},
             "pkce": {"const": "assume"},
             "resource": {"const": false},
-            "redirectHost": {"enum": ["127.0.0.1", "localhost"]}
+            "redirectHost": {"enum": ["127.0.0.1", "localhost"]},
+            "redirectPort": {"type": "integer", "minimum": 1024, "maximum": 65535}
           },
           "required": ["type", "authServer", "clientId", "scopes"],
           "additionalProperties": false
@@ -446,7 +448,7 @@
     "app/main/integrations/apiTools.js": "755654d9bbaa7b6318287b29c3bdbac7a68d0bb6382d3c29d1f242ee45acb7cd",
     "app/main/integrations/db.js": "81fe1cffe6d41fef6f68c3836a2351f79abd98923a8f719504afd48a1f46bdb3",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",
-    "app/main/integrations/oauthConfig.js": "163758ae23b2858a66a0473e68b445a5d9edce9c7d0b5b3b07a4ae2d548cfb3c",
+    "app/main/integrations/oauthConfig.js": "0b256560097727cd5923183f940a97edc13d455d1ed7a7f09e24c70473f27037",
     "app/main/integrations/tokenConfig.js": "1f06ea7abe459129e8b2e4cf29d48c9c19024102a467bc8ab4cf15eef2c070db",
     "app/main/integrations/webConfig.js": "422b98fdc9faecf345003e58f81f84b3efc50fb3027df5365e4cf1faedd670d8",
     "app/main/integrations/llmConfig.js": "a0f2bac2b8d8f5f0c973adc13e4701dc741f7d31d454b793fd91cb5c25e21cd0",

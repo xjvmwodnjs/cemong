@@ -9,6 +9,7 @@ const { build, digest } = require('./align/build');
 const { readFileIn } = require('./align/links');
 const { readApi } = require('./align/openapi');
 const { letters } = require('./align/ask');
+const { forms } = require('./align/forms');
 const { writeSafe, keepCopy } = require('./align/files');
 const { validate } = require('./specs-validate');
 const { readRule } = require('../app/main/sync/rules');
@@ -23,6 +24,7 @@ const HELP = `사내 맞춤 도구
   align.cmd apply               맞춤표대로 policy.json과 connections.json을 만들어요
   align.cmd apply --again=mail  손으로 고친 연결도 맞춤표 값으로 다시 만들어요
   align.cmd ask                 비어 있는 칸을 담당자에게 물어볼 글로 만들어요
+  align.cmd forms               담당 부서에 낼 신청서 초안을 만들어요(반입, 사내 AI, API, 로그인, 공유 폴더)
   align.cmd api 문서.json       API 문서에 어떤 기능이 있는지 봐요
   align.cmd fit mail            연결을 한 번 불러 자동으로 가져올 칸을 맞춰요
   align.cmd mcp opencode.json   OpenCode에 적어 둔 MCP 연결을 가져와요
@@ -233,9 +235,10 @@ async function main(argv, { root = ROOT, say = console.log, run } = {}) {
   const again = options.filter((a) => a.startsWith('--again=')).flatMap((a) => a.slice(8).split(',')).map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (options.includes('--help') || name === 'help') { say(HELP); return 0; }
   const wrong = [...options.filter((a) => !/^--again=./.test(a)), ...rest];
-  if (wrong.length || !['', 'show', 'apply', 'ask', 'api', 'mcp', 'fit', 'sheet'].includes(name)) throw new Error(`모르는 말이에요: ${wrong[0] || name}\n\n${HELP}`);
+  if (wrong.length || !['', 'show', 'apply', 'ask', 'forms', 'api', 'mcp', 'fit', 'sheet'].includes(name)) throw new Error(`모르는 말이에요: ${wrong[0] || name}\n\n${HELP}`);
   if (name === 'apply') return apply(root, again, say);
   if (name === 'ask') return ask(root, say);
+  if (name === 'forms') return forms(root, say, ROOT);
   if (name === 'api') return api(root, value, say);
   if (name === 'mcp') return mcp(root, value, say);
   if (name === 'fit') return fit(root, String(value || '').toLowerCase(), say, run);

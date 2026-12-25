@@ -294,7 +294,9 @@
 
   // 연결 하나 칸: 상태 점·이름·스위치, 대상, 오류·안내(note), 비밀, 로그인/로그아웃·연결 확인, 접히는 도구 목록.
   function connItem(ctx, item, refresh) {
-    const st = STATUS[item.status] || STATUS.off;
+    // 아직 넣지 않은 키는 고장이 아니라 할 일이다.
+    const lacksKey = item.status === 'error' && secretSpecsOf(item).some((s) => !s.set);
+    const st = lacksKey ? { dot: STATUS.login.dot, text: '키 필요' } : STATUS[item.status] || STATUS.off;
     const consent = consentBox(ctx, item, refresh);
     const login = item.login && typeof item.login === 'object' ? item.login : null;
     const loginBusy = Boolean(login && (login.busy || loggingIds.has(item.id)));
@@ -421,7 +423,7 @@
         refresh();
       }
     });
-    actionButtons.push(testBtn);
+    if (!ctx.hideTest) actionButtons.push(testBtn);
 
     const isWinAuth = item.authType === 'windows';
     const loginBadge = login
@@ -454,7 +456,7 @@
     } else {
       toolsEl = ui.el('p', {
         className: 'field-help',
-        text: item.purpose === 'llm' ? '대화에 쓰는 연결이라 도구는 없어. 이걸로 대화하려면 사내 AI → 고급에서 "사내 API 직접"을 골라.'
+        text: item.purpose === 'llm' ? '대화에 쓰는 연결이라 도구는 없어. ' + (ctx.settings?.engine?.kind === 'api' ? '지금 이 연결로 대화해.' : '이걸로 대화하려면 사내 AI → 고급에서 "사내 API 직접"을 골라.')
           : login && !login.signedIn ? '회사 계정으로 로그인하면 도구 목록을 불러올 수 있어.'
           : '아직 도구 목록이 없어. 연결을 켜고 "연결 확인"을 눌러봐.'
       });
@@ -462,8 +464,8 @@
 
     const errorEl = item.error
       ? ui.el('p', {
-        className: item.status === 'login' ? 'conn-note' : 'conn-error',
-        role: item.status === 'login' ? 'status' : 'alert',
+        className: item.status === 'login' || lacksKey ? 'conn-note' : 'conn-error',
+        role: item.status === 'login' || lacksKey ? 'status' : 'alert',
         text: item.error
       })
       : null;
@@ -634,5 +636,5 @@
     );
   }
 
-  root.CEmongSettingsConnections = { buildConnectionsCard: buildConnectionsCard };
+  root.CEmongSettingsConnections = { buildConnectionsCard: buildConnectionsCard, connItem: connItem, setRefresh: (fn) => { activeRefresh = fn; } };
 })(window);

@@ -70,6 +70,11 @@ const READ = {
     return { value: u.href.replace(/\/+$/, '') };
   },
   urls(v) { const all = pieces(v).map((x) => READ.url(x)); return all.find((x) => x.bad) || { value: unique(all.map((x) => x.value)) }; },
+  back(v) {
+    const m = /^http:\/\/(127\.0\.0\.1|localhost)(?::(\d{4,5}))?\/callback$/i.exec(v);
+    const port = Number(m?.[2] || 0);
+    return m && (!m[2] || (port >= 1024 && port <= 65535)) ? { value: { host: m[1].toLowerCase(), port, url: v.toLowerCase() } } : { bad: '내 PC로 돌아오는 주소만 돼요. "http://127.0.0.1:43210/callback"처럼 적고 포트는 1024에서 65535 사이로 골라요' };
+  },
   path: (v) => (validPath(v, false) ? { value: v } : { bad: '"/api/me"처럼 슬래시로 시작하는 길만 적어요. 물음표(?) 뒤는 빼요' }),
   list: (v) => ({ value: unique(pieces(v)) }),
   hosts: (v) => { const all = pieces(v); const bad = all.find((x) => !host(x)); return bad ? { bad: '주소의 앞부분만 쉼표로 나눠 적어요(예: portal.회사도메인)' } : { value: unique(all.map(host)) }; },
@@ -91,7 +96,7 @@ const READ = {
 function readValue(type, text, context) {
   if (!Array.isArray(type)) return READ[type](text, context);
   const [name, a, b] = type;
-  if (name === 'int') { const n = Number(text.replace(/\s*(번|회|개월|달|일)$/, '')); return Number.isInteger(n) && n >= a && n <= b ? { value: n } : { bad: `${a}에서 ${b} 사이의 숫자만 적어요` }; }
+  if (name === 'int') { const n = Number(text.replace(/\s*(번|회|개월|달|일|명)$/, '')); return Number.isInteger(n) && n >= a && n <= b ? { value: n } : { bad: `${a}에서 ${b} 사이의 숫자만 적어요` }; }
   const hit = a.find((x) => tight(x) === tight(text));
   return hit ? { value: hit } : { bad: `${a.join(' / ')} 가운데 하나를 적어요` };
 }
