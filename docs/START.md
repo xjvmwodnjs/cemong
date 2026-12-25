@@ -24,7 +24,7 @@
 |---|---|---|
 | 크기 | 약 320MB(압축하면 약 130MB) | 약 10MB |
 | 실행 파일 | 들어 있음(Electron 45.8.2) | 없음 |
-| 바로 되는 것 | 모두 | 문서, 작업 카드. PC에 Node 22.13 이상이 있으면 `scout.cmd` `align.cmd` `work.cmd`도 |
+| 바로 되는 것 | 모두 | 문서, 작업 카드. PC에 Node 22.13 이상이 있으면 `scout.cmd` `align.cmd` `work.cmd` `landing.cmd`와, 앱을 켜지 않는 데까지의 `practice.cmd`도 |
 | 쓸 때 | 실행 파일 반입이 허락될 때 | 실행 파일은 따로 심사할 때. 넣는 법은 `docs/RUNTIME.txt` |
 
 반입 신청에 쓸 자료는 `docs/SECURITY.md`, `docs/PRIVACY.md`, `specs/sbom.cdx.json`(구성품), `specs/network.json`(통신)입니다. 신청서 초안은 회사 밖에서도 `align.cmd forms`로 만들 수 있습니다. 회사 이름이나 주소는 넣지 않은 채로 만들고, 사내에서 채웁니다.

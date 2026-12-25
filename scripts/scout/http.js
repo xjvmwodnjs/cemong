@@ -42,6 +42,7 @@ function createGetter({ origin, timeoutMs = 8000, limit = LIMIT, ca = authoritie
     async get(where) {
       const url = new URL(where, origin);
       if (url.origin !== origin) throw new Error('다른 서버로는 가지 않아요');
+      url.username = ''; url.password = ''; // 문서에 적힌 주소에 섞여 있어도 로그인 정보는 보내지 않는다
       if (stopped || sent >= limit) return { ok: false, code: 'LIMIT', error: stopped || '한 주소에 물어보는 횟수를 다 썼어요' };
       sent += 1;
       const r = await ask(url, { timeoutMs, ca });

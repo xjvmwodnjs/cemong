@@ -32,7 +32,7 @@ async function look(root, company, step) {
   for (const [name, where, as] of PLACES) {
     const { results: [r] } = await scout.main([company.urls[name] + where, ...(as ? [`--as=${as}`] : [])], { root, say: quiet });
     const kinds = r.kinds.map((k) => k.name).join(', ');
-    step(`둘러보기: ${r.address}`, !r.error && r.kinds.length > 0, r.error || `${kinds} · 로그인 ${[r.doc?.login?.login, ...r.login.ways].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(', ') || '없음'}`);
+    step(`둘러보기: ${r.address}`, !r.error && r.kinds.length > 0, r.error || `${kinds} · 로그인: ${[r.doc?.login?.login, ...r.login.ways].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(', ') || '없음'}`);
   }
 }
 
@@ -42,7 +42,7 @@ function fillAnswers(root, company, step) {
   for (const [who, name, cells] of answersOf(company)) {
     const section = name === '확인받은 것' ? name : `연결 ${name}`;
     raw[section] = { ...raw[section], ...cells };
-    step(`${who}에게 받은 답을 [${section}]에 적기`, true, Object.keys(cells).join(', '));
+    step(`${who}에게서 받은 값을 [${section}]에 적기`, true, Object.keys(cells).join(', '));
   }
   writeSafe(path.join(root, FILE), render(raw));
 }

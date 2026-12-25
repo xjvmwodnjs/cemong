@@ -103,6 +103,7 @@ function createClient({ fetch, getConfig, getApiKey, getLink = () => null, vault
     } catch (e) {
       if (signal?.aborted) throw e;
       if (timeout.aborted) throw new LlmError('사내 AI 답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?');
+      if (link?.stopped()) throw new LlmError(link.stopped());
       if (e instanceof LlmError || e.name === 'NetBlockedError') throw e;
       if (e.say) throw new LlmError(e.say, { retryable: e.unreached });
       throw new LlmError('사내 AI에 연결이 안 돼. 사내망과 설정의 주소를 확인해 줘.', { retryable: !res });

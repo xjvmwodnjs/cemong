@@ -123,6 +123,10 @@ test('서버가 바쁘다고 하면 바로 멈추고, 물어보는 횟수와 답
   assert.equal((await g.get('/b')).code, 'LIMIT');
   await assert.rejects(g.get('https://other.example.internal/'), /다른 서버/);
   assert.equal(big.seen.length, 2);
+  const sly = await serve(t, { '/': html('<script>url: "//who:pass@127.0.0.1/openapi.json"</script>') });
+  await createGetter({ origin: sly.origin }).get(`//who:pass@${new URL(sly.origin).host}/openapi.json`);
+  await w.run(sly.origin);
+  assert.ok(sly.seen.length > 1 && sly.seen.every((r) => !(r.headers || {}).authorization), '문서에 적힌 주소에 섞인 로그인 정보도 보내지 않는다');
   const slow = http.createServer(() => {});
   await new Promise((done) => slow.listen(0, '127.0.0.1', done));
   t.after(() => { slow.closeAllConnections(); slow.close(); });
@@ -164,6 +168,12 @@ test('주소를 파일로 주면 차례로 보고, 결과 파일에는 주소마
   const { code, results } = await w.run('목록.txt');
   assert.deepEqual([code, results.length, Boolean(results[1].error)], [0, 2, true]);
   await w.run('목록.txt');
+  const file = path.join(w.root, 'align', '둘러본것.txt');
+  fs.appendFileSync(file, '\r\n내 메모: 담당자에게 물어봄\r\n');
+  await w.run('목록.txt');
+  const copies = fs.readdirSync(path.join(w.root, 'align', '사본'));
+  assert.equal(copies.length, 1, '달라진 것이 있을 때만 사본을 남긴다');
+  assert.match(fs.readFileSync(path.join(w.root, 'align', '사본', copies[0], '둘러본것.txt'), 'utf8'), /내 메모/);
   const saved = w.saved();
   assert.equal(saved.match(/^=== /gm).length, 2);
   assert.ok(saved.startsWith('\uFEFF') && !/[^\r]\n/.test(saved) && !saved.includes('비밀값'));

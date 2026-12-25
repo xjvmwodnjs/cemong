@@ -91,6 +91,18 @@ test('키가 없으면 무엇을 해야 하는지 말하고, 연결을 끄면 �
   await assert.rejects(a.say(), /아직 사내 AI랑 연결이 안 됐어/);
 });
 
+test('답을 받는 도중에 연결을 끄면 바로 끊고 까닭을 말한다', async (t) => {
+  let closed = false;
+  const s = http.createServer((req, res) => { res.on('close', () => { closed = true; }); res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"choices":[{"delta":{"content":"하나"}}]}\n\n'); });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => { s.closeAllConnections(); s.close(); });
+  const a = open(t, { id: 'llm', for: 'llm', label: '사내 LLM API', baseUrl: `http://127.0.0.1:${s.address().port}/v1`, model: 'm' });
+  const mine = new AbortController();
+  await assert.rejects(a.say({ signal: mine.signal, onEvent: () => { void a.integrations.setEnabled('llm', false); } }), /연결이 꺼지거나 바뀌어서 멈췄어/);
+  for (let i = 0; i < 50 && !closed; i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(closed, true);
+});
+
 test('분당 횟수를 넘기면 기다린다고 알리고, 그만두면 바로 멈춘다', async (t) => {
   const w = await company(t);
   const a = open(t, w.entry({ perMinute: 1 }));

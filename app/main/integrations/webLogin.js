@@ -26,6 +26,18 @@ async function askWithCookies(sessions, e, url, options) {
   return res;
 }
 
+// 로그인하라는 화면을 정상(200)이라고 하면서 종류도 안 적는 서버가 있다. 첫 글자가 자료(JSON)인지까지 본다.
+async function givesData(res) {
+  const reader = res.ok && res.body?.getReader();
+  if (!reader) return false;
+  const decoder = new TextDecoder();
+  let text = '';
+  try {
+    while (!text.trim() && text.length < 1000) { const { done, value } = await reader.read(); if (done) break; text += decoder.decode(value, { stream: true }); }
+  } finally { reader.cancel().catch(() => {}); }
+  return /^\s*[[{]/.test(text);
+}
+
 function createWebLogin({ sessions, hostAllowed, loginAllowed, onChange = () => {}, loginTimeoutMs = LOGIN_MS, renewMs = RENEW_MS }) {
   const inside = new Map(); // 연결 id → fingerprint. 로그인된 것만
   const pending = new Map();
@@ -39,8 +51,7 @@ function createWebLogin({ sessions, hostAllowed, loginAllowed, onChange = () => 
     const base = e.baseUrl.replace(/\/+$/, '');
     try {
       const res = await askWithCookies(sessions, e, base + e.test, { method: 'GET', credentials: 'include', redirect: 'error', headers: { Accept: 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
-      res.body?.cancel().catch(() => {});
-      return res.ok;
+      return await givesData(res);
     } catch { return false; }
   }
 
@@ -109,7 +120,7 @@ function createWebLogin({ sessions, hostAllowed, loginAllowed, onChange = () => 
     sync(e) {
       if (loginAllowed(e)) return;
       pending.get(e.id)?.abort(); renewing.get(e.id)?.life.abort();
-      if (inside.has(e.id)) drop(e); // 연결을 끄면 로그인 쿠키도 버린다
+      drop(e); // 연결을 끄면 로그인 쿠키도 버린다. 로그인하던 중이었으면 그때까지 받은 것도
     },
     logout(e) {
       pending.get(e.id)?.abort(); renewing.get(e.id)?.life.abort();

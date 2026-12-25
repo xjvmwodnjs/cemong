@@ -18,7 +18,7 @@ const LOGIN_PATH = /log-?in|sign-?in|sso|auth/i;
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const jsonOf = (r) => { try { return JSON.parse(r.text.replace(/^\uFEFF/, '')); } catch { return null; } };
 const isHtml = (r) => r.ok && /html/i.test(r.type);
-const within = (text, base) => { try { const u = new URL(text, base); return u.origin === new URL(base).origin ? u.pathname + u.search : ''; } catch { return ''; } };
+const within = (text, base) => { try { const u = new URL(text, base); return u.origin === new URL(base).origin && !u.pathname.startsWith('//') ? u.pathname + u.search : ''; } catch { return ''; } };
 const texts = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []);
 
 // Swagger 화면과 설정 파일에 적힌 문서 위치. 같은 서버의 것만 본다.

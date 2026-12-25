@@ -13,16 +13,20 @@ function createLlmCaller({ states, enabled, ready, authed, login, fetchFor }) {
       const s = find();
       if (!s) return null;
       const e = s.entry;
+      const life = s.life.signal;
       const url = e.baseUrl.replace(/\/+$/, '') + (e.chat.chatPath === '/' ? '' : e.chat.chatPath);
       return {
         id: e.id, label: e.label, model: e.chat.model, extra: e.chat.body || {}, key: `${e.binding}|${e.chat.model}`,
         error: ready(e) ? '' : `설정 → 사내 연결의 '${e.label}': ${s.error || '키를 확인해 줘.'}`,
         keys: () => login.keys(e),
-        async send(body, { signal, onWait } = {}) {
+        // 답을 받는 도중에 연결을 끄거나 고치면 그 까닭을 준다.
+        stopped: () => (life.aborted ? `${e.label}: 연결이 꺼지거나 바뀌어서 멈췄어.` : ''),
+        async send(body, { signal: asked, onWait } = {}) {
+          const signal = asked ? AbortSignal.any([asked, life]) : life;
           await pacer.slot(signal, onWait);
           pacer.count();
           try {
-            return await authed(s, signal || s.life.signal, async () => {
+            return await authed(s, signal, async () => {
               const res = await fetchFor(e)(url, {
                 method: 'POST', body, signal, credentials: credentialsFor(e), redirect: 'error',
                 headers: { ...authHeaders(login.entry(e), login.secrets(e)), 'Content-Type': 'application/json', Accept: 'text/event-stream' }

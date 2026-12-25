@@ -147,6 +147,7 @@ function fakeWeb() {
   const w = { state: 'out', enters: [], calls: 0, sso: true, forgot: 0 };
   w.answer = () => {
     if (w.state === 'in') return new Response('{"rows":[1]}', { headers: { 'content-type': 'application/json' } });
+    if (w.state === 'odd') return new Response(' <html>로그인해 주세요', { headers: {} });
     if (w.state === 'page') return new Response('<form>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
     throw new Error("Attempted to redirect, but redirect policy was 'error'");
   };
@@ -212,8 +213,23 @@ test('웹 로그인: 기다리다 취소할 수 있고, 연결을 끄거나 정�
   assert.match((await c.app.login('sys')).error, /이미 로그인 창/);
   await c.app.logout('sys');
   assert.match((await waiting).error, /취소했어/);
+  const again = c.app.login('sys');
+  await new Promise((r) => setTimeout(r, 10));
+  w.forgot = 0;
+  await c.app.setEnabled('sys', false);
+  assert.match((await again).error, /취소했어/);
+  assert.ok(w.forgot > 0, '로그인하던 중에 꺼도 그때까지 받은 쿠키를 버린다');
   const strict = open(t, portal(), { webSessions: w.sessions, policy: { locked: { connections: { allowedHosts: ['portal.example.internal'] } } } });
   w.enters.length = 0; strict.card();
   assert.match((await strict.app.login('sys')).error, /로그인 서버 주소를 허용하지/);
   assert.deepEqual(w.enters, []);
+});
+
+test('웹 로그인: 종류를 적지 않은 로그인 화면을 로그인됐다고 보지 않는다', async (t) => {
+  const w = fakeWeb();
+  w.sessions.enter = async (e, { done }) => { w.state = 'odd'; return (await done()) ? {} : { blocked: [] }; };
+  const c = open(t, portal(), { webSessions: w.sessions });
+  c.card();
+  assert.match((await c.app.login('sys')).error, /창이 닫혔어/);
+  assert.equal(c.card().login.signedIn, false);
 });

@@ -1,6 +1,6 @@
 'use strict';
 // 둘러보기. 사내에 무엇이 있는지 모를 때 이 PC의 단서를 모으고, 아는 주소가 무엇인지 알려 준다.
-// 사용자가 준 주소에만, 로그인하지 않고 GET으로만 물어본다. 답의 내용은 보여 주지도 남기지도 않는다.
+// 사용자가 준 주소에만, 로그인하지 않고 GET으로만 물어본다. 답의 내용은 보여 주지도 남기지도 않는다(API 문서만 맞춤표에 쓰려고 저장한다).
 const fs = require('node:fs');
 const path = require('node:path');
 const { DIR, FILE, readSheet, render, decode } = require('./align/sheet');
@@ -19,7 +19,8 @@ const HELP = `둘러보기: 사내에 무엇이 있는지 알아봐요
   scout.cmd 주소              그 주소가 무엇이고 어떻게 로그인하는지
   scout.cmd 주소 --as=위키    알아낸 것을 맞춤표의 [연결 위키] 빈칸에 적어 줘요
   scout.cmd 주소들.txt        한 줄에 하나씩 적은 주소를 차례로 봐요(최대 ${MAX}개)
-브라우저 주소창에서 복사한 주소면 돼요. 로그인하지 않고 읽기만 하고, 다른 서버로는 가지 않아요.`;
+브라우저 주소창에서 복사한 주소면 돼요. 로그인하지 않고 읽기만 하고, 다른 서버로는 가지 않아요.
+답의 내용은 남기지 않아요. API 문서를 찾았을 때만 그 문서를 align 폴더에 저장해요.`;
 
 // 비밀값이 섞이기 쉬운 물음표 뒤와 아이디·비밀번호는 떼고 쓴다.
 function cleanUrl(text) {
@@ -45,13 +46,15 @@ function parseArgs(argv, root) {
   return { help: options.includes('--help'), urls: all, as };
 }
 
-// 같은 주소의 앞 결과만 바꾸고 나머지는 둔다.
+// 같은 주소의 앞 결과만 바꾸고 나머지는 둔다. 달라지는 구역이 있으면 사람이 적은 메모일 수 있어 전의 것을 사본으로 남긴다.
 function save(root, parts) {
   const file = path.join(root, OUT);
   let old = '';
   try { old = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'); } catch { /* 처음 */ }
   const kept = new Map(old.split(/^(?==== )/m).filter((x) => x.startsWith('=== ')).map((x) => [/^=== (.*) \(/.exec(x)?.[1] || x, x.trimEnd()]));
   const now = new Date().toLocaleString('sv-SE').slice(0, 16);
+  const inside = (text = '') => text.split('\n').slice(1).join('\n').trim();
+  if (parts.some(([title, body]) => kept.has(title) && inside(kept.get(title)) !== body.join('\n').trim())) keepCopy(root, [OUT]);
   for (const [title, body] of parts) kept.set(title, `=== ${title} (${now}) ===\n${body.join('\n')}`);
   writeSafe(file, `\uFEFF둘러본 것. scout.cmd가 적어요.\n\n${[...kept.values()].join('\n\n')}\n`.replace(/\n/g, '\r\n'));
 }
