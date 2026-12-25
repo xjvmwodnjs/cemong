@@ -54,7 +54,7 @@ async function checkInstall({ check, facts, opencode }) {
   try {
     const found = await check('installed', '설치', 'OpenCode 찾기와 버전', async () => {
       const r = await b.engine.inspect();
-      if (!r.ok) return fail(r.error, 'OpenCode를 설치하거나, policy.json의 opencode.path에 실행 파일(.exe) 위치를 적어요. %LOCALAPPDATA% 같은 표시도 쓸 수 있어요.');
+      if (!r.ok) return fail(r.error, 'OpenCode를 설치하거나, 맞춤표(또는 policy.json의 opencode.path)에 실행 파일(.exe) 위치를 적어요. OpenCode를 쓸 수 없는 회사면 맞춤표의 [연결 사내 LLM API]를 채워요(docs/START.md 5절).');
       Object.assign(facts, { version: r.version, major: r.major });
       return TESTED.includes(r.version) ? ok(`v${r.version} · CE몽이 확인한 버전`) : warn(`v${r.version} · 처음 보는 버전`, `아래 항목이 모두 정상이면 그대로 써도 돼요. 확인한 버전: ${TESTED.join(', ')}`);
     });

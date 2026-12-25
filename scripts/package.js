@@ -115,7 +115,7 @@ function buildApp({
 
   const policy = path.join(root, 'policy.json');
   if (fs.existsSync(policy)) fs.copyFileSync(policy, path.join(out, 'policy.json'));
-  else console.log('주의: policy.json이 없어 팀원이 AI와 팀 폴더를 직접 골라야 해. policy.example.json을 복사해 만들면 돼.');
+  else console.log('주의: policy.json이 없어 팀원이 AI와 팀 폴더를 직접 골라야 해. align.cmd로 맞춤표를 채우고 align.cmd apply를 하면 만들어져.');
   const conn = path.join(root, 'connections.json'); // 팀 공용 사내 연결. 비밀값은 들어 있지 않다.
   if (fs.existsSync(conn)) fs.copyFileSync(conn, path.join(out, 'connections.json'));
   const connExample = path.join(root, 'connections.example.json');

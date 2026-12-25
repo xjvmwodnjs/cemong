@@ -12,7 +12,7 @@ const risks = (e) => (e.kind === 'db' ? (e.queries || []).map(() => 'read') : e.
 const CHECKS = {
   connection([id, ...wants], root) {
     const c = load('connections.json', root);
-    if (!c || c.broken) return [c ? `connections.json을 읽지 못했어: ${c.broken}` : 'connections.json이 아직 없어. connections.example.json을 보고 필요한 항목만 넣어 만들어 줘.'];
+    if (!c || c.broken) return [c ? `connections.json을 읽지 못했어: ${c.broken}` : 'connections.json이 아직 없어. 맞춤표를 채우고 align.cmd apply를 하면 만들어져. 손으로 만들려면 connections.example.json을 봐 줘.'];
     const e = entries(c).find((x) => x.id === id);
     if (!e) return [`connections.json에 id가 "${id}"인 항목이 없어. 다음 카드가 이 이름을 쓰니 그대로 적어 줘. 지금 있는 것: ${entries(c).map((x) => x.id).join(', ') || '없음'}`];
     const have = risks(e);
@@ -33,7 +33,7 @@ const CHECKS = {
   made: (names, root) => names.filter((n) => !fs.existsSync(path.join(root, n))).map((n) => `${n}이(가) 아직 없어. 카드의 순서대로 만들어 줘.`),
   policy(paths, root) {
     const p = load('policy.json', root);
-    if (!p || p.broken) return [p ? `policy.json을 읽지 못했어: ${p.broken}` : 'policy.json이 아직 없어. policy.example.json을 복사해 답을 받은 칸만 남겨 줘.'];
+    if (!p || p.broken) return [p ? `policy.json을 읽지 못했어: ${p.broken}` : 'policy.json이 아직 없어. 맞춤표를 채우고 align.cmd apply를 하면 만들어져. 손으로 만들려면 policy.example.json을 봐 줘.'];
     const empty = (at) => { const v = at.split('.').reduce((x, k) => x?.[k], p); return v === undefined || v === '' || (Array.isArray(v) && !v.length); };
     // 물음표로 끝나면 defaults와 locked 가운데 한 곳에만 있어도 된다.
     return paths.filter((at) => (at.endsWith('?') ? ['defaults', 'locked'].every((k) => empty(`${k}.${at.slice(0, -1)}`)) : empty(at))).map((at) => (at.endsWith('?') ? `policy.json의 defaults.${at.slice(0, -1)}나 locked.${at.slice(0, -1)}가 비어 있어.` : `policy.json의 ${at}가 비어 있어.`));

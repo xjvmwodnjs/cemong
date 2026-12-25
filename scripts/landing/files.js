@@ -38,7 +38,7 @@ async function filesGate({ check, landing }) {
   const cfg = config.get();
   await check('policy_file', '팀 설정(policy.json)', () => {
     const read = readJson(policyFile);
-    if (read.missing) return warn('아직 없음', 'policy.example.json을 policy.json으로 복사해 채워요. 이 PC에서 이미 잘 쓰고 있다면 landing.cmd --export-policy가 만들어 줘요.');
+    if (read.missing) return warn('아직 없음', 'align.cmd로 맞춤표를 채우고 align.cmd apply를 하면 만들어져요. 이 PC에서 이미 잘 쓰고 있다면 landing.cmd --export-policy가 만들어 줘요.');
     if (read.error) return fail(read.error, '이 상태로 나눠주면 AI가 꺼진 채 켜져요. 따옴표와 쉼표를 확인해요.');
     const errors = [...validate(schema('policy.schema.json'), read.data), ...(config.policy().errors || []).map((e) => e.reason)];
     if (errors.length) return fail(some([...new Set(errors)], 3), '값의 형식은 specs/policy.schema.json에 있어요. 고칠 때까지 앱이 AI를 꺼 둬요.');
