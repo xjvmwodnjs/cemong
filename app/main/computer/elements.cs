@@ -11,6 +11,37 @@ public static class CemongElements {
     public double Left; public double Top; public double Right; public double Bottom;
   }
 
+  public class ActionItem {
+    public string Name, Type, Help, Code;
+    public bool Password;
+  }
+
+  // 한 자리나 초점만 읽는다. 창 안인지 부모를 따라 확인하고, 단추 안의 글은 단추 이름으로 확인한다.
+  public static ActionItem ActionTarget(IntPtr window, bool atPoint, double x, double y) {
+    var root = AutomationElement.FromHandle(window);
+    var hit = atPoint ? AutomationElement.FromPoint(new System.Windows.Point(x, y)) : AutomationElement.FocusedElement;
+    var walker = TreeWalker.RawViewWalker;
+    var chosen = hit;
+    bool foundControl = false;
+    for (var item = hit; item != null; item = walker.GetParent(item)) {
+      if (item.Equals(root)) {
+        if (chosen.Equals(root)) return null;
+        var c = chosen.Current;
+        var type = c.ControlType.ProgrammaticName.Replace("ControlType.", "");
+        if (atPoint && !c.IsPassword && string.IsNullOrWhiteSpace(c.Name) && string.IsNullOrWhiteSpace(c.HelpText) &&
+            string.IsNullOrWhiteSpace(c.AutomationId) && (type == "Pane" || type == "Image" || type == "Custom" || type == "Group" || type == "Document")) return null;
+        return new ActionItem { Name = c.Name, Type = type, Help = c.HelpText, Code = c.AutomationId, Password = c.IsPassword };
+      }
+      var kind = item.Current.ControlType;
+      if (item.Current.IsPassword || (atPoint && !foundControl && (kind == ControlType.Button || kind == ControlType.SplitButton ||
+          kind == ControlType.MenuItem || kind == ControlType.Hyperlink || kind == ControlType.CheckBox || kind == ControlType.RadioButton))) {
+        chosen = item;
+        foundControl = true;
+      }
+    }
+    return null;
+  }
+
   public static List<Row> Read(IntPtr window) {
     var root = AutomationElement.FromHandle(window);
     var wanted = new CacheRequest { TreeScope = TreeScope.Subtree, TreeFilter = Automation.RawViewCondition, AutomationElementMode = AutomationElementMode.None };

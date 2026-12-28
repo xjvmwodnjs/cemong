@@ -9,6 +9,7 @@ const schema = 'app/main/store/schema.js';
 const keeper = 'app/main/store/keeper.js';
 const backup = 'app/main/store/backup.js';
 const config = 'app/main/config.js';
+const configFile = 'app/main/config-file.js';
 const store = 'app/main/store/open.js';
 const engine = 'app/main/opencode/engine.js';
 const secrets = 'app/main/secrets.js';
@@ -54,7 +55,8 @@ const entry = (path, description, wipe, ...sources) => ({ path, description, wip
 
 function storageSpec() {
   anchors(main, ['store.wipe()', 'secrets.clearAll()', 'integrations.wipe()', 'opened.cleanArtifacts()', 'cleanConfigArtifacts(', 'log.clearAll()']);
-  anchors(config, ['}.bak', '.broken-', '}.tmp', '}.bak.tmp']);
+  anchors(config, ['}.bak', '}.bak.tmp']);
+  anchors(configFile, ['.broken-', "file + '.tmp'", "file + '.bak'"]);
   anchors(keeper, ['.checked']);
   anchors(store, ["'backups'", '.broken-', '.restore-', '-shm', '-wal']);
   anchors(secrets, ["file + '.connections'", "namedFile + '.tmp'", "namedFile + '.broken'"]);
@@ -64,6 +66,7 @@ function storageSpec() {
   anchors(daily, ["'releases', 'latest.json'"]);
   anchors(ledger + 'setup.js', ["'ledger'"]);
   anchors(ledger + 'storage/folder.js', ["'ledger'", "'log'", "'ledger.json'"]);
+  anchors(ledger + 'storage/folder-lock.js', ["'.lock'", "'wx'"]);
   const settings = personal('settings.json');
   const db = personal('cemong.db');
   const key = personal('key.bin');
@@ -82,9 +85,9 @@ function storageSpec() {
       root: '<appData>/CEmong',
       entries: [
         entry(settings, '사용자가 바꾼 설정과 개인 연결 동의.', 'keep', config, main),
-        entry(settings + '.bak', '마지막으로 정상 저장한 설정 사본.', 'remove', config),
-        entry(settings + '.broken-*', '깨진 설정의 조사용 사본.', 'remove', config),
-        entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config),
+        entry(settings + '.bak', '마지막으로 정상 저장한 설정 사본.', 'remove', config, configFile),
+        entry(settings + '.broken-*', '깨진 설정의 조사용 사본.', 'remove', configFile),
+        entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config, configFile),
         entry(db, '업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.', 'clearRows', dbFile),
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
         entry(db + '.checked', '잘 닫은 저장소의 크기, 고친 시각, 마지막 전체 확인 시각. 다음에 켤 때 전체 확인을 건너뛸지 정하는 데만 씀.', 'keep', keeper),
@@ -115,6 +118,7 @@ function storageSpec() {
         entry('knowledge/<authorId>/<id>.json', '작성자가 공유한 팀 지식 하나.', 'keep', knowledge),
         entry('ledger/ledger.json', '과제 장부의 팀 이름, 관리자, 보존 기간.', 'keep', ledger + 'storage/folder.js'),
         entry('ledger/log/<사람 번호>/<YYYY-MM>.jsonl', '과제와 기록의 변화를 한 줄씩 덧붙인 파일. 형식은 ledger-event.schema.json. 사내 API에 둘 때의 약속은 ledger-storage.json.', 'keep', ledger + 'storage/folder.js', ledger + 'log.js'),
+        entry('ledger/log/<사람 번호>/<YYYY-MM>.jsonl.lock', '같은 기록 파일을 덧붙이거나 바꿔 쓸 때만 두는 잠금. 오래된 잠금은 다음에 쓸 때 치움.', 'keep', ledger + 'storage/folder-lock.js'),
         entry('issues 및 knowledge 아래 .*.tmp', '이슈와 지식 파일 교체에 쓰는 임시 파일.', 'keep', teamIssues, knowledge),
         entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로.', 'keep', daily)
       ]

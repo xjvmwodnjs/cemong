@@ -41,8 +41,10 @@ module.exports = {
       const body = `${feed.title}\n${String(feed.text).slice(0, 1000)}`.toLowerCase();
       const [best] = ctx.box('replies').list().map((r) => ({ r, n: r.words.filter((w) => body.includes(w.toLowerCase())).length })).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
       if (!best) return null;
+      const { title, text } = best.r;
+      const preview = text.length > 1000 ? `${text.slice(0, 1000)}\n… 모두 ${text.length}자(복사하면 전체)` : text;
       return { text: ctx.speak('저장해 둔 "{t}" 답을 쓸 수 있을 것 같아.|저장해 둔 "{t}" 답을 쓸 수 있을 것 같아요.', { t: best.r.title }),
-        card: { title: best.r.title, text: best.r.text.slice(0, 1000), copy: best.r.text, note: ctx.speak('고객 이름과 날짜를 확인하고 써 줘.|고객 이름과 날짜를 확인하고 써 주세요.') } };
+        card: { title, text: preview, copy: text, note: ctx.speak('고객 이름과 날짜를 확인하고 써 줘.|고객 이름과 날짜를 확인하고 써 주세요.') } };
     }
   }],
   cards: [{ id: 'list', order: 80, build: listCard }],

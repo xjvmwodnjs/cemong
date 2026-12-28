@@ -6,6 +6,26 @@ function Add-ElementReader {
   Add-Type -Path (Join-Path $PSScriptRoot 'elements.cs') -ReferencedAssemblies WindowsBase, UIAutomationClient, UIAutomationTypes
 }
 
+function Read-ActionTarget($command) {
+  $window = [IntPtr]::new([long]$command.handle)
+  if (![CemongDesktop]::IsWindowVisible($window) -or !(Test-WorkWindow $window $command.selfPid) -or
+      [CemongDesktop]::Title($window) -cne $command.title) {
+    return @{ ok = $false; code = 'window_changed' }
+  }
+  Add-ElementReader
+  $point = $null -ne $command.point
+  $x = $y = 0
+  if ($point) {
+    [CemongDesktop]::UsePhysicalPixels()
+    $x = [Math]::Round($command.point[0] * ([CemongDesktop]::GetSystemMetrics(0) - 1) / 1000)
+    $y = [Math]::Round($command.point[1] * ([CemongDesktop]::GetSystemMetrics(1) - 1) / 1000)
+  }
+  $hit = [CemongElements]::ActionTarget($window, $point, $x, $y)
+  $item = $null
+  if ($null -ne $hit) { $item = @{ name = $hit.Name; type = $hit.Type; help = $hit.Help; code = $hit.Code; password = $hit.Password } }
+  return @{ ok = $true; item = $item }
+}
+
 # 창 하나에서 사용자가 골라 둔 글만 가져온다. 나머지 글은 읽지 않는다.
 function Read-Selection($command) {
   $window = [IntPtr]::new([long]$command.handle)

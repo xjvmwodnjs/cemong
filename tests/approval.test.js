@@ -21,17 +21,20 @@ const tool = (file, name) => require(`../app/main/agent/tools/${file}`).find((t)
 
 // 승인 카드가 뜨면 before를 실행하고 승인한다. 사람이 망설이는 사이 상황이 바뀌는 것을 흉내 낸다.
 function setup({ tools, calls, ctx = {}, config = DEFAULTS, before = () => {}, decide = 'once', finishReason }) {
-  const bus = createBus(); const events = []; const fired = []; const rows = [];
+  const bus = createBus(); const events = []; const fired = []; const rows = []; const results = [];
   bus.on('*', (_p, type) => fired.push(type));
   let gate;
   const send = (e) => { events.push(e); if (e.type === 'approval') setImmediate(() => { before(e); gate.respond(e.id, decide); }); };
   gate = createGate({ bus, send });
   const queue = calls.map((c) => ({ content: '', reasoning: '', finishReason, toolCalls: [{ id: '1', name: c[0], arguments: JSON.stringify(c[1]) }] }));
-  const client = { chat: async () => queue.shift() || { content: '끝', reasoning: '', toolCalls: [] } };
+  const client = { chat: async ({ messages }) => {
+    if (messages.at(-1)?.role === 'tool') results.push(messages.at(-1).content);
+    return queue.shift() || { content: '끝', reasoning: '', toolCalls: [] };
+  } };
   const store = { chat: { list: () => rows, append: (r) => rows.push(r) }, memories: { list: () => [], ...ctx.memories }, todos: { list: () => [], ...ctx.todos } };
   const registry = createRegistry({ getConfig: () => config, tools: new Map(tools.map((t) => [t.name, t])) });
   const agent = createAgent({ getClient: () => client, registry, gate, store, bus, getConfig: () => config, baseCtx: { store, bus, getConfig: () => config, ...ctx } });
-  return { run: () => agent.run({ text: 'x', send }), agent, gate, events, fired, statuses: () => events.filter((e) => e.type === 'tool').map((e) => e.status) };
+  return { run: () => agent.run({ text: 'x', send }), agent, gate, events, fired, results, statuses: () => events.filter((e) => e.type === 'tool').map((e) => e.status) };
 }
 
 test('팀 공유: 승인한 그대로만 올리고, 기다리는 사이 팀 폴더나 분류가 바뀌면 멈춘다', async () => {
@@ -102,6 +105,61 @@ test('PC 조작: 승인할 때 본 창 번호가 도우미까지 전달되고, �
   assert.ok(one.s.statuses().includes('sent') && !one.s.statuses().includes('done'), '확인 못 한 동작은 완료로 표시하지 않는다');
   assert.ok(!one.s.fired.includes('action_completed_verified'));
   for (const list of [[], [{ title: '메모', handle: '1' }, { title: '메모', handle: '2' }]]) assert.equal((await go(list)).asked, false);
+});
+
+test('PC 조작: 마지막 단추와 바뀐 단추를 막고, 읽지 못한 자리는 카드에 알린다', async () => {
+  const config = structuredClone(DEFAULTS); config.capabilities.computer = true; config.computer.mode = 'drive';
+  for (const [args, first, after, asked, sent, message] of [
+    [{ action: 'click' }, '보내기', '보내기', false, false, /직접 눌러 줘/],
+    [{ action: 'double_click' }, '삭제', '삭제', false, false, /직접 눌러 줘/],
+    [{ action: 'right_click' }, '결재', '결재', false, false, /직접 눌러 줘/],
+    [{ action: 'drag', from_x: 5, from_y: 6, to_x: 10, to_y: 20 }, '보내기', '보내기', false, false, /직접 눌러 줘/],
+    [{ action: 'click' }, '임시 저장', '새로 고침', true, false, /바뀌어서/],
+    [{ action: 'click' }, '임시 저장', '보내기', true, false, /직접 눌러 줘/],
+    [{ action: 'click' }, null, null, true, true],
+    [{ action: 'click' }, '임시 저장', '임시 저장', true, true],
+    [{ action: 'key', keys: ['return'] }, '보내기', '보내기', false, false, /직접 눌러 줘/],
+    [{ action: 'key', keys: ['enter'] }, null, null, false, false, /직접 눌러 줘/],
+    [{ action: 'key', keys: ['ctrl', 'enter'] }, null, null, false, false, /직접 눌러 줘/],
+    [{ action: 'key', keys: ['alt', 's'] }, null, null, false, false, /직접 눌러 줘/],
+    [{ action: 'key', keys: ['delete'] }, null, null, false, false, /직접 눌러 줘/],
+    [{ action: 'key', keys: ['esc'] }, null, '임시 저장', true, true],
+    [{ action: 'key', keys: ['enter'] }, '임시 저장', '임시 저장', true, true],
+    [{ action: 'key', keys: ['ctrl', 'c'] }, null, null, true, true],
+    [{ action: 'type', text: '한 줄\r\n두 줄' }, null, null, false, false, /직접 눌러 줘/]
+  ]) {
+    let name = first; let inputs = 0; let reads = 0;
+    const adapter = {
+      listWindows: async () => [{ title: '메모', handle: '77', app: 'notepad' }],
+      inspectActionTarget: async (target) => {
+        reads += 1;
+        assert.equal(target.handle, '77'); assert.equal(target.title, '메모');
+        assert.deepEqual(target.point, ['key', 'type'].includes(args.action) ? undefined : [10, 20]);
+        return name === null ? null : { name, type: 'Button' };
+      },
+      perform: async (_action, { checkTarget }) => {
+        const reason = await checkTarget?.();
+        if (reason) return { ok: false, summary: reason };
+        inputs += 1;
+        return { ok: true };
+      }
+    };
+    const computer = createComputer({ getConfig: () => config, adapters: { windows: adapter } });
+    computer.describe = () => '';
+    const pointer = ['click', 'double_click', 'right_click'].includes(args.action) ? { x: 10, y: 20 } : {};
+    const s = setup({ tools: [tool('desktop', 'computer_action')], config, ctx: { computer },
+      calls: [['computer_action', { ...pointer, ...args, expectWindow: '메모', why: '시험' }]],
+      before: () => { name = after; }
+    });
+    await s.run();
+    const card = s.events.find((e) => e.type === 'approval');
+    assert.equal(Boolean(card), asked, JSON.stringify(args));
+    assert.equal(inputs, Number(sent), JSON.stringify(args));
+    if (message) assert.match(s.results.join('\n'), message, JSON.stringify(args));
+    if (card && first) assert.ok(card.body.includes(first));
+    if (card && args.action === 'click' && first === null) assert.match(card.body, /이 자리에 무엇이 있는지 읽지 못했어\. 보내기·결재·삭제 단추면 취소하고 직접 눌러 줘\./);
+    if (args.action === 'click') assert.equal(reads, asked ? 2 : 1);
+  }
 });
 
 test('PC 조작: 창을 비켜 주는 사이에 멈추면 입력을 보내지 않는다', async () => {

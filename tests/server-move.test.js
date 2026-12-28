@@ -129,3 +129,43 @@ test('명령줄: 설정이 없으면 만들어 주고, 키는 한 번만 보여 
   fs.writeFileSync(file, '{ "host": "127.0.0.1", }');
   await assert.rejects(run('status'), /쉼표와 따옴표/);
 });
+
+test('공유 폴더: 바꿔치기와 덧붙이기가 겹쳐도 기록이 빠지지 않는다', async (t) => {
+  const io = require('node:fs/promises');
+  const dir = tempDir(t);
+  const admin = createFolderStorage({ dir });
+  const writer = createFolderStorage({ dir });
+  const file = path.join(dir, 'ledger', 'log', A);
+  await writer.append(A, Buffer.from('앞'), 0);
+  const [before] = await admin.list();
+  let entered, resume;
+  const renaming = new Promise((resolve) => { entered = resolve; });
+  const held = new Promise((resolve) => { resume = resolve; });
+  const rename = io.rename;
+  t.mock.method(io, 'rename', async (from, to) => {
+    if (to === file) { entered(); await held; }
+    return rename(from, to);
+  });
+  const swap = admin.replace(A, Buffer.from('새 앞'), before.tag);
+  await renaming;
+  const append = writer.append(A, Buffer.from('뒤'), before.size);
+  await Promise.race([append, new Promise((resolve) => setTimeout(resolve, 80))]).finally(resume);
+  assert.equal((await swap).ok, true);
+  assert.equal((await append).moved, true);
+  const [after] = await writer.list();
+  assert.equal((await writer.append(A, Buffer.from('뒤'), after.size)).ok, true);
+  assert.equal((await writer.read(A)).toString(), '새 앞뒤');
+});
+
+test('공유 폴더: 오래된 잠금 파일을 치우고 목록에는 기록만 보인다', async (t) => {
+  const dir = tempDir(t);
+  const folder = createFolderStorage({ dir });
+  await folder.append(A, Buffer.from('a'), 0);
+  const lock = path.join(dir, 'ledger', 'log', A + '.lock');
+  fs.writeFileSync(lock, '');
+  const old = new Date(Date.now() - 65000);
+  fs.utimesSync(lock, old, old);
+  assert.deepEqual((await folder.list()).map(({ name }) => name), [A]);
+  assert.equal((await folder.append(A, Buffer.from('b'), 1)).ok, true);
+  assert.equal(fs.existsSync(lock), false);
+});

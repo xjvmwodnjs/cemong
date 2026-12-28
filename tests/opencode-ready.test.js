@@ -78,3 +78,24 @@ test('답을 다 하고도 정리하느라 켜져 있는 명령은 기다리지 
   const broken = "process.stdout.write('corp/a\\ncor'); setTimeout(() => process.stdout.write('p/b\\n'), 700);";
   assert.equal((await exec(process.execPath, ['-e', broken], { env, quietMs: 150 })).out, 'corp/a\ncorp/b\n');
 });
+
+test('암호 확인은 제한 시간 안에 끝내고 다른 주소로 따라가지 않는다', async () => {
+  for (const timeout of [true, false]) {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const killed = [];
+    const transport = createServerTransport({
+      exe: 'x', cwd: '.', startMs: 20, kill: (p) => killed.push(p),
+      spawn() { setImmediate(() => child.stdout.emit('data', 'http://127.0.0.1:1234')); return child; },
+      async fetch(url, options) {
+        assert.match(url, /\/api\/session$/);
+        assert.equal(options?.redirect, 'error');
+        if (!timeout) throw new Error('redirect');
+        const keep = setTimeout(() => {}, 1000);
+        try { await new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })); }
+        finally { clearTimeout(keep); }
+      }
+    });
+    await assert.rejects(transport.start(), timeout ? { name: 'TimeoutError' } : /redirect/);
+    assert.deepEqual(killed, [child]);
+  }
+});

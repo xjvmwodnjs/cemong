@@ -86,9 +86,13 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
     const all = fresh(); const group = id ? all.find((g) => g.id === id) : past ? all.findLast((g) => g.steps.length) : all.at(-1);
     if (!group) return { ok: false, code: 'none', error: id ? '시간이 지나서 되돌릴 수 없어.' : '되돌릴 게 없어.' };
     if (!group.steps.length) return { ok: false, code: 'beyond', beyond: group.beyond, more: all.some((g) => g.steps.length) };
-    stack = stack.filter((g) => g !== group);
     const did = []; const skipped = []; const kinds = new Set();
-    for (const step of [...group.steps].reverse()) { kinds.add(step.kind); const r = back(step); if (step.quiet) continue; if (r.did) did.push(r.did); else skipped.push(r.skipped); }
+    try {
+      store.transaction(() => {
+        for (const step of [...group.steps].reverse()) { kinds.add(step.kind); const r = back(step); if (step.quiet) continue; if (r.did) did.push(r.did); else skipped.push(r.skipped); }
+      });
+    } catch { return { ok: false, code: 'retry', error: '지금은 못 되돌렸어. 잠깐 뒤에 다시 해 줘.' }; }
+    stack = stack.filter((g) => g !== group);
     for (const kind of kinds) onChange(kind);
     return { ok: did.length > 0, did, skipped, beyond: group.beyond, error: did.length ? undefined : `${skipped[0] || '되돌리지 못했어'}.` };
   }

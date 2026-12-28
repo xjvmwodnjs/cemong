@@ -99,7 +99,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
   // direct: 카드 없이 맡음. quiet: 첫 단계를 할 때까지 테두리를 그리지 않는다(미리 읽기만 한 것일 수 있다)
   const spent = new WeakMap(); // 말 한 번(signal) → 바로 하기로 쓴 단계와 시작한 때
-  async function begin(bound, { signal, session, direct = false, quiet = false, look: only = false } = {}) {
+  async function begin(bound, { signal, session, direct = false, quiet = false, look: only = false, expectedTitle } = {}) {
     need();
     signal?.throwIfAborted();
     if (task) end('', task.direct && direct);
@@ -112,6 +112,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       const browser = guard.isBrowser(bound.app);
       const w = (await windows({ small: true })).find((x) => String(x.handle) === bound.handle);
       if (!w || w.app !== bound.app) throw stop('승인한 창이 없어졌어. 다시 확인해 줘.');
+      if (expectedTitle !== undefined && w.title !== expectedTitle) throw stop('처음 고른 창의 제목이 바뀌어서 멈췄어.');
       if ((await tools().ask({ op: 'bind', handle: w.handle, browser })).code !== 'ok') throw stop(SAY.gone);
       if (w.small && (await tools().ask({ op: 'show' }, 15000)).code !== 'ok') throw stop('작업 표시줄에 내려 둔 창을 올리지 못했어. 사용자에게 창을 띄워 달라고 할 것.');
       const screen = await look();

@@ -46,6 +46,8 @@ function readValues(rest, labels) {
 // "(3) 받은 편지함", "*제목 없음"처럼 앞에 붙었다 떨어지는 표시는 빼고 본다.
 const bare = (title) => norm(String(title).replace(/^\s*(?:\(\d+\+?\)|[*●•])\s*/, ''));
 
+const key = (s) => `${s.app}|${s.title}`;
+
 function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => new Date() }) {
   const same = (w, ref) => String(w.app).toLowerCase() === ref.app && bare(mask(w.title)) === bare(ref.title);
   const alike = (w, ref) => String(w.app).toLowerCase() === ref.app && bare(mask(w.title)).replace(/\d+/g, '#') === bare(ref.title).replace(/\d+/g, '#');
@@ -80,13 +82,24 @@ function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) 
 
   // 시작하기 전에 창부터 본다. { missing: 없는 창, changed: [{ from, to }] 숫자만 달라진 창 }
   async function survey(r) {
-    const all = await tasks.windows({ small: true }); const changed = []; const missing = [];
-    for (const ref of new Map(r.steps.filter((s) => s.title && !s.born).map((s) => [`${s.app}|${s.title}`, s])).values()) {
+    const all = await tasks.windows({ small: true }); const changed = []; const missing = []; const picked = new Map();
+    for (const ref of new Map(r.steps.filter((s) => s.title && !s.born).map((s) => [key(s), s])).values()) {
       const exact = all.filter((w) => same(w, ref)); const near = exact.length ? [] : all.filter((w) => alike(w, ref));
       if (exact.length > 1 || near.length > 1) throw stop(`"${ref.title}"처럼 생긴 창이 여러 개라 어느 것인지 모르겠어. 하나만 남기고 다시 시켜 줘.`);
-      if (near.length) changed.push({ from: ref.title, to: near[0].title }); else if (!exact.length) missing.push(ref);
+      const w = exact[0] ?? near[0];
+      if (w) picked.set(key(ref), { handle: String(w.handle), title: w.title, app: w.app });
+      else missing.push(ref);
+      if (near.length) changed.push({ from: ref.title, to: w.title });
     }
-    return { missing, changed };
+    return { missing, changed, picked };
+  }
+  // 제목은 시작할 때만 맞춰 본다. 적기 시작하면 제목이 바뀌는 프로그램이 많아서(메모장의 *, 메일 창의 제목) 그 뒤로는 창 번호로 같은 창인지 본다.
+  async function pinnedWindow(pinned, started) {
+    const all = await tasks.windows({ small: true });
+    const w = all.find((x) => String(x.handle) === pinned.handle && x.app === pinned.app);
+    if (!w) throw stop(`처음 고른 "${pinned.title}" 창이 안 보여. 다시 열고 시켜 줘.`);
+    if (!started && w.title !== pinned.title) throw stop(`처음 고른 "${pinned.title}" 창의 제목이 바뀌어서 멈췄어.`);
+    return w;
   }
   async function locate(ref, opened, signal) {
     for (let n = 0; ; n += 1) {
@@ -102,26 +115,37 @@ function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) 
   }
 
   // { ok, lines, problem, hand: 사람이 누를 것, pointed }
-  async function play(r, values, { signal, session, restore = (t) => t }) {
-    const lines = []; let opened = null; let ref = null; let held = ''; const today = now(); // held: 외운 단계에 맞춰 맡은 창
-    const key = (s) => `${s.app}|${s.title}`;
+  async function play(r, values, { signal, session, picked, restore = (t) => t }) {
+    const lines = []; const begun = new Set(); let opened = null; let ref = null; let held = ''; const today = now(); // held: 외운 단계에 맞춰 맡은 창
     try {
       for (let i = 0; i < r.steps.length;) {
         const s = r.steps[i];
         if (s.open) {
-          const next = r.steps[i + 1]; const all = (await tasks.windows({ small: true })).filter((w) => names(w.app).includes(names(s.open)[0]));
-          const had = (next?.title && all.find((w) => same(w, next))) || (s.had ? all[0] : null);
+          const next = r.steps[i + 1];
+          const pinned = next?.title && !next.born && picked?.get(key(next));
+          const all = pinned ? [] : (await tasks.windows({ small: true })).filter((w) => names(w.app).includes(names(s.open)[0]));
+          const had = pinned ? await pinnedWindow(pinned, begun.has(pinned.handle)) : (next?.title && all.find((w) => same(w, next))) || (s.had ? all[0] : null);
           opened = had ?? await tasks.openApp(s.open, { signal });
           if (had) await tasks.show(had.handle);
           lines.push(`${names(s.open)[0]} ${had ? '앞으로 가져오기' : '열기'}`); ref = null; i += 1; continue;
         }
-        const batch = [s]; while (batch.length < 8 && r.steps[i + batch.length]?.title && key(r.steps[i + batch.length]) === key(s)) batch.push(r.steps[i + batch.length]);
+        const batch = [s];
+        while (batch.length < 8) {
+          const next = r.steps[i + batch.length];
+          if (!next?.title || key(next) !== key(s) || Boolean(next.born) !== Boolean(s.born)) break;
+          batch.push(next);
+        }
         // 방금 누른 단추가 연 창은 task.js가 이미 따라가 있다. 외울 때도 새로 열린 창이었던 단계(born)만 그 창에서 잇고, 아니면 원래 창을 다시 찾는다.
         const state = tasks.active(session) ? tasks.state() : null;
-        if (!(state && (state.handle === held ? ref === key(s) || same(state, s) : s.born && same(state, s)))) {
-          const bound = await tasks.prepare(await locate(s, opened, signal), { signal });
+        const pinned = !s.born && picked?.get(key(s));
+        const target = pinned ? await pinnedWindow(pinned, begun.has(pinned.handle)) : null;
+        const staying = pinned ? state?.handle === pinned.handle && state.app === pinned.app : state && (state.handle === held ? ref === key(s) || same(state, s) : s.born && same(state, s));
+        if (!staying) {
+          const bound = await tasks.prepare(target ?? await locate(s, opened, signal), { signal });
+          if (pinned && bound.app !== pinned.app) throw stop('처음 고른 창이 안 보여. 다시 열고 시켜 줘.');
           if (s.site && bound.site !== s.site) throw stop('전에 하던 사이트가 아니라서 멈췄어.');
-          await tasks.begin(bound, { signal, session, direct: true });
+          await tasks.begin(bound, { signal, session, direct: true, expectedTitle: target?.title });
+          if (pinned) begun.add(pinned.handle);
         }
         ref = key(s); opened = null; held = tasks.state()?.handle ?? '';
         const done = await tasks.run(batch.map((b) => ({ do: b.do, ...(b.target ? { target: b.target, exact: true } : {}), ...(b.hand ? { hand: true } : {}), ...(b.ask ? { text: restore(values.get(b.ask)) } : b.text !== undefined ? { text: unstamp(b.text, today) } : {}) })), { stay: true });
@@ -166,18 +190,20 @@ function createReplay({ tasks, learned, getConfig, mask = (t) => t, wait = (ms) 
       return { ok: true, content: act === 'offer' && !v.fields.length ? `${say(`"${r.name}" 지금 할까?`, `"${r.name}" 지금 할까요?`)}\n${list(v)}`
         : `${say('이번에 적을 값을 알려 줘.', '이번에 적을 값을 알려 주세요.')} ${missing.map((f) => `"${f.label}"`).join(', ')}`, more: { ask: { name: r.name, fields: v.fields.map((f) => ({ ...f, value: values.get(f.label) ?? '' })) } } };
     }
+    let picked;
     try {
-      const { missing: gone, changed } = await survey(r);
+      const { missing: gone, changed, picked: windows } = await survey(r);
+      picked = windows;
       if (gone.length) return { ok: false, content: `${gone.map((g) => `"${g.title}"`).join(', ')} ${say('창이 안 보여서 시작하지 않았어. 그 창을 열어 두고 다시 시켜 줘.', '창이 안 보여서 시작하지 않았어요. 그 창을 열어 두고 다시 시켜 주세요.')}` };
       if (changed.length || !isDirect(getConfig())) {
-        const body = [...changed.map((c) => `전에는 "${c.from}" 창에서 했는데, 지금은 "${c.to}" 창이 열려 있어. 이 창에서 할게.`), ...(changed.length ? [''] : []), ...v.steps.map((x, i) => `${i + 1}. ${x}`), ...[...values].map(([k, x]) => `${k}: ${String(restore(x)).slice(0, 200)}`), '', '보내기, 결재, 삭제 같은 마지막 단추와 비밀번호 칸은 건드리지 않아. 멈추려면 Esc를 눌러 줘.'].join('\n');
+        const body = [...changed.map((c) => `전에는 "${c.from}" 창에서 했는데, 지금은 "${c.to}" 창이 열려 있어. 이 창에서 할게.`), ...(changed.length ? [''] : []), ...v.steps.map((x, i) => `${i + 1}. ${x}`), ...[...values].map(([k, x]) => `${k}: ${restore(x)}`), '', '보내기, 결재, 삭제 같은 마지막 단추와 비밀번호 칸은 건드리지 않아. 멈추려면 Esc를 눌러 줘.'].join('\n');
         if (!await approve({ title: `"${r.name}", 이대로 할까?`, body, confirmLabel: '이대로 해 줘', ...(changed.length ? {} : { offer: 'direct' }) })) return { ok: false, content: say('하지 않았어.', '하지 않았어요.') };
       }
     } catch (e) {
       if (signal?.aborted || !e.friendly) throw e;
       return { ok: false, content: forPerson(e.message) };
     }
-    const done = await play(r, values, { signal, session, restore });
+    const done = await play(r, values, { signal, session, picked, restore });
     const did = done.lines.map(lineFor).join(', ');
     if (!done.ok) return { ok: false, content: [did && `${say('여기까지 했어.', '여기까지 했어요.')} ${did}`, done.problem || say('여기서 막혔어.', '여기서 막혔어요.')].filter(Boolean).join('\n') };
     const hand = done.hand ? `\n마지막 "${done.hand}"${josa(done.hand, '은', '는')} ${say(`직접 눌러 줘.${done.pointed ? ' 자리를 짚어 뒀어.' : ''}`, `직접 눌러 주세요.${done.pointed ? ' 자리를 짚어 뒀어요.' : ''}`)}` : '';

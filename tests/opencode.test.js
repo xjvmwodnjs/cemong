@@ -29,7 +29,7 @@ function setup(t, { script, major = 2, serverFails = false, startGate = null, re
   const config = structuredClone(DEFAULTS);
   Object.assign(config.opencode, { model: 'company/glm', allowedProviders: ['company'] });
   edit(config);
-  const log = { events: [], runs: [], prompts: [], removed: [], closed: 0, made: [], env: null };
+  const log = { events: [], runs: [], prompts: [], removed: [], attempted: [], closed: 0, made: [], env: null };
   const bus = createBus();
   let gate;
   const send = (e) => { log.events.push(e); if (e.type === 'approval' && decide) setTimeout(() => gate.respond(e.id, decide), 5); };
@@ -56,7 +56,7 @@ function setup(t, { script, major = 2, serverFails = false, startGate = null, re
         const text = await Promise.race([script({ call, ...p }), aborted]);
         return { sessionId, text: text || '응!', finish: 'stop' };
       },
-      async remove(id) { if (removeFails > 0) { removeFails -= 1; throw new Error('busy'); } log.removed.push(id); },
+      async remove(id) { log.attempted.push(id); if (removeFails > 0) { removeFails -= 1; throw new Error('busy'); } log.removed.push(id); },
       async close() { live = false; log.closed += 1; }
     };
   };
@@ -331,4 +331,13 @@ test('남은 서버 끄기: 그때의 암호로 답하는 것만 끈다', async 
   assert.deepEqual(killed, []);
   assert.equal(await reap(saved, 401, 200), true);
   assert.deepEqual(killed, [123]);
+});
+
+test('세션을 계속 못 지우면 최근 200개만 다시 지우려고 한다', async (t) => {
+  const s = setup(t, { script: async () => '응', removeFails: 1000 });
+  const ids = Array.from({ length: 205 }, (_, i) => 'ses_' + (i + 1));
+  fs.writeFileSync(path.join(s.dir, 'engine-state.json'), JSON.stringify({ sessions: ids }));
+  await s.engine.forgetAll();
+  await until(() => s.log.attempted.length >= 200);
+  assert.deepEqual(s.log.attempted.slice(0, 200), ids.slice(-200));
 });

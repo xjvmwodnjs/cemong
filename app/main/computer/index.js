@@ -64,6 +64,10 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     return inspect('findElements', options);
   }
 
+  function inspectActionTarget(options) {
+    return inspect('inspectActionTarget', options);
+  }
+
   // 창 도움을 켜 둔 사람에게만, 곧 쓸 도우미를 미리 켠다. 아직 아무 창도 보지 않는다.
   function warm(what = 'warm') {
     const { mode, adapter } = selection();
@@ -81,7 +85,7 @@ function createComputer({ getConfig, adapters, tasks = null }) {
 
   // 입력값, 상시 금지, 모드 순으로 검사한 뒤 한 번에 한 동작만 실행한다.
   // signal: 대화의 멈추기. handle: 승인할 때 본 창 번호.
-  async function perform(raw, { signal, handle = null, requireBound = false } = {}) {
+  async function perform(raw, { signal, handle = null, requireBound = false, checkTarget } = {}) {
     if (signal?.aborted) return stopped;
     const { ok, action, error } = validateAction(raw);
     if (!ok) return failure(error);
@@ -105,9 +109,10 @@ function createComputer({ getConfig, adapters, tasks = null }) {
       const cancelled = new Promise((resolve) => {
         controller.signal.addEventListener('abort', () => resolve(stopped), { once: true });
       });
-      const result = await Promise.race([cancelled, adapter.perform(action, { handle })]);
+      const result = await Promise.race([cancelled, adapter.perform(action, { handle, checkTarget })]);
       return controller.signal.aborted ? stopped : result;
-    } catch {
+    } catch (err) {
+      if (!controller.signal.aborted && err.friendly) return failure(err.message);
       return controller.signal.aborted ? stopped : failure('PC 동작을 실행하지 못했어. 어댑터 상태를 확인해 줘.');
     } finally {
       signal?.removeEventListener('abort', onAbort);
@@ -127,7 +132,7 @@ function createComputer({ getConfig, adapters, tasks = null }) {
     return stopping;
   }
 
-  return { status, check, warm, prepareImage: () => warm('prepareImage'), listWindows, readActiveWindow, findElements, readWindowImage, perform, stop, tasks };
+  return { status, check, warm, prepareImage: () => warm('prepareImage'), listWindows, readActiveWindow, findElements, inspectActionTarget, readWindowImage, perform, stop, tasks };
 }
 
 module.exports = { createComputer };

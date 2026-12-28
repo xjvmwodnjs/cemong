@@ -101,6 +101,17 @@ test('AI가 막혔을 때의 말도 말투 설정을 따른다', async (t) => {
   assert.match(await press(), /다 썼어요/);
 });
 
+test('긴 추천 답장은 글자 수를 알리고 복사할 때 전체를 담는다', async () => {
+  const replies = require('../app/features/replies/feature');
+  for (const length of [1000, 1001]) {
+    const text = '가'.repeat(length);
+    const ctx = { box: () => ({ list: () => [{ title: '안내', text, words: ['샘플', '일정'] }] }), speak: (s) => s };
+    const { card } = await replies.rules[0].run(ctx, { feed: { kind: 'mail', title: '샘플 일정' } });
+    assert.equal(card.copy, text);
+    assert.equal(card.text, length === 1000 ? text : `${text.slice(0, 1000)}\n… 모두 1001자(복사하면 전체)`);
+  }
+});
+
 test('기능 버튼이 대신 적은 말로 시작한 대화는 뒤이은 저장을 확인받는다', async () => {
   const got = [];
   const engine = { busy: () => false, stop: () => false, run: async (p) => { got.push(p.outside); return { ok: true, content: '' }; } };
@@ -208,3 +219,54 @@ for (const card of doneCards()) {
     });
   }
 }
+
+function routineSetup({ repeat = 'daily', at = '2026-12-28T23:59', look } = {}) {
+  const routine = require('../app/features/routines/feature');
+  const { createDays } = require('../app/main/features/days');
+  let clock = new Date(at);
+  const now = () => clock;
+  const row = { id: 'r', title: '정리', ask: '찾아 줘', on: true, time: '23:59', repeat, day: '월',
+    date: '2026-12-28', since: '2026-12-28T20:00', lastDay: '', tries: 0 };
+  const rows = new Map([[row.id, row]]);
+  const box = { list: () => [...rows.values()], get: (id) => rows.get(id),
+    put: (item) => rows.set(item.id, { ...rows.get(item.id), ...item }), remove: (id) => rows.delete(id) };
+  const ctx = { now, days: createDays(now), box: () => box, speak: (s) => s.split('|')[0],
+    ai: { look: look || (async () => ({ ok: true, text: '찾았어' })) } };
+  return { box, run: () => routine.rules[0].run(ctx), manual: () => routine.actions.run(ctx, row.id),
+    set: (time) => { clock = new Date(time); } };
+}
+
+test('예약: 보는 동안 지우면 다시 생기지 않고 결과도 나오지 않는다', async () => {
+  for (const manual of [true, false]) {
+    for (const [ok, tries] of [[true, 0], [false, 0], [false, 2]]) {
+      let release;
+      const s = routineSetup({ look: () => new Promise((resolve) => { release = resolve; }) });
+      s.box.put({ id: 'r', tries });
+      const result = manual ? s.manual() : s.run();
+      s.box.remove('r');
+      release({ ok, text: '찾았어', error: '막혔어' });
+      assert.equal(await result, null);
+      assert.deepEqual(s.box.list(), []);
+    }
+  }
+});
+
+test('예약: 자정이 지나도 마지막 차례의 날짜로 한 번만 한다', async () => {
+  for (const repeat of ['daily', 'weekday', 'weekly', 'once']) {
+    const s = routineSetup({ repeat, at: '2026-12-29T00:15' });
+    assert.equal((await s.run())?.card.title, '정리', repeat);
+    assert.equal(s.box.get('r').lastDay, '2026-12-28');
+    assert.equal(await s.run(), null);
+    if (repeat === 'daily') {
+      s.set('2026-12-29T23:59');
+      assert.equal((await s.run())?.card.title, '정리');
+    }
+  }
+});
+
+test('예약: 두 시간이 넘은 한 번짜리는 한 번 알리고 끈다', async () => {
+  const s = routineSetup({ repeat: 'once', at: '2026-12-30T00:00', look: () => assert.fail('지난 예약은 찾지 않는다') });
+  assert.match((await s.run())?.text ?? '', /못 했어/);
+  assert.equal(s.box.get('r').on, false);
+  assert.equal(await s.run(), null);
+});

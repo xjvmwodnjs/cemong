@@ -7,7 +7,7 @@
 1. `work.cmd next` → 카드 내용이 나오고 뼈대 파일이 생긴다. 맡은 번호가 있으면 `work.cmd start F12`. PowerShell에서는 `.\work.cmd`로 적는다.
 2. 뼈대의 함수 안을 채운다. 이름, 권한, 때는 카드가 정한 것이라 바꾸지 않는다.
 3. `work.cmd check` → `[고칠 것]`이 없을 때까지 고친다. 시험은 고치지 않는다.
-4. `work.cmd done`. 엉키면 `work.cmd undo`로 시작할 때로 돌아간다(되돌리기 전 모습은 `work/.undo/`에 남는다).
+4. `work.cmd done`. 커밋할 때 바뀐 파일과 `work/state.json`, 새 카드 파일(`work/cards/N…`)을 넣는다. `work/answers/`에 이 카드의 답을 적었으면 그 파일도 함께 넣는다. 엉키면 `work.cmd undo`로 시작할 때로 돌아간다(되돌리기 전 모습은 `work/.undo/`에 남는다).
 
 ## 기능의 모양
 
@@ -84,8 +84,8 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `await ctx.team.issues({})` | 팀 이슈 `{id,title,summary,customer,category,severity:'high'\|'mid'\|'low',status:'open'\|'waiting'\|'closed',nextAction,due:'YYYY-MM-DD' 또는 null,tags,authorId,authorName,createdAt,updatedAt,closedAt}`. 내 이슈는 `authorId === ctx.me` |
 | `await ctx.team.knowledge('낱말')` | 팀 지식 `{id,title,body}` |
 | `ctx.ledger.projects({query, follow, attention, done})` | 팀 보관함의 과제, 챙겨야 할 것 먼저 `{id,name,customer,goal,stage:'ready'\|'doing'\|'hold'\|'done',due,tone:'red'\|'yellow'\|'green'\|'gray'(멈췄거나 끝남),toneLabel,reasons:[글],next,lastDay,open,count,follow,fresh}`. `follow: true` 소식 받는 과제만, `attention: true` 빨강·노랑만, `done: true` 끝난 과제도 |
-| `ctx.ledger.project(id)` | 위 값에 `records`(최신 먼저 100개), `steps`(마일스톤 `{id,title,due,done,doneDay,left:남은 날,moved:미룬 횟수,first:처음 기한}`), `openItems`(열린 위험·요청·마일스톤, 기한 먼저), `doneDay`(과제가 끝난 날. 아니면 null)를 더한 것. 없으면 null |
-| `ctx.ledger.records({query, project, kind, status, from, to, mine, limit})` | 기록 `{id,project,projectName,kind,kindLabel,title,text,day,due,status,tags,by,mine,thanks,updatedAt}`. `kind`: `progress` 진행, `decision` 결정, `result` 결과, `meeting` 회의, `note` 메모, `risk` 위험, `ask` 요청, `milestone` 마일스톤(여럿이면 배열). `status`: `open`, `done`(위험·요청·마일스톤만). 날짜는 `YYYY-MM-DD` |
+| `ctx.ledger.project(id)` | 위 값에 `records`(최신 먼저 100개), `steps`(마일스톤 `{id,title,due,done,doneDay,left:남은 날,moved:미룬 횟수,first:처음 기한}`), `openItems`(열린 위험·요청·마일스톤, 기한 먼저, 과제당 최대 500건), `doneDay`(과제가 끝난 날. 아니면 null)를 더한 것. 없으면 null |
+| `ctx.ledger.records({query, project, kind, status, from, to, mine, limit})` | 기본 50건, 최대 200건. 기록 `{id,project,projectName,kind,kindLabel,title,text,day,due,status,tags,by,mine,thanks,updatedAt}`. `kind`: `progress` 진행, `decision` 결정, `result` 결과, `meeting` 회의, `note` 메모, `risk` 위험, `ask` 요청, `milestone` 마일스톤(여럿이면 배열). `status`: `open`, `done`(위험·요청·마일스톤만). 날짜는 `YYYY-MM-DD` |
 | `ctx.ledger.basket()` `.report({from, to, follow})` | 담을 거리 `{id,feedId,project,projectName,kind,kindLabel,title,text,due}`, 기간의 주간 보고 글(없으면 빈 글) |
 | `ctx.ledger.show({project})` `({record})` `({basket: true})` | 팀 보관함 창의 그 자리를 연다(버튼에서만). 남기거나 바꾸는 일은 `ctx.use('project_log', …)`처럼 도구로 해서 승인 카드를 거친다 |
 | `await ctx.read('api_mail_list', 인자)` | 사내 연결의 읽기 도구 `{ok, value, error}`. `value`는 응답 전체(`work.cmd try`가 보여주는 모양) |
@@ -136,6 +136,8 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
 | `approvals` `approvalText` | 승인 카드가 뜬 횟수와 내용 |
 | `shown` | 팀 보관함 창을 열었는지: `project`, `record`, `basket` |
+
+데이터 생성기가 잘못된 날짜 같은 값을 거부하므로 그런 값은 `given`에 넣을 수 없다. `given`에는 유효한 자료를 두고, 입력을 거절하는지는 `do`에서 도구에 잘못된 값을 넘겨 실패 응답을 확인한다. 저장소 자체가 거절하는 동작은 해당 코드의 단위 시험에서 확인한다.
 
 `given`에 쓸 수 있는 것: `now config feeds todos memories issues knowledge events reads use ai projects basket`.
 

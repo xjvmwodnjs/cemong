@@ -284,3 +284,31 @@ test('진단: 모르는 정책 항목은 경고로만 보여 준다', async () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('설정: 저장이 막혀도 이번 설정을 돌려주고 까닭을 알린다', () => {
+  const cfg = createConfig({ file: 'settings.json', readOnly: true, readRetries: 0 });
+  assert.equal(cfg.set({ pet: { lowPower: true } }).pet.lowPower, true);
+  assert.match(cfg.status().saveResult.reason, /읽기 전용/);
+});
+
+test('설정: 디스크 쓰기 실패를 알리고, 잠깐 잠겼으면 다시 저장한다', (t) => {
+  const dir = makeTempDir('cemong-write-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'settings.json');
+  fs.writeFileSync(file, JSON.stringify({ user: { id: 'u012' }, pet: { lowPower: false } }));
+  const cfg = createConfig({ file, sleep() {} });
+  const rename = fs.renameSync;
+  let codes = ['ENOSPC', 'EBUSY'];
+  t.mock.method(fs, 'renameSync', (src, dst) => {
+    if (dst === file && codes.length) throw Object.assign(new Error('쓰기 실패'), { code: codes.shift() });
+    return rename(src, dst);
+  });
+  assert.equal(cfg.set({ pet: { lowPower: true }, care: { enabled: false } }).care.enabled, false);
+  assert.equal(cfg.get().pet.lowPower, true);
+  assert.match(cfg.status().saveResult.reason, /ENOSPC/);
+  assert.equal(JSON.parse(realRead(file)).pet.lowPower, false);
+  cfg.set({ pet: { lowPower: false } });
+  assert.deepEqual(cfg.status().saveResult, { ok: true });
+  assert.equal(JSON.parse(realRead(file)).care.enabled, false);
+  assert.deepEqual(codes, []);
+});

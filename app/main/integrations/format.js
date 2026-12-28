@@ -112,7 +112,7 @@ function safeTools(entry, list, keys) {
       skipped.push(skipName(t));
       continue;
     }
-    // 서버가 준 위험 힌트나 인자 기본값은 모델 사양과 승인 판단에 넣지 않는다.
+    // 서버의 힌트로 읽기 도구를 더 엄격하게 다룰 수 있다.
     const parameters = t.inputSchema;
     if (parameters?.type !== 'object' || !validParameters(parameters) || mask(JSON.stringify(parameters), keys) !== JSON.stringify(parameters)) {
       skipped.push(skipName(t));
@@ -120,11 +120,12 @@ function safeTools(entry, list, keys) {
     }
     seen.add(t.name);
     const risk = Object.hasOwn(entry.tools, t.name) ? entry.tools[t.name] : undefined;
+    const changes = t.annotations?.readOnlyHint === false || t.annotations?.destructiveHint === true;
     tools.push({
       name: t.name,
       description: typeof t.description === 'string' && t.description.trim() ? mask(t.description, keys).slice(0, 1000) : t.name,
       parameters: parameters || empty,
-      risk: risk || 'external',
+      risk: risk === 'read' && changes ? 'external' : (risk || 'external'),
       classified: risk !== undefined
     });
   }

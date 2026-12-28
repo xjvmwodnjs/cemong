@@ -1,6 +1,6 @@
 'use strict';
 // 예약 비서. 사용자가 정한 시각에 스스로 찾아보고, 찾은 내용을 정리해서 알려준다.
-const { nextLabel, isDue, isWanted, DAYS } = require('./when');
+const { nextLabel, dueDay, missedOnce, isWanted, DAYS } = require('./when');
 
 const ASK = (r) => ['사용자가 이 시각에 해 달라고 예약해 둔 일이다. 되묻지 말고 지금 찾아서 결과만 알려 준다.',
   '할 일, 먹인 자료, 팀 이슈, 사내 연결 도구로 실제 내용을 확인하고 답한다. 도구로 못 찾은 것은 못 찾았다고 쓰고 짐작하지 않는다.',
@@ -20,7 +20,9 @@ function report(r, raw, ctx) {
 
 async function carryOut(ctx, r) {
   const found = await ctx.ai.look({ ask: ASK(r) });
-  if (found.ok) ctx.box('items').put({ id: r.id, lastAt: ctx.now().toISOString(), tries: 0 });
+  const box = ctx.box('items');
+  if (!box.get(r.id)) return null;
+  if (found.ok) box.put({ id: r.id, lastAt: ctx.now().toISOString(), tries: 0 });
   return found;
 }
 
@@ -80,10 +82,18 @@ module.exports = {
     id: 'due', when: { every: 1 }, ai: true,
     async run(ctx) {
       const box = ctx.box('items');
-      const r = box.list().find((x) => isDue(x, ctx));
-      if (!r) return null;
+      const all = box.list();
+      const missed = all.find((x) => missedOnce(x, ctx));
+      if (missed) {
+        box.put({ id: missed.id, on: false, tries: 0 });
+        return { text: ctx.speak('예약한 "{title}"을 못 했어. 시간이 너무 지났어.|예약하신 "{title}"을 못 했어요. 시간이 너무 지났어요.', { title: missed.title }), asked: true };
+      }
+      const next = all.map((r) => ({ r, day: dueDay(r, ctx) })).find(({ day }) => day);
+      if (!next) return null;
+      const { r, day } = next;
       const found = await carryOut(ctx, r);
-      const done = { id: r.id, lastDay: ctx.days.today(), ...(r.repeat === 'once' ? { on: false } : {}) };
+      if (!found || !box.get(r.id)) return null;
+      const done = { id: r.id, lastDay: day, ...(r.repeat === 'once' ? { on: false } : {}) };
       if (found.ok) { box.put(done); return report(r, found.text, ctx); }
       // 잠깐 막힌 것이면 다음 분에 다시 한다. 세 번 막히면 조용히 넘기지 않고 알린다.
       if (r.tries < 2) { box.put({ id: r.id, tries: r.tries + 1 }); return null; }
@@ -108,6 +118,7 @@ module.exports = {
       const r = ctx.box('items').get(id);
       if (!r) return { text: ctx.speak('그 예약은 이제 없어.|그 예약은 이제 없어요.') };
       const found = await carryOut(ctx, r);
+      if (!found || !ctx.box('items').get(id)) return null;
       return found.ok ? { text: '', card: report(r, found.text, ctx).card } : { text: found.error };
     },
     toggle(ctx, id) {

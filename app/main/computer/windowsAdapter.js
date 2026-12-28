@@ -180,6 +180,16 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     return result.elements.slice(0, 150);
   }
 
+  async function inspectActionTarget({ handle, title, point, signal }) {
+    const result = await ask({ type: 'action_target', selfPid, handle: String(handle), title, point }, 2500, signal)
+      .catch(() => null);
+    signal?.throwIfAborted();
+    if (result?.code === 'window_changed') {
+      throw Object.assign(new Error('대상 창이 바뀌었어. 창을 다시 확인해 줘.'), { friendly: true });
+    }
+    return result?.ok ? result.item : null;
+  }
+
   // CE몽 바로 뒤의 창에서 골라 둔 글. allow(창)가 안 된다고 하면 그 창의 글은 아예 읽지 않는다.
   async function readSelection({ allow = () => '', signal } = {}) {
     const front = await ask({ type: 'front', selfPid }, 4000, signal);
@@ -264,7 +274,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   }
 
   // 읽기 가능한 결과 외에는 운영체제가 요청을 받았다는 사실만 돌려준다.
-  async function run(action, signal, handle) {
+  async function run(action, signal, handle, checkTarget) {
     if (action.type === 'launch') {
       await launch(action.target, signal);
       return { ok: true, verified: false, summary: '열기 요청을 보냈어.' };
@@ -293,6 +303,9 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
       const before = expect && handle
         ? await observe({ handle, title: action.expectWindow, expect, signal }) : null;
       if (before?.ok && before.owner > 0) bound.boundOwner = before.owner;
+      const reason = await checkTarget?.(signal);
+      if (reason) return { ok: false, verified: false, summary: reason };
+      signal.throwIfAborted();
       result = await ask(bound, 5000, signal);
       if (result.ok && before?.ok && before.owner > 0 && before.complete === true && before.matched === false) {
         verifiedText = await verifyText({ handle, expect, signal, before, deadline: performance.now() + 3000 });
@@ -318,7 +331,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
   }
 
   // 직접 호출에도 검증과 차단 규칙을 적용한다.
-  async function perform(raw, { handle = null } = {}) {
+  async function perform(raw, { handle = null, checkTarget } = {}) {
     const { ok, action, error } = validateAction(raw);
     if (!ok || isAlwaysBlocked(action)) {
       return { ok: false, verified: false, summary: error ?? '이 동작은 실행할 수 없어. 다른 동작을 골라 줘.' };
@@ -327,12 +340,12 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     const cancel = () => controller.abort();
     pending.add(cancel);
     try {
-      const result = await run(action, controller.signal, handle);
+      const result = await run(action, controller.signal, handle, checkTarget);
       controller.signal.throwIfAborted();
       return result;
     } catch (err) {
       return { ok: false, verified: false, summary: controller.signal.aborted ? stopped :
-        (err instanceof Error && localErrors.has(err.message) ? err.message : unavailable) };
+        (err instanceof Error && (err.friendly || localErrors.has(err.message)) ? err.message : unavailable) };
     } finally {
       pending.delete(cancel);
     }
@@ -343,7 +356,7 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, warm, listWindows, readActiveWindow, readSelection, prepareImage, readWindowImage, findElements, perform, stop };
+  return { id: 'windows', available, warm, listWindows, readActiveWindow, readSelection, prepareImage, readWindowImage, findElements, inspectActionTarget, perform, stop };
 }
 
 const localErrors = new Set([

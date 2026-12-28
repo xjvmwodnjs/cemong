@@ -160,3 +160,23 @@ test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난
   const sync = { preview: async (id) => ({ ok: true, label: id, total: 2, looked: 2, fields: [{ name: 'id', filled: 2 }] }) };
   assert.match((await look({ integrations, sync, spec: spec({ name: 'sync:mail' }) })).lines.join('\n'), /mail: 목록 2개[\s\S]*켜면 돼/);
 });
+
+test('작업 끝내기 안내는 새 카드와 사람의 답도 커밋에 넣는다', async () => {
+  const vm = require('node:vm');
+  const { createRequire } = require('node:module');
+  const script = path.join(ROOT, 'scripts/work.js');
+  const load = createRequire(script);
+  const said = [];
+  const state = { current: 'N12', done: {}, checked: '확인' };
+  await vm.runInNewContext(fs.readFileSync(script, 'utf8'), {
+    require(name) {
+      if (name === '../work/lib/cards') return { ROOT, readCards: () => ({ cards: [{ id: 'N12', title: '시험' }], errors: [] }),
+        readState: () => state, writeState() {} };
+      if (name === '../work/lib/snapshot') return { stamp: () => '확인', changes: () => [], settings: () => [], clear() {} };
+      return load(name);
+    },
+    process: { argv: ['node', script, 'done'] }, console: { log: (line) => said.push(line), error: (error) => { throw error; } }
+  });
+  assert.match(said.join('\n'), /work\/cards\/N12\.json/);
+  assert.match(said.join('\n'), /work\/answers\/N12\.md/);
+});
