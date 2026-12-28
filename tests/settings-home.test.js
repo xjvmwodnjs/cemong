@@ -159,3 +159,41 @@ test('첫 화면은 카드 다섯 장이고, 할 일이 있는 회사 시스템�
   await w.press('시간과 횟수 정하기');
   assert.deepEqual(went, ['pet', 'proactive']);
 });
+
+test('설정 화면: 이번 실행에만 적용된 값과 저장 실패 까닭을 보여 준다', async () => {
+  const { ui } = createMiniDom();
+  const elements = new Map();
+  const document = { getElementById(id) {
+    if (!elements.has(id)) elements.set(id, ui.el('div'));
+    return elements.get(id);
+  } };
+  const toasts = [];
+  Object.assign(ui, {
+    showToast: (_slot, text) => toasts.push(text),
+    createMascotController: () => ({ updateLayout() {} })
+  });
+  let ctx;
+  let saveResult = { ok: false, reason: '디스크에 빈자리가 없어.' };
+  const window = {
+    CEmongUI: ui,
+    CEmongSettingsFields: { getPath: (o, p, d) => p.split('.').reduce((v, k) => v?.[k], o) ?? d },
+    CEmongSettingsSections: { renderSection(_node, context) { ctx = context; } },
+    cemong: { settings: {
+      get: async () => ({ item: { app: { firstRunDone: true } } }),
+      set: async (patch) => ({ ok: true, item: { app: { firstRunDone: true }, ...patch }, saveResult }),
+      setApiKey: async () => ({ ok: true })
+    } }
+  };
+  vm.runInNewContext(read('settings.js'), { window, document, clearTimeout() {}, setTimeout() {} });
+  await settle();
+  const badge = document.getElementById('saveStateBadge');
+  assert.equal(await ctx.savePatch({ pet: { lowPower: true } }, true), true);
+  assert.equal(ctx.settings.pet.lowPower, true);
+  assert.equal(badge.textContent, '이번에만 적용됨');
+  assert.match(toasts.at(-1), /껐다 켜면 돌아와.*디스크/);
+  await ctx.saveApiKey('시험용');
+  assert.equal(badge.textContent, '이번에만 적용됨');
+  saveResult = { ok: true };
+  await ctx.savePatch({ pet: { lowPower: false } }, true);
+  assert.equal(badge.textContent, '저장됨');
+});

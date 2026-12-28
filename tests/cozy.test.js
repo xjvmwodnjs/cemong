@@ -147,3 +147,30 @@ test('존댓말로 쓰면 새 답도 모두 존댓말이다', async () => {
     const { content } = await tell(text); assert.doesNotMatch(content, /[가-힣](?:어|아|야|해|줘|자|지)[.!?](?=\s|$)/, `${text} → ${content}`); assert.match(content, /[요죠][.!?]/, `${text} → ${content}`);
   }
 });
+
+test('되돌리기: 중간에 쓰기가 막히면 전부 남고 같은 묶음을 다시 시도한다', (t) => {
+  const { openStore } = require('../app/main/store/db');
+  const { createUndo } = require('../app/main/care/undo');
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  const changes = [];
+  const undo = createUndo({ onChange: (kind) => changes.push(kind) });
+  const watched = undo.watch(store);
+  let first, second;
+  const { undo: id } = undo.during(() => {
+    first = watched.todos.add({ title: '첫 할 일' });
+    second = watched.todos.add({ title: '둘째 할 일' });
+  });
+  const remove = store.todos.remove;
+  const mock = t.mock.method(store.todos, 'remove', (id) => {
+    if (id === first.id) throw new Error('쓰기 실패');
+    return remove(id);
+  });
+  assert.match(undo.run(id).error, /잠깐 뒤에 다시/);
+  assert.deepEqual(changes, []);
+  assert.ok(store.todos.get(first.id));
+  assert.ok(store.todos.get(second.id));
+  mock.mock.restore();
+  assert.equal(undo.run(id).ok, true);
+  assert.equal(store.todos.list().length, 0);
+});

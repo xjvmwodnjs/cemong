@@ -2,6 +2,7 @@
 // CE몽의 기본 두뇌. 사용자가 로그인해 둔 OpenCode를 빌려 쓰고, 도구와 승인은 CE몽이 쥔다.
 // 로그인 정보는 읽지도, 옮기지도 않는다. OpenCode 프로그램이 스스로 쓴다.
 const fs = require('node:fs');
+const { trackRetired, KEEP } = require('./retired');
 const path = require('node:path');
 const { createTurn } = require('../agent/turn');
 const { prefetch } = require('../agent/prefetch');
@@ -29,7 +30,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
   const stateFile = path.join(dir, 'engine-state.json');
   const sessions = new Map();                     // CE몽 대화 → {id, turns}
-  const stale = new Set();                        // 지울 OpenCode 세션
+  const { stale, inherited, failedRemoves, retire, drop, failed } = trackRetired();
   const pacer = createPacer({ getLimit: () => getConfig().opencode.maxCallsPerMinute });
   const vault = baseCtx?.vault || createVault();
   let [transport, signature] = [null, ''];
@@ -46,8 +47,6 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   let closing = null;
   let active = 0;                                 // 답을 기다리는 요청 수
   let sweeping = false;
-  const failedRemoves = new Map();
-  const inherited = new Set();                    // 지난번에 못 지운 세션
 
   const mcp = createMcpServer({
     listTools: () => registry.specs().map(({ function: f }) => ({ name: f.name, description: f.description, inputSchema: f.parameters })),
@@ -76,7 +75,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
   const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
   function saveState() {
     const ids = [...new Set([...stale, ...[...sessions.values()].map((s) => s.id), current?.sessionId].filter(Boolean))]; // 답을 받는 중인 것도 적는다. 갑자기 꺼져도 다음에 지운다
-    try { fs.writeFileSync(stateFile, JSON.stringify({ server: transport?.handle?.() || null, sessions: ids.slice(-200) }), { mode: 0o600 }); } catch (e) { console.error('[opencode]', e.message); }
+    try { fs.writeFileSync(stateFile, JSON.stringify({ server: transport?.handle?.() || null, sessions: ids.slice(-KEEP) }), { mode: 0o600 }); } catch (e) { console.error('[opencode]', e.message); }
   }
 
   // 설치 위치와 버전만 본다. AI를 부르지 않는다.
@@ -125,7 +124,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
         const old = readState();
         await reap(old.server);
         checkClosed();
-        for (const id of old.sessions || []) { stale.add(id); inherited.add(id); }
+        for (const id of old.sessions || []) retire(id, true);
       }
       if (cfg.transport === 'server' && found.major < 2) throw new EngineError(`이 OpenCode(${found.version})는 실시간 방식을 못 써. 설정에서 연결 방식을 "자동"으로 바꿔줘.`, 'server');
       const endpoint = await mcp.start();
@@ -175,7 +174,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     return warming;
   }
 
-  function retireAll() { for (const s of sessions.values()) stale.add(s.id); sessions.clear(); }
+  function retireAll() { for (const s of sessions.values()) retire(s.id); sessions.clear(); }
 
   // 대화 내용이 OpenCode 기록에 쌓이지 않게 다 쓴 세션을 지운다. 세 번 실패하면 다음에 켤 때 다시 한다.
   async function sweep() {
@@ -184,8 +183,8 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     try {
       for (const id of stale) {
         if (!transport?.alive()) break;
-        if ((failedRemoves.get(id) || 0) >= 3) { if (inherited.has(id)) stale.delete(id); continue; } // 두 번 켜는 동안 못 지웠으면 이미 없는 것이다
-        try { await transport.remove(id); stale.delete(id); failedRemoves.delete(id); } catch { failedRemoves.set(id, (failedRemoves.get(id) || 0) + 1); }
+        if ((failedRemoves.get(id) || 0) >= 3) { if (inherited.has(id)) drop(id); continue; } // 두 번 켜는 동안 못 지웠으면 이미 없는 것이다
+        try { await transport.remove(id); drop(id); } catch { failed(id); }
       }
     } finally { sweeping = false; }
     if (!closed) saveState();
@@ -308,7 +307,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       const content = reply.text.trim() || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
       const details = attached.sources.length ? { sources: attached.sources } : {};
       const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
-      if (turns >= TURNS_PER_SESSION) { sessions.delete(session); stale.add(reply.sessionId); sweep(); }
+      if (turns >= TURNS_PER_SESSION) { sessions.delete(session); retire(reply.sessionId); sweep(); }
       else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted });
       saveState();
       send({ type: 'final', content, ...details });
@@ -317,7 +316,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     } catch (e) {
       // 중간에 끊긴 세션은 이어 쓰지 않는다. 다음에는 저장된 대화로 새로 시작한다.
       // 보내지 못한 말도 저장된 대화에는 있으므로 다음에 함께 전해진다.
-      for (const id of [sessions.get(session)?.id, known?.id, e?.sessionId]) if (id) stale.add(id);
+      for (const id of [sessions.get(session)?.id, known?.id, e?.sessionId]) if (id) retire(id);
       sessions.delete(session);
       if (transport?.alive()) sweep(); else saveState();
       if (controller.signal.aborted) { send({ type: 'stopped' }); bus.emit('idle'); return { ok: true, stopped: true }; }
@@ -340,8 +339,8 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     if (turn) current = slot;
     const text = messages.map((m) => m.content).join('\n\n');
     const reply = await ask({ agent: slot.agent, compose: () => ({ text, ...(files ? { files, model } : {}) }), controller: { signal: slot.ctx.signal }, slot })
-      .catch((e) => { if (e?.sessionId) stale.add(e.sessionId); throw e; }).finally(() => { if (current === slot) current = null; });
-    stale.add(reply.sessionId);
+      .catch((e) => { if (e?.sessionId) retire(e.sessionId); throw e; }).finally(() => { if (current === slot) current = null; });
+    retire(reply.sessionId);
     sweep();
     return { content: reply.text.trim(), reasoning: '', toolCalls: [], finishReason: reply.finish, usage: null };
   }
@@ -351,7 +350,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     lastTiming: () => ({ ...timing }),
     stop() { const was = Boolean(running); running?.abort(new Error('stopped')); return was; },
     busy: () => Boolean(running),
-    forget(session) { const s = sessions.get(session); sessions.delete(session); if (s) { stale.add(s.id); if (transport?.alive()) sweep(); else saveState(); } },
+    forget(session) { const s = sessions.get(session); sessions.delete(session); if (s) { retire(s.id); if (transport?.alive()) sweep(); else saveState(); } },
     // 전체 삭제용. OpenCode 기록에 남은 대화까지 지운다. 꺼져 있으면 잠깐 켜는데, 켜기만 하고 AI는 부르지 않는다.
     async forgetAll() {
       retireAll();

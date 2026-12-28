@@ -2,6 +2,7 @@
 // 클립보드, 지금 보고 있는 창, PC 조작. 기본은 접근성 글자만 읽고,
 // 접근성으로 안 나오는 창은 승인받은 그 창을 그 순간 한 번만 메모리에서 찍어 글자만 읽는다(그림은 남기지 않는다).
 const { canOpen, validateAction } = require('../../computer/modes');
+const { actionTarget, checkActionTarget } = require('../../computer/actionGuard');
 const { validGuide } = require('../../overlay');
 const quote = (title, text) => `<자료 제목="${String(title).replace(/["<>]/g, ' ')}">\n${text.replace(/<\/?자료/g, '(자료')}\n</자료>`;
 const fail = (summary) => ({ ok: false, verified: false, summary });
@@ -170,7 +171,7 @@ module.exports = [
   },
   {
     name: 'computer_action', label: '화면 대신 하기', risk: 'control', capability: 'computer',
-    description: 'PC를 한 동작씩 조작한다(앱 열기, 클릭, 글자 입력, 단축키). 좌표는 주 화면 기준 0~1000. 메일 발송이나 결재 버튼은 누르지 말고 사용자가 직접 누르게 안내한다.',
+    description: 'PC를 한 동작씩 조작한다(앱 열기, 클릭, 글자 입력, 단축키). 좌표는 주 화면 기준 0~1000. 보내기·결재·삭제 같은 마지막 단추는 사용자가 직접 누르게 안내한다.',
     parameters: {
       type: 'object', required: ['action', 'why'],
       properties: {
@@ -183,27 +184,34 @@ module.exports = [
         why: { type: 'string', description: '왜 필요한지 한 문장' }
       }
     },
-    async preview(a, { computer, getConfig }) {
+    async preview(a, { computer, getConfig, signal }) {
       const { why, action, ...rest } = a;
-      if (a.expect !== undefined && !validateAction({ type: action, ...rest }).ok) {
-        throw new Error('새로 나타날 글을 확인하려면 입력 동작과 대상 창 제목, 올바른 입력값이 필요해.');
-      }
+      const checked = validateAction({ type: action, ...rest });
+      if (!checked.ok) throw new Error(checked.error);
+      const target = actionTarget(checked.action);
+      if (target && !a.expectWindow) throw new Error('대상 창 제목이 필요해. windows_list로 먼저 확인해 줘.');
       const cfg = getConfig().computer;
       if (action === 'launch' && !canOpen(a.target, cfg.urlHosts)) throw new Error('열어도 되는 주소 목록에 없는 주소다. 사용자에게 주소를 알려주고 직접 열게 할 것.');
       // 제목이 같은 다른 창에 입력되지 않게, 승인할 때 본 창의 번호를 묶어 둔다.
-      let handle = null;
+      let window = null;
       if (a.expectWindow && ['background', 'drive'].includes(cfg.mode)) {
-        const same = (await computer.listWindows()).filter((w) => w.title === a.expectWindow);
-        if (same.length !== 1) throw new Error(same.length ? '같은 제목의 창이 여러 개라 고를 수 없다. 사용자에게 하나만 남겨 달라고 할 것.' : 'expectWindow와 제목이 똑같은 창이 없다. windows_list로 확인할 것.');
-        handle = same[0].handle;
+        window = await uniqueWindow(computer, a.expectWindow, signal);
       }
-      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe({ type: action, ...rest }), a.expectWindow && `창: ${a.expectWindow}`, a.text && `입력할 글:\n${a.text}`, a.expect && `동작 뒤 확인할 글: ${a.expect}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘', bind: { handle } };
+      const seen = window && target ? await checkActionTarget(computer, checked.action, target, window, signal) : null;
+      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe(checked.action), a.expectWindow && `창: ${a.expectWindow}`, seen?.label, a.text && `입력할 글:\n${a.text}`, a.expect && `동작 뒤 확인할 글: ${a.expect}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘', bind: { window, seen } };
     },
     async run(args, { computer, approved, signal }) {
       const { why, action, ...rest } = args;
       // 어느 창인지 모르고 입력하면 엉뚱한 곳에 써질 수 있다.
       if (!['launch', 'wait', 'move'].includes(action) && !args.expectWindow) return { ok: false, verified: false, summary: 'expectWindow에 대상 창 제목이 필요해. windows_list로 먼저 확인할 것.' };
-      return computer.perform({ type: action, ...rest }, { signal, handle: approved?.handle ?? null, requireBound: Boolean(args.expectWindow) });
+      const { window, seen } = approved ?? {};
+      const checkTarget = seen && (async (inputSignal = signal) => {
+        const { action: checked } = validateAction({ type: action, ...rest });
+        const target = actionTarget(checked);
+        const current = await checkActionTarget(computer, checked, target, window, inputSignal);
+        return target.point && current.name !== seen.name ? '누르려던 자리가 바뀌어서 멈췄어. 창을 다시 확인해 줘.' : '';
+      });
+      return computer.perform({ type: action, ...rest }, { signal, handle: window?.handle ?? null, requireBound: Boolean(args.expectWindow), checkTarget });
     }
   }
 ];

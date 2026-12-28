@@ -342,6 +342,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
   return {
     feeds, todos, memories, chat, kv, privacy: shield, scrubbed, moved, compact: () => compact(db), cleaned() { guard.pending(false); tally(); },
     // 전체 데이터를 같은 시점의 JSON 형태로 읽는다.
+    transaction: (run) => transaction(db, run),
     exportAll: () => transaction(db, () => dump(db)),
     exportTo: (file) => dumpTo(filePath, file),
     // 중간 실패가 나도 일부만 지워진 상태가 남지 않게 한다.

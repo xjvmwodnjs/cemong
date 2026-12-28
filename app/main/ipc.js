@@ -221,7 +221,7 @@ function registerIpc(d) {
   on('connections:logout', (p) => integrations.logout(typeof p === 'string' ? p : p?.id));
 
   // 설정과 앱
-  on('settings:get', () => ({ ok: true, item: config.get(), hasApiKey: secrets.has(), packs: packStatus(), shortcut: shortcuts.get() }));
+  on('settings:get', () => ({ ok: true, item: config.get(), saveResult: config.status?.().saveResult, hasApiKey: secrets.has(), packs: packStatus(), shortcut: shortcuts.get() }));
   on('settings:set', ({ connections: _connections, ...patch }) => {
     for (const [name, key] of [['shortcut', 'enabled'], ['pet', 'reactions'], ['care', 'enabled']]) {
       if (patch[name] !== undefined && (!patch[name] || typeof patch[name] !== 'object' || Array.isArray(patch[name]) ||
@@ -233,7 +233,8 @@ function registerIpc(d) {
       return { ok: false, error: '목록에 있는 단축키로 골라줘.' };
     }
     if (Object.hasOwn(patch.team || {}, 'alias')) { const why = aliasProblem(config.get(), patch.team.alias); if (why) return { ok: false, error: why }; }
-    return { ok: true, item: actions.applySettings(patch), packs: packStatus(), shortcut: shortcuts.get() };
+    const item = actions.applySettings(patch);
+    return { ok: true, item, saveResult: config.status?.().saveResult, packs: packStatus(), shortcut: shortcuts.get() };
   });
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));

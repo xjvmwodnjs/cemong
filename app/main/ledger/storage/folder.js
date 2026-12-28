@@ -1,7 +1,8 @@
 'use strict';
-// 공유 폴더 저장소. 약속은 storage/index.js의 표를 따른다. 자기 파일에만 덧붙이므로 여럿이 동시에 써도 부딪히지 않는다.
+// 공유 폴더 저장소. 약속은 storage/index.js의 표를 따른다.
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { withFileLock } = require('./folder-lock');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { parseName, isValidId } = { ...require('../log'), ...require('../schema') };
@@ -86,20 +87,24 @@ function createFolderStorage({ dir }) {
     async append(name, bytes, at) {
       await prepare(name);
       const file = fileOf(name);
-      const stat = await statOf(file);
-      if (stat && !stat.isFile()) throw new Error('저장소 파일이 올바르지 않아.');
-      if ((stat?.size || 0) !== at) return { ok: false, moved: true, size: stat?.size || 0 };
-      await write(file, bytes, 'a');
-      const after = await fs.stat(file);
-      return { ok: after.size === at + bytes.length, size: after.size, tag: tagOf(after) };
+      return withFileLock(file, retry, async () => {
+        const stat = await statOf(file);
+        if (stat && !stat.isFile()) throw new Error('저장소 파일이 올바르지 않아.');
+        if ((stat?.size || 0) !== at) return { ok: false, moved: true, size: stat?.size || 0 };
+        await write(file, bytes, 'a');
+        const after = await fs.stat(file);
+        return { ok: after.size === at + bytes.length, size: after.size, tag: tagOf(after) };
+      });
     },
     async replace(name, bytes, tag) {
       await prepare(name);
       const file = fileOf(name);
-      const same = async () => { const stat = await statOf(file); return Boolean(stat) && tagOf(stat) === tag; };
-      if (!(await same()) || !(await swap(file, bytes, same))) return { ok: false, moved: true };
-      const after = await fs.stat(file);
-      return { ok: true, size: after.size, tag: tagOf(after) };
+      return withFileLock(file, retry, async () => {
+        const same = async () => { const stat = await statOf(file); return Boolean(stat) && tagOf(stat) === tag; };
+        if (!(await same()) || !(await swap(file, bytes, same))) return { ok: false, moved: true };
+        const after = await fs.stat(file);
+        return { ok: true, size: after.size, tag: tagOf(after) };
+      });
     },
     // 팀 전체가 함께 보는 설정 한 장(ledger.json). 없으면 null.
     async readInfo() {

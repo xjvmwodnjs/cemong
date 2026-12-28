@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { isPackList } = require('./pack-id');
 const { ACCELERATORS } = require('./shortcuts');
 const { IDS: CHARACTERS, DRESSES, cleanName } = require('../assets/characters/catalog');
+const { isPlainObject, sleepBriefly, readJsonDetailed, keepBrokenCopy, cleanConfigArtifacts, writeSettings } = require('./config-file');
 const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
@@ -146,72 +147,6 @@ function mergeValid(base, patch, prefix = '') {
   return out;
 }
 
-function isPlainObject(v) {
-  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-}
-
-function timeStamp(date) {
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}-${String(date.getHours()).padStart(2, '0')}${String(date.getMinutes()).padStart(2, '0')}${String(date.getSeconds()).padStart(2, '0')}`;
-}
-
-// 동기 코드에서 재시도 사이에 잠깐 쉬는 수단. 파일이 다른 프로그램에 잠겼을 때를 대비한다.
-function sleepBriefly(ms) {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
-  } catch {
-    const until = Date.now() + Math.max(0, ms);
-    while (Date.now() < until) { /* Atomics를 못 쓰는 환경에서의 대체 대기 */ }
-  }
-}
-
-// 파일 없음(missing), 읽기 오류(EBUSY/EACCES/EPERM 등), JSON 손상(bad-json/bad-shape)을 구분해 돌려준다.
-// 읽기 오류는 짧게 몇 번 재시도한 뒤에도 안 되면 그 오류를 그대로 알린다.
-function readJsonDetailed(file, { readFile = (f) => fs.readFileSync(f, 'utf8'), retries = 0, delayMs = 150, sleep = sleepBriefly } = {}) {
-  let raw;
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      raw = readFile(file);
-      break;
-    } catch (e) {
-      if (e?.code === 'ENOENT') return { exists: false, kind: 'missing', data: null };
-      if (attempt < retries) {
-        try { sleep(delayMs); } catch { /* 무시 */ }
-        continue;
-      }
-      return { exists: true, kind: 'read-error', data: null, error: e };
-    }
-  }
-  try {
-    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
-    if (!isPlainObject(parsed)) return { exists: true, kind: 'bad-shape', data: null, error: 'JSON 객체 형식이 아니야.' };
-    return { exists: true, kind: 'ok', data: parsed };
-  } catch {
-    return { exists: true, kind: 'bad-json', data: null, error: 'JSON 문법이 깨져 있어.' };
-  }
-}
-
-function keepBrokenCopy(file, now) {
-  const stamp = timeStamp(now());
-  let copy = `${file}.broken-${stamp}`;
-  for (let i = 1; fs.existsSync(copy); i += 1) copy = `${file}.broken-${stamp}-${i}`;
-  try { fs.copyFileSync(file, copy); return copy; } catch { return null; }
-}
-
-// "내 데이터 전부 삭제" 시 settings 백업과 손상 사본도 함께 정리한다.
-function cleanConfigArtifacts(file) {
-  if (!file) return;
-  try { fs.rmSync(`${file}.bak`, { force: true }); } catch { /* 무시 */ }
-  try {
-    const dir = path.dirname(file);
-    const base = path.basename(file);
-    for (const name of fs.readdirSync(dir)) {
-      if (name.startsWith(`${base}.broken-`)) {
-        try { fs.rmSync(path.join(dir, name), { force: true }); } catch { /* 무시 */ }
-      }
-    }
-  } catch { /* 무시 */ }
-}
-
 function createConfig({
   file,
   policyFiles = [],
@@ -338,23 +273,18 @@ function createConfig({
   let savedPackIds = isPackList(savedData?.packs?.enabled) ? savedData.packs.enabled : [];
   let stored = policy.broken ? buildUnbroken(savedData) : build(savedData);
   let current = policy.broken ? mergeValid(stored, policy.locked) : stored;
-  function save() {
+  let saveResult = null;
+  function save() { saveResult = persist(); }
+  function persist() {
     if (readOnly) return { ok: false, reason: '읽기 전용 모드' };
     if (saveBlockedReason) {
       // 저장이 막혀 있으면 이번 실행은 settings.json을 건드리지 않고, 이유를 기록에 남긴다.
       log?.warn?.('[config]', '설정을 저장하지 않았어.', saveBlockedReason);
       return { ok: false, reason: saveBlockedReason };
     }
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const text = JSON.stringify(stored, null, 2);
-    fs.writeFileSync(`${file}.tmp`, text, 'utf8');
-    fs.renameSync(`${file}.tmp`, file);
-    // 정상 저장이 끝난 직후 .bak도 원자적으로 갱신해 다음 손상에 대비한다.
-    try {
-      fs.writeFileSync(`${file}.bak.tmp`, text, 'utf8');
-      fs.renameSync(`${file}.bak.tmp`, `${file}.bak`);
-    } catch { /* .bak 실패로 본 설정 저장이 깨지면 안 된다 */ }
-    return { ok: true };
+    const result = writeSettings(file, stored, sleep);
+    if (!result.ok) log?.warn?.('[config]', result.reason);
+    return result;
   }
   if (settingsNotice && !readOnly) save();
   if (!stored.user.id && !readOnly) {
@@ -389,6 +319,7 @@ function createConfig({
     status: () => ({
       settingsNotice,
       saveBlocked: saveBlockedReason,
+      saveResult,
       policyBroken: policy.broken,
       policyErrors: policy.errors,
       policyWarnings: policy.warnings,

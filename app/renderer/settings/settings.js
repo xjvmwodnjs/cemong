@@ -29,6 +29,7 @@
   let headerMascot = null;
   let wizardCtrl = null;
   let saveFeedbackTimer = null;
+  let settingsSaveResult = null;
 
   // 응답 래퍼({ok, item})와 순수 객체 모두에서 안전하게 본문을 꺼낸다.
   function unwrap(res) {
@@ -48,6 +49,19 @@
       saveFeedbackTimer = setTimeout(() => {
         saveStateBadge.textContent = '저장됨';
       }, 2400);
+    }
+  }
+
+  function showSaveResult(result, notify = true) {
+    settingsSaveResult = result;
+    if (result?.ok === false) {
+      const message = `이번에만 바뀌었어. 껐다 켜면 돌아와. ${result.reason}`;
+      setSaveBadge('error', '이번에만 적용됨');
+      saveStateBadge.title = message;
+      if (notify) ui.showToast(toastSlot, message, 'error');
+    } else {
+      saveStateBadge.title = '';
+      setSaveBadge('saved', '저장됨');
     }
   }
 
@@ -76,7 +90,7 @@
       state.settings = withShortcutStatus(unwrap(fresh), fresh);
       state.packs = fresh.packs;
     }
-    setSaveBadge('saved', '저장됨');
+    showSaveResult(res?.saveResult);
     if (headerMascot) {
       headerMascot.updateLayout({ lowPower: Boolean(f.getPath(state.settings, 'pet.lowPower', false)) });
     }
@@ -95,7 +109,7 @@
       return false;
     }
     state.hasApiKey = true;
-    setSaveBadge('saved', '저장됨');
+    showSaveResult(settingsSaveResult, false);
     ui.showToast(toastSlot, 'API 키를 안전하게 저장했어.');
     return true;
   }
@@ -132,6 +146,7 @@
           const res = await api.opencode.connect(model);
           const fresh = await api.settings.get(); // 고른 모델이 저장됐으니 화면이 가진 값도 새로 맞춘다
           Object.assign(state.settings, unwrap(fresh));
+          if (fresh?.saveResult) showSaveResult(fresh.saveResult);
           return res;
         },
         login: async () => (api && api.opencode && api.opencode.login ? api.opencode.login() : { ok: false, error: '이 실행에서는 창을 열 수 없어.' })
@@ -278,6 +293,7 @@
       appVersionText.textContent = 'CE몽 v' + infoRes.version + ' · 바꾸면 바로 저장돼.';
     }
 
+    if (setRes?.saveResult?.ok === false) showSaveResult(setRes.saveResult);
     renderCurrentView();
   }
 

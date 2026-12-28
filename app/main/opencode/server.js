@@ -64,9 +64,11 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
     }).catch((e) => { kill(opened); throw e; });
     child.on('close', lost);
     // 암호가 걸리지 않은 서버라면 다른 프로그램도 쓸 수 있으므로 쓰지 않는다.
-    const open = await fetch(`${url}/api/session`);
-    await open.body?.cancel();
-    if (open.status !== 401) { kill(child); throw new Error('server without password'); }
+    try {
+      const open = await fetch(`${url}/api/session`, { redirect: 'error', signal: AbortSignal.timeout(startMs) });
+      await open.body?.cancel();
+      if (open.status !== 401) throw new Error('server without password');
+    } catch (e) { await kill(opened); throw e; }
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('no events')), startMs);
       listen(() => { clearTimeout(timer); ready = true; resolve(); }).then(lost, (e) => { clearTimeout(timer); lost(); reject(e); });

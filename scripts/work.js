@@ -103,7 +103,8 @@ const commands = {
     const settings = snapshot.settings(ROOT);
     writeState({ done: { ...state.done, [c.id]: { at: new Date().toISOString().slice(0, 10), ...(settings.length ? { settings } : {}) } }, current: null });
     snapshot.clear(ROOT);
-    say(`${c.id} ${c.title} 끝!\n바뀐 파일:\n${files.map((f) => `  ${f}`).join('\n')}${settings.length ? `\n사람이 볼 것: 하는 동안 ${settings.join(', ')}도 바뀌었어. 직접 고친 것이 맞는지 봐 줘.` : ''}\n\ngit을 쓰고 있으면 이 파일들과 work/state.json을 커밋해 줘. 제목: ${c.id} ${c.title}\n다음 카드: work.cmd next`);
+    const cardFile = /^N\d+$/.test(c.id) ? `, work/cards/${c.id}.json` : '';
+    say(`${c.id} ${c.title} 끝!\n바뀐 파일:\n${files.map((f) => `  ${f}`).join('\n')}${settings.length ? `\n사람이 볼 것: 하는 동안 ${settings.join(', ')}도 바뀌었어. 직접 고친 것이 맞는지 봐 줘.` : ''}\n\ngit을 쓰고 있으면 이 파일들과 work/state.json${cardFile}을 커밋해 줘. work/answers/${c.id}.md를 적었으면 그 파일도 함께 넣어 줘. 제목: ${c.id} ${c.title}\n다음 카드: work.cmd next`);
   },
   undo(cards, state, _c, arg) {
     if (!state.current) return need('하는 중인 카드가 없어.');
@@ -111,6 +112,7 @@ const commands = {
     const r = snapshot.restore(ROOT);
     writeState({ done: state.done, current: null });
     snapshot.clear(ROOT);
+    const cardFile = /^N\d+$/.test(c.id) ? `, work/cards/${c.id}.json` : '';
     say(`파일 ${r.count}개를 시작할 때로 되돌렸어. ${r.missed.length ? `큰 파일은 직접 되돌려 줘: ${r.missed.join(', ')}` : ''}${kept(r)}`);
   },
   people(cards, state) {

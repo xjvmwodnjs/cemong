@@ -209,6 +209,19 @@ test('connections use the approval gate and block stale consent and approval', a
   assert.equal((await manager.setEnabled('issue', true)).ok, true);
 });
 
+test('MCP 서버의 변경 힌트는 읽기만 올리고, 위험 등급을 낮추지 않는다', () => {
+  const { safeTools } = require('../app/main/integrations/format');
+  const tools = { change: 'read', remove: 'read', read: 'read', ignored: 'off', edit: 'write' };
+  const hints = {
+    change: { readOnlyHint: false }, remove: { readOnlyHint: true, destructiveHint: true },
+    read: {}, ignored: { destructiveHint: true }, edit: { destructiveHint: true }, unknown: { readOnlyHint: true }
+  };
+  const list = Object.entries(hints).map(([name, annotations]) => ({ name, annotations, inputSchema: { type: 'object' } }));
+  const result = safeTools({ tools }, list, []).tools;
+  assert.deepEqual(Object.fromEntries(result.map((tool) => [tool.name, tool.risk])),
+    { change: 'external', remove: 'external', read: 'read', ignored: 'off', edit: 'write', unknown: 'external' });
+});
+
 test('MCP hints cannot grant read and list changes update tools without dropping them during failure', { timeout: 5000 }, async (t) => {
   let channel;
   let list = ['FIRST', 'hidden'];

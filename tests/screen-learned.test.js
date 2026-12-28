@@ -98,6 +98,20 @@ test('물어보고 하기에서는 카드를 거치고, 꺼져 있으면 켤지 
   wipe(model); model.settings = { mode: 'off' }; const off = await a.say('장갑 해 줘'); assert.equal(off.offer, 'screen'); assert.equal(value(model, '품명'), '');
 });
 
+test('외운 일의 승인 카드에 이번에 적을 긴 값을 끝까지 보인다', async () => {
+  const model = form();
+  const a = app(model);
+  await a.say("비품 신청 창에서 '품명'에 '장갑' 적고 '임시 저장' 눌러 줘");
+  const draft = a.learned.draft();
+  assert.equal(a.learned.save({ id: draft.id, name: '긴 품명', ask: [draft.fields[0].at] }).ok, true);
+  wipe(model);
+  model.settings = { direct: false };
+  const text = '가'.repeat(205) + '끝';
+  assert.match((await a.say(`긴 품명 해 줘. 품명은 "${text}"`)).content, /다 했어/);
+  assert.ok(a.cards[0].body.includes(text));
+  assert.equal(value(model, '품명'), text);
+});
+
 test('개인정보와 이름 없는 자리는 외우지 않는다', async () => {
   const model = form(); const a = app(model);
   await a.say("비품 신청 창에서 '품명'에 '010-1234-5678' 적고 '임시 저장' 눌러 줘");
@@ -215,4 +229,45 @@ test('칸 이름이 바뀌었으면 비슷한 칸에 적지 않고 멈춘다', a
   const model = form(); const a = app(model); await a.say("비품 신청 창에서 '품명'에 '복사용지' 적고 '수량'에 '3' 적어 줘"); await a.say('방금 한 거 용지로 외워 줘'); await a.say('방금 한 거 용지 신청으로 외워 줘');
   wipe(model); model.items[1].name = '지난번 수량';
   assert.match((await a.say('용지 신청 해 줘')).content, /여기까지 했어[\s\S]*"수량"이\(가\) 없어/); assert.equal(value(model, '지난번 수량'), '');
+});
+
+test('다시 할 때 처음 고른 창을 쓰고, 없어지거나 제목이 바뀌면 멈춘다', async () => {
+  const book = (handle, title) => ({ handle, title, app: 'excel' });
+  const old = book('1', 'Book1'); const other = book('3', 'Book1');
+  const chosen = book('2', 'Book2');
+  const recipe = { name: '정리', steps: [{ app: 'excel', title: 'Book1', do: 'click', target: '확인' }] };
+  for (const [first, after, want, reason] of [
+    [chosen, [old, chosen], '2'],
+    [old, [other, old], '1'],
+    [chosen, [old], null, /안 보여/],
+    [chosen, [old, book('2', 'Book3')], null, /제목/]
+  ]) {
+    const prepared = []; let reads = 0; let approvals = 0;
+    const tasks = {
+      windows: async () => reads++ ? after : [first],
+      prepare: async (w) => { prepared.push(w.handle); return w; },
+      active: () => false, begin() {}, state: () => null, done() {},
+      run: async () => ({ ok: true, verified: true, lines: ['확인'] })
+    };
+    const replay = createReplay({ tasks, learned: { find: () => recipe, view: () => ({ steps: ['확인'], fields: [] }) },
+      getConfig: () => ({ computer: { mode: 'drive', direct: true } }) });
+    const got = await replay.answer({ act: 'run', name: recipe.name }, {
+      say: (s) => s, approve: async (card) => { approvals++; assert.match(card.body, /Book2/); return true; }
+    });
+    assert.equal(approvals, first === chosen ? 1 : 0);
+    assert.deepEqual(prepared, want ? [want] : []);
+    assert.equal(got.ok, Boolean(want));
+    if (reason) assert.match(got.content, reason);
+  }
+});
+
+test('적기 시작하면 제목이 바뀌는 프로그램에서도 같은 창이면 끝까지 한다', async () => {
+  for (const [later, changed] of [['*Book1', '*Book1'], ['Book1', '누설 문의 - 메시지']]) {
+    const model = fakeScreen({ title: 'Book1', items: [button('열기'), field('값')], on: { '열기': (m) => { m.title = changed; } } });
+    const { tasks, getConfig } = make(model, { computer: { direct: true } });
+    const recipe = { name: '정리', steps: [{ app: 'sample', title: 'Book1', do: 'click', target: '열기' }, { app: 'sample', title: later, do: 'type', target: '값', text: '시험' }] };
+    const replay = createReplay({ tasks, getConfig, learned: { find: () => recipe, view: () => ({ fields: [], steps: [] }) } });
+    const result = await replay.answer({ act: 'run', name: recipe.name }, { say: (s) => s, approve: async () => true });
+    assert.equal(result.ok, true, result.content); assert.equal(value(model, '값'), '시험');
+  }
 });
