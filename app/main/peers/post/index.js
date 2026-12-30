@@ -3,7 +3,8 @@
      check() -> {ok, error}          연결되는지. 던지지 않는다
      cards() -> [{id, text}]         모두의 명함
      putCard(id, text)               내 명함을 두거나 바꾼다. text가 빈 글이면 거둔다
-     put(to, name, text)             받는 사람의 칸에 쪽지 하나를 둔다. 같은 이름이 이미 있으면 그대로 둔다. 받는 사람이 우편함을 거뒀으면 false
+     put(to, name, text)             받는 사람의 칸에 쪽지 하나를 둔다. 같은 이름이 이미 있으면 그대로 둔다.
+                                     뒀으면 true, 받는 사람이 우편함을 거뒀으면(명함이 없으면) false, 칸이 가득 차 나중에 다시 해야 하면 'full'
      names(id) -> [name]             내 칸에 온 쪽지의 이름
      read(id, name) -> 글 또는 null
      drop(id, name)                  읽은 쪽지나, 내가 보낸 오래된 쪽지를 치운다

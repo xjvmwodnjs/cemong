@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { redact, privateError } = require('../team/redact');
 const { localDay } = require('../localTime');
 
-const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
+const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, hidden: 1000, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
 const PLAIN = new Set(('자료 문서 파일 메일 회의 보고 보고서 내용 정리 요약 최근 오늘 어제 관련 대한 대해 상황 현황 어때 어떻게 어떤 어디 언제 누가 누구 무엇 무슨 뭐야 있어 있나 있는 있으면 있을까 알려 알려줘 알려줄래 알고 아는 보내 보내줘 좀 혹시 지금 이거 저거 그거 우리 그리고 '
   + '주세요 해줘 줄래 궁금 궁금해 물어봐 물어봐줘 찾아 찾아줘 결과 진행 과제 업무 사람 what when who how the and').split(' '));
 const PARTICLE = /(?:에서는|에서|에게|으로|부터|까지|하고|이랑|이야|인가|은|는|이|가|을|를|의|도|만|에|로|와|과|랑|야)$/;
@@ -61,10 +61,13 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
   const wordsOf = (v) => [...new Set((Array.isArray(v) ? v.join(',') : String(v ?? '')).split(/[,\n]/).map((w) => w.trim().slice(0, 40)).filter(Boolean))].slice(0, MAX.words);
   const withWord = (f, words) => words.some((w) => f.title.toLowerCase().includes(w.toLowerCase()) || f.text.toLowerCase().includes(w.toLowerCase()));
 
-  // 이 낱말이 든 자료(새것부터). hidden은 주인이 뺀 것
-  function matching({ words, hidden = [] }) {
+  const newest = (word) => store.feeds.list({ query: word, limit: MAX.scan, brief: true });
+  /* 이 낱말이 든 자료(새것부터). 주인에게 보여 주는 목록과 나가는 것이 모두 여기서 나온다.
+       hidden  주인이 뺀 것
+       since   낱말마다, 많아서 다 보여 주지 못했을 때 보여 준 가장 오래된 때. 새것을 지워도 못 본 옛것이 딸려 나오지 않게 한다 */
+  function matching({ words, hidden = [], since = [] }) {
     const found = new Map();
-    for (const w of words) for (const f of store.feeds.list({ query: w, limit: MAX.scan, brief: true })) if (!hidden.includes(f.id)) found.set(f.id, f);
+    words.forEach((w, i) => { for (const f of newest(w)) if (!hidden.includes(f.id) && f.createdAt >= (since[i] || '')) found.set(f.id, f); });
     return [...found.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   }
   // 밖으로 나갈 모습. 사적인 내용이면 아예 뺀다. 가린 뒤에 자른다. 먼저 자르면 번호나 이름이 잘린 자리에 반쪽이 남는다.
@@ -95,8 +98,8 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
     // 켜기 전에 주인이 보는 목록. 무엇이 나갈 수 있게 되는지 그대로 보여 준다.
     preview({ words, hidden = [] }) {
       const list = wordsOf(words);
-      const all = list.length ? matching({ words: list }) : [];
-      return { ok: true, words: list, total: all.filter((f) => !hidden.includes(f.id)).length, more: all.length >= MAX.scan, items: all.slice(0, 100).map((f) => ({ id: f.id, title: f.title, day: dayOf(f), off: hidden.includes(f.id) })) };
+      const all = matching({ words: list });
+      return { ok: true, words: list, total: all.filter((f) => !hidden.includes(f.id)).length, more: list.some((w) => newest(w).length >= MAX.scan), items: all.map((f) => ({ id: f.id, title: f.title, day: dayOf(f), off: hidden.includes(f.id) })) };
     },
     putTopic({ id = '', words, all = false, to = [], away = false, on = true, hidden = [] }) {
       const list = wordsOf(words);
@@ -104,8 +107,11 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
       const vague = list.find((w) => [...w].length < 2 || PLAIN.has(w.toLowerCase()));
       if (vague) return { ok: false, error: `'${vague}'은(는) 너무 넓어서 엉뚱한 자료까지 나갈 수 있어. 과제나 제품 이름으로 적어 줘.` };
       if (!all && !to.length) return { ok: false, error: '누구에게 알려 줄지 골라 줘.' };
-      if (!topics.get(id) && topics.list().length >= MAX.topics) return { ok: false, error: `주제는 ${MAX.topics}개까지야.` };
-      return saved(topics.put({ id: topics.get(id) ? id : randomUUID(), words: list, all: all === true, to: all ? [] : to.slice(0, 300).map(String), away: away === true, on: on !== false, hidden: hidden.slice(0, 1000).map(String) }));
+      const old = topics.get(id);
+      if (!old && topics.list().length >= MAX.topics) return { ok: false, error: `주제는 ${MAX.topics}개까지야.` };
+      if (hidden.length > MAX.hidden) return { ok: false, error: '뺀 자료가 너무 많아. 더 좁은 낱말로 주제를 열어 줘.' }; // 넘친 것을 버리면 뺀 자료가 도로 나간다
+      const since = old && old.words.join() === list.join() ? old.since || [] : list.map((w) => { const seen = newest(w); return seen.length < MAX.scan ? '' : seen.at(-1).createdAt; });
+      return saved(topics.put({ id: old ? id : randomUUID(), words: list, all: all === true, to: all ? [] : to.slice(0, 300).map(String), away: away === true, on: on !== false, hidden: hidden.map(String), since }));
     },
     dropTopic(id) { const ok = topics.remove(String(id)); onChange(); return { ok }; },
 

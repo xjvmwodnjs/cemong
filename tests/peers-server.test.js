@@ -11,7 +11,7 @@ const { ledgerConnection } = require('../scripts/fake-storage');
 const { openPost, letterName, LIMITS } = require('../app/main/peers/post');
 const { createLedgerCaller } = require('../app/main/integrations/ledgerCall');
 const { callApi } = require('../app/main/integrations/httpApi');
-const { MAX } = require('../server/post');
+const { MAX, MOST } = require('../server/post');
 
 // 앱이 쓰는 바로 그 연결 층으로 부른다
 const callAs = (url, login) => {
@@ -77,6 +77,23 @@ test('이상한 요청과 너무 큰 글은 받지 않고, 폴더 밖에 닿지 
   assert.equal((await mail({ do: 'put', id: 'u1', name, text: 'x'.repeat(MAX.letter + 1) })).status, 413);
   assert.equal((await mail({ do: 'put', id: 'u404', name, text: 'x' })).status, 409);
   assert.equal(fs.existsSync(path.join(s.data, 'post', 'box', 'u404')), false);
+});
+
+test('칸이 가득 차면 나중에 다시 넣으라고 답하고, 여럿이 한꺼번에 넣어도 상한을 넘지 않는다', async (t) => {
+  const s = await server(t, PROXY);
+  const people = ['ja', 'na', 'da', 'ra'];
+  for (const [i, login] of people.entries()) await postAs(s.url, login).putCard(`u${i}`, '{}');
+  const box = path.join(s.data, 'post', 'box', 'u0');
+  fs.mkdirSync(box, { recursive: true });
+  for (let n = 0; n < MOST - 2; n += 1) fs.writeFileSync(path.join(box, letterName('u9', randomUUID())), 'x');
+  const put = (i, name = letterName(`u${i}`, randomUUID())) => postAs(s.url, people[i]).put('u0', name, '글');
+  const kept = letterName('u1', randomUUID());
+  assert.equal(await put(1, kept), true);
+  const all = await Promise.all([1, 2, 3, 1, 2, 3].map((i) => put(i)));
+  assert.deepEqual(all.sort(), ['full', 'full', 'full', 'full', 'full', true]);
+  assert.equal(fs.readdirSync(box).length, MOST);
+  assert.equal(await put(1, kept), true, '이미 넣은 것을 다시 보내면 가득 찼어도 된 것이다');
+  assert.equal((await postAs(s.url, 'na').names('u1')).length, 0);
 });
 
 test('명함이 많으면 나눠 주고, 오래된 쪽지는 치우고, 누가 물어보는지는 접속 기록에 없다', async (t) => {

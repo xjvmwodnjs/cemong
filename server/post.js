@@ -19,7 +19,7 @@ const small = (v, max) => { if (typeof v !== 'string') throw fault(400, '글이 
 // 디스크의 이름을 앱이 쓰는 이름으로. 서버가 만들지 않은 파일이면 빈 글
 const nameOf = (file) => { const m = /^([a-z0-9_~-]+)\.([0-9a-f-]{36})\.json$/.exec(file); const name = m ? `${idOf(m[1])}.${m[2]}.json` : ''; return LETTER.test(name) && letter(name).file === file ? name : ''; };
 
-function createPost({ dir, now = () => new Date() }) {
+function createPost({ dir, inLine, now = () => new Date() }) {
   const base = path.join(dir, 'post');
   const [cards, box, shelf] = ['cards', 'box', 'shelf'].map((n) => path.join(base, n));
   const one = (folder, id) => path.join(folder, `${folderOf(id)}.json`);
@@ -69,15 +69,16 @@ function createPost({ dir, now = () => new Date() }) {
       const { from, file } = letter(name);
       idText(id);
       if (!small(text, MAX.letter)) throw fault(400, '빈 쪽지');
-      return writing(from, async () => {
+      // 세어 보고 넣는 동안에는 이 칸에 한 사람씩. 여럿이 함께 넣어도 상한을 넘지 않는다. 늘 보낸 사람의 줄 → 받는 칸의 줄 차례로 선다
+      return writing(from, () => inLine(`box:${folderOf(id)}`, async () => {
         if (!(await fs.stat(one(cards, id)).catch(missing))) throw fault(409, '우편함을 거둔 사람');
         const there = await list(boxOf(id));
         if (there.includes(file)) return { ok: true }; // 답을 못 받아 다시 보낸 것
-        if (there.length >= MOST) throw fault(409, '받는 사람의 칸이 가득 참');
+        if (there.length >= MOST) throw fault(429, '받는 사람의 칸이 가득 참');
         await fs.mkdir(boxOf(id), { recursive: true });
         await swap(path.join(boxOf(id), file), Buffer.from(text, 'utf8'));
         return { ok: true };
-      });
+      }));
     },
     names: ({ id }, { writing }) => writing(idText(id), async () => ({ items: (await list(boxOf(id))).map(nameOf).filter(Boolean) })),
     read({ id, name }, { writing }) { const { file } = letter(name); return writing(idText(id), async () => ({ text: (await take(path.join(boxOf(id), file))) || '' })); },
@@ -96,4 +97,4 @@ function createPost({ dir, now = () => new Date() }) {
     }
   };
 }
-module.exports = { createPost, MAX, KEEP_DAYS };
+module.exports = { createPost, MAX, MOST, KEEP_DAYS };

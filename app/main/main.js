@@ -319,7 +319,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      peers.wipe().catch((e) => console.error('[peers]', e.message)); store.wipe(); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
+      store.wipe(); peers.wipe().catch((e) => console.error('[peers]', e.message)); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.

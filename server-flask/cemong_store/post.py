@@ -48,7 +48,8 @@ def name_of(file):
 
 
 class Post:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, locks):
+        self.locks = locks
         base = os.path.join(data_dir, 'post')
         self.cards, self.box, self.shelf = (os.path.join(base, n) for n in ('cards', 'box', 'shelf'))
         self.swept = 0
@@ -145,11 +146,15 @@ class Post:
             if file in there:
                 return {'ok': True}  # 답을 못 받아 다시 보낸 것
             if len(there) >= MOST:
-                raise Fault(409, '받는 사람의 칸이 가득 참')
+                raise Fault(429, '받는 사람의 칸이 가득 참')
             os.makedirs(self._box(to), exist_ok=True)
             swap(os.path.join(self._box(to), file), data)
             return {'ok': True}
-        return who.writing(sender, run)
+
+        def in_line():
+            with self.locks.hold('box', folder_of(to)):  # 세어 보고 넣는 동안에는 이 칸에 한 사람씩. 여럿이 함께 넣어도 상한을 넘지 않는다
+                return run()
+        return who.writing(sender, in_line)
 
     def _names(self, body, who):
         person = id_text(body.get('id'))

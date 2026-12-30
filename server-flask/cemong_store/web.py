@@ -83,7 +83,7 @@ class Server:
         self.store.guard = self.lease.take
         self.people = People(config['dataDir'], config['managers'], self.store, self.locks)
         self.tokens = Tokens(config['dataDir'], self.locks)
-        self.post = Post(config['dataDir'])
+        self.post = Post(config['dataDir'], self.locks)
         self.board = Board(config['dataDir'], self.locks)
         self.paces = {}
         self.pace_lock = threading.Lock()

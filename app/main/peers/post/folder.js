@@ -61,9 +61,12 @@ function createFolderPost({ dir, limits }) {
     putShelf: (id, text) => keep(shelfDir, id, text),
     shelf: (id) => take(path.join(shelfDir, `${id}.json`), limits.shelf),
     async put(to, name, text) {
-      await ready(boxDir, path.join(boxDir, to));
+      await ready(boxDir);
+      if (!(await retry(() => fs.lstat(path.join(cardDir, `${to}.json`))).catch(missing))) return false;
+      await realDir(path.join(boxDir, to), true);
       const file = path.join(boxDir, to, name);
       if (!(await retry(() => fs.lstat(file)).catch(missing))) await swap(file, text);
+      return true;
     },
     async names(id) {
       await here();

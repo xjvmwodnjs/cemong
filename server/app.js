@@ -31,7 +31,7 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
       throw e;
     }
   });
-  const post = createPost({ dir: config.dataDir, now });
+  const post = createPost({ dir: config.dataDir, inLine: store.inLine, now });
   const board = createBoard({ dir: config.dataDir });
   const mine = (who) => ({ writing: (id, run) => writing(who, id, run, { own: true }), owns: (id) => people.ownerOf(id) === who });
   const routes = {

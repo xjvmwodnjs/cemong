@@ -123,9 +123,9 @@ function storageSpec() {
         entry('ledger/ledger.json', '과제 장부의 팀 이름, 관리자, 보존 기간.', 'keep', ledger + 'storage/folder.js'),
         entry('ledger/log/<사람 번호>/<YYYY-MM>.jsonl', '과제와 기록의 변화를 한 줄씩 덧붙인 파일. 형식은 ledger-event.schema.json. 사내 API에 둘 때의 약속은 ledger-storage.json.', 'keep', ledger + 'storage/folder.js', ledger + 'log.js'),
         entry('ledger/log/<사람 번호>/<YYYY-MM>.jsonl.lock', '같은 기록 파일을 덧붙이거나 바꿔 쓸 때만 두는 잠금. 오래된 잠금은 다음에 쓸 때 치움.', 'keep', ledger + 'storage/folder-lock.js'),
-        entry('peers/cards/<사람 번호>.json', '동료 기능을 켠 사람의 명함. 별명, 공개 열쇠, 미리 알려 둔 것만 있고 서명이 붙음. 기능을 끄거나 전체 삭제를 하면 거둠.', 'remove', peers + 'post/folder.js', peers + 'seal.js'),
+        entry('peers/cards/<사람 번호>.json', '동료 기능을 켠 사람의 명함. 별명, 공개 열쇠, 미리 알려 둔 것만 있고 서명이 붙음. 기능을 끄거나 전체 삭제를 하면 거둠. 끊겨 있었으면 이어진 뒤에 거둠.', 'remove', peers + 'post/folder.js', peers + 'seal.js'),
         entry('peers/box/<받는 사람 번호>/<보낸 사람 번호>.<쪽지 번호>.json', '받는 사람만 열 수 있게 봉한 질문과 답. 읽으면 치우고, 안 읽힌 것은 2주 뒤 보낸 쪽이 거둠.', 'keep', peers + 'post/folder.js', peers + 'seal.js'),
-        entry('peers/shelf/<사람 번호>.json', '"내 PC가 꺼져 있어도 답하기"를 켠 주제의 자료. 개인정보를 빼고 허락한 사람만 열 수 있게 봉함. 허락을 거두거나 전체 삭제를 하면 거둠.', 'remove', peers + 'post/folder.js', peers + 'share.js'),
+        entry('peers/shelf/<사람 번호>.json', '"내 PC가 꺼져 있어도 답하기"를 켠 주제의 자료. 개인정보를 빼고 허락한 사람만 열 수 있게 봉함. 허락을 거두거나 기능을 끄거나 전체 삭제를 하면 거둠. 끊겨 있었으면 이어진 뒤에 거둠.', 'remove', peers + 'post/folder.js', peers + 'leave.js'),
         entry('issues 및 knowledge 아래 .*.tmp', '이슈와 지식 파일 교체에 쓰는 임시 파일.', 'keep', teamIssues, knowledge),
         entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로.', 'keep', daily)
       ]

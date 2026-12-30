@@ -10,6 +10,7 @@
 
   function lineOf(s) {
     if (!s) return ['', '이 실행에서는 동료 기능을 쓸 수 없어.'];
+    if (s.left) return [' is-error', '전에 쓰던 우편함에서 내 자료를 아직 거두지 못했어. 그 우편함에 이어지면 저절로 거둘게.'];
     if (s.off) return ['', '지금은 꺼져 있어. 켜도 네가 주제를 열기 전에는 아무 자료도 나가지 않아.'];
     if (!s.on) return [' is-error', s.why || ''];
     if (s.conflict) return [' is-error', '다른 PC에서도 이 번호로 쓰고 있어. 팀 보관함의 동료 탭에서 어느 PC로 쓸지 골라 줘.'];

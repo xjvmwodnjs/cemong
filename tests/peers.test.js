@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { two, alpha, only, quick } = require('./helpers/peers');
 const { makeKeys, writeCard, readCard, sealLetter, openLetter, sealShelf, openShelf, checkNumber } = require('../app/main/peers/seal');
 const { terms, excerpt, search } = require('../app/main/peers/share');
-const { parseLetter } = require('../app/main/peers/post');
+const { openPost, letterName, parseLetter } = require('../app/main/peers/post');
 
 test('봉투: 받는 사람만 열고, 보낸 사람을 속이거나 내용을 바꾸면 열리지 않는다', () => {
   const [a, b, c] = [makeKeys(), makeKeys(), makeKeys()];
@@ -52,6 +52,16 @@ test('질문에서 찾을 낱말만 남기고, 낱말이 모인 자리를 잘라
   assert.ok(cut.length <= 302 && cut.startsWith('…') && cut.endsWith('…'));
   assert.deepEqual(search('알파 수율', [{ title: '베타', text: '일정' }, { title: '알파', text: '수율 92%' }, { title: 3 }]).map((d) => d.title), ['알파']);
   assert.equal(parseLetter('../x.json'), null);
+});
+
+test('공유 폴더 우편함도 명함을 거둔 사람에게는 넣지 않는다', async (t) => {
+  const { office, a } = await two(t);
+  const post = openPost({ kind: 'folder', dir: office.dir });
+  const name = letterName('ua00000001', randomUUID());
+  assert.deepEqual([await post.put('ub00000002', name, '글'), await post.put('ub00000002', name, '다시'), await post.read('ub00000002', name)], [true, true, '글']);
+  assert.equal(await post.put('uz', letterName('ua00000001', randomUUID()), '글'), false);
+  assert.deepEqual(await post.names('uz'), []);
+  assert.ok(a.peers);
 });
 
 test('자리에 없어도 PC가 켜져 있으면 허락해 둔 자료로 바로 답한다', async (t) => {

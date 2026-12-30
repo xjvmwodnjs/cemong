@@ -47,7 +47,7 @@ app/main/            Electron 메인 프로세스 (Node)
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기) habits.js(되풀이하는 일 알아채기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(팀 폴더에서 바뀐 것만 읽기) shelf-api.js(사내 서버의 게시판) shelf-view.js(둘이 함께 쓰는 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
-  peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(허락한 자료) seal.js(잠그기, 서명) people.js(동료의 열쇠) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
+  peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(허락한 자료) seal.js(잠그기, 서명) people.js(동료의 열쇠) history.js(묻고 답한 기록) life.js·leave.js(끌 때 멈추고 거두기) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
              task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
              tables.js(표를 줄과 칸으로) pick.js(부른 이름이 화면의 무엇인가) fill.js(엑셀 여러 칸 채우기) words.js(한도와 말)
@@ -217,7 +217,9 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - **답하는 쪽은 AI를 부르지 않습니다.** 질문은 남이 쓴 글이라 낱말로만 찾습니다. 묻는 쪽에서 AI가 답을 읽을 때는 남이 쓴 글을 읽은 것으로 칩니다(7절).
 - **쪽지는 봉합니다.** `seal.js`가 받는 사람의 열쇠로 잠그고 보낸 사람이 서명합니다. 개인 열쇠는 이 PC의 비밀값 보관소에만 있습니다. 열쇠가 바뀐 동료와는 사람이 확인할 때까지 주고받지 않습니다.
 - **꺼진 PC의 답**은 주인이 허락한 주제를 받는 사람마다 잠가 둔 묶음에서 묻는 쪽이 직접 찾습니다. 자료나 허락이 바뀌면 묶음을 새로 만듭니다.
-- 접속 상태, 마지막으로 켠 때, 사람별 질문 수는 만들지 않습니다.
+- **허락은 보내는 순간의 것을 씁니다.** 대신 찾은 답은 적어 두지 않고 보내기 바로 앞에서 다시 찾습니다. 묶음을 쓰는 사이에 허락이 바뀌면 바로 다시 씁니다.
+- **끄면 그 순간 멈춥니다.** 하던 일이 남아 있어도 우편함과 저장소에 더 적지 않습니다(`life.js`). 끊겨서 못 거둔 명함과 묶음은 어디에 두었는지 적어 두고 이어질 때까지 다시 거둡니다(`leave.js`).
+- 접속 상태와 마지막으로 켠 때는 만들지 않습니다. 사람별 질문 수는 하루 상한에만 쓰고 내보내지 않습니다.
 
 ## 6. 두뇌: OpenCode `opencode/`
 

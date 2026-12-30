@@ -34,7 +34,7 @@
       const all = r.total + r.items.filter((i) => i.off).length;
       const paint = () => {
         const n = all - r.items.filter((i) => hidden.has(i.id)).length;
-        count.textContent = !asked ? ASK : n ? `지금은 자료 ${n}개${r.more ? ' 넘게' : ''}가 여기 들어가. 체크를 풀면 그 자료는 안 나가. 앞으로 먹이는 자료도 이 낱말이 들어 있으면 들어가.` : '지금은 맞는 자료가 없어. 앞으로 이 낱말이 든 자료를 먹이면 들어가.';
+        count.textContent = !asked ? ASK : n ? `지금은 자료 ${n}개가 여기 들어가. 체크를 풀면 그 자료는 안 나가. ${r.more ? '너무 많아서 새것만 골랐어. 여기 없는 옛 자료는 안 나가. ' : ''}앞으로 먹이는 자료도 이 낱말이 들어 있으면 들어가.` : '지금은 맞는 자료가 없어. 앞으로 이 낱말이 든 자료를 먹이면 들어가.';
       };
       list.replaceChildren(...r.items.map((i) => {
         const c = el('input', { type: 'checkbox', checked: !hidden.has(i.id) });
@@ -90,7 +90,7 @@
   function gaveRow(g) {
     const no = g.state === 'declined';
     const what = no ? '알려 주기 어렵다고 했어' : [g.said ? '한마디' : '', ...(g.gave || [])].filter(Boolean).join(', ');
-    return el('details', { className: 'pr-gave' }, el('summary', null, el('b', { text: g.alias }), el('span', { text: g.q })), el('p', { text: `${no || g.by === 'person' ? '내가 직접' : 'CE몽이 대신'} · ${what}` }));
+    return el('details', { className: 'pr-gave' }, el('summary', null, el('b', { text: g.alias }), el('span', { text: g.q })), el('p', { text: `${no || g.by === 'person' ? '내가 직접' : 'CE몽이 대신'} · ${what}${g.sending ? ' · 아직 못 전했어. 이어지면 전할게' : ''}` }));
   }
 
   function aside({ status, people, notes, topics, got }) {

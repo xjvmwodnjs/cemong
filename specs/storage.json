@@ -163,7 +163,7 @@
       },
       {
         "path": "peers/cards/<사람 번호>.json",
-        "description": "동료 기능을 켠 사람의 명함. 별명, 공개 열쇠, 미리 알려 둔 것만 있고 서명이 붙음. 기능을 끄거나 전체 삭제를 하면 거둠.",
+        "description": "동료 기능을 켠 사람의 명함. 별명, 공개 열쇠, 미리 알려 둔 것만 있고 서명이 붙음. 기능을 끄거나 전체 삭제를 하면 거둠. 끊겨 있었으면 이어진 뒤에 거둠.",
         "wipe": "remove",
         "sources": ["app/main/peers/post/folder.js", "app/main/peers/seal.js"]
       },
@@ -175,9 +175,9 @@
       },
       {
         "path": "peers/shelf/<사람 번호>.json",
-        "description": "\"내 PC가 꺼져 있어도 답하기\"를 켠 주제의 자료. 개인정보를 빼고 허락한 사람만 열 수 있게 봉함. 허락을 거두거나 전체 삭제를 하면 거둠.",
+        "description": "\"내 PC가 꺼져 있어도 답하기\"를 켠 주제의 자료. 개인정보를 빼고 허락한 사람만 열 수 있게 봉함. 허락을 거두거나 기능을 끄거나 전체 삭제를 하면 거둠. 끊겨 있었으면 이어진 뒤에 거둠.",
         "wipe": "remove",
-        "sources": ["app/main/peers/post/folder.js", "app/main/peers/share.js"]
+        "sources": ["app/main/peers/post/folder.js", "app/main/peers/leave.js"]
       },
       {"path": "issues 및 knowledge 아래 .*.tmp", "description": "이슈와 지식 파일 교체에 쓰는 임시 파일.", "wipe": "keep", "sources": ["app/main/team/store.js", "app/main/team/knowledge.js"]},
       {"path": "releases/latest.json", "description": "최신 배포 버전, 변경 안내, 배포 경로.", "wipe": "keep", "sources": ["app/main/daily.js"]}

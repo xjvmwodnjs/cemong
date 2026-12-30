@@ -25,7 +25,7 @@
       L.act('success'); await load(true);
     }, { cls: 'btn btn-primary' });
     const setup = L.button('설정 열기', () => root.cemong.app.open('settings'), { cls: 'btn btn-primary' });
-    return el('div', { className: 'pr-intro' },
+    return el('div', { className: 'pr-intro' }, status.left ? trouble({ left: status.left }) : null,
       L.empty(status.off ? 'greet' : 'sleep', status.off ? '동료의 CE몽이랑 이야기해 볼까?' : '아직 우편함이 없어', status.off ? '동료가 회의 중이거나 퇴근했어도, 그 CE몽에게 물어보면 허락해 둔 자료에서 찾아 줘.' : status.why || ''),
       status.off ? el('ul', { className: 'pr-points' },
         point('send', '자리에 없어도 물어볼 수 있어', '동료 PC만 켜져 있으면 그 PC의 CE몽이 바로 찾아서 답해.'),
@@ -52,13 +52,17 @@
       if (!S.to) { L.toast('누구에게 물어볼지 골라 줘.', 'warn'); return; }
       if (who()?.changed) { L.toast('확인 번호가 바뀐 동료야. 본인에게 먼저 확인해 줘.', 'warn'); return; }
       if (!S.draft.trim()) { L.toast('무엇을 물어볼지 적어 줘.', 'warn'); input.focus(); return; }
-      const r = await api().ask({ to: S.to === 'all' ? 'all' : [S.to], text: S.draft, direct: S.direct && S.to !== 'all' });
-      if (!r.ok) { L.toast(L.failed(r), 'error'); if (r.changed) await load(); return; }
+      const asked = S.draft;
+      const r = await api().ask({ to: S.to === 'all' ? 'all' : [S.to], text: asked, direct: S.direct && S.to !== 'all' });
+      if (!r.ok) { L.toast(L.failed(r), 'error'); if ((r.changed || r.missing) && S.draft === asked) await load(); return; } // 목록이 옛것이었다
       const hidden = (r.hits || []).reduce((n, h) => n + h.count, 0);
-      S.draft = ''; S.direct = false; S.open.add(r.item.id); input.value = '';
+      S.open.add(r.item.id);
+      const typing = S.draft !== asked; // 보내는 사이에 다음 질문을 적기 시작했다. 적던 글은 그대로 둔다
+      if (!typing) { S.draft = ''; S.direct = false; input.value = ''; }
+      const stuck = r.item.to.length === 1 && ['gone', 'full', 'changed'].includes(r.item.to[0].state) ? STATE[r.item.to[0].state] : null;
       L.act('working', 3000);
-      L.toast(r.waiting ? '우편함이 끊겨 있어. 이어지면 바로 보낼게.' : hidden ? `물어봤어! 개인정보 ${hidden}곳은 빼고 보냈어.`  : r.item.to.some(hasAnswer) ? '맡겨 둔 자료에서 바로 찾았어!' : '물어봤어! 답이 오면 바로 보여 줄게.', r.waiting ? 'warn' : undefined);
-      await load();
+      L.toast(r.waiting ? '우편함이 끊겨 있어. 이어지면 바로 보낼게.' : stuck ? `${stuck[0]}. ${stuck[1]}` : hidden ? `물어봤어! 개인정보 ${hidden}곳은 빼고 보냈어.`  : r.item.to.some(hasAnswer) ? '맡겨 둔 자료에서 바로 찾았어!' : '물어봤어! 답이 오면 바로 보여 줄게.', r.waiting || stuck ? 'warn' : undefined);
+      if (typing) changed(); else await load();
     }
     const go = L.button('물어보기', send, { cls: 'btn btn-primary', name: 'send' });
     function paint() {
@@ -89,7 +93,7 @@
   // ── 내가 물은 것 ──
   const STATE = {
     queued: ['보내는 중', '우편함에 이어지면 바로 보내.'], sent: ['답 기다리는 중', 'PC가 꺼져 있거나 절전 중이면 켜질 때 답이 와.'],
-    passed: ['본인에게 전했어', '허락된 자료에는 없어서 본인에게 물어봤어. 답하면 알려 줄게.'], found: ['답이 왔어', ''], no: ['알려 주기 어렵대', '지금은 알려 주기 어렵다고 했어.'],
+    passed: ['본인에게 전했어', '본인이 보고 답하면 알려 줄게.'], full: ['자리 기다리는 중', '그 동료의 우편함이 가득 찼어. 자리가 나면 저절로 보낼게.'], found: ['답이 왔어', ''], no: ['알려 주기 어렵대', '지금은 알려 주기 어렵다고 했어.'],
     limit: ['오늘은 여기까지', '그 CE몽이 하루에 받을 수 있는 질문 수를 넘었어. 내일 다시 물어봐 줘.'], late: ['못 전했어', '2주 동안 읽지 않아서 거뒀어.'],
     gone: ['못 보냈어', '동료 기능을 끈 것 같아.'], changed: ['멈췄어', '확인 번호가 바뀌어서 보내지 않았어.']
   };
@@ -158,7 +162,7 @@
       }
       const done = await api().answer(v);
       if (!done.ok) { L.toast(L.failed(done), 'error'); return; }
-      s.close(); L.act('success'); L.toast(done.waiting ? '우편함이 끊겨 있어. 이어지면 보낼게.' : '답을 보냈어!', done.waiting ? 'warn' : undefined);
+      s.close(); L.act('success'); L.toast(done.waiting || '답을 보냈어!', done.waiting ? 'warn' : undefined);
       await load();
     }, { cls: 'btn btn-primary' });
     const undo = () => { if (!ready) return; ready = ''; label('보낼 글 보기'); peek.classList.add('hidden'); };
@@ -170,7 +174,9 @@
   }
 
   // ── 그리기 ──
+  const LEFT = '전에 쓰던 우편함에서 내 자료를 아직 거두지 못했어. 그 우편함에 이어지면 저절로 거둘게. 그때까지는 앱을 지우지 말아 줘.';
   function trouble(status) {
+    if (status.left) return [el('div', { className: 'pr-alert', role: 'alert' }, el('b', { text: '두고 온 자료가 있어' }), el('p', { text: LEFT })), trouble({ ...status, left: 0 })];
     if (status.conflict) {
       return el('div', { className: 'pr-alert', role: 'alert' }, el('b', { text: '다른 PC에서도 이 번호로 동료 기능을 쓰고 있어' }), el('p', { text: '한 번호는 한 PC에서만 답할 수 있어. 이 PC에서 쓰려면 눌러 줘. 다른 PC는 저절로 멈춰.' }),
         L.button('이 PC에서 쓰기', async () => { told(await api().takeOver(), '이제 이 PC가 답할게!'); await load(true); }));

@@ -23,7 +23,7 @@ function told(s, rec) { // 물은 것 하나의 지금까지
     const by = t.by === 'person' ? '본인이 직접 답함' : t.by === 'shelf' ? '꺼져 있을 때 보라고 맡겨 둔 자료에서 찾음' : '허락해 둔 자료에서 CE몽이 찾아 줌';
     const bits = [t.said, ...(t.items || []).map((i) => `[${i.title}] (${i.day})\n${i.text}`)].filter(Boolean);
     if (bits.length) parts.push(wrap(`${t.alias} 님의 답 · ${by}`, bits.join('\n\n')));
-    const why = { passed: '허락된 자료에는 없어서 본인에게 전해 뒀다', no: '알려 주기 어렵다고 했다', limit: '오늘 받을 수 있는 질문 수를 넘었다', changed: '확인 번호가 바뀌어 보내지 않았다', gone: '동료 기능을 껐다', late: '2주 동안 읽지 않아 거뒀다', queued: '아직 보내지 못했다', sent: '아직 답이 없다(PC가 꺼져 있거나 절전 중일 수 있다)' }[t.state];
+    const why = { passed: '본인에게 전해 뒀고 아직 답하지 않았다', full: '그 동료의 우편함이 가득 차서 자리가 나면 보낸다', no: '알려 주기 어렵다고 했다', limit: '오늘 받을 수 있는 질문 수를 넘었다', changed: '확인 번호가 바뀌어 보내지 않았다', gone: '동료 기능을 껐다', late: '2주 동안 읽지 않아 거뒀다', queued: '아직 보내지 못했다', sent: '아직 답이 없다(PC가 꺼져 있거나 절전 중일 수 있다)' }[t.state];
     if (why && !rec.wide && !(bits.length && t.state === 'sent')) quiet.push(`${t.alias}: ${why}`);
     if (!bits.length && !rec.wide) { const p = s.people.one(t.peer); if (p?.notes.length) parts.push(notesOf(p)); }
   }
@@ -56,6 +56,7 @@ module.exports = [
       if (!s.people.readAt()) await s.tick();
       const who = pick(s, args.to);
       if (who.error) throw Object.assign(new Error(who.error), { friendly: true });
+      if (who.all && args.person === true) throw Object.assign(new Error('본인이 직접 답하게 하는 것(person)은 한 사람에게만 된다. 모두에게 물으면 허락해 둔 자료에서 CE몽이 답한다. 누구에게 물을지 사용자에게 물어볼 것.'), { friendly: true });
       const ready = s.prepare(args.question);
       if (!ready.ok) throw Object.assign(new Error(ready.error), { friendly: true });
       return { title: `${who.label}에게 이렇게 물어볼까?`, body: `받는 사람: ${who.label}${args.person === true ? ' (본인이 직접 답함)' : ''}\n묻는 말: ${ready.q}`, confirmLabel: '물어봐 줘', bind: { to: who.all ? 'all' : who.id, q: ready.q } };
@@ -66,9 +67,10 @@ module.exports = [
       if (!r.ok) return bad(r.error);
       ctx.signal.throwIfAborted();
       const rec = await s.wait(r.item.id, { ms: args.person === true ? 4000 : WAIT, signal: ctx.signal });
+      if (!rec) return bad('기다리는 사이에 동료 기능을 끄거나 그 질문을 지웠어.');
       const { answers, data } = told(s, rec);
-      const left = rec.to.some((t) => ['sent', 'queued', 'passed'].includes(t.state));
-      return { ok: true, verified: rec.to.some((t) => t.state !== 'queued'), outside: true,
+      const left = rec.to.some((t) => ['sent', 'queued', 'full', 'passed'].includes(t.state));
+      return { ok: true, verified: rec.to.some((t) => !['queued', 'full', 'gone', 'changed'].includes(t.state)), outside: true,
         summary: answers ? `답이 ${answers}개 왔어. 누가 한 말인지, 언제 자료인지 함께 밝힐 것.` : `물어봤지만 아직 답이 없다. 답을 지어내지 말 것.${left ? ' 답이 오면 CE몽이 알려 준다고 말할 것.' : ''}`, data };
     }
   },

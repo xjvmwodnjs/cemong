@@ -55,6 +55,7 @@ function createPeople({ getPost, kv, me, now = () => new Date() }) {
     refresh, list,
     own: () => own, readAt: () => at,
     one: (id) => list().find((p) => p.id === id) || null,
+    here: (id) => cards.has(id), // 지금 명함이 있는지. 거둔 사람이면 false
     // 쪽지를 봉하고 열 때 쓰는 열쇠. 열쇠가 바뀐 사람이면 next가 있다.
     pin: (id) => pins().get(id) || null,
     keysOf: () => { const known = pins(); return list().filter((p) => !p.changed).map((p) => known.get(p.id)).filter(Boolean); },

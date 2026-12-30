@@ -212,7 +212,7 @@ class Locks:
 
     @contextmanager
     def hold(self, kind, name=''):
-        # id → file·info·people 차례로만 겹쳐 잡는다. 같은 종류를 겹쳐 잡으면 서로 기다리다 멈춘다.
+        # id → box·file·info·people 차례로만 겹쳐 잡는다. 같은 종류를 겹쳐 잡으면 서로 기다리다 멈춘다.
         key = '%s-%02d' % (kind, zlib.crc32(name.encode()) % self.WIDE) if name else kind
         with self.guard:
             slot = self.slots.setdefault(key, {'lock': threading.Lock(), 'file': None})

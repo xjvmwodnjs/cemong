@@ -7,6 +7,7 @@ const { openPost } = require('./post');
 const { makeKeys, isKeys } = require('./seal');
 const { createShare } = require('./share');
 const { createPeers } = require('./service');
+const { createLeaving } = require('./leave');
 const { createBox } = require('../features/box');
 const { josa } = require('../josa');
 
@@ -17,7 +18,8 @@ const short = (v, n = 30) => { const s = [...String(v).replace(/\s+/g, ' ')]; re
 
 // secrets: 이 PC의 개인 열쇠를 두는 곳   power: { block(), release(id), onBattery() } 자리를 비운 동안 PC가 잠들지 않게 할 때 쓴다
 function createPeersApp({ store, getConfig, policy = () => ({}), integrations, secrets, bus, notify = () => {}, power = null, watching = () => false, now = () => new Date(), every = EVERY }) {
-  let current = { key: '', peers: null };
+  const NONE = { key: '', peers: null };
+  let current = NONE;
   let keys = null;
   let timer = null;
   let soon = null;
@@ -35,10 +37,18 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     if (c.capabilities.team !== true) return { why: '팀 기능이 꺼져 있어. 설정에서 켜 줘.' };
     if (c.ledger.store === 'api') {
       const info = integrations.ledger.info();
-      return info ? { key: `api\n${info.key}`, open: () => openPost({ kind: 'api', call: (name, args) => integrations.ledger.call(name, args), where: info.label }) } : { why: '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.' };
+      return info ? { key: `api\n${info.key}`, kind: 'api', open: () => openPost({ kind: 'api', call: (name, args) => integrations.ledger.call(name, args), where: info.label }) } : { why: '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.' };
     }
-    return c.team.dir ? { key: `folder\n${path.resolve(c.team.dir).toLowerCase()}`, open: () => openPost({ kind: 'folder', dir: c.team.dir }) } : { why: '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.' };
+    return c.team.dir ? { key: `folder\n${path.resolve(c.team.dir).toLowerCase()}`, kind: 'folder', dir: c.team.dir, open: () => openPost({ kind: 'folder', dir: c.team.dir }) } : { why: '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.' };
   }
+  // 전에 쓰던 우편함. 서버는 지금 이어진 것이 바로 그 서버일 때만 닿는다
+  function formerPost({ kind, key, dir }) {
+    if (kind === 'folder') return openPost({ kind, dir });
+    const info = integrations.ledger.info();
+    return info && key === `api\n${info.key}` ? openPost({ kind, call: (name, args) => integrations.ledger.call(name, args), where: info.label }) : null;
+  }
+  const leaving = createLeaving({ store, open: formerPost, now, onChange: () => changed() });
+  const spotOf = (p) => ({ key: p.key, kind: p.kind, ...(p.dir ? { dir: p.dir } : {}), id: getConfig().user.id });
   function getKeys() {
     const id = getConfig().user.id;
     if (keys?.id === id) return keys;
@@ -79,14 +89,15 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const want = place();
     if ((want.key || '') === current.key) return current;
     const old = current;
-    current = { key: '', peers: null };
-    if (old.peers) old.peers.withdraw().catch(() => {}); // 끄거나 자리를 옮기면 있던 곳의 명함을 거둔다. 끊겨 있으면 90일 뒤 목록에서 빠진다
+    current = NONE;
+    if (old.peers) void leaving.leave(old.spot, () => old.peers.withdraw()); // 끄거나 자리를 옮기면 있던 곳의 명함과 묶음을 거둔다. 끊겨 있으면 이어질 때까지 다시 한다
     if (!want.key) return current;
     const scope = createHash('sha256').update(want.key).digest('hex').slice(0, 12);
     const post = want.open();
     const kv = { get: (k, d) => store.kv.get(`peers:${scope}:${k}`, d), set: (k, v) => store.kv.set(`peers:${scope}:${k}`, v) };
     const share = createShare({ store, getConfig, policy, box: createBox({ store, feature: `peers-${scope}`, now }), onChange: () => { current.peers?.restock(); changed(); hurry(1500); } });
-    current = { key: want.key, peers: createPeers({ getPost: () => post, getKeys, kv, share, getConfig, now, onChange: changed, onAnswer, onAsk, onGave }) };
+    const spot = spotOf(want);
+    current = { key: want.key, spot, peers: createPeers({ getPost: () => post, after: leaving.back(spot), getKeys, kv, share, getConfig, now, onChange: changed, onAnswer, onAsk, onGave }) };
     fails = 0;
     return current;
   }
@@ -116,21 +127,24 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const want = place();
     const c = getConfig();
     const base = { reply: c.peers.reply, awake: c.peers.awake, autostart: c.app.autostart, store: c.ledger.store };
-    return peers ? { ...base, ...peers.status() } : { ...base, on: false, off: want.off === true, why: want.why, waiting: 0, fresh: 0 };
+    const left = leaving.left(); // 전에 쓰던 우편함에서 아직 못 거둔 것
+    return peers ? { ...base, left, ...peers.status() } : { ...base, left, on: false, off: want.off === true, why: want.why, waiting: 0, fresh: 0 };
   }
   return {
     get, status, why: () => place().why || '',
-    start(delay = 9000) { started = true; hurry(delay); },
+    start(delay = 9000) { started = true; hurry(delay); leaving.start(); },
     settingsChanged() { if (!closed) { parts().peers?.restock(); keepAwake(); hurry(300); changed(); } },
     // 자료가 들어오거나(feed) 지워지면(없음) 맡겨 둔 묶음을 다시 만든다.
     fed(feed) { try { const p = current.peers; if (p && (!feed || p.share.touches(feed))) p.restock(); } catch (error) { console.error('[peers]', error.message); } },
     // 절전에서 깨어나면 그물이 이어질 틈을 조금 두고 바로 본다.
     resumed() { fails = 0; hurry(4000); },
+    leaving,
     powerChanged: keepAwake,
     locked() { locked = true; },
     unlocked() { locked = false; tell(); },
-    async wipe() { const p = current.peers; current = { key: '', peers: null }; keys = null; held = { gave: 0, ask: [], answer: [] }; if (p) await p.withdraw(); },
-    close() { closed = true; clearTimeout(timer); clearTimeout(soon); if (awake !== null) { power.release(awake); awake = null; } }
+    // 내 PC의 자료를 모두 지운 바로 다음에 부른다. 부르는 순간 하던 일이 멈춰, 읽는 중이던 질문이 비운 저장소에 도로 적히지 않는다
+    async wipe() { const old = current; current = NONE; keys = null; held = { gave: 0, ask: [], answer: [] }; leaving.keep(); if (old.peers) await leaving.leave(old.spot, () => old.peers.withdraw()); },
+    close() { closed = true; leaving.close(); clearTimeout(timer); clearTimeout(soon); if (awake !== null) { power.release(awake); awake = null; } }
   };
 }
 module.exports = { createPeersApp };
