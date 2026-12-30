@@ -20,7 +20,8 @@ function createLeaving({ store, open, near = () => true, now = () => new Date(),
     store.kv.set(KEY, list);
     // 저장소가 폴더 이름에서 개인정보를 뺐으면 다음에 켤 때 엉뚱한 곳을 찾게 된다. 그런 것은 켜 있는 동안만 기억한다
     const kept = store.kv.get(KEY, []);
-    if (kept.some((x, i) => x.dir !== list[i].dir)) store.kv.set(KEY, list.filter((x, i) => x.dir === kept[i].dir));
+    const whole = (x, i) => x.dir === kept[i].dir && x.key === kept[i].key;
+    if (!list.every(whole)) store.kv.set(KEY, list.filter(whole));
     onChange();
   }
   const forget = (gone) => { const left = list.filter((x) => !gone(x)); if (left.length !== list.length) { list = left; save(); } };
@@ -55,7 +56,7 @@ function createLeaving({ store, open, near = () => true, now = () => new Date(),
     keep: save, // 저장소를 비운 다음에 다시 적어 둔다
     left: () => list.filter((x) => x.failed && near(x)).length,
     // 닿을 길이 없는 옛 서버에 남은 것. 되돌아오면 거두지만, 주인이 할 수 있는 일이 없으니 한 번 알리고 주인이 닫으면 잊는다
-    stranded: () => list.filter((x) => x.failed && !near(x)).length,
+    stranded: () => list.filter((x) => !near(x) && !running.has(x.key)).length,
     letGo() { forget((x) => !near(x)); },
     start() { on = true; plan(SOON / 3); },
     close() { on = false; closed = true; clearTimeout(timer); timer = null; }

@@ -42,6 +42,23 @@ test('다른 서버로 바꾸면 옛 팀의 글이 새 서버에 가지 않고, 
   assert.deepEqual([first.cards.has(b.id), first.shelves.has(b.id), b.app.status().stranded], [false, false, 0]);
 });
 
+test('새로 받는 사이에 우편함이 바뀌면, 옛 목록에 새 우편함의 이름표를 붙이지 않는다', async (t) => {
+  const { office, box, b } = await two(t);
+  const on = new Map();
+  registerPeersIpc((name, fn) => on.set(name, fn), { peers: b.app, bus: b.bus });
+  alpha(b);
+  office.clock.minutes(1);
+  const go = box.hold('cards');
+  const all = on.get('peers:all')({ fresh: true });
+  await until(() => box.seen.at(-1) === 'cards');
+  box.key = 'other'; b.app.settingsChanged();
+  go();
+  const r = await all;
+  assert.deepEqual([r.status.place, r.topics], [b.app.status().place, []]);
+  b.config.capabilities.peers = false; b.app.settingsChanged();
+  assert.equal((await on.get('peers:all')({ fresh: true })).status.on, false);
+});
+
 test('옛 서버에 닿을 길이 없으면 한 번 알리고, 주인이 닫으면 더 말하지 않는다', async (t) => {
   const { box, b } = await two(t);
   const on = new Map();

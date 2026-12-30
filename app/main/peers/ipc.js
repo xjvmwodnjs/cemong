@@ -21,7 +21,8 @@ function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
     const s = peers.get();
     if (!s) return { ok: true, status: peers.status() };
     if (p?.fresh) await s.again({ people: 5000 });
-    return view(s);
+    const now = peers.get(); // 기다리는 사이에 우편함이 바뀌었을 수 있다. 옛 목록에 새 이름표를 붙이지 않는다
+    return now ? view(now) : { ok: true, status: peers.status() };
   });
   on('peers:prepare', need((s, p) => s.prepare(text(p.text, 1000))));
   on('peers:ask', need(async (s, p) => {
