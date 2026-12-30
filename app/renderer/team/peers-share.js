@@ -103,7 +103,7 @@
       card('미리 알려 둘 것', L.button('적기', () => noteForm(null), { name: 'plus' }), notes.length ? notes.map(noteRow) : help('휴가나 담당 바뀜처럼 모두가 알아도 되는 것을 적어 둬. 내 PC가 꺼져 있어도 보여.')),
       card('대신 알려 준 것', null, gave.length ? gave.map(gaveRow) : help('누구에게 무엇을 알려 줬는지 여기에 남아. 내 PC에서만 보여.')),
       el('div', { className: 'pr-foot' }, el('p', null, icon('lock', 14), `내 확인 번호 ${status.number || '-'}`),
-        help(status.awake ? '전원이 꽂혀 있으면 자리를 비워도 잠들지 않고 답해.' : 'PC가 절전에 들어가면 답하지 못하고, 깨어나면 바로 답해.'),
+        help(asking ? '지금은 답하기 전에 늘 너에게 먼저 물어봐.' : status.awake ? '전원이 꽂혀 있으면 자리를 비워도 잠들지 않고 답해.' : 'PC가 절전에 들어가면 답하지 못하고, 깨어나면 바로 답해.'),
         status.autostart ? null : help('PC를 켤 때 CE몽도 함께 켜지게 해 두면 동료 질문을 놓치지 않아. 설정에서 켤 수 있어.'),
         el('div', { className: 'pr-acts' }, L.button('우편함 시험', trial), L.button('답하는 방법 바꾸기', () => root.cemong.app.open('settings')))));
   }
