@@ -76,7 +76,7 @@ function ledgerStorageSpec() {
     do: {
       cards: way('모두의 명함', { name: '앞쪽의 마지막 번호. 처음이면 빈 글' }, { properties: { items: { type: 'array', items: { type: 'object', properties: { id: person, text: { type: 'string' } }, required: ['id', 'text'] } }, next: { ...person, description: '다음 쪽이 있을 때만' } }, required: ['items'] }, ['로그인한 누구나 읽는다.', '응답이 2MB를 넘지 않게 나눠 준다.']),
       card: way('내 명함 두기', { id: person, text: 'text가 빈 글이면 거둔다' }, {}, ['id가 로그인한 본인의 번호일 때만. 관리자도 남의 것은 바꾸지 못한다.']),
-      put: way('쪽지 넣기', { id: person, name: letter, text: '봉한 글' }, {}, ['name의 보낸 사람 번호가 본인일 때만.', '같은 이름이 이미 있으면 그대로 두고 성공으로 답한다.', '받는 사람의 명함이 없으면 409.', '받는 사람의 칸이 가득 차 지금 못 넣으면 429. 앱이 나중에 다시 넣는다.']),
+      put: way('쪽지 넣기', { id: person, name: letter, text: '봉한 글' }, {}, ['name의 보낸 사람 번호가 본인일 때만.', '같은 이름이 이미 있으면 그대로 두고 성공으로 답한다.', '받는 사람의 명함이 없으면 409.', '받는 사람의 칸이 가득 차 지금 못 넣으면 423. 앱이 나중에 다시 넣는다. 요청이 너무 많다는 429와 섞지 않는다.']),
       names: way('내 칸의 쪽지 이름', { id: person }, items(letter), ['본인의 칸만.', '없으면 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
       read: way('쪽지 읽기', { id: person, name: letter }, sealed, ['본인의 칸만.']),
       drop: way('쪽지 치우기', { id: person, name: letter }, {}, ['받은 사람이나 보낸 사람만.', '이미 없어도 성공으로 답한다.']),

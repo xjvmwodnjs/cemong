@@ -9,6 +9,7 @@ const { openStorage } = require('./storage');
 const { createLedger, aliasOf } = require('./service');
 const { createBasket } = require('./basket');
 const { letterOf, word } = require('./letters');
+const { only } = require('../integrations/ledgerCall');
 
 const NO_TEAM = '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
 const NO_API = '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.';
@@ -29,7 +30,7 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     if (c.capabilities.team !== true) return { why: '팀 기능이 꺼져 있어. 설정에서 켜 줘.' };
     if (c.ledger.store === 'api') {
       const info = integrations.ledger.info();
-      return info ? { key: `api\n${info.key}`, open: () => openStorage({ kind: 'api', call: (name, args) => integrations.ledger.call(name, args), where: info.label }) } : { why: NO_API };
+      return info ? { key: `api\n${info.key}`, open: () => openStorage({ kind: 'api', call: only(integrations.ledger, info.key), where: info.label }) } : { why: NO_API };
     }
     return c.team.dir ? { key: `folder\n${path.resolve(c.team.dir).toLowerCase()}`, open: () => openStorage({ kind: 'folder', dir: getConfig().team.dir }) } : { why: NO_TEAM };
   }

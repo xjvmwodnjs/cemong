@@ -4,7 +4,14 @@ const text = (v, n = 200) => String(v ?? '').slice(0, n);
 const ids = (v, n = 300) => (Array.isArray(v) ? v : []).slice(0, n).map((x) => text(x, 64));
 
 function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
-  const need = (fn) => async (p) => { const s = peers.get(); return s ? fn(s, p && typeof p === 'object' ? p : { id: p }) : { ok: false, off: true, error: peers.why() }; };
+  const need = (fn) => async (given) => {
+    const s = peers.get();
+    if (!s) return { ok: false, off: true, error: peers.why() };
+    const p = given && typeof given === 'object' ? given : { id: given };
+    // 창을 열어 둔 사이에 우편함이 바뀌었다. 앞의 팀을 보고 고른 허락이 다른 팀에 적히지 않게 한다
+    if (p.place && p.place !== peers.place()) return { ok: false, moved: true, error: '그 사이에 우편함이 바뀌었어. 창을 닫고 다시 열어 줘.' };
+    return fn(s, p);
+  };
   const cheer = (r) => { if (r.ok) bus.emit('action_completed_verified'); return r; };
   // 화면에는 자료 번호 같은 속 값 없이 보일 것만 준다.
   const view = (s) => ({ ok: true, status: peers.status(), people: s.people.list().map(({ shelf, ...p }) => ({ ...p, away: Boolean(shelf) })), sent: s.sent(), got: s.got().map(({ out, ...g }) => ({ ...g, sending: Boolean(out) })), notes: s.share.notes(), topics: s.share.topics() });
@@ -30,13 +37,14 @@ function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
   on('peers:putNote', need((s, p) => s.share.putNote({ id: text(p.id, 64), title: text(p.title), text: text(p.text, 2000) })));
   on('peers:dropNote', need((s, p) => s.share.dropNote(text(p.id, 64))));
   on('peers:preview', need((s, p) => s.share.preview({ words: text(p.words, 300), hidden: ids(p.hidden, 2000) })));
-  on('peers:putTopic', need((s, p) => s.share.putTopic({ id: text(p.id, 64), words: text(p.words, 300), all: p.all === true, to: ids(p.to), away: p.away === true, on: p.on !== false, hidden: ids(p.hidden, 2000) })));
+  on('peers:putTopic', need((s, p) => s.share.putTopic({ id: text(p.id, 64), words: text(p.words, 300), all: p.all === true, to: ids(p.to), away: p.away === true, on: p.on !== false, hidden: ids(p.hidden, 2000), ...(Array.isArray(p.since) ? { since: ids(p.since, 5) } : {}) })));
   on('peers:dropTopic', need((s, p) => s.share.dropTopic(text(p.id, 64))));
   on('peers:accept', need((s, p) => s.accept(text(p.id, 64), text(p.number, 20))));
   on('peers:takeOver', need((s) => s.takeOver()));
   on('peers:trial', need((s) => s.trial()));
   // 온 답을 대화창에서 정리한다. AI는 답을 자료로만 읽는다(agent/tools/peers.js).
   on('peers:digest', need((s, p) => { const x = s.find(text(p.id, 64)); if (!x) return { ok: false, error: '그 질문을 못 찾았어.' }; ask(`동료에게 물어본 "${x.q.slice(0, 120)}"에 온 답을 읽고 핵심만 정리해 줘`); return { ok: true }; }));
+  on('peers:letGo', () => { peers.leaving.letGo(); return { ok: true }; });
   on('peers:open', () => { show({ what: '', id: '' }); return { ok: true }; });
 }
 module.exports = { registerPeersIpc };

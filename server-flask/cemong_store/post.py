@@ -146,7 +146,7 @@ class Post:
             if file in there:
                 return {'ok': True}  # 답을 못 받아 다시 보낸 것
             if len(there) >= MOST:
-                raise Fault(429, '받는 사람의 칸이 가득 참')
+                raise Fault(423, '받는 사람의 칸이 가득 참')
             os.makedirs(self._box(to), exist_ok=True)
             swap(os.path.join(self._box(to), file), data)
             return {'ok': True}

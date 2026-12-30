@@ -108,6 +108,7 @@
     {"name": "window.cemong.peers.dropNote", "channel": "peers:dropNote", "handler": true},
     {"name": "window.cemong.peers.dropTopic", "channel": "peers:dropTopic", "handler": true},
     {"name": "window.cemong.peers.forget", "channel": "peers:forget", "handler": true},
+    {"name": "window.cemong.peers.letGo", "channel": "peers:letGo", "handler": true},
     {"name": "window.cemong.peers.open", "channel": "peers:open", "handler": true},
     {"name": "window.cemong.peers.prepare", "channel": "peers:prepare", "handler": true},
     {"name": "window.cemong.peers.preview", "channel": "peers:preview", "handler": true},

@@ -96,6 +96,12 @@ test('칸이 가득 차면 나중에 다시 넣으라고 답하고, 여럿이 �
   assert.equal((await postAs(s.url, 'na').names('u1')).length, 0);
 });
 
+test('요청이 너무 많다고 거절당한 것을 우편함이 가득 찬 것으로 읽지 않는다', async () => {
+  const answer = (status) => openPost({ kind: 'api', call: async () => { throw Object.assign(new Error('x'), { status }); } }).put('u1', letterName('u2', randomUUID()), '글');
+  assert.deepEqual([await answer(409), await answer(423)], [false, 'full']);
+  for (const status of [429, 500, 403]) await assert.rejects(answer(status), { status });
+});
+
 test('명함이 많으면 나눠 주고, 오래된 쪽지는 치우고, 누가 물어보는지는 접속 기록에 없다', async (t) => {
   const s = await server(t, PROXY);
   await s.add('ja', 'u0a1/2026-12.jsonl');

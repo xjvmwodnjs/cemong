@@ -58,7 +58,7 @@
     putTopic(t) { if (!t.all && !t.to.length) return Promise.resolve({ ok: false, error: '누구에게 알려 줄지 골라 줘.' }); topics = put(topics, { ...t, words: String(t.words).split(',').map((w) => w.trim()).filter(Boolean) }); return ok(); },
     dropTopic(id) { topics = topics.filter((t) => t.id !== id); return ok(); },
     accept(id) { const p = people.find((x) => x.id === id); Object.assign(p, { changed: false, number: p.newNumber }); return ok(); },
-    takeOver: () => { status.conflict = false; return ok(); }, trial: async () => ({ ok: true, ms: 240 }), open: async () => ({ ok: true })
+    letGo: () => { status.stranded = 0; return ok(); }, takeOver: () => { status.conflict = false; return ok(); }, trial: async () => ({ ok: true, ms: 240 }), open: async () => ({ ok: true })
   };
   const set = root.cemong.settings?.set;
   if (set) root.cemong.settings.set = async (p) => { if (p.capabilities?.peers !== undefined) { Object.assign(status, { on: p.capabilities.peers, off: !p.capabilities.peers }); return ok({ item: { capabilities: { peers: status.on } } }); } return set(p); };

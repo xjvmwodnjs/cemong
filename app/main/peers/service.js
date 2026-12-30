@@ -9,7 +9,7 @@ const { writeCard, checkNumber, sealLetter, openLetter, sealShelf, openShelf } =
 const { letterName, parseLetter, LIMITS } = require('./post');
 const { pool } = require('../ledger/storage/folder');
 const { createPeople } = require('./people');
-const { createHistory } = require('./history');
+const { createHistory, createRoom, DAILY } = require('./history');
 const { createLife, OFF } = require('./life');
 const { search, terms } = require('./share');
 const { aliasOf } = require('../team/alias');
@@ -18,7 +18,8 @@ const { localDay } = require('../localTime');
 
 const DAY = 86400000;
 const KEEP = 30; // 묻고 답한 기록을 두는 날
-const CAP = { one: 40, all: 600, wide: 200, turn: 60 }; // 이 PC가 하루에 한 사람에게서, 모두에게서 받는 질문, 한 번에 묻는 사람, 한 번에 읽는 쪽지
+const CAP = { ...DAILY, wide: 200, turn: 60 }; // 하루에 받는 질문, 한 번에 묻는 사람, 한 번에 읽는 쪽지
+const LATE = { wide: 1, one: 14 }; // 이만큼(날) 지나도 안 읽힌 질문은 거두고, 못 보냈던 것은 이제 보내지 않는다
 const FINAL = ['found', 'no']; // 더 기다릴 것이 없는 답
 const DONE = [...FINAL, 'passed', 'full', 'limit', 'gone', 'changed'];
 const STUCK = { gone: '물어본 사람이 동료 기능을 꺼 뒀어. 다시 켜면 그때 전할게.', full: '물어본 사람의 우편함이 가득 찼어. 자리가 나면 전할게.', changed: '물어본 사람의 확인 번호가 바뀌었어. 동료 화면에서 본인이 맞는지 확인하면 전할게.' };
@@ -32,7 +33,9 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   const me = () => getConfig().user.id;
   const people = createPeople({ getPost, kv, me, now });
   const { sent, got, add, change, drop, find: seek, full } = createHistory({ kv, onChange: () => { if (!over()) onChange(); } });
+  const room = createRoom({ kv, now, full });
   const strangers = new Map(); // 명함이 없는 사람의 쪽지 → 처음 본 때
+  const later = new Map(); // 받을 수 없다는 말을 아직 못 전한 질문 → 다시 볼 때
   const waiters = new Set(); // 지금 화면이나 대화에서 답을 기다리는 질문
   let conflict = false;
   let lost = false; // 누가 우편함을 비우거나 옛 명함을 도로 갖다 놓았다
@@ -47,6 +50,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   const settled = async () => { if (after) { await after; after = null; } };
   const find = (id) => seek('sent', id);
   const targets = (id, patchOf) => { const rec = find(id); return rec && change('sent', id, { to: rec.to.map((t) => ({ ...t, ...patchOf(t) })) }); };
+  const expired = (rec) => +now() - Date.parse(rec.at) > (rec.wide ? LATE.wide : LATE.one) * DAY;
   const target = (rec, id, patch) => targets(rec.id, (t) => (t.peer === id ? patch : {}));
 
   async function publish(post, keys, force = false) {
@@ -93,6 +97,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   }
   async function lay(post, keys) { // 묶음을 두고, 그 표시가 든 명함을 둔다. 두는 사이에 허락이 바뀌었으면 바로 다시 한다
     for (let n = 0; n < 3 && stocked !== turn; n += 1) await stock(post, keys);
+    if (stocked !== turn) { await post.putShelf(me(), ''); kv.set('shelf', {}); } // 자꾸 바뀌어 따라잡지 못했다. 거둔 허락이 담겼을지 모르는 묶음은 치우고 다음 차례에 새로 둔다
     await publish(post, keys);
   }
 
@@ -100,14 +105,14 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   async function deliver(post, keys) {
     for (const rec of sent()) {
       const list = rec.to.filter((t) => ['queued', 'full'].includes(t.state));
-      if (!list.length) continue;
+      if (!list.length || expired(rec)) continue;
       const done = new Map();
       try {
         await pool(list, 8, async ({ peer }) => {
           const pin = people.pin(peer);
           if (!pin || pin.next) { done.set(peer, pin ? 'changed' : 'gone'); return; }
-          const ok = await post.put(peer, letterName(me(), rec.id), sealLetter(keys, { from: me(), to: pin, id: rec.id, value: { kind: 'ask', q: rec.q, wide: rec.wide, direct: rec.direct, at: rec.at } }));
-          done.set(peer, stateOf(ok));
+          const ok = await post.put(peer, letterName(me(), rec.id), sealLetter(keys, { from: me(), to: pin, id: rec.id, value: { kind: 'ask', q: rec.q, wide: rec.wide, direct: rec.direct, at: rec.at } }), () => !over());
+          if (ok !== 'later') done.set(peer, stateOf(ok));
         });
       } finally {
         // 목록에는 있는데 명함이 없다는 것은 막 껐거나, 공유 폴더가 잠깐 못 본 것이다. 목록을 새로 읽어도 없을 때만 끝낸다
@@ -117,6 +122,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
     }
     for (const g of got()) if (g.out && !(g.stuck === 'gone' && !people.here(g.peer))) await hand(post, keys, g.id);
   }
+  const sendAnswer = (post, keys, pin, letter, value, still) => post.put(pin.id, letterName(me(), letter), sealLetter(keys, { from: me(), to: pin, id: letter, value: { kind: 'answer', ...value, at: now().toISOString() } }), still);
   const hintsOf = (found) => found.filter((f) => !f.note).map((f) => f.id);
   /* 답 하나를 보낸다. 대신 찾은 답은 글을 적어 두지 않고 보내는 순간의 허락으로 다시 찾는다. 끊긴 사이에 주인이 허락을 거뒀으면 보내지 않고 주인에게 묻는다.
      found: 방금 찾은 것. 찾은 때와 보내는 때 사이에 기다림이 없을 때만 준다 */
@@ -125,6 +131,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
     const pin = g?.out && people.pin(g.peer);
     if (!pin) return;
     if (pin.next) { if (g.stuck !== 'changed') change('got', id, { stuck: 'changed' }); return; }
+    const from = turn;
     let items = g.out.items || [];
     if (g.out.by === 'auto') {
       const seen = found || share.find({ question: g.q, who: g.peer, wide: g.wide });
@@ -134,7 +141,8 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
       else if (sha(items.map((i) => i.title)) !== sha(g.gave)) change('got', id, { gave: items.map((i) => i.title) });
     }
     const { out } = g;
-    const put = await post.put(g.peer, letterName(me(), out.letter), sealLetter(keys, { from: me(), to: pin, id: out.letter, value: { kind: 'answer', re: id, ...out, items, at: now().toISOString() } }));
+    const put = await sendAnswer(post, keys, pin, out.letter, { re: id, ...out, items }, () => !over() && (out.by !== 'auto' || turn === from));
+    if (put === 'later') return; // 놓기 바로 앞에 허락이 바뀌었다. 다음 차례에 바뀐 허락으로 다시 찾는다
     if (seek('got', id)?.out?.letter !== out.letter) return; // 보내는 사이에 주인이 직접 답했다. 그 답은 다음에 나간다
     const stuck = stateOf(put);
     if (stuck !== 'sent') { if (g.stuck !== stuck) change('got', id, { stuck }); return; }
@@ -142,23 +150,12 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
     if (out.by === 'auto') onGave(done);
   }
 
-  function room(peer) { // 하루에 답하는 수. 고장 난 프로그램이 되풀이해 물어도 자료를 훑어 가지 못한다
-    const day = localDay(now().toISOString());
-    if (full('got')) return false; // 주인을 기다리는 질문이 너무 많이 쌓였다
-    const c = kv.get('count', {});
-    const today = c.day === day ? c : { day, all: 0, each: [] };
-    const mine = today.each.find((e) => e.peer === peer) || { peer, n: 0 };
-    if (today.all >= CAP.all || mine.n >= CAP.one) return false;
-    kv.set('count', { day, all: today.all + 1, each: [...today.each.filter((e) => e.peer !== peer), { peer, n: mine.n + 1 }] });
-    return true;
-  }
-  async function asked(post, keys, pin, id, v) {
+  async function asked(post, keys, pin, id, v) { // 받을 수 없다는 말도 못 전했으면 false
     const q = text(v.q, 1000).trim();
     const when = Date.parse(v.at);
     const age = +now() - when;
     if (!q || !(age > -2 * DAY) || age > (v.wide ? DAY : KEEP * DAY) || got().some((g) => g.id === id)) return;
-    const reply = (value) => post.put(pin.id, letterName(me(), value.letter), sealLetter(keys, { from: me(), to: pin, id: value.letter, value: { kind: 'answer', re: id, ...value, at: now().toISOString() } }));
-    if (!room(pin.id)) { if (!v.wide) await reply({ state: 'limit', letter: randomUUID() }); return; }
+    if (!room(pin.id)) return v.wide || (await sendAnswer(post, keys, pin, randomUUID(), { re: id, state: 'limit' })) === true;
     const found = v.direct ? [] : share.find({ question: q, who: pin.id, wide: v.wide === true });
     if (v.wide && !found.length) return; // 모두에게 물은 것은 아는 사람만 답하고 주인을 부르지 않는다
     const base = { id, peer: pin.id, alias: pin.alias, q, at: now().toISOString(), wide: v.wide === true, direct: v.direct === true };
@@ -186,9 +183,12 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
 
   async function receive(post, keys) {
     const names = await post.names(me());
+    const there = new Set(names);
+    for (const seen of [strangers, later]) for (const name of seen.keys()) if (!there.has(name)) seen.delete(name);
     let done = 0; // 아직 못 읽는 쪽지가 앞에 쌓여 있어도 뒤의 것이 밀리지 않게, 치운 것만 센다
     for (const name of names) {
       if (done >= CAP.turn) break;
+      if (later.get(name) > +now()) continue;
       const { from, id } = parseLetter(name);
       if (!people.pin(from)) await look(20000);
       let pin = people.pin(from);
@@ -202,7 +202,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
       const body = await post.read(me(), name);
       let v = body && openLetter(keys, { me: me(), from: pin, id, text: body });
       if (body && !v) { await look(20000); pin = people.pin(from); if (pin.next) continue; v = openLetter(keys, { me: me(), from: pin, id, text: body }); }
-      if (v?.kind === 'ask') await asked(post, keys, pin, id, v);
+      if (v?.kind === 'ask' && (await asked(post, keys, pin, id, v)) === false) { later.set(name, +now() + 600000); continue; } // 질문을 그대로 두고 나중에 다시 본다
       if (v?.kind === 'answer') answered(pin, id, v);
       await post.drop(me(), name);
       done += 1;
@@ -241,8 +241,8 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
     const day = localDay(now().toISOString());
     if (kv.get('pruned', '') === day) return;
     const before = (days) => new Date(+now() - days * DAY).toISOString();
-    const old = (t) => ['sent', 'full'].includes(t.state);
-    for (const rec of sent().filter((x) => x.at < before(x.wide ? 1 : 14) && x.to.some(old))) { // 모두에게 물은 것은 하루가 지나면 아무도 답하지 않는다
+    const old = (t) => ['queued', 'sent', 'full'].includes(t.state); // queued도 끊기며 들어갔을 수 있다
+    for (const rec of sent().filter((x) => expired(x) && x.to.some(old))) { // 모두에게 물은 것은 하루가 지나면 아무도 답하지 않는다
       await pool(rec.to.filter(old), 6, (t) => post.drop(t.peer, letterName(me(), rec.id)));
       targets(rec.id, (t) => (old(t) ? { state: 'late' } : {}));
     }

@@ -27,10 +27,13 @@ function createFolderPost({ dir, limits }) {
     return retry(() => fs.readFile(file, 'utf8')).catch(missing);
   }
   // 임시 파일에 다 쓴 뒤 이름을 바꿔, 받는 쪽이 반쪽 쪽지를 보지 않게 한다.
-  async function swap(file, text) {
+  async function swap(file, text, still = () => true) {
     const temp = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
-    try { await retry(() => fs.writeFile(temp, text, { encoding: 'utf8', flag: 'wx' })); await retry(() => fs.rename(temp, file)); } catch (e) { await fs.rm(temp, { force: true }).catch(() => {}); throw e; }
+    let put = false;
+    try { await retry(() => fs.writeFile(temp, text, { encoding: 'utf8', flag: 'wx' })); await retry(async () => { put = still(); if (put) await fs.rename(temp, file); }); } catch (e) { await fs.rm(temp, { force: true }).catch(() => {}); throw e; }
+    if (!put) { await fs.rm(temp, { force: true }).catch(() => {}); return 'later'; }
     if ((await retry(() => fs.stat(file)).catch(missing))?.size === 0) throw new Error('우편함에 적지 못했어.');
+    return true;
   }
   async function keep(folder, id, text) { // 사람마다 하나인 파일. 빈 글이면 거둔다
     const file = path.join(folder, `${id}.json`);
@@ -60,13 +63,12 @@ function createFolderPost({ dir, limits }) {
     putCard: (id, text) => keep(cardDir, id, text),
     putShelf: (id, text) => keep(shelfDir, id, text),
     shelf: (id) => take(path.join(shelfDir, `${id}.json`), limits.shelf),
-    async put(to, name, text) {
+    async put(to, name, text, still) {
       await ready(boxDir);
       if (!(await retry(() => fs.lstat(path.join(cardDir, `${to}.json`))).catch(missing))) return false;
       await realDir(path.join(boxDir, to), true);
       const file = path.join(boxDir, to, name);
-      if (!(await retry(() => fs.lstat(file)).catch(missing))) await swap(file, text);
-      return true;
+      return (await retry(() => fs.lstat(file)).catch(missing)) ? true : swap(file, text, still);
     },
     async names(id) {
       await here();

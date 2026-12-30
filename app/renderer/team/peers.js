@@ -25,7 +25,7 @@
       L.act('success'); await load(true);
     }, { cls: 'btn btn-primary' });
     const setup = L.button('설정 열기', () => root.cemong.app.open('settings'), { cls: 'btn btn-primary' });
-    return el('div', { className: 'pr-intro' }, status.left ? trouble({ left: status.left }) : null,
+    return el('div', { className: 'pr-intro' }, trouble({ left: status.left, stranded: status.stranded }),
       L.empty(status.off ? 'greet' : 'sleep', status.off ? '동료의 CE몽이랑 이야기해 볼까?' : '아직 우편함이 없어', status.off ? '동료가 회의 중이거나 퇴근했어도, 그 CE몽에게 물어보면 허락해 둔 자료에서 찾아 줘.' : status.why || ''),
       status.off ? el('ul', { className: 'pr-points' },
         point('send', '자리에 없어도 물어볼 수 있어', '동료 PC만 켜져 있으면 그 PC의 CE몽이 바로 찾아서 답해.'),
@@ -53,8 +53,8 @@
       if (who()?.changed) { L.toast('확인 번호가 바뀐 동료야. 본인에게 먼저 확인해 줘.', 'warn'); return; }
       if (!S.draft.trim()) { L.toast('무엇을 물어볼지 적어 줘.', 'warn'); input.focus(); return; }
       const asked = S.draft;
-      const r = await api().ask({ to: S.to === 'all' ? 'all' : [S.to], text: asked, direct: S.direct && S.to !== 'all' });
-      if (!r.ok) { L.toast(L.failed(r), 'error'); if ((r.changed || r.missing) && S.draft === asked) await load(); return; } // 목록이 옛것이었다
+      const r = await api().ask({ place: S.data.status.place, to: S.to === 'all' ? 'all' : [S.to], text: asked, direct: S.direct && S.to !== 'all' });
+      if (!r.ok) { L.toast(L.failed(r), 'error'); if ((r.changed || r.missing || r.moved) && S.draft === asked) await load(); return; } // 목록이 옛것이었다
       const hidden = (r.hits || []).reduce((n, h) => n + h.count, 0);
       S.open.add(r.item.id);
       const typing = S.draft !== asked; // 보내는 사이에 다음 질문을 적기 시작했다. 적던 글은 그대로 둔다
@@ -160,11 +160,14 @@
         label('이대로 보내기');
         return;
       }
+      lock(true); // 보내는 동안 고친 글은 나가지도 남지도 않는다
       const done = await api().answer(v);
+      lock(false);
       if (!done.ok) { L.toast(L.failed(done), 'error'); return; }
       s.close(); L.act('success'); L.toast(done.waiting || '답을 보냈어!', done.waiting ? 'warn' : undefined);
       await load();
     }, { cls: 'btn btn-primary' });
+    const lock = (on) => { text.readOnly = on; for (const p of picks) p.check.disabled = on; };
     const undo = () => { if (!ready) return; ready = ''; label('보낼 글 보기'); peek.classList.add('hidden'); };
     text.addEventListener('input', undo);
     for (const p of picks) p.check.addEventListener('change', undo);
@@ -177,6 +180,10 @@
   const LEFT = '전에 쓰던 우편함에서 내 자료를 아직 거두지 못했어. 그 우편함에 이어지면 저절로 거둘게. 그때까지는 앱을 지우지 말아 줘.';
   function trouble(status) {
     if (status.left) return [el('div', { className: 'pr-alert', role: 'alert' }, el('b', { text: '두고 온 자료가 있어' }), el('p', { text: LEFT })), trouble({ ...status, left: 0 })];
+    if (status.stranded) {
+      return [el('div', { className: 'pr-alert' }, el('b', { text: '전에 쓰던 서버에 내 자료가 남아 있어' }), el('p', { text: '저장 서버가 바뀌어서 이제 내가 거둘 수 없어. 지우고 싶으면 전에 쓰던 서버를 맡은 사람에게 말해 줘.' }),
+        L.button('알겠어', async () => { await api().letGo(); await load(); })), trouble({ ...status, stranded: 0 })];
+    }
     if (status.conflict) {
       return el('div', { className: 'pr-alert', role: 'alert' }, el('b', { text: '다른 PC에서도 이 번호로 동료 기능을 쓰고 있어' }), el('p', { text: '한 번호는 한 PC에서만 답할 수 있어. 이 PC에서 쓰려면 눌러 줘. 다른 PC는 저절로 멈춰.' }),
         L.button('이 PC에서 쓰기', async () => { told(await api().takeOver(), '이제 이 PC가 답할게!'); await load(true); }));

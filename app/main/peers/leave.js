@@ -5,8 +5,8 @@ const KEY = 'peers:leave';
 const GIVE_UP = 90 * 86400000; // 이만큼 지난 명함은 동료의 앱이 쓰지 않는다(people.js)
 const [SOON, SLOWEST] = [30000, 10 * 60000];
 
-// open(spot): 그 우편함. 지금 닿을 수 없는 곳(다른 서버로 바꾼 뒤)이면 null
-function createLeaving({ store, open, now = () => new Date(), onChange = () => {} }) {
+// open(spot): 그 우편함   near(spot): 닿을 길이 있는지. 다른 서버로 바꾼 뒤의 옛 서버는 길이 없다
+function createLeaving({ store, open, near = () => true, now = () => new Date(), onChange = () => {} }) {
   let list = store.kv.get(KEY, []);
   let timer = null;
   let fails = 0;
@@ -23,11 +23,16 @@ function createLeaving({ store, open, now = () => new Date(), onChange = () => {
     if (kept.some((x, i) => x.dir !== list[i].dir)) store.kv.set(KEY, list.filter((x, i) => x.dir === kept[i].dir));
     onChange();
   }
-  const forget = (spot) => { const left = list.filter((x) => !same(x, spot)); if (left.length !== list.length) { list = left; save(); } };
-  async function take(spot, run) {
-    try { await run(); forget(spot); return true; } catch { const x = list.find((y) => same(y, spot)); if (x && !x.failed) { x.failed = true; save(); } return false; } finally { running.delete(spot.key); }
+  const forget = (gone) => { const left = list.filter((x) => !gone(x)); if (left.length !== list.length) { list = left; save(); } };
+  // one: 적어 둔 그 한 건. 빠르게 끄고 켜서 같은 자리를 또 거두기 시작했으면, 먼저 하던 일이 끝나도 나중 것의 자국은 건드리지 않는다
+  async function take(one, run) {
+    try { await run(); forget((x) => x === one); return true; } catch { if (list.includes(one) && !one.failed) { one.failed = true; save(); } return false; }
   }
-  function begin(spot, run) { const p = take(spot, run); running.set(spot.key, p); void p.then((ok) => { if (!ok) plan(); }); return p; }
+  function begin(one, run) {
+    const p = take(one, run).then((ok) => { if (running.get(one.key) === p) running.delete(one.key); if (!ok) plan(); return ok; });
+    running.set(one.key, p);
+    return p;
+  }
   function plan(ms = Math.min(SLOWEST, SOON * 2 ** fails)) { if (!on || timer || !list.length) return; timer = setTimeout(() => { timer = null; void retry(); }, ms); timer.unref?.(); }
 
   async function retry() {
@@ -35,7 +40,7 @@ function createLeaving({ store, open, now = () => new Date(), onChange = () => {
     if (fresh.length !== list.length) { list = fresh; save(); }
     const all = [];
     for (const spot of list) {
-      const post = running.has(spot.key) ? null : open(spot);
+      const post = running.has(spot.key) || !near(spot) ? null : open(spot);
       if (post) all.push(begin(spot, async () => { await post.putShelf(spot.id, ''); await post.putCard(spot.id, ''); }));
     }
     fails = (await Promise.all(all)).includes(false) || !all.length ? fails + 1 : 0;
@@ -44,11 +49,14 @@ function createLeaving({ store, open, now = () => new Date(), onChange = () => {
   return {
     retry,
     // spot: { key, id, kind, dir }  run: 지금 거두는 일
-    leave(spot, run) { list = [...list.filter((x) => !same(x, spot)), { ...spot, at: now().toISOString(), failed: false }]; save(); fails = 0; return begin(spot, run); },
+    leave(spot, run) { const one = { ...spot, at: now().toISOString(), failed: false }; list = [...list.filter((x) => !same(x, spot)), one]; save(); fails = 0; return begin(one, run); },
     // 그 자리로 되돌아왔다. 거두는 중이었으면 끝난 뒤에 새로 두도록 기다릴 것을 준다
-    back(spot) { const busy = running.get(spot.key) || null; forget(spot); return busy; },
+    back(spot) { const busy = running.get(spot.key) || null; forget((x) => same(x, spot)); return busy; },
     keep: save, // 저장소를 비운 다음에 다시 적어 둔다
-    left: () => list.filter((x) => x.failed).length,
+    left: () => list.filter((x) => x.failed && near(x)).length,
+    // 닿을 길이 없는 옛 서버에 남은 것. 되돌아오면 거두지만, 주인이 할 수 있는 일이 없으니 한 번 알리고 주인이 닫으면 잊는다
+    stranded: () => list.filter((x) => x.failed && !near(x)).length,
+    letGo() { forget((x) => !near(x)); },
     start() { on = true; plan(SOON / 3); },
     close() { on = false; closed = true; clearTimeout(timer); timer = null; }
   };

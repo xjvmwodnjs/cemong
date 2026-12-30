@@ -10,6 +10,7 @@ const { createPeers } = require('./service');
 const { createLeaving } = require('./leave');
 const { createBox } = require('../features/box');
 const { josa } = require('../josa');
+const { only } = require('../integrations/ledgerCall');
 
 const EVERY = 10000; // 온 쪽지를 보는 사이. 저마다 조금씩 어긋나게 돈다
 const SLOWEST = 5 * 60000; // 끊겨 있을 때 가장 뜸한 사이
@@ -18,7 +19,7 @@ const short = (v, n = 30) => { const s = [...String(v).replace(/\s+/g, ' ')]; re
 
 // secrets: 이 PC의 개인 열쇠를 두는 곳   power: { block(), release(id), onBattery() } 자리를 비운 동안 PC가 잠들지 않게 할 때 쓴다
 function createPeersApp({ store, getConfig, policy = () => ({}), integrations, secrets, bus, notify = () => {}, power = null, watching = () => false, now = () => new Date(), every = EVERY }) {
-  const NONE = { key: '', peers: null };
+  const NONE = { key: '', scope: '', peers: null };
   let current = NONE;
   let keys = null;
   let timer = null;
@@ -37,17 +38,14 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     if (c.capabilities.team !== true) return { why: '팀 기능이 꺼져 있어. 설정에서 켜 줘.' };
     if (c.ledger.store === 'api') {
       const info = integrations.ledger.info();
-      return info ? { key: `api\n${info.key}`, kind: 'api', open: () => openPost({ kind: 'api', call: (name, args) => integrations.ledger.call(name, args), where: info.label }) } : { why: '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.' };
+      return info ? { key: `api\n${info.key}`, kind: 'api', open: () => openPost({ kind: 'api', call: only(integrations.ledger, info.key), where: info.label }) } : { why: '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.' };
     }
     return c.team.dir ? { key: `folder\n${path.resolve(c.team.dir).toLowerCase()}`, kind: 'folder', dir: c.team.dir, open: () => openPost({ kind: 'folder', dir: c.team.dir }) } : { why: '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.' };
   }
   // 전에 쓰던 우편함. 서버는 지금 이어진 것이 바로 그 서버일 때만 닿는다
-  function formerPost({ kind, key, dir }) {
-    if (kind === 'folder') return openPost({ kind, dir });
-    const info = integrations.ledger.info();
-    return info && key === `api\n${info.key}` ? openPost({ kind, call: (name, args) => integrations.ledger.call(name, args), where: info.label }) : null;
-  }
-  const leaving = createLeaving({ store, open: formerPost, now, onChange: () => changed() });
+  const near = ({ kind, key }) => kind === 'folder' || key === `api\n${integrations.ledger.info()?.key}`;
+  const formerPost = ({ kind, key, dir }) => (kind === 'folder' ? openPost({ kind, dir }) : openPost({ kind, call: only(integrations.ledger, key.slice(4)), where: '전에 쓰던 서버' }));
+  const leaving = createLeaving({ store, open: formerPost, near, now, onChange: () => changed() });
   const spotOf = (p) => ({ key: p.key, kind: p.kind, ...(p.dir ? { dir: p.dir } : {}), id: getConfig().user.id });
   function getKeys() {
     const id = getConfig().user.id;
@@ -97,7 +95,7 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const kv = { get: (k, d) => store.kv.get(`peers:${scope}:${k}`, d), set: (k, v) => store.kv.set(`peers:${scope}:${k}`, v) };
     const share = createShare({ store, getConfig, policy, box: createBox({ store, feature: `peers-${scope}`, now }), onChange: () => { current.peers?.restock(); changed(); hurry(1500); } });
     const spot = spotOf(want);
-    current = { key: want.key, spot, peers: createPeers({ getPost: () => post, after: leaving.back(spot), getKeys, kv, share, getConfig, now, onChange: changed, onAnswer, onAsk, onGave }) };
+    current = { key: want.key, scope, spot, peers: createPeers({ getPost: () => post, after: leaving.back(spot), getKeys, kv, share, getConfig, now, onChange: changed, onAnswer, onAsk, onGave }) };
     fails = 0;
     return current;
   }
@@ -127,11 +125,12 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const want = place();
     const c = getConfig();
     const base = { reply: c.peers.reply, awake: c.peers.awake, autostart: c.app.autostart, store: c.ledger.store };
-    const left = leaving.left(); // 전에 쓰던 우편함에서 아직 못 거둔 것
-    return peers ? { ...base, left, ...peers.status() } : { ...base, left, on: false, off: want.off === true, why: want.why, waiting: 0, fresh: 0 };
+    const [left, stranded] = [leaving.left(), leaving.stranded()]; // 전에 쓰던 우편함에서 아직 못 거둔 것, 서버를 바꿔 이제 닿을 길이 없는 것
+    return peers ? { ...base, left, stranded, place: current.scope, ...peers.status() } : { ...base, left, stranded, on: false, off: want.off === true, why: want.why, waiting: 0, fresh: 0 };
   }
   return {
     get, status, why: () => place().why || '',
+    place: () => parts().scope, // 지금 우편함의 이름표. 화면이 보고 있던 것과 같은지 볼 때 쓴다
     start(delay = 9000) { started = true; hurry(delay); leaving.start(); },
     settingsChanged() { if (!closed) { parts().peers?.restock(); keepAwake(); hurry(300); changed(); } },
     // 자료가 들어오거나(feed) 지워지면(없음) 맡겨 둔 묶음을 다시 만든다.

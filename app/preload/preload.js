@@ -61,7 +61,7 @@ contextBridge.exposeInMainWorld('cemong', {
     status: () => call('peers:status'), all: (p) => call('peers:all', p), prepare: (p) => call('peers:prepare', p), ask: (p) => call('peers:ask', p), seen: (id) => call('peers:seen', { id }), forget: (id) => call('peers:forget', id),
     suggest: (id) => call('peers:suggest', id), answer: (p) => call('peers:answer', p), decline: (id) => call('peers:decline', id),
     putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
-    accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
+    accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
   },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),

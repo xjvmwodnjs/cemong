@@ -64,10 +64,11 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
   const newest = (word) => store.feeds.list({ query: word, limit: MAX.scan, brief: true });
   /* 이 낱말이 든 자료(새것부터). 주인에게 보여 주는 목록과 나가는 것이 모두 여기서 나온다.
        hidden  주인이 뺀 것
-       since   낱말마다, 많아서 다 보여 주지 못했을 때 보여 준 가장 오래된 때. 새것을 지워도 못 본 옛것이 딸려 나오지 않게 한다 */
+       since   낱말마다, 많아서 다 보여 주지 못했을 때 그 앞은 자르는 때. 새것을 지워도 못 본 옛것이 딸려 나오지 않게 한다 */
+  const cutOf = (words) => words.map((w) => { const seen = newest(w); return seen.length < MAX.scan ? '' : seen.at(-1).createdAt; });
   function matching({ words, hidden = [], since = [] }) {
     const found = new Map();
-    words.forEach((w, i) => { for (const f of newest(w)) if (!hidden.includes(f.id) && f.createdAt >= (since[i] || '')) found.set(f.id, f); });
+    words.forEach((w, i) => { for (const f of newest(w)) if (!hidden.includes(f.id) && f.createdAt > (since[i] || '')) found.set(f.id, f); });
     return [...found.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   }
   // 밖으로 나갈 모습. 사적인 내용이면 아예 뺀다. 가린 뒤에 자른다. 먼저 자르면 번호나 이름이 잘린 자리에 반쪽이 남는다.
@@ -98,10 +99,12 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
     // 켜기 전에 주인이 보는 목록. 무엇이 나갈 수 있게 되는지 그대로 보여 준다.
     preview({ words, hidden = [] }) {
       const list = wordsOf(words);
-      const all = matching({ words: list });
-      return { ok: true, words: list, total: all.filter((f) => !hidden.includes(f.id)).length, more: list.some((w) => newest(w).length >= MAX.scan), items: all.map((f) => ({ id: f.id, title: f.title, day: dayOf(f), off: hidden.includes(f.id) })) };
+      const since = cutOf(list);
+      const all = matching({ words: list, since });
+      return { ok: true, words: list, since, total: all.filter((f) => !hidden.includes(f.id)).length, more: since.some(Boolean), items: all.map((f) => ({ id: f.id, title: f.title, day: dayOf(f), off: hidden.includes(f.id) })) };
     },
-    putTopic({ id = '', words, all = false, to = [], away = false, on = true, hidden = [] }) {
+    // since: 미리보기가 준 것을 그대로 받는다. 본 뒤 저장하기 전에 자료가 바뀌어도 본 것만 나간다.
+    putTopic({ id = '', words, all = false, to = [], away = false, on = true, hidden = [], since }) {
       const list = wordsOf(words);
       if (!list.length) return { ok: false, error: '과제나 제품 이름처럼 자료에 나오는 낱말을 적어 줘.' };
       const vague = list.find((w) => [...w].length < 2 || PLAIN.has(w.toLowerCase()));
@@ -110,8 +113,8 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
       const old = topics.get(id);
       if (!old && topics.list().length >= MAX.topics) return { ok: false, error: `주제는 ${MAX.topics}개까지야.` };
       if (hidden.length > MAX.hidden) return { ok: false, error: '뺀 자료가 너무 많아. 더 좁은 낱말로 주제를 열어 줘.' }; // 넘친 것을 버리면 뺀 자료가 도로 나간다
-      const since = old && old.words.join() === list.join() ? old.since || [] : list.map((w) => { const seen = newest(w); return seen.length < MAX.scan ? '' : seen.at(-1).createdAt; });
-      return saved(topics.put({ id: old ? id : randomUUID(), words: list, all: all === true, to: all ? [] : to.slice(0, 300).map(String), away: away === true, on: on !== false, hidden: hidden.map(String), since }));
+      const cut = Array.isArray(since) && since.length === list.length ? since.map(String) : old && old.words.join() === list.join() ? old.since || [] : cutOf(list);
+      return saved(topics.put({ id: old ? id : randomUUID(), words: list, all: all === true, to: all ? [] : to.slice(0, 300).map(String), away: away === true, on: on !== false, hidden: hidden.map(String), since: cut }));
     },
     dropTopic(id) { const ok = topics.remove(String(id)); onChange(); return { ok }; },
 

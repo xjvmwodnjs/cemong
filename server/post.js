@@ -74,7 +74,7 @@ function createPost({ dir, inLine, now = () => new Date() }) {
         if (!(await fs.stat(one(cards, id)).catch(missing))) throw fault(409, '우편함을 거둔 사람');
         const there = await list(boxOf(id));
         if (there.includes(file)) return { ok: true }; // 답을 못 받아 다시 보낸 것
-        if (there.length >= MOST) throw fault(429, '받는 사람의 칸이 가득 참');
+        if (there.length >= MOST) throw fault(423, '받는 사람의 칸이 가득 참');
         await fs.mkdir(boxOf(id), { recursive: true });
         await swap(path.join(boxOf(id), file), Buffer.from(text, 'utf8'));
         return { ok: true };

@@ -8,11 +8,13 @@
   const done = async (r, text) => { L.toast(r.ok ? text : L.failed(r), r.ok ? undefined : 'error'); if (r.ok) await P.reload(); return r.ok; };
   const day = (v) => el('span', { className: 'pr-day', text: v ? L.monthDay(v) : '' });
 
+  let place = ''; // 이 화면이 보여 주는 우편함. 열어 둔 창은 연 때의 것을 쥐고 있어, 그 사이에 바뀌면 저장되지 않는다
   function noteForm(note) {
+    const here = place;
     const title = el('input', { className: 'input', maxlength: '60', placeholder: '예: 이번 주 휴가', value: note?.title || '', 'data-first': '' });
     const text = el('textarea', { className: 'input', rows: '4', maxlength: '600', placeholder: '예: 금요일까지 자리에 없어. 알파 과제는 품질 담당에게 물어봐 줘.' });
     text.value = note?.text || '';
-    const save = L.button('알려 두기', async () => { if (await done(await P.api().putNote({ id: note?.id, title: title.value, text: text.value }), '알려 뒀어!')) s.close(); }, { cls: 'btn btn-primary' });
+    const save = L.button('알려 두기', async () => { if (await done(await P.api().putNote({ place: here, id: note?.id, title: title.value, text: text.value }), '알려 뒀어!')) s.close(); }, { cls: 'btn btn-primary' });
     const s = L.sheet({ title: note ? '알려 둔 것 고치기' : '미리 알려 둘 것 적기', foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
       body: el('div', { className: 'pr-form' }, L.field('제목', title), L.field('내용', text, '동료 기능을 켠 사람은 모두 볼 수 있어. 내 PC가 꺼져 있어도 보여.')) });
   }
@@ -21,16 +23,19 @@
   const ASK = '낱말을 적으면 어떤 자료가 나갈 수 있는지 보여 줄게.';
   const split = (v) => v.split(/[,\n]/).map((w) => w.trim()).filter(Boolean).slice(0, 5).join(',');
   function topicForm(topic, people) {
+    const here = place;
     const words = el('input', { className: 'input', maxlength: '200', placeholder: '예: 알파 (쉼표로 여러 개)', value: topic?.words.join(', ') || '', 'data-first': '' });
     const hidden = new Set(topic?.hidden || []);
     const list = el('div', { className: 'pr-found' });
     const count = el('p', { className: 'pr-help', 'aria-live': 'polite', text: ASK });
     let shown = null; // 자료 목록을 보여 준 낱말. 이것과 다르면 저장하지 않는다
+    let since; // 그때 어디까지 보여 줬는지. 저장할 때 그대로 돌려준다
     async function look() {
       const asked = split(words.value);
-      const r = await P.api().preview({ words: words.value, hidden: [...hidden] });
+      const r = await P.api().preview({ place: here, words: words.value, hidden: [...hidden] });
+      if (r.moved) L.toast(L.failed(r), 'error');
       if (!r.ok || asked !== split(words.value)) return;
-      shown = asked;
+      shown = asked; since = r.since;
       const all = r.total + r.items.filter((i) => i.off).length;
       const paint = () => {
         const n = all - r.items.filter((i) => hidden.has(i.id)).length;
@@ -63,7 +68,7 @@
       if (all === null) { L.toast('누구에게 알려 줄지 골라 줘.', 'warn'); return; }
       clearTimeout(timer);
       if (shown !== split(words.value)) { await look(); if (split(words.value)) { L.toast('이 낱말로 나갈 수 있는 자료를 먼저 확인해 줘.', 'warn'); return; } }
-      if (await done(await P.api().putTopic({ id: topic?.id, words: words.value, all, to: [...chosen], away: away.checked, on: topic?.on !== false, hidden: [...hidden] }), asking ? '열었어! 답하기 전에 너에게 먼저 물어볼게.' : '이제 이 주제는 내가 대신 답할게!')) s.close();
+      if (await done(await P.api().putTopic({ place: here, since, id: topic?.id, words: words.value, all, to: [...chosen], away: away.checked, on: topic?.on !== false, hidden: [...hidden] }), asking ? '열었어! 답하기 전에 너에게 먼저 물어볼게.' : '이제 이 주제는 내가 대신 답할게!')) s.close();
     }, { cls: 'btn btn-primary' });
     const s = L.sheet({ title: topic ? '알려 줘도 되는 주제 고치기' : '알려 줘도 되는 주제 열기', wide: true, foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
       body: el('div', { className: 'pr-form' }, el('div', null, L.field('과제나 제품 이름', words), count, list),
@@ -84,7 +89,7 @@
     const names = t.all ? '모두에게' : t.to.map((id) => people.find((p) => p.id === id)?.alias || '지금은 안 보이는 사람').join(', ');
     return el('div', { className: `pr-row${off ? ' is-off' : ''}` }, el('div', null, el('b', { text: t.words.join(', ') }), el('p', { text: `${names}${t.away ? (asking ? ' · 먼저 묻기로 해 둬서 꺼져 있을 땐 안 답해' : ' · 꺼져 있어도 답해') : ''}${off ? ' · 잠시 멈춤' : ''}` })),
       more(`${t.words[0]} 바꾸기`, [{ label: '고치기', run: () => topicForm(t, people) },
-        { label: off ? '다시 열기' : '잠시 멈추기', run: async () => done(await P.api().putTopic({ ...t, words: t.words.join(','), on: off }), off ? '다시 열었어!' : '멈췄어. 이제 이 주제로는 답하지 않아.') },
+        { label: off ? '다시 열기' : '잠시 멈추기', run: async () => done(await P.api().putTopic({ ...t, place, words: t.words.join(','), on: off }), off ? '다시 열었어!' : '멈췄어. 이제 이 주제로는 답하지 않아.') },
         { label: '지우기', name: 'trash', danger: true, run: async () => done(await P.api().dropTopic(t.id), '지웠어. 이제 이 주제로는 답하지 않아.') }]));
   }
   function gaveRow(g) {
@@ -95,6 +100,7 @@
 
   function aside({ status, people, notes, topics, got }) {
     asking = status.reply === 'ask';
+    place = status.place;
     const gave = got.filter((g) => g.state !== 'waiting').slice(0, 30);
     const card = (title, add, rows) => el('section', { className: 'card' }, el('div', { className: 'pr-head' }, el('h2', { text: title }), add), rows);
     const trial = async () => { const r = await P.api().trial(); L.toast(r.ok ? `잘 돼! 나에게 보낸 쪽지가 ${(r.ms / 1000).toFixed(1)}초 만에 돌아왔어.` : L.failed(r), r.ok ? undefined : 'error'); };

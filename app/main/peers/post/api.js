@@ -21,7 +21,7 @@ function createApiPost({ call, where = '사내 저장소' }) {
       throw new Error('명함 목록이 끝나지 않아.');
     },
     async putCard(id, text) { await mail('card', { id, text }); },
-    async put(to, name, text) { try { await mail('put', { id: to, name, text }); return true; } catch (e) { if (e.status === 409) return false; if (e.status === 429) return 'full'; throw e; } },
+    async put(to, name, text) { try { await mail('put', { id: to, name, text }); return true; } catch (e) { if (e.status === 409) return false; if (e.status === 423) return 'full'; throw e; } },
     async names(id) { return listOf(await mail('names', { id })).map(String); },
     async read(id, name) { return textOf(await mail('read', { id, name })); },
     async drop(id, name) { await mail('drop', { id, name }); },

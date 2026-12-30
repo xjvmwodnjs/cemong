@@ -5,6 +5,13 @@ const { ConnectionError, friendly } = require('./httpApi');
 const { NO_TOOL } = require('../peers/post/api');
 const { NO_BOARD } = require('../team/shelf-api');
 
+/* 처음 이어 둔 그 연결만 부르는 길. 쓰는 사이에 설정에서 다른 서버로 바꿨으면 던진다.
+   바꾸기 전에 시작한 일이 새 서버에 옛 팀의 글을 넣거나, 새 서버에서 지우고 옛 서버의 것을 거뒀다고 여기지 않게 한다. */
+const only = (ledger, key) => async (name, args) => {
+  if (ledger.info()?.key !== key) throw new ConnectionError('사내 저장소 연결이 바뀌었어.');
+  return ledger.call(name, args);
+};
+
 const LATER = { mail: NO_TOOL, board: NO_BOARD }; // 예전 판의 연결에는 우편함과 게시판이 없다
 
 function createLedgerCaller({ states, enabled, ready, build }) {
@@ -28,4 +35,4 @@ function createLedgerCaller({ states, enabled, ready, build }) {
     }
   };
 }
-module.exports = { createLedgerCaller };
+module.exports = { createLedgerCaller, only };
