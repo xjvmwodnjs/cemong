@@ -121,7 +121,7 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
   return {
     get, status, why: () => place().why || '',
     start(delay = 9000) { started = true; hurry(delay); },
-    settingsChanged() { if (!closed) { parts(); keepAwake(); hurry(300); changed(); } },
+    settingsChanged() { if (!closed) { parts().peers?.restock(); keepAwake(); hurry(300); changed(); } },
     // 자료가 들어오거나(feed) 지워지면(없음) 맡겨 둔 묶음을 다시 만든다.
     fed(feed) { try { const p = current.peers; if (p && (!feed || p.share.touches(feed))) p.restock(); } catch (error) { console.error('[peers]', error.message); } },
     // 절전에서 깨어나면 그물이 이어질 틈을 조금 두고 바로 본다.

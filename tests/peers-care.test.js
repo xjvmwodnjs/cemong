@@ -225,3 +225,29 @@ test('암호화해 둘 수 없는 PC에서는 열쇠를 맨글로 두지 않고 
   assert.match(a.app.status().error, /암호화 저장/);
   assert.equal(office.cards().length, 0);
 });
+
+test('동료가 PC를 바꿔 못 읽고 버린 질문은 번호를 확인하면 다시 보낸다', async (t) => {
+  const { office, a, b } = await two(t);
+  b.quit();
+  const r = await a.peers.ask({ to: 'ub00000002', text: '감마 일정은 언제야' });
+  const next = office.pc('ub00000002', { alias: '공정 담당' });
+  await next.tick();
+  assert.equal(next.peers.got().length, 0, '옛 열쇠로 잠근 것은 열리지 않는다');
+  await a.tick({ people: 0 });
+  assert.equal(a.peers.accept('ub00000002', a.peers.people.one('ub00000002').newNumber).ok, true);
+  await a.tick(); await next.tick({ people: 0 });
+  assert.equal(next.peers.got()[0].id, r.item.id);
+});
+
+test('모두에게 물은 것이 쌓여도 동료 목록은 한 번만 만든다', async (t) => {
+  const { office, a, b } = await two(t);
+  for (let i = 0; i < 6; i += 1) await office.pc(`uc0000000${i}`, { alias: `동료 ${i}` }).tick();
+  await a.tick({ people: 0 });
+  for (let i = 0; i < 5; i += 1) await a.peers.ask({ to: 'all', text: `감마${i} 일정` });
+  const { list } = a.peers.people;
+  let n = 0;
+  a.peers.people.list = () => { n += 1; return list(); };
+  await a.tick();
+  assert.ok(n <= 1, `${n}번`);
+  assert.ok(b.peers);
+});

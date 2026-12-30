@@ -202,3 +202,34 @@ test('매번 나에게 묻기로 해 두면 허락한 자료도 내가 누른 �
   await b.tick();
   assert.deepEqual([b.peers.got()[0].id, b.peers.got()[0].state], [direct.item.id, 'waiting'], '본인에게 물은 것은 대신 답하지 않는다');
 });
+
+test('매번 나에게 묻기로 하면 꺼져 있을 때를 위해 맡겨 둔 것도 거둔다', async (t) => {
+  const { office, a, b } = await two(t);
+  b.feed('알파 보고', '알파 수율 92%');
+  alpha(b, { away: true });
+  await b.tick();
+  assert.equal(office.shelves().length, 1);
+  b.config.peers.reply = 'ask';
+  b.app.settingsChanged();
+  await b.tick(); await a.tick({ people: 0 });
+  assert.equal(office.shelves().length, 0, '묻지 않고 나가는 길이 남지 않는다');
+  const r = await a.peers.ask({ to: 'ub00000002', text: '알파 수율' });
+  assert.equal(only(r.item).items, undefined);
+  b.config.peers.reply = 'auto';
+  b.app.settingsChanged();
+  await b.tick();
+  assert.equal(office.shelves().length, 1);
+});
+
+test('가릴 말이 잘리는 자리에 걸려도 반쪽이 나가지 않는다', async (t) => {
+  const { b } = await two(t, { policy: { redactPatterns: [{ type: '내부번호', pattern: 'SECRET-[A-Z]{40}' }] } });
+  for (let n = 0; n < 60; n += 1) { // 자르는 자리가 번호의 앞, 가운데, 뒤에 고루 오게 한다
+    b.feed(`알파 ${n}`, `알파 수율 ${'가'.repeat(1440 + n)} SECRET-${'Q'.repeat(40)} ${'나'.repeat(3000)}`);
+  }
+  alpha(b);
+  for (let n = 0; n < 60; n += 1) {
+    const [x] = b.peers.share.give('알파 수율', [b.store.feeds.list({ query: `알파 ${n}`, limit: 100 }).find((f) => f.title === `알파 ${n}`).id]);
+    assert.ok(x.item.text.length > 1000);
+    assert.doesNotMatch(x.item.text, /SECRET|QQ/, `자리 ${n}`);
+  }
+});

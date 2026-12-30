@@ -81,7 +81,7 @@ function createPeers({ getPost, getKeys, kv, share, getConfig, now = () => new D
     if (!stale) return;
     const old = kv.get('shelf', {});
     const all = people.keysOf();
-    const groups = share.away() ? share.shelf().map((g) => ({ cards: g.all ? all : all.filter((p) => g.to.includes(p.id)), docs: g.docs })).filter((g) => g.cards.length) : [];
+    const groups = share.away() && getConfig().peers.reply === 'auto' ? share.shelf().map((g) => ({ cards: g.all ? all : all.filter((p) => g.to.includes(p.id)), docs: g.docs })).filter((g) => g.cards.length) : [];
     const plain = groups.length ? sha(groups.map((g) => [g.cards.map((c) => [c.id, c.seal]), g.docs])) : '';
     if ((old.plain || '') !== plain) {
       const turn = Math.floor(+now() / 1000);
@@ -182,9 +182,16 @@ function createPeers({ getPost, getKeys, kv, share, getConfig, now = () => new D
   }
 
   // 답을 기다리는 동안, 꺼져 있을 때 읽으라고 맡겨 둔 묶음에서 찾아 본다. 한 번 찾아 본 묶음(tried)은 바뀔 때까지 다시 열지 않는다.
-  async function fromShelf(post, keys, rec) {
-    if (rec.direct || !terms(rec.q).length) return;
-    const list = rec.to.filter((t) => t.state === 'sent' && !t.items?.length).map((t) => ({ p: people.one(t.peer), tried: t.tried })).filter(({ p, tried }) => p?.shelf && p.shelf !== tried);
+  const open = (t) => t.state === 'sent' && !t.items?.length;
+  async function fromShelves(post, keys) {
+    const list = sent().filter((r) => !r.direct && !(r.wide && +now() - Date.parse(r.at) > DAY) && r.to.some(open));
+    if (!list.length) return;
+    const known = new Map(people.list().map((p) => [p.id, p])); // 질문과 사람 수만큼 되풀이하지 않게 한 번만 만든다
+    for (const rec of list) await fromShelf(post, keys, rec, known);
+  }
+  async function fromShelf(post, keys, rec, known) {
+    if (!terms(rec.q).length) return;
+    const list = rec.to.filter(open).map((t) => ({ p: known.get(t.peer), tried: t.tried })).filter(({ p, tried }) => p?.shelf && p.shelf !== tried);
     if (!list.length) return;
     const looked = new Map();
     await pool(list, 6, async ({ p }) => {
@@ -225,7 +232,7 @@ function createPeers({ getPost, getKeys, kv, share, getConfig, now = () => new D
       await deliver(post, k.keys);
       const n = await receive(post, k.keys);
       if (n) await deliver(post, k.keys);
-      for (const rec of sent()) await fromShelf(post, k.keys, rec);
+      await fromShelves(post, k.keys);
       await prune(post);
       if (error) { error = ''; onChange(); }
       at = now().toISOString();
@@ -312,7 +319,12 @@ function createPeers({ getPost, getKeys, kv, share, getConfig, now = () => new D
       return { ok: true, ...(r.ok ? {} : { waiting: r.error }) };
     },
     restock() { stale = true; },
-    accept(id, number) { const ok = people.accept(String(id), String(number)); if (ok) { stale = true; onChange(); } return { ok, ...(ok ? {} : { error: '확인 번호가 또 바뀌었어. 목록을 새로 보고 다시 해 줘.' }) }; },
+    // 옛 열쇠로 잠가 보낸 질문은 그 사람의 새 PC가 못 읽고 버렸을 것이므로, 답이 없던 것은 새 열쇠로 다시 보낸다.
+    accept(id, number) {
+      const ok = people.accept(String(id), String(number));
+      if (ok) { for (const rec of sent()) if (!rec.wide && rec.to.some((t) => t.peer === String(id) && ['sent', 'changed'].includes(t.state))) target(rec, String(id), { state: 'queued' }); stale = true; onChange(); }
+      return { ok, ...(ok ? {} : { error: '확인 번호가 또 바뀌었어. 목록을 새로 보고 다시 해 줘.' }) };
+    },
     async takeOver() { const [post, k] = [getPost(), getKeys()]; if (!post || !k.ok) return { ok: false, error: k.error || '우편함이 없어.' }; try { await publish(post, k.keys, true); conflict = false; return await again({ people: 0 }); } catch (e) { return { ok: false, error: e.message }; } },
     // 동료 기능을 끄거나 자료를 모두 지울 때 우편함에서 내 명함과 묶음을 거둔다.
     async withdraw(post = getPost()) { if (busy) await busy.catch(() => {}); kv.set('mine', null); kv.set('shelf', {}); stale = true; if (post) { await post.putCard(me(), ''); await post.putShelf(me(), ''); } },

@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { redact, privateError } = require('../team/redact');
 const { localDay } = require('../localTime');
 
-const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000 };
+const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
 const PLAIN = new Set(('자료 문서 파일 메일 회의 보고 보고서 내용 정리 요약 최근 오늘 어제 관련 대한 대해 상황 현황 어때 어떻게 어떤 어디 언제 누가 누구 무엇 무슨 뭐야 있어 있나 있는 있으면 있을까 알려 알려줘 알려줄래 알고 아는 보내 보내줘 좀 혹시 지금 이거 저거 그거 우리 그리고 '
   + '주세요 해줘 줄래 궁금 궁금해 물어봐 물어봐줘 찾아 찾아줘 결과 진행 과제 업무 사람 what when who how the and').split(' '));
 const PARTICLE = /(?:에서는|에서|에게|으로|부터|까지|하고|이랑|이야|인가|은|는|이|가|을|를|의|도|만|에|로|와|과|랑|야)$/;
@@ -67,10 +67,12 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
     for (const w of words) for (const f of store.feeds.list({ query: w, limit: MAX.scan, brief: true })) if (!hidden.includes(f.id)) found.set(f.id, f);
     return [...found.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   }
-  // 밖으로 나갈 모습. 사적인 내용이면 아예 뺀다.
+  // 밖으로 나갈 모습. 사적인 내용이면 아예 뺀다. 가린 뒤에 자른다. 먼저 자르면 번호나 이름이 잘린 자리에 반쪽이 남는다.
   function out(doc, wanted, size) {
-    const [title, text] = [safe(doc.title).text.slice(0, 120), safe(excerpt(doc.text, wanted, size)).text];
-    return !text || privateError(title, text) ? null : { title, text, day: doc.day };
+    const near = doc.text.length > MAX.look ? excerpt(doc.text, wanted, MAX.look).slice(60, -60) : doc.text;
+    const [title, all] = [safe(doc.title).text.slice(0, 120), safe(near).text];
+    const text = excerpt(all, wanted, size);
+    return !text || privateError(title, all) ? null : { title, text, day: doc.day };
   }
   const load = (list) => list.slice(0, MAX.read).map((f) => store.feeds.get(f.id)).filter(Boolean).map((f) => ({ id: f.id, title: f.title, text: f.text, day: dayOf(f) }));
   const serve = (docs, wanted, size) => docs.map((d) => ({ id: d.id, item: out(d, wanted, size) })).filter((x) => x.item);
