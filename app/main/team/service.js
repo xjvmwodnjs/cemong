@@ -74,13 +74,16 @@ function createTeamService({ getConfig, integrations, getClient, store, packs, p
   const at = () => place()?.id || '';
   async function share(seen, seenAt) {
     const again = { ok: false, verified: false };
-    if (!team()) return { ...again, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
-    if (seenAt !== at()) return { ...again, error: '팀 저장소가 바뀌었어. 미리보기를 다시 확인해 줘.' };
+    const shelf = team();
+    const moved = { ...again, error: '팀 저장소가 바뀌었어. 미리보기를 다시 확인해 줘.' };
+    if (!shelf) return { ...again, error: '팀 저장소가 아직 연결 안 됐어. 설정에서 골라줘.' };
+    if (seenAt !== at()) return moved;
     const p = await prepare(seen);
+    if (shelf !== team()) return moved; // 준비하는 사이에 자리나 별명이 바뀌었다
     if (!p.ok) return { ...again, error: p.errors.join(' ') };
     const fields = ['title', 'summary', 'customer', 'project', 'category', 'severity', 'status', 'nextAction', 'due', 'tags'];
     if (fields.some((k) => JSON.stringify(p.issue[k] ?? null) !== JSON.stringify(seen[k] ?? null))) return { ...again, error: '팀 설정이 바뀌어서 내용이 달라졌어. 미리보기를 다시 확인해 줘.' };
-    const r = await team().share(p.issue);
+    const r = await shelf.share(p.issue);
     if (r.ok && r.verified) onShared?.(p.issue);
     return r;
   }

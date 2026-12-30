@@ -24,6 +24,7 @@ class Store:
         self.log = os.path.join(data_dir, 'log')
         self.info_file = os.path.join(data_dir, 'info.json')
         self.seen = {}  # 이름 → (바뀌었는지 보는 값, 크기, tag). 바뀌지 않은 파일은 다시 읽지 않는다
+        self.guard = lambda: None  # 적기 바로 앞에서 부른다. 줄을 오래 서는 사이에 다른 서버가 이 폴더를 맡았으면 던진다
         self.listing = Listing(locks, 'log', self._scan, RESCAN)
 
     # ── 저장 폴더 자체 ──
@@ -145,6 +146,7 @@ class Store:
                 raise Fault(413, '한 달치 파일이 너무 큼')
             before = (read_bytes(file) or b'') if at else b''
             os.makedirs(os.path.dirname(file), exist_ok=True)
+            self.guard()
             self.seen.pop(name, None)
             f = retry(lambda: open(file, 'ab', buffering=0))
             try:
@@ -160,8 +162,10 @@ class Store:
                         pass
                     raise
             finally:
-                f.close()
-                self.listing.changed()
+                try:
+                    f.close()
+                finally:
+                    self.listing.changed()
             if not at:
                 sync_folder(os.path.dirname(file))
             tag = digest(before + data)
@@ -174,6 +178,7 @@ class Store:
             d = self._describe(name)
             if not d or d[2] != tag:
                 raise Fault(409, 'tag가 다름')
+            self.guard()
             self.seen.pop(name, None)
             tag = digest(data)
             try:

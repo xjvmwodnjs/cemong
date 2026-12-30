@@ -176,6 +176,7 @@ class Locks:
         self._reset()
         if hasattr(os, 'register_at_fork'):
             os.register_at_fork(after_in_child=self._reset)  # 워커가 갈라질 때 열린 잠금 파일을 함께 쓰지 않게
+        self.kept = -1e9
         self.id = self._own_id()
 
     def _reset(self):
@@ -192,6 +193,22 @@ class Locks:
                 with open(file, 'w') as f:
                     f.write(text)
         return text
+
+    def keep(self):
+        """이름표를 가끔 새로 만진다. 임시 폴더를 청소하는 프로그램이 오래된 파일로 보고 지우면, 나중에 뜬 워커가 다른 이름표를 달고 형제를 남의 서버로 여긴다"""
+        if time.monotonic() - self.kept < 60:
+            return
+        self.kept = time.monotonic()
+        file = os.path.join(self.folder, 'id')
+        try:
+            os.utime(file)
+        except FileNotFoundError:
+            with self.hold('id-file'):
+                if not read_text(file):
+                    with open(file, 'w') as f:
+                        f.write(self.id)
+        except OSError:
+            pass
 
     @contextmanager
     def hold(self, kind, name=''):
@@ -215,6 +232,7 @@ class Locks:
         pause = 0.001
         while True:
             if slot['file'] is None:
+                os.makedirs(self.folder, mode=0o700, exist_ok=True)  # 폴더째 지워졌을 수 있다
                 slot['file'] = open(path, 'a+b')
             f = slot['file']
             if self._try(f):
@@ -313,13 +331,19 @@ class Lease:
             return None
         return v
 
+    @staticmethod
+    def clash(v):
+        if v.get('host') == platform.node():  # 컴퓨터는 같은데 잠금 폴더가 다르다: 서비스마다 임시 폴더를 따로 주는 설정(systemd의 PrivateTmp 등)
+            return '이 컴퓨터에서 켠 다른 서버가 같은 저장 폴더를 쓰고 있음. 한 대만 켜야 함. 한 번만 켰다면 설정의 lockDir에 폴더를 적어 잠금 폴더를 함께 쓰게 해야 함'
+        return '다른 서버(%s)가 같은 저장 폴더를 쓰고 있음. 한 대만 켜야 함' % v.get('host')
+
     def take(self):
         if time.monotonic() - self.at < self.RENEW:
             return
         with self.locks.hold('lease'):
             v = self.other()
             if v:
-                raise Fault(503, '다른 서버(%s)가 같은 저장 폴더를 쓰고 있음. 한 대만 켜야 함' % v.get('host'))
+                raise Fault(503, self.clash(v))
             old = self._read()
             if not old or old.get('id') != self.locks.id or time.time() - old['at'] >= self.RENEW - 1:
                 self._write()

@@ -176,14 +176,17 @@ class People:
             write_json(self.file.file, dict(v, ids=dict(ids, **{person: who})))
         return True
 
-    def undo(self, person):
+    def undo(self, person, who):
+        """방금 지은 짝을 푼다. 그사이에 서버 담당이 pair로 다른 사람에게 준 번호면 그대로 둔다"""
         with self._changing() as ids:
-            ids.pop(person, None)
+            if ids.get(person) == who:
+                del ids[person]
 
     def release(self, person):
         """저장소 시험(ledger.cmd check)이 쓰고 비운 번호만 푼다. 사람의 번호는 기록이 비어도 그대로 둔다"""
-        if person.startswith('check-') and self.owner_of(person) and not self.store.holds(person):
-            self.undo(person)
+        who = person.startswith('check-') and self.owner_of(person)
+        if who and not self.store.holds(person):
+            self.undo(person, who)
 
     def may_manage(self, who, text):
         try:
@@ -209,7 +212,7 @@ class People:
         if not ID.fullmatch(person):
             raise ValueError('사람 번호가 올바르지 않아요.')
         who = self.mark(login) if login else ''
-        with self._changing() as ids:
+        with self.locks.hold('id', person), self._changing() as ids:
             if who:
                 ids[person] = who
             else:

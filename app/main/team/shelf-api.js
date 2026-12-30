@@ -47,7 +47,7 @@ function createApiShelf({ call, root, name: shelf, author, parse, index, writeFa
       const r = await board('list', { shelf, name: after, text: after ? '' : last ? mark : '' });
       if (r.same === true && last) return null;
       if (!Array.isArray(r.items) || typeof r.mark !== 'string' || n > 100) throw new Error(WRONG);
-      if (!n) first = r.mark;
+      if (!n) first = r.mark; else if (r.mark !== first) first = ''; // 쪽을 넘기는 사이에 바뀌었다. 다음에 처음부터 다시 받는다
       for (const x of r.items) if (Array.isArray(x) && NAME.test(x[0])) tags.set(x[0], String(x[1]));
       if (!r.next) return { tags, mark: first };
       after = String(r.next);
@@ -70,7 +70,8 @@ function createApiShelf({ call, root, name: shelf, author, parse, index, writeFa
       const next = new Map();
       const wanted = [];
       for (const [name, tag] of got.tags) { const old = known.get(name); if (old?.tag === tag) next.set(name, old); else wanted.push(name); }
-      await fetchTexts(wanted, (name, text) => { if (text) next.set(name, record(got.tags.get(name), read(name, text))); }); // 그 사이에 거둔 글은 빈 글로 온다
+      // 그 사이에 거둔 글은 빈 글로 온다. 똑같은 글이 되살아나면 목록의 표시도 같아지므로, 이번 표시는 믿지 않고 다음에 다시 받는다
+      await fetchTexts(wanted, (name, text) => { if (text) next.set(name, record(got.tags.get(name), read(name, text))); else got.mark = ''; });
       const records = [...next.values()].filter((x) => x.item).sort(newestFirst);
       known = next;
       mark = got.mark;

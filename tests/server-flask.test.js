@@ -157,6 +157,85 @@ async function company(t, auth, limit = 64 * 1024 * 1024) {
   onStop(w.stop);
   return w.port;
 }
+flask('임시 폴더가 청소되어도 나중에 뜬 워커가 형제를 남의 서버로 여기지 않는다', (t) => {
+  const { dir } = scene(t);
+  const r = spawnSync(PYTHON, ['-c', `
+import os, shutil, sys, time
+sys.path.insert(0, sys.argv[1])
+from cemong_store.disk import Lease, Locks
+data, folder = os.path.join(sys.argv[2], 'data'), os.path.join(sys.argv[2], 'lock')
+os.mkdir(data)
+a = Locks(folder)
+Lease(data, a).take()
+os.unlink(os.path.join(folder, 'id'))
+a.keep()
+b = Locks(folder)
+assert a.id == b.id
+Lease(data, b).take()
+shutil.rmtree(folder, ignore_errors=True)
+with b.hold('info'):
+    pass
+c = Locks(os.path.join(sys.argv[2], 'other'))  # 잠금 폴더가 다르면 서로를 모른다. 무엇을 고칠지 말한다
+try:
+    Lease(data, c).take()
+except Exception as e:
+    print('lockDir' in e.message)
+`, HOME, dir], { env: ENV, encoding: 'utf8' });
+  assert.equal(r.stdout.trim(), 'True', r.stderr);
+});
+
+flask('짝은 지은 사람의 것만 풀고, 자리를 빼앗긴 서버는 적지 않으며, 다 못 지운 저장 폴더에는 표시가 남는다', (t) => {
+  const { dir } = scene(t);
+  const r = spawnSync(PYTHON, ['-c', `
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from cemong_store import move
+from cemong_store.disk import HALFWAY, Fault, Locks
+from cemong_store.people import People
+from cemong_store.store import Store
+data = os.path.join(sys.argv[2], 'data')
+os.makedirs(os.path.join(data, 'log'))
+locks = Locks(os.path.join(sys.argv[2], 'lock'))
+store = Store(data, locks)
+people = People(data, [], store, locks)
+people.init()
+ja, na = people.mark('ja'), people.mark('na')
+people.may_write(ja, 'u1')
+people.pair('u1', 'na')
+people.undo('u1', ja)
+print(people.owner_of('u1') == na)
+people.undo('u1', na)
+print(people.owner_of('u1') is None)
+store.append('u1/2026-12.jsonl', 0, '1\\n')
+def lost():
+    raise Fault(503, 'x')
+store.guard = lost
+for run in (lambda: store.append('u1/2026-12.jsonl', 2, '2\\n'), lambda: store.append('u2/2026-12.jsonl', 0, '2\\n'), lambda: store.replace('u1/2026-12.jsonl', store.list()['items'][0]['tag'], '3\\n')):
+    try:
+        run()
+        print('적었음')
+    except Fault:
+        pass
+store.guard = lambda: None
+print(store.read('u1/2026-12.jsonl', 0, 100)['text'] == '1\\n', [x['name'] for x in store.list()['items']] == ['u1/2026-12.jsonl'])
+os.makedirs(os.path.join(data, 'issues', 'u1'))
+open(os.path.join(data, HALFWAY), 'w').close()
+def stuck(folder):
+    raise PermissionError(1, 'x')
+real, move.shutil.rmtree = move.shutil.rmtree, stuck
+try:
+    move._wipe(store)
+    print('다 지웠다고 함')
+except OSError:
+    pass
+print(os.path.exists(os.path.join(data, HALFWAY)))
+move.shutil.rmtree = real
+move._wipe(store)
+print(os.path.exists(os.path.join(data, HALFWAY)), os.path.exists(os.path.join(data, 'issues')))
+`, HOME, dir], { env: ENV, encoding: 'utf8' });
+  assert.equal(r.stdout.trim().split(/\r?\n/).join(), 'True,True,True True,True,False False', r.stderr);
+});
+
 flask('사내 Flask 앱에 끼우면 그 앱의 로그인으로 쓰고, 앱의 다른 화면은 그대로다', async (t) => {
   const port = await company(t, 'app');
   const url = `http://127.0.0.1:${port}/tools/cemong`;

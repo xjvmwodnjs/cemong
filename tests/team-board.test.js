@@ -19,12 +19,13 @@ const PACKS = { ce: true, terms: { customer: '고객', issue: '이슈' }, catego
 const draft = (title, more) => ({ title, summary: `${title} 건을 정리한 글`, severity: 'mid', status: 'open', ...more });
 
 // PC 한 대. 부른 요청을 세어 바뀐 것만 받는지 본다
-function pc(t, url, login, id, { dir = '', store = 'api', copyDir = tempDir(t), tools } = {}) {
+function pc(t, url, login, id, { dir = '', store = 'api', copyDir = tempDir(t), tools, before = () => {} } = {}) {
   const entry = { ...ledgerConnection(`${url}/api/v1`), purpose: 'ledger', headers: { 'x-remote-user': login } };
   const calls = [];
   const config = { user: { id }, team: { dir, alias: `${login} 담당` }, ledger: { store } };
   const integrations = { ledger: { info: () => ({ key: url, label: '과제 장부 저장소', ready: true }), call: async (name, args) => {
     calls.push(args.do || name);
+    await before(args);
     const tool = entry.tools.find((x) => x.name === name && (!tools || tools.includes(name)));
     return (await callApi({ fetch, entry, tool, args })).value;
   } } };
@@ -119,6 +120,34 @@ test('큰 글이 많으면 나눠서 받고, 읽는 사이에 거둔 글은 건�
   assert.equal((await na.team.team().list({})).length, 41);
   assert.equal((await na.team.team().status()).broken, 1);
   assert.ok(na.calls.filter((x) => x === 'read').length > 3);
+});
+
+test('목록과 글을 받는 사이에 거뒀다가 똑같이 되살린 이슈도 다음에는 보인다', async (t) => {
+  const s = await server(t, PROXY);
+  const ja = pc(t, s.url, 'ja', 'u1');
+  const { issue } = await ja.share(draft('되살린 이슈'));
+  await ja.share(draft('그대로 있는 이슈'));
+  const board = (body) => s.ask('ja', 'POST /board', { shelf: 'issues', name: `u1/${issue.id}`, text: '', ...body });
+  const text = fs.readFileSync(path.join(s.data, 'issues', 'u1', `${issue.id}.json`), 'utf8');
+  let once = true;
+  const na = pc(t, s.url, 'na', 'u2', { before: async (args) => { if (args.do === 'read' && once) { once = false; assert.equal((await board({ do: 'drop' })).status, 200); } } });
+  assert.equal((await na.team.team().list({})).length, 1);
+  assert.equal((await board({ do: 'put', text })).status, 200);
+  await new Promise((r) => { setTimeout(r, 2100); });
+  assert.equal((await na.team.team().list({})).length, 2);
+});
+
+test('미리보기를 누른 뒤 준비하는 사이에 저장소가 바뀌면 새 저장소에 올리지 않는다', async (t) => {
+  const s = await server(t, PROXY);
+  const dir = tempDir(t);
+  const ja = pc(t, s.url, 'ja', 'u1', { before: (args) => { if (args.do === 'about' && ja.moving) ja.config.team.dir = dir; } });
+  const seen = await ja.team.prepare(draft('옮기기 전에 본 것'));
+  assert.equal(seen.ok, true);
+  ja.config.team.alias = '다른 별명'; // 팀 설정을 다시 읽게 한다
+  ja.moving = true;
+  const r = await ja.team.share(seen.issue, ja.team.at());
+  assert.deepEqual([r.ok, /저장소가 바뀌었어/.test(r.error)], [false, true]);
+  assert.deepEqual([fs.existsSync(path.join(dir, 'issues')), ja.calls.includes('put')], [false, false]);
 });
 
 test('서버가 옛 판이거나 끊기면 까닭을 말하고, 팀 폴더를 골라 두면 폴더를 쓴다', async (t) => {

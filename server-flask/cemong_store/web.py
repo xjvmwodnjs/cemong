@@ -80,6 +80,7 @@ class Server:
         self.locks = Locks(lock_folder(config['dataDir'], config['lockDir']))
         self.lease = Lease(config['dataDir'], self.locks)
         self.store = Store(config['dataDir'], self.locks)
+        self.store.guard = self.lease.take
         self.people = People(config['dataDir'], config['managers'], self.store, self.locks)
         self.tokens = Tokens(config['dataDir'], self.locks)
         self.post = Post(config['dataDir'])
@@ -144,7 +145,7 @@ class Server:
                 # 거절한 것이면 아무것도 적지 않았다. 디스크 오류면 반쯤 적혔을 수 있어, 내용이 있으면 짝을 남겨 그 사람이 고치게 한다.
                 if fresh and (isinstance(e, Fault) or not self._maybe_holds(person)):
                     try:
-                        self.people.undo(person)
+                        self.people.undo(person, who)
                     except (OSError, Fault):
                         pass
                 raise
@@ -257,7 +258,7 @@ class Server:
         self.store.alive()
         other = self.lease.other()
         if other:
-            raise Fault(503, '다른 서버(%s)가 같은 저장 폴더를 쓰고 있음. 한 대만 켜야 함' % other.get('host'))
+            raise Fault(503, self.lease.clash(other))
         return {'ok': True}
 
     def handle(self, path=''):
@@ -271,6 +272,7 @@ class Server:
             if known:
                 route = '%s %s' % (method, inside)
             self.store.alive()
+            self.locks.keep()
             who = self.who_is()
             self.pace(who)
             if method == 'HEAD':

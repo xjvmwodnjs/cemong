@@ -5,7 +5,7 @@ import os
 import shutil
 
 from .board import ITEM_MAX, NAME as ITEM, SHELVES
-from .disk import HALFWAY, folder_of, names_in, read_bytes, remove, swap
+from .disk import HALFWAY, folder_of, names_in, read_bytes, remove, retry, swap
 from .people import team_of
 from .store import FILE_MAX, NAME
 
@@ -68,7 +68,9 @@ def _wipe(store):
         store.drop(x['name'])
     store.write_info('')
     for shelf in SHELVES:
-        shutil.rmtree(os.path.join(store.dir, shelf), ignore_errors=True)
+        folder = os.path.join(store.dir, shelf)
+        if os.path.isdir(folder):
+            retry(lambda folder=folder: shutil.rmtree(folder))  # 못 지웠으면 멈춘다. 아래의 표시가 남아야 반만 옮겨진 채로 켜지지 않는다
     for at in EXTRA:
         remove(os.path.join(store.dir, *at))
     remove(os.path.join(store.dir, HALFWAY))
