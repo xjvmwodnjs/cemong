@@ -6,7 +6,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -56,6 +56,12 @@ contextBridge.exposeInMainWorld('cemong', {
     basket: () => call('ledger:basket'), take: (items) => call('ledger:take', items), skip: (ids) => call('ledger:skip', ids), distill: (p) => call('ledger:distill', p),
     brief: (id) => call('ledger:brief', id), weekly: (p) => call('ledger:weekly', p), exportFile: (p) => call('ledger:export', p),
     mine: () => call('ledger:mine'), eraseMine: () => call('ledger:eraseMine'), show: (at) => call('ledger:reveal', at)
+  },
+  peers: {
+    status: () => call('peers:status'), all: (p) => call('peers:all', p), prepare: (p) => call('peers:prepare', p), ask: (p) => call('peers:ask', p), seen: (id) => call('peers:seen', { id }), forget: (id) => call('peers:forget', id),
+    suggest: (id) => call('peers:suggest', id), answer: (p) => call('peers:answer', p), decline: (id) => call('peers:decline', id),
+    putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
+    accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
   },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),

@@ -35,6 +35,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | Windows 자동 로그인(Kerberos/NTLM) | `auth.type: "windows"` 연결 호출 시 | 비저장 전용 세션 → 켜지고 정책 통과한 호스트만 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/main.js`, `app/main/integrations/windowsAuth.js` |
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
 | 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
+| 동료와 묻고 답하기(질문, 허락한 자료의 맞는 부분, 미리 알려 둔 것, 별명, 앱이 만든 사람 번호). 처음에는 꺼져 있음 | 사용자가 카드에서 받는 사람과 글을 보고 물을 때. 답은 주인이 열어 둔 주제 안에서 저절로, 그 밖에는 주인이 보낼 글을 보고 누를 때 | 팀 보관함과 같은 곳(팀 공유 폴더 또는 사내 서버 하나)의 우편함. PC끼리 직접 잇지 않고 포트도 열지 않음 | 켜기, 주제 열기, 받는 사람 고르기는 모두 주인이 함. 나가기 직전에 팀용 개인정보 빼기를 다시 지나고, 받는 사람의 열쇠로 잠그고 서명함(X25519·AES-256-GCM·Ed25519, Node에 든 것). 답하는 쪽은 AI를 쓰지 않음. 정책으로 끌 수 있음 | `app/main/peers/service.js`, `app/main/peers/seal.js`, `app/main/peers/share.js`, `docs/PEERS.md`, `tests/peers.test.js` |
 | PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
 | 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나. "바로 하기"면 사용자가 시킨 창들 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 사용자가 "바로 하기"를 켰으면 채팅으로 시킨 말이 허락이고 카드는 없음(말 한 번에 10분, 100단계까지. 4절). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
 | 오류 로그 | 앱이 돌아가는 동안 | 내 PC 로그 폴더(가림 처리) | 없음 | `app/main/log.js` |
@@ -168,7 +169,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - `cemong.db`는 별도 암호화 없이 Windows 계정 폴더 권한으로 보호됩니다(`docs/PRIVACY.md`). 개인정보는 2-1절의 단계에서 빠진 뒤 저장되고, 지운 자리는 0으로 덮습니다. 디스크 암호화가 전제입니다.
 - 로그는 대화·자료 본문·프롬프트·도구 인자·비밀값을 남기지 않고 7일 뒤 자동 삭제합니다(`app/main/log.js`).
 
-전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `ledger/`, `releases/`)와 사내 서버에 둔 과제 기록, 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`). 과제 기록은 전체 삭제 **전에** 설정 → 내 데이터의 "내가 남긴 기록 모두 거두기"로 거둡니다.
+전체 삭제로도 지워지지 않는 것(`specs/storage.json` shared·other): 팀 공유 폴더 전부(`team.json`, `issues/`, `knowledge/`, `ledger/`, `releases/`)와 사내 서버에 둔 과제 기록, 배포 폴더와 `.prev` 이전 버전, 사용자가 내보내거나 도구로 저장한 파일, 연습·진단 임시 프로필, 사용자의 OpenCode 설정과 로그인 저장소. 팀에 올린 이슈·지식은 팀 화면의 공유 취소로 내려야 합니다(`app/main/team/store.js`). 동료 우편함에 둔 내 명함과 맡겨 둔 자료는 전체 삭제 때 거두되, 팀 폴더에 이어지지 않으면 남습니다(`app/main/peers/setup.js`). 과제 기록은 전체 삭제 **전에** 설정 → 내 데이터의 "내가 남긴 기록 모두 거두기"로 거둡니다.
 
 ## 6. 회사가 잠글 수 있는 설정
 
@@ -184,6 +185,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `computer.apps` | `["excel", "chrome"]` | 맡을 수 있는 프로그램 한정(`app/main/computer/guard.js`) |
 | `computer.tasks` | `false` | 창 맡기를 끄고 한 동작마다 승인(`app/main/computer/task.js`) |
 | `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
+| `capabilities.peers` | `false`(쓰지 않을 팀) | 동료의 CE몽과 묻고 답하기를 켤 수 없게(`app/main/peers/setup.js`) |
+| `peers.reply` | `"ask"` | 연 주제의 질문에도 저절로 답하지 않고 늘 주인이 먼저 보게(`app/main/peers/service.js`) |
 | `connections.allowedHosts` | `["api.example.internal", "mcp.example.internal"]` | 연결·로그인 주소 고정(`app/main/integrations/format.js`) |
 | `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
 | `opencode.maxCallsPerMinute` | 예: `6` | 분당 AI 호출 상한(넘으면 60초 기다림, `app/main/opencode/pacer.js`, `app/main/opencode/engine.js`) |
@@ -201,6 +204,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **사용 기록 중앙 수집 없음**: 로그는 개인 PC에만 있고 7일 뒤 지워집니다(`app/main/log.js`). 감사 기록이 필요하면 별도 절차를 정해야 합니다.
 - **개인 DB 암호화 없음**: `cemong.db`는 Windows 계정 권한으로만 보호됩니다(`docs/PRIVACY.md`). 노트북 분실 등에는 디스크 암호화가 전제여야 합니다.
 - **팀 폴더 권한**: "본인 것만 수정"은 앱의 규칙입니다. 확실히 막으려면 공유 폴더 권한을 사람별로 설정해야 합니다(`docs/PRIVACY.md`).
+- **동료 우편함**: 처음 만나는 동료의 열쇠는 그대로 믿으므로, 팀 폴더에 쓸 수 있는 사람이 별명을 흉내 낼 수 있습니다. 확인 번호를 서로 맞춰 봐야 막힙니다. 쪽지 내용은 잠겨 있지만 누가 누구에게 언제 보냈는지는 폴더에서 보입니다. 꺼진 PC를 대신해 맡겨 둔 자료는 누가 읽었는지 남지 않습니다. 주제는 낱말로 고르므로 서로 보면 안 되는 고객의 자료가 섞이지 않게 주인이 확인해야 합니다(`docs/PEERS.md` 4·5절).
 - **과제 기록의 보존 기간과 사본**: 처음 값은 "지우지 않음"입니다. 관리자가 정하고, `ledger.cmd backup`의 사본과 파일 서버의 이전 버전은 언제 지울지 따로 정해야 합니다(`docs/LEDGER.md` 5·7절).
 - **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
 - **OAuth 자동 등록**: 인증 서버가 자동 등록을 받으면 앱이 스스로 등록합니다(PKCE S256 필수). clientId 사전 등록이 필요한 정책이면 연결 파일에 clientId를 적습니다(`app/main/integrations/oauth.js`, `connections.example.json`).
@@ -220,6 +224,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - [ ] **키 암호화**: `%APPDATA%\CEmong\key.bin*` 파일이 존재하고, 암호화 저장을 못 쓰는 PC에서는 키 저장이 거부되는지(`app/main/secrets.js`).
 - [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
 - [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).
+- [ ] **동료 기능(쓸 때만)**: 두 PC로 묻고 답한 뒤 팀 폴더의 `peers/`에 읽을 수 있는 질문과 답이 없는지, 안 고른 사람에게는 나가지 않는지, 끄면 내 명함과 맡겨 둔 자료가 없어지는지(`docs/PEERS.md`)
 - [ ] **전체 삭제**: 설정 → "내 데이터 전부 삭제" 뒤 `cemong.db` 행이 비고 `logs/`가 비었는지(`specs/storage.json`).
 - [ ] **설치·제거 권한**: 관리자 권한 없이 `install.cmd`가 설치되는지, 제거 후 시스템 폴더에 남는 것이 없고 로그인 항목이 사라졌는지(`app/main/install.js`, `docs/DEPLOY.md` 6절).
 - [ ] **OpenCode 버전**: 설정 → 진단 결과의 OpenCode 버전이 `specs/opencode.json` 목록에 있는지(`app/main/diagnose.js`).

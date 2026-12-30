@@ -1,10 +1,11 @@
 'use strict';
-// 과제 저장 서버의 길 여섯 개. 로그인을 확인하고, 쓸 수 있는 사람인지 본 뒤 store에 맡긴다. 기록의 내용은 접속 기록에 남기지 않는다.
+// 과제 저장 서버의 길 여섯 개와 우편함(/mail). 로그인을 확인하고, 쓸 수 있는 사람인지 본 뒤 store에 맡긴다. 기록의 내용은 접속 기록에 남기지 않는다.
 const http = require('node:http');
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const { NAME, FILE_MAX, fault } = require('./store');
+const { createPost } = require('./post');
 
 const LIMIT = 2 * 1024 * 1024;
 const WHOLE = 2 * FILE_MAX + 4096; // 파일을 통째로 바꾸는 요청. JSON으로 싸면 따옴표마다 한 바이트가 늘어난다
@@ -21,14 +22,15 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
   let turn = Promise.resolve(); // 팀 설정은 확인과 쓰기를 한 사람씩 한다. 둘이 동시에 첫 관리자가 되지 않게
   const alone = (run) => { const mine = turn.then(run); turn = mine.catch(() => {}); return mine; };
   // 한 번호의 확인, 쓰기, 짝 풀기는 한 줄로 한다. 쓰지 못했으면 방금 지은 짝도 없던 일로 한다.
-  const writing = (who, id, run) => store.inLine(`id:${id}`, async () => {
-    const fresh = await people.mayWrite(who, id);
+  const writing = (who, id, run, rule) => store.inLine(`id:${id}`, async () => {
+    const fresh = await people.mayWrite(who, id, rule);
     try { return await run(); } catch (e) {
       // 거절한 것이면 아무것도 적지 않았다. 디스크 오류면 반쯤 적혔을 수 있어, 내용이 있으면 짝을 남겨 그 사람이 고치게 한다.
       if (fresh && (e.status || !(await store.holds(id).catch(() => true)))) people.undo(id);
       throw e;
     }
   });
+  const post = createPost({ dir: config.dataDir, now });
   const routes = {
     'GET /segments': ({ query }) => { const from = query.get('from') || ''; if (from && !/^\d{4}-\d{2}$/.test(from)) throw fault(400, 'from은 YYYY-MM'); return store.list({ from, page: query.get('page') || '' }); },
     // 한 글자(최대 4바이트)보다 작게 달라고 해도 한 글자는 준다. 안 그러면 읽기가 끝나지 않는다.
@@ -36,7 +38,8 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
     async 'POST /segment/append'({ body, who }) { const { name, id } = nameOf(body.name); whole(body.at, Number.MAX_SAFE_INTEGER); text(body.text); return writing(who, id, () => store.append(name, body.at, body.text)); },
     async 'POST /segment/replace'({ body, who }) { const { name, id } = nameOf(body.name); text(body.text, FILE_MAX); return writing(who, id, async () => { const r = await store.replace(name, String(body.tag), body.text); if (!r.size) await people.release(id); return r; }); },
     'GET /info': async () => ({ text: await store.readInfo() }),
-    'POST /info': ({ body, who }) => { text(body.text, 65536); return alone(async () => { await people.mayManage(who, body.text); await store.writeInfo(body.text); return { ok: true }; }); }
+    'POST /info': ({ body, who }) => { text(body.text, 65536); return alone(async () => { await people.mayManage(who, body.text); await store.writeInfo(body.text); return { ok: true }; }); },
+    'POST /mail': ({ body, who }) => post.run(body, { writing: (id, run) => writing(who, id, run, { own: true }), owns: (id) => people.ownerOf(id) === who })
   };
 
   // 로그인 확인. 프록시 방식은 그 프록시에서 온 요청의 헤더만 믿는다. 아니면 누구나 이름을 적어 보낼 수 있다.
@@ -69,7 +72,8 @@ function createApp({ config, store, people, tokens, now = () => new Date() }) {
   let logMonth = '';
   let noting = Promise.resolve(); // 온 차례대로 적고, 끌 때는 다 적힌 뒤에 끈다
   function note(req, route, who, status, name) {
-    if (config.accessLog === false || (req.method !== 'POST' && status < 400)) return; // 읽기는 너무 잦아 실패만 남긴다
+    // 읽기는 너무 잦아 실패만 남긴다. 우편함도 실패만 남긴다: 누가 언제 물어보는지는 적을 까닭이 없다.
+    if (config.accessLog === false || (status < 400 && (req.method !== 'POST' || route === 'POST /mail'))) return;
     const at = now().toISOString();
     if (at.slice(0, 7) !== logMonth) {
       logMonth = at.slice(0, 7);

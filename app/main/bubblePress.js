@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
 
-function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger }) {
+function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers }) {
   const kinds = {
     open_chat: () => windows.openPage('chat'),
     open_settings: () => windows.openPage('settings'),
@@ -17,6 +17,7 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     },
     todo_later(value) { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); },
     open_record: (value) => showLedger({ record: value }),
+    open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     feat: (value) => void features.bubble(value),
     feat_show: (value) => features.open(value),
     open_update: () => shell.openPath(path.join(getConfig().team.dir, 'releases'))

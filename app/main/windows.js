@@ -223,6 +223,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   }
 
   return {
+    focused: (name) => { const w = open.get(name); return Boolean(w && !w.isDestroyed() && w.isFocused()); },
     createPet, openPage, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
     resizeQuick(height) {

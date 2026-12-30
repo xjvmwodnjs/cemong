@@ -76,6 +76,7 @@
 - `docs/OUTSIDE.md` 틀의 고장을 회사 밖에서 외부 AI로 고치는 순서
 - `docs/WORKER.md` 사내 AI에게 작업 카드를 맡기는 법 (이어서 개발할 사람이 볼 문서)
 - `docs/LEDGER.md` 팀 보관함: 과제 기록을 쌓고 따라가고 관리하는 법
+- `docs/PEERS.md` 동료의 CE몽과 묻고 답하기: 켜는 법, 무엇이 나가는지, 꺼진 PC는 어떻게 되는지
 - `docs/SERVER.md` 과제 저장 서버 올리기 (서버 담당자용)
 - `docs/FEATURES.md` 비서 기능 만드는 법 (사내 AI가 읽는 설명서)
 - `docs/IDEAS.md` 다음에 만들어 볼 것

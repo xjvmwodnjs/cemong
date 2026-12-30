@@ -32,11 +32,14 @@ function wire(dir) {
   const knowledge = createKnowledgeService({ getConfig });
   const integrations = { tools: () => [], get: () => null, ledger: { info: () => null }, readRaw: async () => ({ ok: false, error: '연결된 곳이 없어.' }) };
   const ledger = load('ledger/setup').createLedgerApp({ dir, store, getConfig, integrations, bus, getClient: () => client });
+  const box = new Map(); // 동료 기능의 열쇠. 앱은 Windows 암호화 저장소에 둔다
+  const secrets = { getNamed: (n) => box.get(n) || '', setNamed: (n, _b, v) => { box.set(n, v); return { ok: true, saved: true }; } };
+  const peers = load('peers/setup').createPeersApp({ store, getConfig, integrations, secrets, bus });
   const calendar = load('sync/calendar').createCalendar({ store });
   const windows = { openPage() {}, openWith() {} };
   const send = () => {};
   const gate = load('agent/gate').createGate({ bus, send });
-  const baseCtx = { store, vault, memory, knowledge, ledger, feeder, bus, getConfig, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, overlay: {}, computer: {} };
+  const baseCtx = { store, vault, memory, knowledge, ledger, peers, feeder, bus, getConfig, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, overlay: {}, computer: {} };
   let features = null;
   const registry = load('agent/registry').createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features });
   const limiter = load('proactive/limiter').createLimiter({ getConfig });
@@ -45,8 +48,8 @@ function wire(dir) {
   const engine = load('opencode/engine').createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, locate: () => 'opencode.exe', run: async () => ({ out: '2.3.2' }), reap: async () => false, transports: { server: quick, cli: quick } });
   const care = load('care/services').createCareServices({ store, bus, getConfig, notify() {} });
   const instant = load('agent/instant').createInstant({ store, registry, gate, bus, getConfig, focus: care.focus, care: care.care, baseCtx });
-  return { config, getConfig, opened, store, file, bus, vault, memory, feeder, packs, teamService, knowledge, ledger, calendar, registry, features, engine, care, instant, baseCtx, send,
-    async close() { features.close(); await engine.close(); await ledger.close(); care.focus.destroy(); store.close(); } };
+  return { config, getConfig, opened, store, file, bus, vault, memory, feeder, packs, teamService, knowledge, ledger, peers, calendar, registry, features, engine, care, instant, baseCtx, send,
+    async close() { features.close(); await engine.close(); await ledger.close(); peers.close(); care.focus.destroy(); store.close(); } };
 }
 // 바로 답하는 흉내 두뇌. CE몽 쪽에서 쓰는 시간만 남는다.
 function quick() {
@@ -132,6 +135,14 @@ async function measure({ at, dir, size }) {
   await at('팀', '팀 지식 찾기', 60, () => w.knowledge().list({ query: '요령' }));
   const all = await w.teamService.team().list({});
   await at('팀', '현황판 계산', 50, () => load('team/report').buildOverview(all));
+
+  // --- 동료와 묻고 답하기 ---
+  await at('팀', '동료 우편함(처음)', 1000, () => w.peers.get().tick(), { times: 1 });
+  await at('팀', '동료 우편함(다시)', 100, () => w.peers.get().tick());
+  const mine = w.peers.get().share;
+  mine.putTopic({ words: '식각', all: true, away: true });
+  await at('팀', '동료 질문에 줄 자료 찾기', 150, () => mine.find({ question: '식각 조건 결과 알려줘', who: 'u1' }));
+  await at('팀', '꺼져 있을 때 볼 묶음 만들기', 300, () => mine.shelf());
 
   // --- 팀 보관함 ---
   await at('보관함', '처음 받기', 20000, () => w.ledger.sync(), { times: 1 });

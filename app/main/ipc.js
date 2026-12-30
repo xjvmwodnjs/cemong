@@ -3,6 +3,7 @@
 const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
+const { registerPeersIpc } = require('./peers/ipc');
 const { registerCozyIpc } = require('./care/ipc');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
@@ -19,7 +20,7 @@ const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned, undo, cozy } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, tasks, computer, learned, undo, cozy } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -121,7 +122,7 @@ function registerIpc(d) {
   });
   on('feed:list', (p) => ({ ok: true, items: store.feeds.list({ query: p.query || '', limit: Math.min(200, p.limit || 50), brief: true }) }));
   on('feed:get', (id) => item(store.feeds.get(id), '그 자료를 못 찾았어.'));
-  on('feed:remove', (id) => { const { undo: back } = undo.during(() => store.feeds.remove(id)); ledger.forgetFeed(id); changed('feed'); return { ok: true, undo: back }; });
+  on('feed:remove', (id) => { const { undo: back } = undo.during(() => store.feeds.remove(id)); ledger.forgetFeed(id); peers.fed(); changed('feed'); return { ok: true, undo: back }; });
 
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
@@ -183,6 +184,7 @@ function registerIpc(d) {
   on('team:withdraw', withTeam(async (t, id) => { const r = await t.withdraw(id); if (r.ok) changed('team'); return r; }));
 
   registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show: (at) => actions.showLedger(at) });
+  registerPeersIpc(on, { peers, bus, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }), show: (at) => windows.openWith('team', 'peers:show', at) });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));

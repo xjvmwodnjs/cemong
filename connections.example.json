@@ -180,7 +180,8 @@
         {"name": "append", "description": "파일 끝에 붙이기", "risk": "external", "method": "POST", "path": "/segment/append", "body": {"name": "{name}", "at": "{at}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "at": {"type": "integer"}, "text": {"type": "string"}}}},
         {"name": "replace", "description": "파일 바꾸기", "risk": "external", "method": "POST", "path": "/segment/replace", "body": {"name": "{name}", "tag": "{tag}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "tag": {"type": "string"}, "text": {"type": "string"}}}},
         {"name": "info", "description": "팀 설정 읽기", "risk": "read", "method": "GET", "path": "/info", "parameters": {"type": "object", "properties": {}}},
-        {"name": "save_info", "description": "팀 설정 쓰기", "risk": "external", "method": "POST", "path": "/info", "body": {"text": "{text}"}, "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}
+        {"name": "save_info", "description": "팀 설정 쓰기", "risk": "external", "method": "POST", "path": "/info", "body": {"text": "{text}"}, "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}},
+        {"name": "mail", "description": "동료 우편함(동료 CE몽에게 묻고 답하기). 장부만 쓰면 없어도 됨", "risk": "external", "method": "POST", "path": "/mail", "body": {"do": "{do}", "id": "{id}", "name": "{name}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"do": {"type": "string"}, "id": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string"}}}}
       ]
     }
   ]

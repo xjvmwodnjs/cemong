@@ -368,7 +368,7 @@
       proactive: [() => buildProactive(ctx)],
       capabilities: [() => buildCapabilities(ctx)],
       mail: [() => extra.buildMail(ctx, makeCard)],
-      team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard)],
+      team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard), () => root.CEmongSettingsPeers.buildPeers(ctx, makeCard)],
       computer: [() => extra.buildComputer(ctx, makeCard)],
       diagnose: [() => diag.buildDiagnoseCard(ctx, makeCard)],
       data: [() => extra.buildData(ctx, makeCard)]

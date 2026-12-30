@@ -116,4 +116,4 @@ function createFolderStorage({ dir }) {
     async writeInfo(text) { await fs.stat(root); await realDir(base, true); await swap(path.join(base, 'ledger.json'), Buffer.from(text)); return { ok: true }; }
   };
 }
-module.exports = { createFolderStorage };
+module.exports = { createFolderStorage, retry, missing, pool };

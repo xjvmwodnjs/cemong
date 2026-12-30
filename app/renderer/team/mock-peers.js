@@ -1,0 +1,65 @@
+/* 진짜 preload가 없을 때(브라우저로 index.html만 열어 화면을 다듬을 때) 쓰는 가짜 동료 우편함. 주소에 ?peers=off를 붙이면 꺼진 모습이 나온다 */
+(function (root) {
+  'use strict';
+  if (!root.cemong || root.cemong.peers) return;
+  const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const off = new URLSearchParams(root.location?.search || '').get('peers') === 'off';
+  const status = { ok: true, on: !off, off, why: off ? '동료 기능이 꺼져 있어.' : '', error: '', conflict: false, number: '7c1e-90ab', reply: 'auto', awake: false, autostart: false };
+  const people = [
+    { id: 'u-b', alias: '공정 담당', number: '19fa-c2d0', changed: false, twin: false, away: true, notes: [{ id: 'n1', title: '금요일까지 휴가', text: '급한 일은 품질 담당에게 물어봐 줘.', day: day(-1) }] },
+    { id: 'u-c', alias: '품질 담당', number: '5b20-11e7', changed: false, twin: false, away: false, notes: [] },
+    { id: 'u-d', alias: '설계 담당', number: '88a1-0f3c', newNumber: 'e4d2-7716', changed: true, twin: false, away: false, notes: [] }
+  ];
+  let sent = [
+    { id: 's1', q: '알파 과제 수율이 얼마까지 올랐어?', wide: false, direct: false, at: ago(12), fresh: true, to: [{ peer: 'u-b', alias: '공정 담당', state: 'found', by: 'auto', when: ago(12), said: '', items: [{ title: '알파 주간 보고', day: day(-3), text: '알파 과제 수율이 88%에서 92%로 올랐다.\n조건 B로 바꾼 뒤 편차가 줄었고, 다음 주에 한 번 더 확인한다.\n담당: [이름]' }] }] },
+    { id: 's2', q: '베타 원가는 언제 정해져?', wide: false, direct: false, at: ago(200), fresh: false, to: [{ peer: 'u-c', alias: '품질 담당', state: 'passed', items: [] }] }
+  ];
+  let got = [
+    { id: 'g1', peer: 'u-c', alias: '품질 담당', q: '감마 과제 검사 일정이 바뀌었어?', at: ago(35), state: 'waiting', direct: false, hints: [] },
+    { id: 'g2', peer: 'u-b', alias: '공정 담당', q: '알파 샘플 출하일 알려 줘', at: ago(300), state: 'answered', by: 'auto', gave: ['알파 출하 계획'], said: '' }
+  ];
+  let notes = [];
+  let topics = [{ id: 't1', words: ['알파'], all: false, to: ['u-b', 'u-c'], away: true, on: true, hidden: [] }];
+  const files = [{ id: 'f1', title: '알파 주간 보고', day: day(-3) }, { id: 'f2', title: '알파 출하 계획', day: day(-6) }];
+  const listeners = [];
+  const real = root.cemong.on;
+  root.cemong.on = (type, cb) => { if (type === 'data:changed') listeners.push(cb); return real(type, cb); };
+  const ok = (more = {}) => { setTimeout(() => listeners.forEach((cb) => cb({ kind: 'peers' })), 60); return Promise.resolve({ ok: true, ...more }); };
+  const now = () => ({ ...status, ...(status.off ? { waiting: 0, fresh: 0 } : { waiting: got.filter((g) => g.state === 'waiting').length, fresh: sent.filter((s) => s.fresh).length }) });
+  const put = (list, item) => (list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? { ...x, ...item } : x)) : [...list, { ...item, id: `x${Math.random().toString(16).slice(2)}` }]);
+
+  root.cemong.peers = {
+    status: async () => now(),
+    all: async () => (status.on ? { ok: true, status: now(), people, sent, got, notes, topics } : { ok: true, status: now() }),
+    prepare: async ({ text }) => ({ ok: true, q: text, hits: [] }),
+    ask({ to, text, direct }) {
+      const list = to === 'all' ? people.filter((p) => !p.changed) : people.filter((p) => to.includes(p.id));
+      const item = { id: `s${Date.now()}`, q: text, wide: to === 'all', direct, at: ago(0), fresh: false, to: list.map((p) => ({ peer: p.id, alias: p.alias, state: 'sent' })) };
+      sent = [item, ...sent];
+      setTimeout(() => { sent = sent.map((s) => (s.id === item.id ? { ...s, to: s.to.map((t, i) => (i ? t : { ...t, state: 'found', by: 'auto', when: ago(0), said: '', items: [{ title: '알파 주간 보고', day: day(-3), text: '예시 답이야.' }] })) } : s)); void ok(); }, 1500);
+      return ok({ item, hits: [] });
+    },
+    seen(id) { sent = sent.map((s) => (s.id === id ? { ...s, fresh: false } : s)); return Promise.resolve({ ok: true }); },
+    forget(id) { sent = sent.filter((s) => s.id !== id); return ok(); },
+    digest: async () => ({ ok: false, error: '미리보기에서는 AI를 부르지 않아.' }),
+    suggest: async () => ({ ok: true, items: files, hints: [] }),
+    answer({ id, said, feeds, peek }) {
+      const items = files.filter((f) => feeds.includes(f.id)).map((f) => ({ ...f, text: '자료에서 찾은 글이 여기에 보여.' }));
+      if (!said.trim() && !items.length) return Promise.resolve({ ok: false, error: '한마디를 적거나 알려 줄 자료를 골라 줘.' });
+      if (peek) return Promise.resolve({ ok: true, said, items });
+      got = got.map((g) => (g.id === id ? { ...g, state: 'answered', by: 'person', said, gave: items.map((i) => i.title) } : g));
+      return ok();
+    },
+    decline(id) { got = got.map((g) => (g.id === id ? { ...g, state: 'declined' } : g)); return ok(); },
+    putNote(n) { if (!n.text.trim()) return Promise.resolve({ ok: false, error: '알려 둘 글을 적어 줘.' }); notes = put(notes, { ...n, title: n.title || n.text.slice(0, 20) }); return ok(); },
+    dropNote(id) { notes = notes.filter((n) => n.id !== id); return ok(); },
+    preview: async ({ words, hidden }) => { const list = String(words).split(',').map((w) => w.trim()).filter(Boolean); const items = list.some((w) => '알파'.includes(w)) ? files.map((f) => ({ ...f, off: hidden.includes(f.id) })) : []; return { ok: true, words: list, total: items.filter((i) => !i.off).length, more: false, items }; },
+    putTopic(t) { if (!t.all && !t.to.length) return Promise.resolve({ ok: false, error: '누구에게 알려 줄지 골라 줘.' }); topics = put(topics, { ...t, words: String(t.words).split(',').map((w) => w.trim()).filter(Boolean) }); return ok(); },
+    dropTopic(id) { topics = topics.filter((t) => t.id !== id); return ok(); },
+    accept(id) { const p = people.find((x) => x.id === id); Object.assign(p, { changed: false, number: p.newNumber }); return ok(); },
+    takeOver: () => { status.conflict = false; return ok(); }, trial: async () => ({ ok: true, ms: 240 }), open: async () => ({ ok: true })
+  };
+  const set = root.cemong.settings?.set;
+  if (set) root.cemong.settings.set = async (p) => { if (p.capabilities?.peers !== undefined) { Object.assign(status, { on: p.capabilities.peers, off: !p.capabilities.peers }); return ok({ item: { capabilities: { peers: status.on } } }); } return set(p); };
+})(window);

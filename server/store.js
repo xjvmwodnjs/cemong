@@ -24,6 +24,18 @@ async function each(list, run, wide = 16) {
 async function retry(run) { // 백신이나 백업 프로그램이 잠깐 잡고 있을 때
   for (let n = 0; ; n += 1) { try { return await run(); } catch (e) { if (n === 4 || !BUSY.has(e.code)) throw e; await new Promise((r) => { setTimeout(r, 40 * (n + 1)); }); } }
 }
+async function sync(folder) { // 새 이름이 디스크에 남게 한다. Windows는 폴더를 이렇게 열 수 없어 넘어간다
+  try { const h = await fs.open(folder, 'r'); try { await h.sync(); } finally { await h.close(); } } catch { /* 지원하지 않는 곳 */ }
+}
+async function swap(file, bytes) {
+  const temp = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
+  try {
+    const h = await fs.open(temp, 'wx');
+    try { await h.writeFile(bytes); await h.sync(); } finally { await h.close(); }
+    await retry(() => fs.rename(temp, file));
+    await sync(path.dirname(file));
+  } catch (e) { await fs.rm(temp, { force: true }).catch(() => {}); throw e; }
+}
 
 function createStore({ dir, perPage = 1000 }) {
   const log = path.join(dir, 'log');
@@ -41,18 +53,6 @@ function createStore({ dir, perPage = 1000 }) {
     return mine;
   }
 
-  async function sync(folder) { // 새 이름이 디스크에 남게 한다. Windows는 폴더를 이렇게 열 수 없어 넘어간다
-    try { const h = await fs.open(folder, 'r'); try { await h.sync(); } finally { await h.close(); } } catch { /* 지원하지 않는 곳 */ }
-  }
-  async function swap(file, bytes) {
-    const temp = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
-    try {
-      const h = await fs.open(temp, 'wx');
-      try { await h.writeFile(bytes); await h.sync(); } finally { await h.close(); }
-      await retry(() => fs.rename(temp, file));
-      await sync(path.dirname(file));
-    } catch (e) { await fs.rm(temp, { force: true }).catch(() => {}); throw e; }
-  }
   async function describe(name) {
     const file = fileOf(name);
     const stat = await fs.lstat(file).catch(missing);
@@ -136,4 +136,4 @@ function createStore({ dir, perPage = 1000 }) {
     writeInfo: (text) => inLine('info', () => swap(infoFile, Buffer.from(text, 'utf8')))
   };
 }
-module.exports = { createStore, NAME, FILE_MAX, fault };
+module.exports = { createStore, NAME, FILE_MAX, TEMP, fault, folderOf, idOf, missing, retry, swap, each };

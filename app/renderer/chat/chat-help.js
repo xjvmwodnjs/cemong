@@ -3,7 +3,8 @@
   'use strict';
 
   // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
-  function getHelpGroups(issueTerm, screen) {
+  // peers: 동료 기능을 켠 사람에게만 보이는 예시
+  function getHelpGroups(issueTerm, screen, peers) {
     const issue = issueTerm || '이슈';
     const groups = [
       { title: '바로 답해 줘', instant: true, items: [
@@ -26,7 +27,8 @@
         { title: '그림 속 표 옮기기', prompt: '방금 먹인 그림 속 표를 글로 옮겨 줘' },
         { title: '자료끼리 비교', prompt: '방금 먹인 자료들에서 서로 다른 점만 표로 정리해 줘' },
         { title: '영어로 옮기기', prompt: '다음 문장을 자연스러운 영어로 옮겨줘: ' },
-        { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' }
+        { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' },
+        { title: '동료에게 묻기', peers: true, prompt: '공정 담당한테 알파 수율 물어봐 줘' }
       ] },
       { title: '쉬어 가자', instant: true, items: [
         { title: '마음 엽서', prompt: '고마워 엽서 만들어 줘' },
@@ -37,6 +39,7 @@
         { title: '꽃 키우기', prompt: '우리 얼마나 자랐어?' }
       ] }
     ];
+    if (peers !== true) for (const g of groups) g.items = g.items.filter((i) => !i.peers);
     return screen === false ? groups.filter((g) => !g.screen) : groups;
   }
 
@@ -45,7 +48,7 @@
     const ui = opts.ui || root.CEmongUI;
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
-    let issueTerm = '이슈'; let screen = true;
+    let issueTerm = '이슈'; let screen = true; let peers = false;
     let isOpen = false;
 
     // 예시 카드 목록을 다시 그린다.
@@ -72,7 +75,7 @@
         ui.el('span', { className: 'help-card-title', text: item.title }),
         ui.el('span', { className: 'help-card-prompt', text: item.prompt })
       );
-      const groups = getHelpGroups(issueTerm, screen).map((g) => ui.el('section', { className: 'help-group' },
+      const groups = getHelpGroups(issueTerm, screen, peers).map((g) => ui.el('section', { className: 'help-group' },
         ui.el('h3', { className: 'help-group-title', text: g.title }),
         g.desc ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
         ui.el('div', { className: 'help-grid' }, ...g.items.map(card))
@@ -139,9 +142,9 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
-      prompts: () => getHelpGroups(issueTerm, screen).flatMap((g) => g.items.map((i) => i.prompt)),
+      prompts: () => getHelpGroups(issueTerm, screen, peers).flatMap((g) => g.items.map((i) => i.prompt)),
       set: (next) => {
-        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false;
+        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true;
         if (isOpen) render();
       }
     };

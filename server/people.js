@@ -91,18 +91,19 @@ function createPeople({ dir, managers = [], store }) {
   return {
     mark, load, idsOf, ownerOf,
     // 이 사람이 이 번호의 파일에 써도 되는지. 처음 쓰는 번호면 짝짓고 true를 준다. 쓰기가 실패하면 부른 쪽이 undo로 푼다.
-    async mayWrite(who, id) {
-      if (ownerOf(id) === who || isListed(who)) return false; // 서버 설정에 적힌 관리자는 남의 파일을 되살리는 일을 하므로 짝짓지 않는다
+    // own: 본인만 하는 일(우편함). 관리자도 남의 번호로는 못 하고, 자기 번호면 관리자도 짝짓는다.
+    async mayWrite(who, id, { own = false } = {}) {
+      if (ownerOf(id) === who || (isListed(who) && !own)) return false; // 서버 설정에 적힌 관리자는 남의 파일을 되살리는 일을 하므로 짝짓지 않는다
       const { bosses, kept } = await team();
       const old = await store.holds(id);
       const owner = ownerOf(id); // 위에서 기다리는 사이에 다른 사람이 먼저 짝지었을 수 있어 여기서 본다
       if (owner === who) return false;
       const boss = isBoss(who, bosses);
-      if (owner) { if (boss) return false; throw fault(403, '다른 사람의 파일'); }
-      if (boss) return false;
-      if (kept.includes(id)) throw fault(403, '팀 보관함 관리자의 번호. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
+      if (owner) { if (boss && !own) return false; throw fault(403, '다른 사람의 파일'); }
+      if (boss && !own) return false;
+      if (!boss && kept.includes(id)) throw fault(403, '팀 보관함 관리자의 번호. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
       // 옮겨 온 기록의 번호는 한 로그인이 하나만 이어받는다. 이미 자기 번호가 있는 사람이 남의 옛 기록을 차지하지 못하게
-      if (old && idsOf(who).length) throw fault(403, '기록이 있는 번호를 하나 더 이어받을 수 없음. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
+      if (!boss && old && idsOf(who).length) throw fault(403, '기록이 있는 번호를 하나 더 이어받을 수 없음. 서버 담당이 server.cmd pair로 짝지어 줘야 함');
       if (idsOf(who).length >= MAX_IDS) throw fault(403, '한 사람이 쓸 수 있는 번호가 다 참. 서버 담당이 server.cmd pair로 정리해 줘야 함');
       pair(id, who);
       return true;

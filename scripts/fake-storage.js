@@ -49,6 +49,7 @@ function createFakeStorage({ token = '', perPage = 200 } = {}) {
     },
     'GET /info': () => reply(200, { text: info }),
     'POST /info': ({ body }) => { info = String(body.text); return reply(200, { ok: true }); }
+    // 동료 우편함(POST /mail)은 server/post.js를 본다. 이 흉내에는 과제 장부의 여섯 가지만 있다.
   };
 
   const server = http.createServer((req, res) => {
@@ -87,7 +88,8 @@ function ledgerConnection(baseUrl, auth = { type: 'none' }) {
       tool('append', '파일 끝에 붙이기', 'external', 'POST', '/segment/append', { name: string, at: integer, text: string }, { body: same(['name', 'at', 'text']) }),
       tool('replace', '파일 바꾸기', 'external', 'POST', '/segment/replace', { name: string, tag: string, text: string }, { body: same(['name', 'tag', 'text']) }),
       tool('info', '팀 설정 읽기', 'read', 'GET', '/info', {}),
-      tool('save_info', '팀 설정 쓰기', 'external', 'POST', '/info', { text: string }, { body: same(['text']) })
+      tool('save_info', '팀 설정 쓰기', 'external', 'POST', '/info', { text: string }, { body: same(['text']) }),
+      tool('mail', '동료 우편함', 'external', 'POST', '/mail', { do: string, id: string, name: string, text: string }, { body: same(['do', 'id', 'name', 'text']) })
     ]
   };
 }

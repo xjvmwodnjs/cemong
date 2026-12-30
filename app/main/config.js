@@ -16,18 +16,18 @@ const DEFAULTS = {
   pet: { character: 'sprout', name: '', dress: 'auto', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
-  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true },
+  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false },
   features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
-  team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] },
+  team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false }, // peers: 동료 CE몽의 물음에 답하는 방법
   computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
   app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0 }
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
-  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'],
+  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'],
   'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],

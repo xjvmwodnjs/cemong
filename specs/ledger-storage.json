@@ -117,6 +117,93 @@
       "errors": {}
     }
   },
+  "mail": {
+    "description": "동료 우편함. 동료 기능을 쓸 때만 필요하다. 요청은 {do, id, name, text} 하나이고, 쓰지 않는 값은 빈 글로 온다.",
+    "tool": "mail",
+    "reference": "server/post.js",
+    "source": "app/main/peers/post/index.js",
+    "maxBytes": {"card": 32768, "letter": 65536, "shelf": 1048576},
+    "do": {
+      "cards": {
+        "description": "모두의 명함",
+        "arguments": {"name": "앞쪽의 마지막 번호. 처음이면 빈 글"},
+        "response": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {"type": "object", "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "text": {"type": "string"}}, "required": ["id", "text"]}
+            },
+            "next": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$", "description": "다음 쪽이 있을 때만"}
+          },
+          "required": ["items"]
+        },
+        "rules": ["로그인한 누구나 읽는다.", "응답이 2MB를 넘지 않게 나눠 준다."]
+      },
+      "card": {
+        "description": "내 명함 두기",
+        "arguments": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "text": "text가 빈 글이면 거둔다"},
+        "response": {"type": "object"},
+        "rules": ["id가 로그인한 본인의 번호일 때만. 관리자도 남의 것은 바꾸지 못한다."]
+      },
+      "put": {
+        "description": "쪽지 넣기",
+        "arguments": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}\\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.json$", "description": "쪽지 이름. <보낸 사람 번호>.<쪽지 번호>.json"},
+          "text": "봉한 글"
+        },
+        "response": {"type": "object"},
+        "rules": ["name의 보낸 사람 번호가 본인일 때만.", "같은 이름이 이미 있으면 그대로 두고 성공으로 답한다.", "받는 사람의 명함이 없으면 409."]
+      },
+      "names": {
+        "description": "내 칸의 쪽지 이름",
+        "arguments": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}},
+        "response": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}\\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.json$", "description": "쪽지 이름. <보낸 사람 번호>.<쪽지 번호>.json"}
+            }
+          },
+          "required": ["items"]
+        },
+        "rules": ["본인의 칸만.", "없으면 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다."]
+      },
+      "read": {
+        "description": "쪽지 읽기",
+        "arguments": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}\\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.json$", "description": "쪽지 이름. <보낸 사람 번호>.<쪽지 번호>.json"}
+        },
+        "response": {"type": "object", "properties": {"text": {"type": "string", "description": "저장한 글 그대로. 없으면 빈 글"}}, "required": ["text"]},
+        "rules": ["본인의 칸만."]
+      },
+      "drop": {
+        "description": "쪽지 치우기",
+        "arguments": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}\\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.json$", "description": "쪽지 이름. <보낸 사람 번호>.<쪽지 번호>.json"}
+        },
+        "response": {"type": "object"},
+        "rules": ["받은 사람이나 보낸 사람만.", "이미 없어도 성공으로 답한다."]
+      },
+      "shelf": {
+        "description": "꺼져 있을 때 볼 묶음 두기",
+        "arguments": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}, "text": "text가 빈 글이면 거둔다"},
+        "response": {"type": "object"},
+        "rules": ["본인만."]
+      },
+      "open": {
+        "description": "다른 사람이 맡겨 둔 묶음",
+        "arguments": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"}},
+        "response": {"type": "object", "properties": {"text": {"type": "string", "description": "저장한 글 그대로. 없으면 빈 글"}}, "required": ["text"]},
+        "rules": ["로그인한 누구나 받는다. 허락받은 사람만 열 수 있게 앱이 봉해 둔다."]
+      }
+    },
+    "note": "글은 모두 앱이 봉한 것이라 서버는 내용을 볼 수 없습니다. 누가 누구에게 언제 물었는지도 접속 기록에 남기지 않습니다."
+  },
   "check": {"command": "ledger.cmd check", "source": "app/main/ledger/storage/contract.js", "note": "빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다."},
   "alternatives": {"folder": "app/main/ledger/storage/folder.js", "template": "app/main/ledger/storage/_template.js"},
   "sources": {

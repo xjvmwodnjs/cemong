@@ -4,6 +4,7 @@ const { STAGES, KINDS, SOURCES, LIMITS, OPS } = require('../app/main/ledger/sche
 const { VERSION } = require('../app/main/ledger/log');
 const { PAGE } = require('../app/main/ledger/storage/api');
 const { find, revisions } = require('./specs-source');
+const { LIMITS: MAIL } = require('../app/main/peers/post');
 
 const base = 'app/main/ledger/';
 const text = (maxLength, minLength) => ({ type: 'string', ...(minLength ? { minLength } : {}), maxLength });
@@ -62,10 +63,33 @@ function ledgerStorageSpec() {
     save_info: op('팀 설정 쓰기', { text: { type: 'string', maxLength: 65536 } }, ['text'], {}, ['성공하면 2xx만 돌려주면 된다.'])
   };
   if (Object.keys(operations).join() !== names.join()) throw new Error('scripts/specs-ledger.js의 여섯 가지 일과 app/main/integrations/schema.js의 LEDGER_TOOLS가 달라.');
+  // 동료 CE몽끼리 묻고 답하는 우편함. 장부의 여섯 가지와 달리 없어도 되고, 길 하나로 모두 한다.
+  const person = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' };
+  const letter = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}\\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.json$', description: '쪽지 이름. <보낸 사람 번호>.<쪽지 번호>.json' };
+  const items = (of) => ({ properties: { items: { type: 'array', items: of } }, required: ['items'] });
+  const sealed = { properties: { text: { type: 'string', description: '저장한 글 그대로. 없으면 빈 글' } }, required: ['text'] };
+  const way = (description, args, response, rules) => ({ description, arguments: args, response: { type: 'object', ...response }, rules });
+  const mail = {
+    description: '동료 우편함. 동료 기능을 쓸 때만 필요하다. 요청은 {do, id, name, text} 하나이고, 쓰지 않는 값은 빈 글로 온다.',
+    tool: 'mail', reference: 'server/post.js', source: base.replace('ledger', 'peers') + 'post/index.js',
+    maxBytes: { card: MAIL.card, letter: MAIL.letter, shelf: MAIL.shelf },
+    do: {
+      cards: way('모두의 명함', { name: '앞쪽의 마지막 번호. 처음이면 빈 글' }, { properties: { items: { type: 'array', items: { type: 'object', properties: { id: person, text: { type: 'string' } }, required: ['id', 'text'] } }, next: { ...person, description: '다음 쪽이 있을 때만' } }, required: ['items'] }, ['로그인한 누구나 읽는다.', '응답이 2MB를 넘지 않게 나눠 준다.']),
+      card: way('내 명함 두기', { id: person, text: 'text가 빈 글이면 거둔다' }, {}, ['id가 로그인한 본인의 번호일 때만. 관리자도 남의 것은 바꾸지 못한다.']),
+      put: way('쪽지 넣기', { id: person, name: letter, text: '봉한 글' }, {}, ['name의 보낸 사람 번호가 본인일 때만.', '같은 이름이 이미 있으면 그대로 두고 성공으로 답한다.', '받는 사람의 명함이 없으면 409.']),
+      names: way('내 칸의 쪽지 이름', { id: person }, items(letter), ['본인의 칸만.', '없으면 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
+      read: way('쪽지 읽기', { id: person, name: letter }, sealed, ['본인의 칸만.']),
+      drop: way('쪽지 치우기', { id: person, name: letter }, {}, ['받은 사람이나 보낸 사람만.', '이미 없어도 성공으로 답한다.']),
+      shelf: way('꺼져 있을 때 볼 묶음 두기', { id: person, text: 'text가 빈 글이면 거둔다' }, {}, ['본인만.']),
+      open: way('다른 사람이 맡겨 둔 묶음', { id: person }, sealed, ['로그인한 누구나 받는다. 허락받은 사람만 열 수 있게 앱이 봉해 둔다.'])
+    },
+    note: '글은 모두 앱이 봉한 것이라 서버는 내용을 볼 수 없습니다. 누가 누구에게 언제 물었는지도 접속 기록에 남기지 않습니다.'
+  };
   return {
     description: '과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: "ledger")가 정합니다.',
     transport: { encoding: 'JSON, UTF-8', maxRequestBytes: 2 * 1024 * 1024, maxReplaceBytes: 16 * 1024 * 1024 + 4096, maxResponseBytes: 2 * 1024 * 1024, auth: ['none', 'bearer', 'header', 'basic', 'oauth', 'windows'] },
     operations,
+    mail,
     check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다.' },
     alternatives: { folder: base + 'storage/folder.js', template: base + 'storage/_template.js' },
     sources: revisions(base + 'storage/api.js', base + 'storage/contract.js')

@@ -49,8 +49,8 @@ const S = {
   sel: null, detailMsg: null, stateMode: null, mascot: null,
   dlg: { open: false, step: 1, by: "llm", base: null, preview: null, clean: false },
 };
-const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"]];
-const L = window.CEmongLedger; // 과제와 주간 보고 탭은 projects.js, weekly.js가 그린다
+const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"]];
+const L = window.CEmongLedger; // 과제, 주간 보고, 동료 탭은 projects.js, weekly.js, peers.js가 그린다
 // 공유 창 2단계 칸: [칸 id, 이슈 필드]
 const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "project"], ["i-category", "category"],
   ["i-severity", "severity"], ["i-due", "due"], ["i-next", "nextAction"], ["i-summary", "summary"]];
@@ -67,8 +67,10 @@ async function boot() { // 시작: 연결 확인 → 과제 탭 → 남의 변�
   L.onChange = () => { if (S.tab === "today") markStale(); };
   wireEvents();
   api.on("data:changed", (p) => { if (p && p.kind === "team") markStale(); });
+  api.on("peers:show", (at) => { L.peers.go(at); if (S.booted) void setTab("peers"); else S.first = "peers"; }); // 말풍선의 "볼래"
   await refreshStatus();
-  await setTab("projects");
+  S.booted = true;
+  await setTab(S.first || "projects");
 }
 function markStale() { // 자료가 바뀌었다는 소식: 캐시를 버리고 지금 탭을 다시 그린다
   S.stale = { today: true, issues: true };
@@ -93,21 +95,21 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
     $("tab-" + t).tabIndex = now ? 0 : -1;
     $(v).hidden = !now;
   }
-  $("btn-new").hidden = name === "projects" || name === "weekly";
+  $("btn-new").hidden = ["projects", "weekly", "peers"].includes(name);
   if (name !== "projects") L.projects.hide();
   await loadTab();
 }
 async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그린다
-  if (S.tab === "projects" || S.tab === "weekly") { hideState(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
+  if (["projects", "weekly", "peers"].includes(S.tab)) { hideState(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
   if (!S.status.connected) return showState("off");
   if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : renderIssues)();
-  const r = S.tab === "today" ? await api.team.overview() : await api.team.list(S.filters);
+  const tab = S.tab;
+  const r = tab === "today" ? await api.team.overview() : await api.team.list(S.filters);
+  if (r.ok) { if (tab === "today") S.overview = r.overview; else S.issues = r.issues; S.me = r.me || S.me; S.stale[tab] = false; }
+  if (S.tab !== tab) return; // 읽는 사이에 다른 탭으로 옮겼으면 그 화면을 덮지 않는다
   if (!r.ok) return showState("error", fail(r));
-  if (S.tab === "today") { S.overview = r.overview; S.me = r.me || S.me; }
-  else { S.issues = r.issues; S.me = r.me || S.me; }
-  S.stale[S.tab] = false;
-  return (S.tab === "today" ? renderToday : renderIssues)();
+  return (tab === "today" ? renderToday : renderIssues)();
 }
 
 // ===== 상태 화면(연결 안 됨 · 비었음 · 실패) =====
@@ -141,6 +143,7 @@ async function onStateAction() { // 상태 화면의 '다음에 할 일 하나'
 // ===== 오늘 챙길 것 =====
 async function renderToday() { // 아침 요약: 과제 → 숫자 → 챙길 것 → 고객별 → 최근 해결
   const care = await L.projects.today($("today-projects"));
+  if (S.tab !== "today") return;
   const ov = S.overview || {}, c = ov.counts || {}, recent = ov.recentClosed || [];
   if (!((c.open || 0) + (c.waiting || 0) + (c.closed || 0) + recent.length || care)) return showState("empty");
   hideState();

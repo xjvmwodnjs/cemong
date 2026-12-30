@@ -1,7 +1,7 @@
 'use strict';
 // 시작점. 부품을 만들어 서로 연결만 한다. 실제 일은 각 모듈이 한다.
 process.env.UV_THREADPOOL_SIZE ||= '16'; // 팀 폴더가 네트워크 너머에 있어도 여러 파일을 한꺼번에 확인한다. 파일을 처음 만지기 전에 정해야 한다
-const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage, dialog, safeStorage, ipcMain, globalShortcut, powerMonitor } = require('electron');
+const { app, BrowserWindow, nativeTheme, session, shell, clipboard, screen, nativeImage, dialog, safeStorage, ipcMain, globalShortcut, powerMonitor, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -59,6 +59,7 @@ const { createUndo } = require('./care/undo');
 const { createShortcuts, holdEscape } = require('./shortcuts');
 const { createDaily } = require('./daily');
 const { createLedgerApp } = require('./ledger/setup');
+const { createPeersApp } = require('./peers/setup');
 
 const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
@@ -194,7 +195,7 @@ function start() {
   const rawFeeder = createFeeder({ store, bus, getConfig, eyes: sight.eyes });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
-    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); } }).catch(() => {});
+    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); peers.fed(r.feed); } }).catch(() => {});
     return result;
   }]));
   const teamCopy = path.join(data, 'team-copy'); // 팀 폴더에서 읽은 것의 사본. 다음에 켰을 때 바뀐 것만 읽는다
@@ -230,10 +231,12 @@ function start() {
   });
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
   const ledger = createLedgerApp({ dir: data, store, getConfig, policy: config.policy, integrations, bus, notify, getClient, emit: (name, payload) => features.emit(name, payload) });
+  const peers = createPeersApp({ store, getConfig, policy: config.policy, integrations, secrets, bus, notify, watching: () => windows.focused('team'),
+    power: { block: () => powerSaveBlocker.start('prevent-app-suspension'), release: (id) => powerSaveBlocker.stop(id), onBattery: () => powerMonitor.isOnBatteryPower() } });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level });
-  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
+  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, peers, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
@@ -256,13 +259,13 @@ function start() {
     config,
     engine: diagEngine,
     computer, log,
-    isEncryptionAvailable: checkSafeStorage, sight, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status()
+    isEncryptionAvailable: checkSafeStorage, sight, privacyState: () => store.privacy.state(), ledgerState: () => ledger.status(), peersState: () => peers.status()
   });
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features, nudge: cozy.nudge });
   const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
-  const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger: (at) => actions.showLedger(at) });
-  const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); bus.emit('data', { kind: 'all' }); } });
+  const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger: (at) => actions.showLedger(at), showPeers: (at) => windows.openWith('team', 'peers:show', at) });
+  const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); peers.fed(); bus.emit('data', { kind: 'all' }); } });
   const actions = {
     pushPet, chatEvent, isMock,
     quickOpen: windows.openQuick,
@@ -287,6 +290,7 @@ function start() {
       if (before.shortcut.enabled !== next.shortcut.enabled || before.shortcut.quick !== next.shortcut.quick) shortcuts.apply(next.shortcut);
       if (before.care.enabled !== next.care.enabled) pushPet();
       cozy.settingsChanged(before, next);
+      if (['peers', 'team', 'ledger', 'capabilities', 'user'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]))) peers.settingsChanged();
       if (!before.app.firstRunDone && next.app.firstRunDone) say({ event: 'greeting', text: lines.welcome(), ttlMs: 9000, actions: [{ id: 'open_chat', label: '대화 열기' }] }); // 첫 안내를 마친 순간. "시작할래"가 남아 있지 않게
       nativeTheme.themeSource = next.app.theme;
       tray?.refresh();
@@ -315,7 +319,7 @@ function start() {
     wipeData() {
       agent.stop(); gate.clearSession();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe(); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
+      peers.wipe().catch((e) => console.error('[peers]', e.message)); store.wipe(); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
       reset();
       // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
@@ -335,7 +339,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, tasks, computer, learned, undo, cozy, nativeImage });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, tasks, computer, learned, undo, cozy, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
@@ -360,15 +364,16 @@ function start() {
     if (item.active) bus.emit('focus:changed', item);
     care.visit();
   });
-  powerMonitor.on('resume', focus.resume);
+  powerMonitor.on('resume', focus.resume); powerMonitor.on('resume', peers.resumed);
+  for (const name of ['on-ac', 'on-battery']) powerMonitor.on(name, peers.powerChanged);
   let away = 0;
-  const leave = () => { away = Date.now(); computer.stop(); }; // 보는 사람이 없으면 화면을 만지지 않는다
-  const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; };
+  const leave = () => { away = Date.now(); computer.stop(); peers.locked(); }; // 보는 사람이 없으면 화면을 만지지 않는다
+  const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; peers.unlocked(); };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
   let [warmTimer, prepareTimer] = [null, null];
   if (!SMOKE && !TRY) {
     scheduler.start();
-    daily.start(); ledger.start();
+    daily.start(); ledger.start(); peers.start();
     setTimeout(() => features.emit('app_start'), 15000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); for (const shelf of [teamService.team(), knowledge()]) shelf?.status().catch(() => {}); }, 3000); // 팀 자료도 미리 훑어 둔다
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
@@ -382,7 +387,7 @@ function start() {
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
-    void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); bubble.close();
+    void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); void ledger.close(); peers.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); cozy.close(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close(); sight.close();

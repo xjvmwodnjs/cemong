@@ -315,7 +315,7 @@
     tabsCtrl.setIssueTerm(issueTerm);
     const policy = api.settings.policy ? await api.settings.policy() : null;
     const screen = window.CEmongChatStarters.screenAllowed(res.item, policy && policy.item && policy.item.locked);
-    helpCtrl.set({ issueTerm: issueTerm, screen: screen });
+    helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(res.item && res.item.capabilities && res.item.capabilities.peers) });
     startersCtrl.set({ starters: packs.starters, screen: screen });
   }
 
