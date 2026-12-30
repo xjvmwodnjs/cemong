@@ -135,6 +135,8 @@ test('서버가 옛 판이거나 끊기면 까닭을 말하고, 팀 폴더를 �
   assert.equal((await checkBoard(() => ja.team.team().status())).status, 'fail');
   assert.equal((await checkBoard(() => null)).status, 'skip');
   assert.equal((await ja.share(draft('못 올리는 것'))).ok, false);
+  const seen = await require('../app/packs/ce/team-tools').find((x) => x.name === 'team_issues').run({}, { team: () => ja.team.team(), now: () => new Date() });
+  assert.deepEqual([seen.ok, seen.summary], [false, st.error], '끊겼는데 0건이라고 답하지 않는다');
   const dir = tempDir(t);
   const both = pc(t, s.url, 'ja', 'u1', { dir });
   assert.equal((await both.share(draft('폴더에 둔 것'))).verified, true);

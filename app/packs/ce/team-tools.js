@@ -14,6 +14,8 @@ module.exports = [
     async run(args, { team, now }) {
       const t = team();
       if (!t) return { ok: false, verified: false, summary: '팀 저장소가 아직 연결 안 됐어. 설정 → 팀 보관함에서 골라 줘.' };
+      const at = await t.status(); // 닿지 않는데 "0건"이라고 답하지 않는다
+      if (!at.ok) return { ok: false, verified: false, summary: at.error || '팀 저장소에 연결하지 못했어.' };
       const list = await t.list(args);
       const o = buildOverview(await t.list({}), { now: now() });
       return { ok: true, verified: true, summary: `이슈 ${list.length}건을 찾았어.`, data: { issues: list.slice(0, 20).map(({ history, ...i }) => i), attention: o.attention.slice(0, 10).map((a) => ({ title: a.issue.title, reasons: a.reasons })) } };

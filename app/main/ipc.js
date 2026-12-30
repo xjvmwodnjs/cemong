@@ -151,6 +151,8 @@ function registerIpc(d) {
 
   // 팀
   const withTeam = (fn) => async (p) => { const t = teamService.team(); return t ? fn(t, p) : NO_TEAM; };
+  // 닿지 않을 때 빈 목록을 주면 화면이 "올린 이슈가 없다"고 말하게 된다
+  const reading = (run) => withTeam(async (t, p) => { const s = await t.status(); return s.ok ? run(t, p) : { ok: false, error: s.error }; });
   on('team:status', async () => {
     const t = teamService.team();
     if (!t) return { ok: true, connected: false, dir: '' };
@@ -158,9 +160,9 @@ function registerIpc(d) {
     const c = s.ok ? await t.config() : {};
     return { ...s, ok: true, connected: s.ok === true, dir: config.get().team.dir, where: teamService.where(), name: c.name || '우리 팀', categories: c.categories || [], customers: c.customers || [], error: s.error };
   });
-  on('team:list', withTeam(async (t, f) => ({ ok: true, issues: await t.list(f), me: teamService.me() })));
-  on('team:overview', withTeam(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
-  on('team:weekly', withTeam(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), {
+  on('team:list', reading(async (t, f) => ({ ok: true, issues: await t.list(f), me: teamService.me() })));
+  on('team:overview', reading(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
+  on('team:weekly', reading(async (t, p) => ({ ok: true, markdown: buildWeeklyMarkdown(await t.list({}), {
     now: new Date(), days: p.days || 7, issueTerm: packStatus().terms.issue
   }) })));
   on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));

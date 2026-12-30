@@ -63,11 +63,11 @@
   function storeRow(ctx) {
     const locked = f.isLocked(ctx.policy, 'ledger.store');
     const now = f.getPath(ctx.settings, 'ledger.store', 'folder');
-    const options = [['folder', '사내 공유 폴더', '서버 없이 바로 쓸 수 있어.'], ['api', '사내 저장소 API', '연결 파일에 장부용 연결이 있을 때 써.']];
+    const options = [['folder', '사내 공유 폴더', '서버 없이 바로 쓸 수 있어.'], ['api', '사내 서버', '팀이 저장 서버를 세워 두었을 때 골라.']];
     const grid = el('div', { className: 'radio-grid', role: 'radiogroup', 'aria-label': '저장하는 곳' }, options.map(([value, title, desc]) => el('label', { className: `radio-card${now === value ? ' is-selected' : ''}` },
       el('input', { type: 'radio', name: 'radio-ledger-store', value, checked: now === value, disabled: locked, onChange: () => ctx.savePatch({ ledger: { store: value } }, true) }),
       el('span', null, el('span', { className: 'radio-title', text: title }), el('span', { className: 'radio-desc', text: desc })))));
-    return [row('저장하는 곳', locked, grid), now === 'folder' ? folderRow(ctx) : help('주소와 로그인은 위의 "사내 연결"에서 확인해. 이슈와 팀 지식도 같은 저장소에 둬. 아래에 팀 공유 폴더를 골라 두면 그 둘은 폴더에 둬.'), now === 'folder' ? null : folderRow(ctx, true)];
+    return [row('저장하는 곳', locked, grid), now === 'folder' ? folderRow(ctx) : help('주소와 로그인은 위의 "사내 연결"에서 확인해. 이슈와 팀 지식도 같은 서버에 둬. 아래에 팀 공유 폴더를 골라 두면 그 둘은 폴더에 둬.'), now === 'folder' ? null : folderRow(ctx, true)];
   }
 
   // 묻지 않고 담을 과제. 과제 이름이 자료에 그대로 나온 것만 바로 담는다.

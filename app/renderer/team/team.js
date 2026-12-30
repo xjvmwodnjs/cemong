@@ -43,7 +43,7 @@ const termText = (text) => text.replace(/고객|이슈([가를])?/g, (word, part
 });
 const S = {
   status: null, me: "", tab: "projects",
-  stale: { today: true, issues: true },
+  stale: { today: true, issues: true }, at: { today: 0, issues: 0 }, turn: 0, broken: "", // at: 마지막으로 읽은 때
   overview: null, issues: [],
   filters: { query: "", customer: "", status: "", severity: "" },
   sel: null, detailMsg: null, stateMode: null, mascot: null,
@@ -82,8 +82,8 @@ async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 te
   if (!r.connected) { S.status = { connected: false, error: r.error || "" }; return showOff(); }
   S.status = r;
   $("today-issues").title = r.name + (r.where || r.dir ? " · " + (r.where || r.dir) : "");
-  $("notice").hidden = !r.broken;
-  $("notice").textContent = r.broken ? `읽을 수 없는 ${terms.issue} 파일이 ${r.broken}개 있어서 건너뛰었어.` : "";
+  S.broken = r.broken ? `읽을 수 없는 ${terms.issue} 파일이 ${r.broken}개 있어서 건너뛰었어.` : "";
+  notice();
   $("btn-new").disabled = false;
   fillLists(r);
 }
@@ -99,18 +99,28 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
   if (name !== "projects") L.projects.hide();
   await loadTab();
 }
-async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그린다
-  if (["projects", "weekly", "peers"].includes(S.tab)) { hideState(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
+function notice(text = S.broken) { $("notice").hidden = !text; $("notice").textContent = text; }
+const FRESH_MS = 20000; // 이만큼 지난 것은 다시 읽는다. 동료가 그사이에 올렸을 수 있다
+const typing = () => { const i = S.tab === "issues" && !$("detail").hidden && $("detail").querySelector("input"); return !!i && i.value !== i.defaultValue; };
+// 지금 탭 자료를 계약 API에서 읽어 그린다. 전에 읽은 것이 있으면 먼저 보여 주고 뒤에서 다시 읽는다. quiet: 사람이 부른 것이 아니라 때가 되어 읽는 것
+async function loadTab(quiet = false) {
+  if (["projects", "weekly", "peers"].includes(S.tab)) { hideState(); notice(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
   if (!S.status.connected) return showOff();
-  if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : renderIssues)();
-  const tab = S.tab;
+  const tab = S.tab, key = tab === "today" ? "overview" : "issues", draw = tab === "today" ? renderToday : renderIssues;
+  const seen = !S.stale[tab], turn = S.turn += 1;
+  if (seen && !quiet) await draw();
+  if (seen && Date.now() - S.at[tab] < FRESH_MS) return notice();
   const r = tab === "today" ? await api.team.overview() : await api.team.list(S.filters);
-  if (r.ok) { if (tab === "today") S.overview = r.overview; else S.issues = r.issues; S.me = r.me || S.me; S.stale[tab] = false; }
+  if (turn !== S.turn || (seen && typing())) return; // 그사이에 새로 읽기 시작했거나, 고치던 글이 있으면 덮지 않는다
+  const same = seen && r.ok && JSON.stringify(r[key]) === JSON.stringify(S[key]);
+  if (r.ok) { S[key] = r[key]; S.me = r.me || S.me; S.stale[tab] = false; S.at[tab] = Date.now(); }
   if (S.tab !== tab) return; // 읽는 사이에 다른 탭으로 옮겼으면 그 화면을 덮지 않는다
-  if (!r.ok) return showState("error", fail(r));
-  return (tab === "today" ? renderToday : renderIssues)();
+  if (!r.ok && !seen) return showState("error", fail(r));
+  notice(r.ok ? S.broken : `${new Date(S.at[tab]).toTimeString().slice(0, 5)}에 본 것을 보여 주고 있어. 새로 읽지 못했어: ${fail(r)}`);
+  if (r.ok && !same) await draw();
 }
+function readAgain() { if (S.booted && !S.dlg.open && !document.hidden && ["today", "issues"].includes(S.tab)) void loadTab(true); }
 
 // ===== 상태 화면(연결 안 됨 · 비었음 · 실패) =====
 const STATES = { // 캐릭터 표정·버튼·안내 문구
@@ -195,10 +205,11 @@ function byId(id) { for (const is of S.issues) if (is.id === id) return is; retu
 function renderIssues() { // 표 그리기(검색·필터 결과)
   if (!S.issues.length && !anyFilter()) return showState("empty");
   hideState();
-  const body = $("issues-body"); body.textContent = "";
+  const body = $("issues-body"), focused = document.activeElement?.parentElement === body ? document.activeElement.dataset.id : ""; body.textContent = "";
   $("list-count").textContent = S.issues.length ? S.issues.length + "건" : "";
   if (!S.issues.length) td(body.appendChild(el("tr")), "muted", termText("조건에 맞는 이슈가 없어. 필터를 바꿔 볼까?")).colSpan = 8;
   for (const is of S.issues) body.appendChild(issueRow(is));
+  if (focused) for (const tr of body.rows) if (tr.dataset.id === focused) tr.focus(); // 다시 그려도 보던 줄을 잃지 않는다
   const cur = S.sel && byId(S.sel);
   if (cur) markSelection(cur.id);
   else { S.sel = null; $("detail").hidden = true; }
@@ -244,7 +255,7 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
     if (stSel.value !== is.status) patchIssue(is, { status: stSel.value }, "상태를 '" + STATUS_LABEL[stSel.value] + "'(으)로 바꿨어!");
   });
   const nl = d.appendChild(el("label", "row-label", "다음 할 일 수정"));
-  const inp = nl.appendChild(el("input")); inp.value = is.nextAction || ""; inp.maxLength = 200;
+  const inp = nl.appendChild(el("input")); inp.defaultValue = is.nextAction || ""; inp.maxLength = 200;
   const saveIt = () => { const v = inp.value.trim(); if (v !== (is.nextAction || "")) patchIssue(is, { nextAction: v }, "다음 할 일을 저장했어!"); };
   on(nl.appendChild(el("button", "primary", "저장")), "click", saveIt);
   on(inp, "keydown", (e) => { if (e.key === "Enter") saveIt(); });
@@ -356,6 +367,7 @@ function ensureCategory(c) { // 팀이 정한 분류 밖의 값이면 선택 칸
 
 // ===== 한 번만 거는 입력 =====
 function wireEvents() {
+  window.addEventListener("focus", readAgain); setInterval(readAgain, 60000);
   for (const [t] of VIEWS) on("tab-" + t, "click", () => setTab(t));
   on("btn-new", "click", openShare); on("state-action", "click", onStateAction);
   on("dlg-close", "click", closeShare);
