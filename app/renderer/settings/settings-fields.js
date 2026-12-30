@@ -12,7 +12,7 @@
     { key: 'clipboard', label: '클립보드 읽기', desc: '복사해 둔 글자를 필요할 때 승인받고 읽어.' },
     { key: 'window', label: '지금 창 글자 읽기', desc: '열려 있는 창 내용을 승인받고 참고해.' },
     { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },
-    { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀 폴더에 이슈를 올려.' },
+    { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀에 이슈를 올려.' },
     { key: 'connections', label: '사내 연결 도구', desc: '연결 파일(connections.json)에 등록한 사내 API·MCP 도구를 승인 규칙대로 써.' },
     { key: 'computer', label: '화면 대신 하기', desc: '"화면 대신 하기"에서 고른 만큼만 도와줘. 고르면 함께 켜져.' },
     { key: 'features', label: '비서 기능', desc: '예약 비서처럼 때맞춰 챙겨 주는 기능을 켜고 꺼.' }

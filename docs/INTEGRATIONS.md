@@ -486,7 +486,7 @@ API 문서에서 네 가지만 찾으면 됩니다.
 | `secretHeaders` | API · 원격 MCP | 비밀 헤더 이름 배열(예: `["X-Tenant-Key"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
 | `env` | stdio MCP | 고정 일반 환경 변수 객체(예: `{ "LOG_LEVEL": "info" }`). 비밀처럼 보이는 이름은 평문 저장 금지(`"{secret}"` 또는 `secretEnv` 사용) |
 | `secretEnv` | stdio MCP | 비밀 환경 변수 이름 배열(예: `["API_TOKEN"]`). 이름마다 설정 화면에 별도 비밀 칸이 생김 |
-| `for` | API | 도구로 보이지 않는 연결의 쓰임. `"llm"`은 대화에 쓰는 사내 LLM API, `"vision"`은 주소가 따로인 이미지 모델, `"ledger"`는 팀 보관함 저장소(`docs/SERVER.md`) |
+| `for` | API | 도구로 보이지 않는 연결의 쓰임. `"llm"`은 대화에 쓰는 사내 LLM API, `"vision"`은 주소가 따로인 이미지 모델, `"ledger"`는 팀 보관함 저장소(`docs/SERVER.md`, `docs/FLASK.md`) |
 | `model`, `chatPath`, `perMinute`, `body` | API(`for: "llm"`, `"vision"`) | 위의 "사내 LLM API" 절 |
 | `imageModel`, `imageStyle`, `imagePath`, `imageBody`, `imageAnswer` | API(`for: "llm"`, `"vision"`) | 그림을 보는 모델과 보내는 모양. 위의 "이미지 모델" 절. `"vision"`에서는 `imageModel`, `imagePath` 대신 `model`, `chatPath`를 씀 |
 | `timeoutSec` | 공통 | 요청 제한 시간(1~300초). 생략 시 연결 확인 15초, 도구 호출 60초, MCP 도구 목록 전체 30초 |

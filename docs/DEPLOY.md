@@ -39,7 +39,7 @@ build.cmd
 
 ### 1단계. 시범 운영 (3~5명, 1~2주)
 
-1. 공유 폴더 구조 준비(예: `\\files.example.internal\ce-team\`):
+1. 공유 폴더 구조 준비(예: `\\files.example.internal\ce-team\`). 사내 서버에 두는 팀은 대신 `docs/SERVER.md`나 `docs/FLASK.md`대로 서버를 세우고, 배포본은 사내 자료실 같은 곳에 둡니다:
    ```text
    \\files.example.internal\ce-team\
      team.json                  # 팀 이름, 고객 목록(예: 고객A), 분류

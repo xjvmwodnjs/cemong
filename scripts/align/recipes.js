@@ -60,7 +60,8 @@ const LEDGER = [
   { name: 'replace', description: '파일 바꾸기', risk: 'external', method: 'POST', path: '/segment/replace', body: { name: '{name}', tag: '{tag}', text: '{text}' }, parameters: args({ name: { type: 'string' }, tag: { type: 'string' }, text: { type: 'string' } }) },
   { ...get('info', '팀 설정 읽기', '/info', null, args({})) },
   { name: 'save_info', description: '팀 설정 쓰기', risk: 'external', method: 'POST', path: '/info', body: { text: '{text}' }, parameters: args({ text: { type: 'string' } }) },
-  // 동료 CE몽끼리 묻고 답하는 우편함. 과제 장부만 쓸 때는 없어도 된다.
-  { name: 'mail', description: '동료 우편함', risk: 'external', method: 'POST', path: '/mail', body: { do: '{do}', id: '{id}', name: '{name}', text: '{text}' }, parameters: args({ do: { type: 'string' }, id: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' } }) }
+  // 동료 CE몽끼리 묻고 답하는 우편함(mail)과, 팀 폴더 없이 이슈와 팀 지식을 두는 게시판(board). 과제 장부만 쓸 때는 없어도 된다.
+  { name: 'mail', description: '동료 우편함', risk: 'external', method: 'POST', path: '/mail', body: { do: '{do}', id: '{id}', name: '{name}', text: '{text}' }, parameters: args({ do: { type: 'string' }, id: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' } }) },
+  { name: 'board', description: '팀 게시판', risk: 'external', method: 'POST', path: '/board', body: { do: '{do}', shelf: '{shelf}', name: '{name}', text: '{text}' }, parameters: args({ do: { type: 'string' }, shelf: { type: 'string' }, name: { type: 'string' }, text: { type: 'string' } }) }
 ];
 module.exports = { recipeFor, LEDGER };

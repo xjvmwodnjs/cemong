@@ -19,6 +19,7 @@ CE몽은 두 부분입니다.
 | 새 파일 형식 읽기 | `site/connectors/(이름).js`. 모양은 `app/main/connectors/_template.js` |
 | 위의 것들의 시험 | `site/tests/(이름).test.js` |
 | 연결, 정책, 맞춤표, 답, 채점 문항 | `connections.json`, `policy.json`, `align/`, `work/answers/`, `eval/cases/local/`, 새 카드 `work/cards/N…json` |
+| 과제 저장 서버의 설정과 자료 | `server/config.json`과 `server/data/`, Flask판이면 `server-flask/config.json`과 `server-flask/data/` |
 
 이 표에 없는 것은 모두 틀입니다. 사내 AI에게 일을 맡길 때도 위의 자리만 고치게 되어 있습니다.
 

@@ -17,6 +17,12 @@ work/answers/
 /align/
 /server/config.json
 /server/data/
+/server-flask/config.json
+/server-flask/data/
+/server-flask/run/
+/server-flask/venv/
+/server-flask/.venv/
+__pycache__/
 work/speed.json
 /work/.core/
 /고장신고/

@@ -97,7 +97,7 @@ function first(root, say) {
 }
 
 // 공유 폴더에 팀 파일이 없을 때만 새로 넣는다. 이미 있는 팀 파일은 다른 사람도 쓰고 있어 덮지 않는다.
-function writeTeam(root, team, share, say) {
+function writeTeam(root, team, share, server, say) {
   if (!team) return;
   const text = json(team);
   writeSafe(at(root, DIR, 'team.json'), text);
@@ -107,7 +107,8 @@ function writeTeam(root, team, share, say) {
     fs.writeFileSync(there, text, { encoding: 'utf8', flag: 'wx' });
     say('팀 이름, 고객, 분류를 공유 폴더의 team.json에 넣었어요.');
   } catch (e) {
-    if (e.code === 'EEXIST') { let old = ''; try { old = json(JSON.parse(fs.readFileSync(there, 'utf8').replace(/^\uFEFF/, ''))); } catch { /* 깨진 파일도 다른 것으로 본다 */ } if (old !== text) say(`공유 폴더에 이미 team.json이 있어 그대로 뒀어요. 바꾸려면 ${path.join(DIR, 'team.json')}과 견줘 직접 고쳐요.`); } else say(`${share ? '공유 폴더에 닿지 않아' : '공유 폴더를 아직 적지 않아'} ${path.join(DIR, 'team.json')}에 만들어 뒀어요. 팀 폴더가 생기면 그 안에 복사해요.`);
+    if (e.code === 'EEXIST') { let old = ''; try { old = json(JSON.parse(fs.readFileSync(there, 'utf8').replace(/^\uFEFF/, ''))); } catch { /* 깨진 파일도 다른 것으로 본다 */ } if (old !== text) say(`공유 폴더에 이미 team.json이 있어 그대로 뒀어요. 바꾸려면 ${path.join(DIR, 'team.json')}과 견줘 직접 고쳐요.`); } else if (!share && server) say(`팀 이름, 고객, 분류를 ${path.join(DIR, 'team.json')}에 만들어 뒀어요. 과제 저장 서버의 저장 폴더 안에 team.json으로 복사하면 모두의 화면에 보여요.`);
+    else say(`${share ? '공유 폴더에 닿지 않아' : '공유 폴더를 아직 적지 않아'} ${path.join(DIR, 'team.json')}에 만들어 뒀어요. 팀 폴더가 생기면 그 안에 복사해요.`);
   }
 }
 
@@ -124,7 +125,7 @@ async function apply(root, again, say) {
   writeSafe(at(root, DIR, '.last.json'), json(r.last));
   say(changed.length ? `\n${changed.join(', ')}을 새로 썼어요.${copy ? ` 전의 것은 ${copy}에 있어요.` : ''}` : '\n바뀐 것이 없어 파일을 그대로 뒀어요.');
   const team = sheet.values.팀 || {};
-  writeTeam(root, r.team, team['공유 폴더'], say);
+  writeTeam(root, r.team, team['공유 폴더'], r.links.some((l) => l.entry.for === 'ledger'), say);
   after(r, team).forEach((x, i) => say(`${i ? '' : '\n■ 다음에 할 일\n'}  ${i + 1}. ${x}`));
   return 0;
 }

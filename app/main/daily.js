@@ -6,16 +6,19 @@ const path = require('node:path');
 const DAY = 86400000;
 const num = (v) => String(v).split('.').map(Number).reduce((n, x) => n * 1000 + (x || 0), 0);
 
-function createDaily({ store, getConfig, version, notify, quiet = () => false, onExpired = () => {}, now = () => new Date() }) {
+function createDaily({ store, getConfig, version, notify, quiet = () => false, release = async () => '', onExpired = () => {}, now = () => new Date() }) {
   let timer = null;
   let told = ''; // 같은 버전을 하루에 여러 번 말하지 않는다
-  function checkUpdate() {
+  // 새 버전 소식은 팀 폴더의 releases/latest.json이나, 팀 폴더 없이 쓰는 저장 서버(release)에서 본다
+  async function checkUpdate() {
     try {
-      const latest = JSON.parse(fs.readFileSync(path.join(getConfig().team.dir, 'releases', 'latest.json'), 'utf8'));
+      const { dir } = getConfig().team;
+      const latest = JSON.parse(dir ? fs.readFileSync(path.join(dir, 'releases', 'latest.json'), 'utf8') : await release());
       const key = `${latest.version} ${now().toDateString()}`;
       if (num(latest.version) <= num(version) || told === key || quiet()) return;
       told = key;
-      const note = String(latest.notes || '').trim().slice(0, 40);
+      const note = String(latest.notes || '').trim().slice(0, dir ? 40 : 120);
+      if (!dir) { notify({ event: 'greeting', text: `새 버전 ${latest.version} 나왔어! ${note || '받는 곳은 팀의 CE몽 담당에게 물어봐 줘.'}`, ttlMs: 30000 }); return; } // 서버가 준 주소는 열지 않고 글로만 보여 준다
       const guide = `새 버전 ${latest.version} 나왔어! 폴더의 install.cmd로 업데이트해 줘(문제 생기면 rollback.cmd로 되돌릴 수 있어).`;
       notify({ event: 'greeting', text: note ? `${guide} ${note}` : guide, ttlMs: 30000, actions: [{ id: 'open_update', label: '폴더 열기' }] });
     } catch { /* 배포 폴더가 없으면 조용히 넘어간다 */ }

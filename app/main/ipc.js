@@ -16,7 +16,7 @@ function flatten(obj, prefix = '', out = {}) {
   }
   return out;
 }
-const NO_TEAM = { ok: false, error: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
+const NO_TEAM = { ok: false, error: '팀 저장소가 아직 연결 안 됐어. 설정 → 팀 보관함에서 골라 줘.' };
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
@@ -156,7 +156,7 @@ function registerIpc(d) {
     if (!t) return { ok: true, connected: false, dir: '' };
     const s = await t.status();
     const c = s.ok ? await t.config() : {};
-    return { ...s, ok: true, connected: s.ok === true, dir: config.get().team.dir, name: c.name || '우리 팀', categories: c.categories || [], customers: c.customers || [], error: s.error };
+    return { ...s, ok: true, connected: s.ok === true, dir: config.get().team.dir, where: teamService.where(), name: c.name || '우리 팀', categories: c.categories || [], customers: c.customers || [], error: s.error };
   });
   on('team:list', withTeam(async (t, f) => ({ ok: true, issues: await t.list(f), me: teamService.me() })));
   on('team:overview', withTeam(async (t) => ({ ok: true, overview: buildOverview(await t.list({}), { now: new Date() }), me: teamService.me() })));
@@ -164,10 +164,10 @@ function registerIpc(d) {
     now: new Date(), days: p.days || 7, issueTerm: packStatus().terms.issue
   }) })));
   on('team:draft', (p) => teamService.draft({ text: p.text, feedId: p.feedId }));
-  let previewDir = null; // 미리보기를 본 팀 폴더에만 올린다
-  on('team:preview', (issue) => { previewDir = config.get().team.dir; return teamService.prepare(issue); });
+  let previewAt = null; // 미리보기를 본 자리(팀 폴더나 저장 서버)에만 올린다
+  on('team:preview', (issue) => { previewAt = teamService.at(); return teamService.prepare(issue); });
   on('team:share', withTeam(async (_t, issue) => {
-    const r = await teamService.share(issue, previewDir);
+    const r = await teamService.share(issue, previewAt);
     if (r.ok && r.verified) { changed('team'); bus.emit('action_completed_verified'); }
     return r;
   }));

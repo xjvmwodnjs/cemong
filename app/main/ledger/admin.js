@@ -27,7 +27,7 @@ const count = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n);
 const some = (list, n = 10) => [...list.slice(0, n), ...(list.length > n ? [`  … 외 ${list.length - n}개`] : [])];
 const memoryKv = () => { const map = new Map(); return { get: (k, d) => (map.has(k) ? map.get(k) : d), set: (k, v) => { map.set(k, v); } }; };
 
-function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () => new Date() }) {
+function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () => new Date(), also = async () => [] }) { // also: 같은 서버에 함께 두는 것(우편함, 게시판)이 되는지 보고 할 말
   const today = () => dayKey(now());
   const myId = () => getConfig().user.id;
   // 저장소 전체를 메모리에 펼친다. 보기만 할 때는 누구의 것도 아닌 번호로 열어, 뒷정리 같은 일이 저절로 일어나지 않게 한다.
@@ -85,7 +85,8 @@ function createLedgerAdmin({ storage, getConfig, policy = () => ({}), now = () =
       if (!reach.ok) return done([`막힘: ${reach.error}`], false);
       const used = (await storage.list({ from: '' })).some((f) => f.size > 0) || Boolean(await storage.readInfo());
       const r = used ? await checkReading(storage) : await checkStorage(() => storage, { prefix: `check-${randomUUID().slice(0, 6)}` });
-      return done(r.ok ? [used ? `좋아! 읽기는 약속대로야(파일 ${r.files}개). 이미 쓰는 저장소라 쓰기는 시험하지 않았어. 쓰기까지 보려면 빈 저장소를 이어서 해 줘.` : `좋아! 저장소가 약속 ${r.steps}가지를 모두 지켜. 시험 파일의 내용은 비워 뒀어.`]
+      const more = r.ok ? await also() : [];
+      return done(r.ok ? [used ? `좋아! 읽기는 약속대로야(파일 ${r.files}개). 이미 쓰는 저장소라 쓰기는 시험하지 않았어. 쓰기까지 보려면 빈 저장소를 이어서 해 줘.` : `좋아! 저장소가 약속 ${r.steps}가지를 모두 지켜. 시험 파일의 내용은 비워 뒀어.`, ...more]
         : ['약속과 다른 것 (specs/ledger-storage.json과 견줘 봐):', ...r.problems.map((p) => `  - ${p}`)], r.ok);
     },
 

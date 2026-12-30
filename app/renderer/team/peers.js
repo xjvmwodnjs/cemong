@@ -37,7 +37,7 @@
   // ── 물어보기 ──
   function askBox(people, status) {
     const wrap = el('section', { className: 'card pr-ask' }, el('h2', { text: '물어보기' }));
-    if (!people.length) { wrap.append(help('아직 동료 기능을 켠 사람이 없어. 동료도 같은 팀 폴더를 고르고 이 탭에서 켜면 여기에 별명이 보여.')); return wrap; }
+    if (!people.length) { wrap.append(help('아직 동료 기능을 켠 사람이 없어. 동료도 같은 팀 보관함을 쓰면서 이 탭에서 켜면 여기에 별명이 보여.')); return wrap; }
     if (S.to && S.to !== 'all' && !people.some((p) => p.id === S.to)) S.to = null;
     const chips = el('div', { className: 'pr-chips', role: 'radiogroup', 'aria-label': '누구에게' });
     const note = el('div', { className: 'pr-note-slot' });

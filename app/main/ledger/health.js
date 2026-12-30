@@ -26,4 +26,10 @@ async function checkLedger({ cfg, state }) {
   const r = mine ? readLines(await storage.read(mine.name, 0), { name: mine.name }) : { broken: 0, cut: 0 };
   return r.broken || r.cut ? trouble(r.broken, r.cut) : row('ok', files.length ? `파일 ${files.length}개, 내 파일 온전함` : '아직 비어 있어');
 }
-module.exports = { checkLedger };
+// 팀 폴더 없이 쓰는 팀의 이슈와 팀 지식. 저장 서버의 게시판에 닿는지만 본다.
+async function checkBoard(state) {
+  const s = await state?.();
+  if (!s) return row('skip', '팀 폴더가 아직 연결되지 않았어.');
+  return s.ok ? row('ok', '팀 폴더 대신 사내 저장소를 쓰고 있어.') : row('fail', s.error, '사내 저장소의 주소와 로그인을 설정 → 사내 연결에서 확인해 줘.');
+}
+module.exports = { checkLedger, checkBoard };

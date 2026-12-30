@@ -1,0 +1,9 @@
+{
+  "dataDir": "",
+  "lockDir": "",
+  "auth": { "type": "token" },
+  "managers": [],
+  "host": "127.0.0.1",
+  "port": 43200,
+  "basePath": "/api/v1"
+}

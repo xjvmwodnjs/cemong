@@ -56,7 +56,7 @@
   }
   function stage(node) { L.fill($('pj-empty'), node); $('pj-empty').classList.toggle('hidden', !node); $('pj-cols').classList.toggle('hidden', Boolean(node)); }
   function paint() {
-    if (!status.on) return stage(L.empty('sleep', '팀 보관함이 아직 없어', status.why || '설정에서 팀 폴더를 골라 줘.', L.button('설정 열기', () => root.cemong.app.open('settings'), { cls: 'btn btn-primary' })));
+    if (!status.on) return stage(L.empty('sleep', '팀 보관함이 아직 없어', status.why || '설정 → 팀 보관함에서 저장하는 곳을 골라 줘.', L.button('설정 열기', () => root.cemong.app.open('settings'), { cls: 'btn btn-primary' })));
     if (!projects.length) return stage(L.empty('greet', '첫 과제를 만들어 볼까?', '과제를 만들어 두면 메일이나 메모에서 그 과제 이야기를 찾아 줄게. 언제 무엇을 정했는지 다시 물어볼 일이 없어져.', L.button('새 과제', () => L.projectForm(null, select), { cls: 'btn btn-primary', name: 'plus' })));
     stage(null);
     paintList();

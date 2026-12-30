@@ -16,7 +16,7 @@
 | 한 사람의 분당 호출 한도 | AI 운영 담당 | `defaults.opencode.maxCallsPerMinute` | 사람이 확인 |
 | 팀 공유 폴더(`\\서버\폴더`)와 쓰기 권한 | 팀장, 파일 서버 담당 | `defaults.team.dir` | `team` |
 | 고객·분류 목록 | 팀장 | 팀 폴더의 `team.json` | `team` |
-| 팀 보관함을 사내 서버에 둘지(없어도 됨) | 사내 서버 담당 | 키트에 든 과제 저장 서버를 올림(`docs/SERVER.md`) | `ledger.cmd check` |
+| 팀이 함께 보는 것을 사내 서버에 둘지(없어도 됨. 두면 공유 폴더는 비워도 됨) | 사내 서버 담당 | 키트에 든 과제 저장 서버를 올림(`docs/SERVER.md`, Flask면 `docs/FLASK.md`) | `ledger.cmd check` |
 | 팀 보관함 관리자 두 명과 기록 보존 기간 | 팀장 | 설정 → 팀 보관함 → 팀 전체 설정, 또는 `ledger.cmd team` (`docs/LEDGER.md`) | `ledger.cmd status` |
 | 쓰던 과제 목록(CSV, 없어도 됨) | 과제 담당 | `ledger.cmd import 파일.csv` | `ledger.cmd status` |
 | 저장한 메일 파일의 확장자 | 쓰는 사람 | `defaults.mail.extensions` | 사람이 확인 |
@@ -101,7 +101,7 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 - 아직 아무것도 모르는 사람: `docs/START.md`
 - 맞추는 사람: `docs/ALIGN.md`, 연결을 더 깊이 보려면 `docs/INTEGRATIONS.md`
 - 보안 담당: `docs/SECURITY.md`
-- 서버 담당: `docs/SERVER.md`
+- 서버 담당: `docs/SERVER.md`, 사내 Flask 서버면 `docs/FLASK.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
 - 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`, `docs/LEDGER.md`
 - 이어서 개발할 사람: `docs/WORKER.md`, `docs/SITE.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

@@ -1,14 +1,13 @@
 'use strict';
 
-const fs = require('node:fs/promises');
-const path = require('node:path');
 const { normalizeIssue, isTimestamp, isValidId, DEFAULT_CATEGORIES } = require('./schema');
-const { createShelf, readSmall, retry, failure, MAX_BYTES } = require('./shelf');
+const { openShelf } = require('./shelf-api');
+const { failure } = require('./shelf-view');
 
-const WRITE_FAILED = '이슈를 저장하거나 확인하지 못했어. 팀 폴더 상태를 확인한 뒤 목록을 새로 열어 줘.';
+const WRITE_FAILED = '이슈를 저장하거나 확인하지 못했어. 연결 상태를 확인한 뒤 목록을 새로 열어 줘.';
 const NOT_OWN = '수정할 수 있는 내 이슈를 찾지 못했어. 내가 올린 이슈를 다시 골라 줘.';
 const TOO_BIG = '이슈가 너무 커서 저장하지 못했어. 내용을 줄여 줘.';
-const NOT_REMOVED = '이슈를 거두지 못했어. 팀 폴더 상태를 확인한 뒤 다시 시도해 줘.';
+const NOT_REMOVED = '이슈를 거두지 못했어. 연결 상태를 확인한 뒤 다시 시도해 줘.';
 const TRANSITIONS = { open: '진행 중', waiting: '대기 중', closed: '해결' };
 const EDITABLE = ['customer', 'project', 'category', 'severity', 'status', 'title', 'summary', 'nextAction', 'due', 'tags'];
 
@@ -45,20 +44,15 @@ function cloneIssue(issue) {
   };
 }
 
-// 공유 폴더를 열고 쓸 때 작성자 경계와 캐시를 한 곳에서 관리한다.
-function createTeamStore({ dir, author, now = () => new Date(), cacheTtlMs = 0, copyFile }) {
-  const shelf = createShelf({ dir, name: 'issues', author, parse: parseIssue, index: searchable, writeFailed: WRITE_FAILED, ttlMs: cacheTtlMs, copyFile });
-  const { root } = shelf;
+// 팀의 이슈. dir이면 공유 폴더에, call과 root면 저장 서버의 게시판에 둔다. 작성자 경계와 캐시는 선반이 관리한다.
+function createTeamStore({ dir, call, root, author, now = () => new Date(), cacheTtlMs = 0, copyFile }) {
+  const shelf = openShelf({ dir, call, root, name: 'issues', author, parse: parseIssue, index: searchable, writeFailed: WRITE_FAILED, ttlMs: cacheTtlMs, copyFile });
 
   // 팀 설정이 없는 폴더도 기본 분류로 사용할 수 있다.
   async function config() {
     const defaults = { schema: 1, name: '우리 팀', categories: [...DEFAULT_CATEGORIES], customers: [] };
     try {
-      await shelf.checkRoot();
-      const file = path.join(root, 'team.json');
-      const stat = await retry(() => fs.lstat(file));
-      if (!stat.isFile() || stat.size > MAX_BYTES) return defaults;
-      const saved = JSON.parse((await readSmall(file))?.text);
+      const saved = JSON.parse(await shelf.team());
       if (saved?.schema !== 1) return defaults;
       const strings = (values, fallback) => Array.isArray(values)
         ? values.filter((value) => typeof value === 'string' && value.trim()) : fallback;

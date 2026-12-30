@@ -85,11 +85,31 @@ function ledgerStorageSpec() {
     },
     note: '글은 모두 앱이 봉한 것이라 서버는 내용을 볼 수 없습니다. 누가 누구에게 언제 물었는지도 접속 기록에 남기지 않습니다.'
   };
+  // 이슈와 팀 지식을 팀 폴더 없이 서버에 두는 게시판. 팀 폴더를 쓰면 없어도 된다.
+  const shelf = { enum: ['issues', 'knowledge'] };
+  const note = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}$', description: '글 이름. <올린 사람 번호>/<글 번호>' };
+  const board = {
+    description: '팀 게시판. 팀 폴더 없이 이슈와 팀 지식을 서버에 둘 때 필요하다. 요청은 {do, shelf, name, text} 하나이고, 쓰지 않는 값은 빈 글로 온다.',
+    tool: 'board', reference: 'server/board.js', source: base.replace('ledger', 'team') + 'shelf-api.js',
+    maxBytes: { item: 256 * 1024 },
+    do: {
+      list: way('이름과 지문의 목록', { shelf, name: '앞쪽의 마지막 이름. 처음이면 빈 글', text: '전에 받은 mark. 없으면 빈 글' },
+        { properties: { mark: { type: 'string', minLength: 1, description: '목록 전체의 지문. 글이 하나라도 바뀌면 달라진다' }, same: { type: 'boolean', description: 'text가 지금 mark와 같을 때만 true. 이때 items는 없다' }, items: { type: 'array', items: { type: 'array', description: '[글 이름, 그 글의 지문]', items: { type: 'string' }, minItems: 2, maxItems: 2 } }, next: { ...note, description: '다음 쪽이 있을 때만' } }, required: ['mark'] },
+        ['로그인한 누구나 읽는다.', '이름 차례로 준다.', '없으면 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
+      read: way('글 읽기', { shelf, text: '글 이름의 목록을 JSON으로 적은 글. 500개까지' },
+        { properties: { items: { type: 'array', minItems: 1, items: { type: 'object', properties: { name: note, text: { type: 'string', description: '저장한 글 그대로. 없으면 빈 글' } }, required: ['name', 'text'] } } }, required: ['items'] },
+        ['로그인한 누구나 읽는다.', '물은 차례대로 앞에서부터, 응답이 2MB를 넘지 않을 만큼만 준다. 적어도 하나는 준다. 나머지는 앱이 다시 묻는다.']),
+      put: way('올리거나 고치기', { shelf, name: note, text: '저장할 글' }, {}, ['name의 올린 사람 번호가 본인일 때만. 관리자도 남의 것은 바꾸지 못한다.', '같은 이름이 있으면 바꾼다.']),
+      drop: way('거두기', { shelf, name: note }, {}, ['본인 것만.', '이미 없어도 성공으로 답한다.']),
+      about: way('서버 담당이 둔 글', {}, { properties: { team: { type: 'string', description: '팀 이름과 분류표(team.json의 글). 없으면 빈 글' }, release: { type: 'string', description: '새 버전 소식(releases/latest.json의 글). 없으면 빈 글' } }, required: ['team', 'release'] }, ['로그인한 누구나 읽는다.'])
+    }
+  };
   return {
     description: '과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: "ledger")가 정합니다.',
     transport: { encoding: 'JSON, UTF-8', maxRequestBytes: 2 * 1024 * 1024, maxReplaceBytes: 16 * 1024 * 1024 + 4096, maxResponseBytes: 2 * 1024 * 1024, auth: ['none', 'bearer', 'header', 'basic', 'oauth', 'windows'] },
     operations,
     mail,
+    board,
     check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다.' },
     alternatives: { folder: base + 'storage/folder.js', template: base + 'storage/_template.js' },
     sources: revisions(base + 'storage/api.js', base + 'storage/contract.js')

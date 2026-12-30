@@ -21,7 +21,7 @@
 | `work.cmd` | 작업 카드 도구. `work.cmd list`로 남은 일을 보고, 사내 AI에게 한 장씩 맡김 |
 | `core.cmd` | 틀을 통째로 새것으로 바꾸거나 되돌리고, 회사 정보 없는 고장 신고서를 만듦(`docs/SITE.md`) |
 | `ledger.cmd` | 팀 보관함(과제 기록) 관리 도구. 상태, 점검, 사본, 과제 목록 들여오기, 내보내기 |
-| `server.cmd` | (선택) 팀 보관함을 공유 폴더 대신 사내 서버에 둘 때 켜는 과제 저장 서버 |
+| `server.cmd` | (선택) 팀이 함께 보는 것을 공유 폴더 대신 사내 서버에 둘 때 켜는 과제 저장 서버. 사내 Flask 서버가 있으면 `server-flask/`(`docs/FLASK.md`) |
 | `doctor.cmd` | 창 없이 PC 상태를 점검해 결과를 콘솔과 `doctor-report.txt`로 알려줌 |
 | `input-check.cmd` | (선택) 마우스·키보드 대신 눌러주기가 이 PC에서 되는지 시험용 창으로 확인 |
 | `build.cmd` | 팀원에게 나눠줄 폴더 만들기 (`dist/CEmong`) |
@@ -59,7 +59,7 @@
 
 맞춤표를 `align.cmd apply`까지 했으면 1번과 2번은 끝난 것입니다. 3번부터 합니다.
 
-1. 사내 공유 폴더에 팀 폴더를 만들고 `team.json`을 둡니다.
+1. 사내 공유 폴더에 팀 폴더를 만들고 `team.json`을 둡니다. 사내 서버에 둘 팀은 `docs/SERVER.md`나 `docs/FLASK.md`를 먼저 봅니다.
    ```json
    {"name": "우리 팀", "schema": 1, "customers": ["고객A"], "categories": ["기술문의", "일정", "품질", "요청", "기타"]}
    ```
@@ -78,6 +78,7 @@
 - `docs/LEDGER.md` 팀 보관함: 과제 기록을 쌓고 따라가고 관리하는 법
 - `docs/PEERS.md` 동료의 CE몽과 묻고 답하기: 켜는 법, 무엇이 나가는지, 꺼진 PC는 어떻게 되는지
 - `docs/SERVER.md` 과제 저장 서버 올리기 (서버 담당자용)
+- `docs/FLASK.md` 같은 서버를 사내 Flask 서버와 공유 스토리지에 두기 (서버 담당자용)
 - `docs/FEATURES.md` 비서 기능 만드는 법 (사내 AI가 읽는 설명서)
 - `docs/IDEAS.md` 다음에 만들어 볼 것
 - `docs/SECURITY.md` 보안 검토 자료 (보안 담당자용)

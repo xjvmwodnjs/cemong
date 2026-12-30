@@ -47,15 +47,17 @@
       input, help('실명 대신 맡은 일로 적어 줘. 비워 두면 번호로만 보여. 이미 올린 기록의 별명은 그대로 남아.'));
   }
 
-  function folderRow(ctx) {
+  function folderRow(ctx, extra) {
     const locked = f.isLocked(ctx.policy, 'team.dir');
     const input = el('input', { id: 'field-team-dir', type: 'text', className: 'input', readOnly: true, disabled: locked, value: f.getPath(ctx.settings, 'team.dir', ''), placeholder: '예: \\\\share.example.internal\\ce-team' });
     const pick = button('폴더 고르기', async () => { const picked = await ctx.pickFolder('team'); if (picked) await ctx.savePatch({ team: { dir: picked } }, true); });
     pick.disabled = locked;
+    const clear = extra && input.value ? button('비우기', () => ctx.savePatch({ team: { dir: '' } }, true), 'btn btn-ghost btn-sm') : null;
+    if (clear) clear.disabled = locked;
     return el('div', { className: 'field-row' },
-      el('div', { className: 'field-label-bar' }, el('label', { className: 'field-label', for: 'field-team-dir', text: '팀 공유 폴더' }), locked ? f.lockBadge() : null),
-      el('div', { className: 'input-row' }, input, pick),
-      help('팀원 모두 같은 폴더를 골라야 서로 보여. 그 폴더를 볼 수 있는 사람은 기록도 볼 수 있어.'));
+      el('div', { className: 'field-label-bar' }, el('label', { className: 'field-label', for: 'field-team-dir', text: extra ? '팀 공유 폴더(없어도 돼)' : '팀 공유 폴더' }), locked ? f.lockBadge() : null),
+      el('div', { className: 'input-row' }, input, pick, clear),
+      help(extra ? '이슈를 이미 공유 폴더에 쌓아 온 팀만 골라. 사람마다 다르면 서로의 이슈가 안 보여.' : '팀원 모두 같은 폴더를 골라야 서로 보여. 그 폴더를 볼 수 있는 사람은 기록도 볼 수 있어.'));
   }
 
   function storeRow(ctx) {
@@ -65,7 +67,7 @@
     const grid = el('div', { className: 'radio-grid', role: 'radiogroup', 'aria-label': '저장하는 곳' }, options.map(([value, title, desc]) => el('label', { className: `radio-card${now === value ? ' is-selected' : ''}` },
       el('input', { type: 'radio', name: 'radio-ledger-store', value, checked: now === value, disabled: locked, onChange: () => ctx.savePatch({ ledger: { store: value } }, true) }),
       el('span', null, el('span', { className: 'radio-title', text: title }), el('span', { className: 'radio-desc', text: desc })))));
-    return [row('저장하는 곳', locked, grid), now === 'folder' ? folderRow(ctx) : help('주소와 로그인은 위의 "사내 연결"에서 확인해. 이슈는 여전히 팀 공유 폴더에 저장돼.'), now === 'folder' ? null : folderRow(ctx)];
+    return [row('저장하는 곳', locked, grid), now === 'folder' ? folderRow(ctx) : help('주소와 로그인은 위의 "사내 연결"에서 확인해. 이슈와 팀 지식도 같은 저장소에 둬. 아래에 팀 공유 폴더를 골라 두면 그 둘은 폴더에 둬.'), now === 'folder' ? null : folderRow(ctx, true)];
   }
 
   // 묻지 않고 담을 과제. 과제 이름이 자료에 그대로 나온 것만 바로 담는다.

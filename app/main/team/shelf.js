@@ -7,6 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { isValidId } = require('./schema');
+const { createView, newestFirst, failure, yieldLoop } = require('./shelf-view');
 const { version } = require('../../../package.json');
 
 const MAX_BYTES = 256 * 1024;
@@ -17,9 +18,6 @@ const OLD_MS = 86400000; // 하루 넘게 안 바뀐 폴더는 PC와 서버의 �
 const SWEEP_MS = 10 * 60000; // 뒤에서 전부 다시 확인하는 간격
 const RETRY_CODES = new Set(['EBUSY', 'EPERM', 'EAGAIN', 'EMFILE', 'ENFILE']);
 const DISCONNECTED = '팀 폴더에 연결하지 못했어. 공유 폴더 연결과 접근 권한을 확인해 줘.';
-
-// 대량 처리 도중 이벤트 루프를 양보해 메인 화면이 멈추지 않게 한다.
-const yieldLoop = () => new Promise((resolve) => setImmediate(resolve));
 
 // 폴더가 잠깐 잠겼을 때만 짧게 재시도한다.
 async function retry(run) {
@@ -94,9 +92,6 @@ async function pool(items, run) {
   if ((await Promise.allSettled(workers)).some((r) => r.status === 'rejected')) throw new Error(DISCONNECTED);
 }
 
-// 호출부에서 바로 표시할 수 있게 성공 여부와 확인 결과를 함께 반환한다.
-const failure = (error) => ({ ok: false, verified: false, error });
-
 // parse(글, 번호, 작성자): 올바른 항목이거나 null. index(항목): 찾을 때 쓸 글.
 // ttlMs 안에 다시 물으면 방금 본 것을 준다. copyFile이 있으면 읽은 결과를 내 PC에도 두어, 다음에 켰을 때 바뀐 것만 읽는다.
 function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, copyFile = '', clock = () => performance.now() }) {
@@ -110,7 +105,6 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   let lastAt = -Infinity;
   let sweptAt = -Infinity;
   let doubt = false; // 폴더 시각을 믿을 수 없는 저장소
-  let pending = Promise.resolve();
   let copyTimer = null;
   let edits = 0; // 내가 바꾼 횟수. 바꾸기 전에 훑기 시작한 결과를 방금 본 것으로 치지 않는다
   let turn = 0; // 훑기 시작한 차례. 먼저 시작해 늦게 끝난 결과가 더 새로운 것을 덮지 않게 한다
@@ -195,7 +189,7 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
       let broken = 0;
       const records = [];
       for (const folder of folders.values()) { broken += folder.broken; for (const entry of folder.files.values()) if (entry.item) records.push(entry); }
-      records.sort((a, b) => (b.updatedAtMs - a.updatedAtMs) || a.item.id.localeCompare(b.item.id) || a.item.authorId.localeCompare(b.item.authorId));
+      records.sort(newestFirst);
       last = { ok: true, broken, records };
       keepCopy();
     }
@@ -284,13 +278,6 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
     return item ? { folder, file, item } : null;
   }
 
-  // 한 선반의 동시 수정은 앞 작업의 저장을 확인한 다음 처리한다.
-  function mutate(run, message = writeFailed) {
-    const result = pending.then(async () => { try { return await run(); } catch { return failure(message); } });
-    pending = result;
-    return result;
-  }
-
   // 같은 폴더의 임시 파일을 동기화한 뒤 교체하고 실제 저장 내용을 검사한다.
   async function save(folder, item, tooBig) {
     const file = path.join(folder, `${item.id}.json`);
@@ -329,21 +316,13 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   }
 
   return {
-    root, checkRoot, snapshot, ownDir, own, mutate, save, exists, remove,
-    // 연결 실패도 화면에서 안내할 수 있는 값으로 돌려준다.
-    async status() { const { records: _records, ...state } = await snapshot(); return state; },
-    // 맞는 것만 골라 사본으로 준다. 받은 쪽이 고쳐도 읽어 둔 것은 그대로다.
-    async pick(fits, copy, { limit, offset } = {}) {
-      const { records } = await snapshot();
-      const matched = [];
-      for (let i = 0; i < records.length; i += 1) {
-        if (fits(records[i].item, records[i].searchText)) matched.push(records[i].item);
-        if (i % 1000 === 999) await yieldLoop();
-      }
-      const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
-      const slice = matched.slice(start, Number.isInteger(limit) && limit >= 0 ? start + limit : matched.length);
-      for (let i = 0; i < slice.length; i += 1) { slice[i] = copy(slice[i]); if (i % 1000 === 999) await yieldLoop(); }
-      return slice;
+    ...createView({ snapshot, writeFailed }), root, snapshot, ownDir, own, save, exists, remove,
+    // 팀 폴더에 둔 팀 이름과 분류표(team.json의 글). 없거나 너무 크면 빈 글
+    async team() {
+      await checkRoot();
+      const file = path.join(root, 'team.json');
+      const stat = await optional(() => retry(() => fs.lstat(file)));
+      return stat?.isFile() ? (await readSmall(file))?.text || '' : '';
     },
     // 내 PC에 둔 사본을 지운다.
     async drop() { clearTimeout(copyTimer); copyTimer = null; await writing; if (copyFile) await fs.rm(copyFile, { force: true }).catch(() => {}); },
@@ -352,4 +331,4 @@ function createShelf({ dir, name, author, parse, index, writeFailed, ttlMs = 0, 
   };
 }
 
-module.exports = { createShelf, readSmall, retry, optional, failure, MAX_BYTES };
+module.exports = { createShelf };

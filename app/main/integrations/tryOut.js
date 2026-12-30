@@ -40,8 +40,18 @@ async function lookLedger({ integrations, config, name, args }) {
   const info = integrations.ledger.info();
   if (!info) return { ok: false, lines: ['막힘: 과제 장부로 쓰는 연결이 없어. connections.json에 for: "ledger"인 연결을 넣어 줘(보기: connections.example.json의 team_ledger).'] };
   if (!info.ready) return { ok: false, lines: [`막힘: ${info.error}`] };
-  const storage = openStorage({ kind: 'api', call: (n, a) => integrations.ledger.call(n, a), where: info.label });
-  return createLedgerAdmin({ storage, getConfig: config.get, policy: config.policy }).run(name, args);
+  const call = (n, a) => integrations.ledger.call(n, a);
+  const storage = openStorage({ kind: 'api', call, where: info.label });
+  return createLedgerAdmin({ storage, getConfig: config.get, policy: config.policy, also: () => beside(call) }).run(name, args);
+}
+
+// 과제 기록과 같은 서버에 두는 나머지 둘. 없어도 과제 기록은 되므로 실패로 치지 않는다.
+async function beside(call) {
+  const { openPost } = require('../peers/post');
+  const { createBoardCall } = require('../team/shelf-api');
+  const post = await openPost({ kind: 'api', call }).check();
+  const board = await createBoardCall(call)('about').then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message }));
+  return [['동료와 묻고 답하기(우편함)', post], ['이슈와 팀 지식(게시판)', board]].map(([label, r]) => (r.ok ? `${label}: 됨` : `${label}: 아직 안 됨. ${r.error} 과제 기록은 이것 없이도 돼.`));
 }
 
 async function tryOut({ app, ...rest }) {

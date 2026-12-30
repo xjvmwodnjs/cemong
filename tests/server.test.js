@@ -10,7 +10,7 @@ const { ledgerConnection } = require('../scripts/fake-storage');
 const { createApiStorage } = require('../app/main/ledger/storage/api');
 const { checkStorage, checkReading } = require('../app/main/ledger/storage/contract');
 const { callApi } = require('../app/main/integrations/httpApi');
-const { A, B, LINE, SIZE, PROXY, tempDir, server, client } = require('./helpers/server');
+const { FLASK, A, B, LINE, SIZE, PROXY, tempDir, server, client } = require('./helpers/server');
 
 test('앱의 저장소 합격 시험을 로그인 방식마다 모두 통과하고, 시험한 사람의 흔적이 남지 않는다', async (t) => {
   const s = await server(t, PROXY);
@@ -22,6 +22,17 @@ test('앱의 저장소 합격 시험을 로그인 방식마다 모두 통과하�
   const { token } = k.tokens.add('1번');
   assert.equal((await checkStorage(() => client(k.url, { authorization: `Bearer ${token}` }))).ok, true);
   assert.equal((await checkStorage(async () => client((await server(t, { auth: { type: 'none' } })).url))).ok, true);
+});
+
+test('ledger.cmd check는 우편함과 게시판까지 되는지 함께 말한다', async (t) => {
+  const { look } = require('../app/main/integrations/tryOut');
+  const s = await server(t, PROXY);
+  const entry = { ...ledgerConnection(`${s.url}/api/v1`), purpose: 'ledger', headers: { 'x-remote-user': 'ja' } };
+  const ledger = { info: () => ({ ready: true, label: '과제 장부 저장소' }), call: async (name, args) => (await callApi({ fetch, entry, tool: entry.tools.find((x) => x.name === name), args })).value };
+  const spec = Buffer.from(JSON.stringify({ name: 'ledger:check', args: {} })).toString('base64url');
+  const r = await look({ integrations: { ledger }, config: { get: () => ({ user: { id: 'u0a1' } }), policy: () => ({}) }, spec });
+  assert.equal(r.ok, true);
+  assert.match(r.lines.join('\n'), /약속 14가지[^\n]*\n동료와 묻고 답하기\(우편함\): 됨\n이슈와 팀 지식\(게시판\): 됨$/);
 });
 
 test('남의 파일에는 쓸 수 없고, 같은 사람은 다른 PC(다른 번호)에서도 쓴다', async (t) => {
@@ -109,6 +120,7 @@ test('짝은 실제로 적었을 때만 생기고, 기록을 모두 비워도 �
   await s.close();
   const again = await server(t, PROXY, s.dir);
   assert.equal((await again.add('na', '__proto__/2026-12.jsonl', SIZE)).status, 403);
+  if (FLASK) return; // 아래는 Node판의 안을 들여다보는 시험이다
   // 디스크 오류로 반쯤 적혔으면 짝을 남겨 그 사람이 고칠 수 있게 한다
   const real = again.store.append;
   again.store.append = async (name, at) => { await real(name, at, '{"반'); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };
@@ -245,9 +257,11 @@ test('접속 기록에는 누가 무엇을 했는지만 섞은 번호로 남고,
 test('껐다 켜도 그대로이고, 쓰다 만 파일은 치우며, 같은 폴더를 두 서버가 쓰지 못한다', async (t) => {
   const s = await server(t, PROXY);
   await s.add('ja', A);
-  await assert.rejects(server(t, PROXY, s.dir), /이 폴더를 쓰는 서버가 켜져 있어요/);
+  if (!FLASK) await assert.rejects(server(t, PROXY, s.dir), /이 폴더를 쓰는 서버가 켜져 있어요/); // Flask판은 워커 여럿이 함께 쓴다
   await s.close();
-  fs.writeFileSync(path.join(s.data, 'log', 'u0a1', '.00000000-0000-4000-8000-000000000000.tmp'), 'x');
+  const temp = path.join(s.data, 'log', 'u0a1', '.00000000-0000-4000-8000-000000000000.tmp');
+  fs.writeFileSync(temp, 'x');
+  fs.utimesSync(temp, new Date(Date.now() - 2 * 86400000), new Date(Date.now() - 2 * 86400000));
   const again = await server(t, PROXY, s.dir);
   assert.deepEqual(fs.readdirSync(path.join(s.data, 'log', 'u0a1')), ['2026-12.jsonl']);
   assert.equal((await again.add('na', A, SIZE)).status, 403);

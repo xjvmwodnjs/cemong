@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 
 const NAME = /^([A-Za-z0-9_-]{1,64})\/(\d{4}-(?:0[1-9]|1[0-2]))\.jsonl$/;
+const OWNED = ['log', 'issues', 'knowledge']; // 사람마다 폴더가 있는 곳
 const TEMP = /^\.[0-9a-f-]{36}\.tmp$/;
 const FILE_MAX = 8 * 1024 * 1024; // 한 사람의 한 달치. 내용을 지울 때는 파일을 통째로 주고받으므로 한 요청에 담길 만큼만 쌓는다
 const tagOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 32);
@@ -125,11 +126,19 @@ function createStore({ dir, perPage = 1000 }) {
       return { size: bytes.length, tag: tagOf(bytes) };
     }),
     drop: (name) => inLine(name, async () => { known.delete(name); await retry(() => fs.rm(fileOf(name), { force: true })); }),
-    // 이 사람 번호에 내용이 하나라도 있는지
+    // 이 사람 번호에 내용이 하나라도 있는지. 팀 게시판에 올린 글도 친다
     async holds(id) {
-      const folder = path.join(log, folderOf(id));
-      for (const f of await fs.readdir(folder).catch(missing) || []) if ((await fs.stat(path.join(folder, f)).catch(missing))?.size) return true;
+      for (const base of OWNED) {
+        const folder = path.join(dir, base, folderOf(id));
+        for (const f of await fs.readdir(folder).catch(missing) || []) if ((await fs.stat(path.join(folder, f)).catch(missing))?.size) return true;
+      }
       return false;
+    },
+    // 내용이 있는 사람 번호 모두
+    async owners() {
+      const ids = new Set();
+      for (const base of OWNED) for (const d of (await fs.readdir(path.join(dir, base)).catch(missing)) || []) { const id = idOf(d); if (folderOf(id) === d && !ids.has(id) && await this.holds(id)) ids.add(id); }
+      return ids;
     },
     async *all() { let page = ''; do { const r = await this.list({ page }); yield* r.items; page = r.next || ''; } while (page); },
     readInfo: () => inLine('info', async () => (await fs.readFile(infoFile, 'utf8').catch(missing)) || ''),

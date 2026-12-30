@@ -62,7 +62,8 @@ function storageSpec() {
   anchors(store, ["'backups'", '.broken-', '.restore-', '-shm', '-wal']);
   anchors(secrets, ["file + '.connections'", "namedFile + '.tmp'", "namedFile + '.broken'"]);
   anchors(engine, ["'engine-state.json'", "'opencode'"]);
-  anchors(teamIssues, ["'team.json'", "'issues'"]);
+  anchors(teamIssues, ["'issues'"]);
+  anchors('app/main/team/shelf.js', ["'team.json'"]);
   anchors(knowledge, ["'knowledge'"]);
   anchors(daily, ["'releases', 'latest.json'"]);
   anchors(ledger + 'setup.js', ["'ledger'"]);

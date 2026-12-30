@@ -79,9 +79,9 @@ function markStale() { // 자료가 바뀌었다는 소식: 캐시를 버리고 
 async function refreshStatus() { // 팀 연결 + 고객·분류 목록(계약 team.status)
   const r = await api.team.status();
   if (!r.ok) { S.status = null; return showState("error", fail(r)); }
-  if (!r.connected) { S.status = { connected: false }; return showState("off"); }
+  if (!r.connected) { S.status = { connected: false, error: r.error || "" }; return showOff(); }
   S.status = r;
-  $("today-issues").title = r.name + (r.dir ? " · " + r.dir : "");
+  $("today-issues").title = r.name + (r.where || r.dir ? " · " + (r.where || r.dir) : "");
   $("notice").hidden = !r.broken;
   $("notice").textContent = r.broken ? `읽을 수 없는 ${terms.issue} 파일이 ${r.broken}개 있어서 건너뛰었어.` : "";
   $("btn-new").disabled = false;
@@ -102,7 +102,7 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
 async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그린다
   if (["projects", "weekly", "peers"].includes(S.tab)) { hideState(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
-  if (!S.status.connected) return showState("off");
+  if (!S.status.connected) return showOff();
   if (!S.stale[S.tab]) return (S.tab === "today" ? renderToday : renderIssues)();
   const tab = S.tab;
   const r = tab === "today" ? await api.team.overview() : await api.team.list(S.filters);
@@ -114,10 +114,11 @@ async function loadTab() { // 지금 탭 자료를 계약 API에서 읽어 그�
 
 // ===== 상태 화면(연결 안 됨 · 비었음 · 실패) =====
 const STATES = { // 캐릭터 표정·버튼·안내 문구
-  off: { pet: "sleep", btn: "설정 열기", text: "팀 폴더가 연결 안 됐어. 설정에서 팀 폴더를 정해 주면 여기에 현황이 쌓여." },
+  off: { pet: "sleep", btn: "설정 열기", text: "팀 저장소가 아직 연결 안 됐어. 설정 → 팀 보관함에서 정해 주면 여기에 현황이 쌓여." },
   empty: { pet: "greet", btn: "이슈 올리기", text: "아직 팀에 올린 이슈가 없어. 첫 이슈를 올려 보자!" },
   error: { pet: "error", btn: "다시 시도", text: "" },
 };
+const showOff = () => (S.status.error ? showState("error", S.status.error) : showState("off")); // 정해 두었는데 닿지 않으면 까닭과 "다시 시도"를 보여 준다
 function showState(mode, msg) { // 작은 CE몽 + 안내 + '다음에 할 일 하나'
   S.stateMode = mode; $("views").hidden = true; $("state-view").hidden = false;
   const st = STATES[mode];
@@ -260,7 +261,7 @@ async function patchIssue(is, patch, said) { // 내 이슈 고치기(계약 team
   $("detail").querySelector("h3").focus();
 }
 function confirmWithdraw(is, d, msg) { // 되돌릴 수 없는 일이라 화면 안에서 한 번 더 확인
-  msg.textContent = termText("정말 공유를 취소할까? 팀 폴더에서 이 이슈가 지워져.");
+  msg.textContent = termText("정말 공유를 취소할까? 팀 모두의 목록에서 지워져.");
   const row = d.appendChild(el("div", "row"));
   const yes = row.appendChild(el("button", "danger", "네, 취소할래"));
   row.appendChild(el("button", "ghost", "아니요")).addEventListener("click", () => { row.remove(); msg.textContent = ""; });

@@ -125,11 +125,10 @@ function createPeople({ dir, managers = [], store }) {
     // 서버 담당이 쓰는 것
     pair(id, login) { if (!ID.test(id)) throw new Error('사람 번호가 올바르지 않아요.'); if (login) pair(id, mark(login)); else { delete load().ids[id]; save(); } },
     async seal() { // 옮겨 담은 뒤 끝내 아무도 짝짓지 않은 번호(떠난 사람)를 잠근다
-      const left = new Set();
-      for await (const f of store.all()) { const id = f.name.split('/')[0]; if (f.size && !ownerOf(id)) left.add(id); }
+      const left = [...await store.owners()].filter((id) => !ownerOf(id));
       for (const id of left) load().ids[id] = SEALED;
-      if (left.size) save();
-      return left.size;
+      if (left.length) save();
+      return left.length;
     },
     count() { const all = Object.values(load().ids); const sealed = all.filter((w) => w === SEALED).length; return { paired: all.length - sealed, sealed }; }
   };

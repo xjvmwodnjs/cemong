@@ -176,6 +176,8 @@ function buildKit({
   // 과제 저장 서버. 이 PC에서 켜 본 서버의 설정과 기록은 넣지 않는다.
   const serverPrivate = new Set(['config.json', 'data'].map((f) => path.join(root, 'server', f)));
   if (fs.existsSync(path.join(root, 'server'))) copy(path.join(root, 'server'), path.join(out, 'server'), (src) => !serverPrivate.has(path.normalize(src)));
+  const flask = path.join(root, 'server-flask');
+  if (fs.existsSync(flask)) copy(flask, path.join(out, 'server-flask'), (src) => !/^(?:config\.json|data|run|\.?venv|__pycache__)$/.test(path.basename(src)));
 
   const kitFiles = [
     'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',

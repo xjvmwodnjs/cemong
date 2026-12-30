@@ -147,7 +147,7 @@ function createDiagnose({
   log,
   isEncryptionAvailable = () => false,
   probeToolServer = defaultProbeToolServer,
-  privacyState, ledgerState, peersState, sight, statfs = (p) => fsp.statfs(p), now = () => new Date(),
+  privacyState, ledgerState, teamState, peersState, sight, statfs = (p) => fsp.statfs(p), now = () => new Date(),
   userProfile = process.env.USERPROFILE || process.env.HOME || '',
   timeouts = {}
 } = {}) {
@@ -354,7 +354,7 @@ function createDiagnose({
     // 8. 팀 폴더 읽기/쓰기/삭제 테스트 (내 개인 폴더 안)
     jobs.push(runWithTimeout('team_folder', '팀 폴더', ms.team, async () => {
       const dir = cfg.team?.dir;
-      if (!dir) return { status: 'skip', detail: '팀 폴더가 아직 연결되지 않았어.' };
+      if (!dir) return require('./ledger/health').checkBoard(teamState); // 이슈와 팀 지식을 저장 서버에 두는 팀
       let stat;
       try { stat = await fsp.stat(dir); } catch {
         return { status: 'fail', detail: '팀 폴더에 접근할 수 없어.', fix: '사내 네트워크 연결과 설정의 팀 폴더 경로를 확인해 줘.' };

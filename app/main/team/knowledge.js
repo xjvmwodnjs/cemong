@@ -3,11 +3,12 @@
 const { randomUUID } = require('node:crypto');
 const { isValidId, isTimestamp } = require('./schema');
 const { redact, privateError } = require('./redact');
-const { createShelf, failure } = require('./shelf');
+const { openShelf } = require('./shelf-api');
+const { failure } = require('./shelf-view');
 
-const WRITE_FAILED = '팀 지식을 저장하거나 확인하지 못했어. 팀 폴더 상태를 확인한 뒤 다시 시도해 줘.';
+const WRITE_FAILED = '팀 지식을 저장하거나 확인하지 못했어. 연결 상태를 확인한 뒤 다시 시도해 줘.';
 const NOT_OWN = '거둘 수 있는 내 팀 지식을 찾지 못했어. 내가 올린 항목을 다시 확인해 줘.';
-const NOT_REMOVED = '팀 지식을 거두지 못했어. 팀 폴더 상태를 확인한 뒤 다시 시도해 줘.';
+const NOT_REMOVED = '팀 지식을 거두지 못했어. 연결 상태를 확인한 뒤 다시 시도해 줘.';
 
 // UTF-16 서로게이트 중간을 자르지 않고 문자열 길이를 제한한다.
 function cleanText(value, limit) {
@@ -49,9 +50,9 @@ function parseEntry(text, id, authorId) {
 const searchable = (entry) => [entry.title, entry.body, entry.authorName, ...entry.tags].join(' ').toLowerCase();
 const cloneEntry = (entry) => ({ ...entry, tags: [...entry.tags] });
 
-// 팀 공유 폴더의 knowledge/<작성자id>/<id>.json 저장소를 관리한다.
-function createKnowledge({ dir, author, now = () => new Date(), redactPatterns = [], cacheTtlMs = 0, copyFile }) {
-  const shelf = createShelf({ dir, name: 'knowledge', author, parse: parseEntry, index: searchable, writeFailed: WRITE_FAILED, ttlMs: cacheTtlMs, copyFile });
+// 팀 공유 폴더(dir)의 knowledge/<작성자id>/<id>.json이나 저장 서버(call, root)의 게시판에 둔다.
+function createKnowledge({ dir, call, root: place, author, now = () => new Date(), redactPatterns = [], cacheTtlMs = 0, copyFile }) {
+  const shelf = openShelf({ dir, call, root: place, name: 'knowledge', author, parse: parseEntry, index: searchable, writeFailed: WRITE_FAILED, ttlMs: cacheTtlMs, copyFile });
   const { root } = shelf;
 
   // 정책의 추가 가림 규칙을 함수 또는 배열 어느 쪽으로 넘겨도 최신 값을 읽는다.

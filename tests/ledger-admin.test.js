@@ -324,6 +324,10 @@ test('사내 API 저장소는 앱 안에서 돌고, 연결이 없거나 꺼져 �
   assert.match((await look({ integrations: { ledger: { info: () => ({ ready: false, error: '켜 줘' }) } }, config, spec: spec('status') })).lines[0], /켜 줘/);
   const checked = await look({ integrations, config, spec: spec('check') });
   assert.match(checked.lines[0], /약속 14가지를 모두 지켜/);
+  // 가짜 저장소는 과제 기록만 한다. 나머지가 없어도 실패가 아니고, 무엇이 없는지와 할 일을 말한다
+  assert.equal(checked.ok, true);
+  assert.match(checked.lines[1], /우편함\): 아직 안 됨\. .*서버를 새 판으로 바꾸고 align\.cmd apply.*이것 없이도/);
+  assert.match(checked.lines[2], /게시판\): 아직 안 됨\. .*이것 없이도/);
   const list = path.join(dir, '목록.csv');
   fs.writeFileSync(list, '과제,제목\n고객A 신규 샘플,출하 완료\n');
   assert.equal((await look({ integrations, config, spec: spec('import', { file: list, yes: true }) })).ok, true);

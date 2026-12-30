@@ -7,9 +7,9 @@ const crypto = require('node:crypto');
 const ROOT = path.join(__dirname, '..', '..');
 const MANIFEST = 'kit-manifest.json';
 // 사내 것: 틀을 바꿔도 그대로 두고, 밖으로 나가는 것에는 절대 넣지 않는다.
-const SITE = /^(?:site|align|고장신고|eval\/(?:cases\/local|results)|work\/(?:answers|\.snapshot|\.undo|\.core)|server\/data)(?:\/|$)|^(?:policy|connections|policy\.new|server\/config)\.json$|^work\/(?:cards\/N\d+\.json|speed\.json)$|^landing-report\.|^doctor-report\.txt$/i; // Windows에서는 SITE와 site가 같은 폴더다
+const SITE = /^(?:site|align|고장신고|eval\/(?:cases\/local|results)|work\/(?:answers|\.snapshot|\.undo|\.core)|server(?:-flask)?\/data)(?:\/|$)|^(?:policy|connections|policy\.new|server(?:-flask)?\/config)\.json$|^work\/(?:cards\/N\d+\.json|speed\.json)$|^landing-report\.|^doctor-report\.txt$/i; // Windows에서는 SITE와 site가 같은 폴더다
 // 이 PC에만 있는 것: 견주지도 옮기지도 않는다.
-const LOCAL = /^(?:node_modules|dist|tmp|tmp-shots|\.git|\.team|\.opencode\/node_modules)(?:\/|$)|^\.gitignore$|^TEAM-[A-Z]+\.md$|^AGENTS\.md$|^CLAUDE\.md$|\.log$/i;
+const LOCAL = /^(?:node_modules|dist|tmp|tmp-shots|\.git|\.team|\.opencode\/node_modules|server-flask\/(?:run|\.?venv))(?:\/|$)|(?:^|\/)__pycache__(?:\/|$)|^\.gitignore$|^TEAM-[A-Z]+\.md$|^AGENTS\.md$|^CLAUDE\.md$|\.log$/i;
 const STATE = 'work/state.json'; // 틀이 끝낸 카드와 사내에서 끝낸 카드가 함께 적혀 있어 합친다
 const RUNTIME = /^runtime\//i;
 // 표에 적힌 자리를 믿어도 되는가. Windows가 다르게 읽는 이름(끝의 점과 빈칸, 짧은 이름, 다른 드라이브)은 검사와 실제 자리가 어긋날 수 있어 받지 않는다.

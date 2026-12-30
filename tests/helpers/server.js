@@ -8,12 +8,14 @@ const { check } = require('../../server/config');
 const { ledgerConnection } = require('../../scripts/fake-storage');
 const { createApiStorage } = require('../../app/main/ledger/storage/api');
 const { callApi } = require('../../app/main/integrations/httpApi');
+const { startFlask } = require('./flask');
 
 const A = 'u0a1/2026-12.jsonl';
 const B = 'u0b2/2026-12.jsonl';
 const LINE = '{"글":"샘플 출하 😀"}\n';
 const SIZE = Buffer.byteLength(LINE);
 
+const FLASK = process.env.CEMONG_SERVER === 'flask'; // 같은 시험을 Flask판 서버로도 돌린다(tests/server-flask.test.js)
 const closers = new WeakMap(); // 켜 둔 서버를 끈 다음에 폴더를 지운다. 지우기가 먼저면 쓰는 중인 파일에 막힌다
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-server-'));
@@ -22,7 +24,7 @@ function tempDir(t) {
 }
 async function server(t, raw = {}, dir = tempDir(t)) {
   const config = check({ port: 0, dataDir: path.join(dir, 'data'), ...raw });
-  const s = await start(config, { say: () => {} });
+  const s = FLASK ? await startFlask(raw, dir) : await start(config, { say: () => {} });
   let open = true;
   const close = async () => { if (open) { open = false; await s.close(); } };
   closers.set(t, [...(closers.get(t) || []), close]);
@@ -42,4 +44,4 @@ function client(url, headers) {
   const entry = { ...ledgerConnection(`${url}/api/v1`), purpose: 'ledger', headers };
   return createApiStorage({ call: async (name, args) => (await callApi({ fetch, entry, tool: entry.tools.find((x) => x.name === name), args })).value });
 }
-module.exports = { A, B, LINE, SIZE, PROXY, tempDir, server, client };
+module.exports = { FLASK, A, B, LINE, SIZE, PROXY, tempDir, server, client };

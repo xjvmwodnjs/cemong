@@ -20,7 +20,7 @@
 팀이 한 번 할 일
 
 1. 팀 보관함과 **같은 곳**을 씁니다. 공유 폴더를 쓰고 있으면 따로 할 일이 없습니다. 폴더에 읽기, 쓰기, 지우기 권한이 모두 있어야 합니다.
-2. 과제 저장 서버를 쓰고 있으면 서버의 `server` 폴더도 새 판으로 바꾸고 다시 켭니다(`config.json`과 자료 폴더는 그대로). 그다음 `align.cmd apply`를 다시 해서 연결에 우편함(`mail`)을 넣고, 바뀐 `connections.json`을 팀원에게 나눠 줍니다. 안 해도 과제 기록은 예전처럼 됩니다.
+2. 과제 저장 서버를 쓰고 있으면 서버의 `server` 폴더(사내 Flask 서버면 `server-flask`)도 새 판으로 바꾸고 다시 켭니다(`config.json`과 자료 폴더는 그대로). 그다음 `align.cmd apply`를 다시 해서 연결에 우편함(`mail`)을 넣고, 바뀐 `connections.json`을 팀원에게 나눠 줍니다. 안 해도 과제 기록은 예전처럼 됩니다.
 3. 보안 담당에게 `docs/SECURITY.md`의 "동료와 묻고 답하기" 줄을 보여 줍니다. 쓰지 않기로 하면 정책의 `locked`에 `"capabilities": { "peers": false }`를 둡니다.
 
 각자 할 일
@@ -88,7 +88,7 @@
 | 묻기, 답하기, 다시 보내기, 상한 | `service.js` |
 | 앱에 잇기, 말풍선, 절전 | `setup.js`, 진단 `health.js`, 화면 창구 `ipc.js` |
 
-도구는 `app/main/agent/tools/peers.js`, 화면은 `app/renderer/team/peers.js`와 `app/renderer/team/peers-share.js`, 서버의 우편함은 `server/post.js`, 서버가 지킬 약속은 `specs/ledger-storage.json`의 `mail`입니다. 시험은 `tests/peers.test.js`, `tests/peers-care.test.js`, `tests/peers-tool.test.js`, `tests/peers-server.test.js`에 있습니다. 모두 틀이라 회사 안에서는 고치지 않습니다(`docs/SITE.md`).
+도구는 `app/main/agent/tools/peers.js`, 화면은 `app/renderer/team/peers.js`와 `app/renderer/team/peers-share.js`, 서버의 우편함은 `server/post.js`와 `server-flask/cemong_store/post.py`, 서버가 지킬 약속은 `specs/ledger-storage.json`의 `mail`입니다. 시험은 `tests/peers.test.js`, `tests/peers-care.test.js`, `tests/peers-tool.test.js`, `tests/peers-server.test.js`에 있습니다. 모두 틀이라 회사 안에서는 고치지 않습니다(`docs/SITE.md`).
 
 고칠 때 지킬 것
 

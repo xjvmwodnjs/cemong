@@ -13,7 +13,7 @@ module.exports = [
     parameters: { type: 'object', properties: { query: FIELD, customer: FIELD, status: { type: 'string', enum: ['open', 'waiting', 'closed'] } } },
     async run(args, { team, now }) {
       const t = team();
-      if (!t) return { ok: false, verified: false, summary: '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.' };
+      if (!t) return { ok: false, verified: false, summary: '팀 저장소가 아직 연결 안 됐어. 설정 → 팀 보관함에서 골라 줘.' };
       const list = await t.list(args);
       const o = buildOverview(await t.list({}), { now: now() });
       return { ok: true, verified: true, summary: `이슈 ${list.length}건을 찾았어.`, data: { issues: list.slice(0, 20).map(({ history, ...i }) => i), attention: o.attention.slice(0, 10).map((a) => ({ title: a.issue.title, reasons: a.reasons })) } };
@@ -21,22 +21,22 @@ module.exports = [
   },
   {
     name: 'team_share_issue', label: '팀에 이슈 공유', risk: 'external', capability: 'team',
-    description: '정리한 이슈 하나를 팀 공유 폴더에 올린다. 사용자가 공유하자고 했을 때만 쓴다. 원문을 붙이지 말고 요약만 쓴다. 문체는 담백한 업무체.',
+    description: '정리한 이슈 하나를 팀에 올린다. 사용자가 공유하자고 했을 때만 쓴다. 원문을 붙이지 말고 요약만 쓴다. 문체는 담백한 업무체.',
     parameters: {
       type: 'object', required: ['title', 'summary'],
       properties: { title: { type: 'string', description: '80자 이내' }, summary: { type: 'string', description: '600자 이내. 상황, 영향, 현재 상태' }, customer: FIELD, project: FIELD, category: FIELD, severity: { type: 'string', enum: ['high', 'mid', 'low'] }, status: { type: 'string', enum: ['open', 'waiting', 'closed'] }, nextAction: FIELD, due: { type: 'string', description: 'YYYY-MM-DD' } }
     },
-    async preview(a, { prepareIssue, getConfig }) {
+    async preview(a, { prepareIssue, getConfig, teamAt = () => getConfig().team.dir }) {
       const p = await prepareIssue(a);
       const masked = (p.hits || []).reduce((n, h) => n + h.count, 0);
-      return { title: '팀에게 이렇게 보여. 올릴까?', body: (p.issue ? describe(p.issue) : p.errors.join('\n')) + (masked ? `\n\n(민감해 보이는 ${masked}곳은 가렸어)` : ''), confirmLabel: '팀에 올려줘', bind: { ok: p.ok, issue: p.issue, errors: p.errors, masked, dir: getConfig().team.dir } };
+      return { title: '팀에게 이렇게 보여. 올릴까?', body: (p.issue ? describe(p.issue) : p.errors.join('\n')) + (masked ? `\n\n(민감해 보이는 ${masked}곳은 가렸어)` : ''), confirmLabel: '팀에 올려줘', bind: { ok: p.ok, issue: p.issue, errors: p.errors, masked, dir: teamAt() } };
     },
-    // 승인 카드에 보인 그 이슈를, 그때의 팀 폴더에만 올린다.
+    // 승인 카드에 보인 그 이슈를, 그때의 팀 저장소에만 올린다.
     async run(_args, { shareIssue, approved, bus }) {
       if (!approved?.ok) return { ok: false, verified: false, summary: (approved?.errors || []).join(' ') || '공유할 내용을 다시 확인해 줘.' };
       const r = await shareIssue(structuredClone(approved.issue), approved.dir);
       if (r.ok) bus.emit('data', { kind: 'team' });
-      return { ok: r.ok === true, verified: r.verified === true, summary: r.ok ? `팀에 올렸어!${approved.masked ? ` 연락처 같은 민감한 정보 ${approved.masked}곳은 가리고 올렸어.` : ''}` : (r.error || '팀 폴더에 저장하지 못했어.') };
+      return { ok: r.ok === true, verified: r.verified === true, summary: r.ok ? `팀에 올렸어!${approved.masked ? ` 연락처 같은 민감한 정보 ${approved.masked}곳은 가리고 올렸어.` : ''}` : (r.error || '팀에 올리지 못했어.') };
     }
   }
 ];

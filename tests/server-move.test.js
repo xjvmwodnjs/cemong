@@ -23,7 +23,7 @@ test('공유 폴더와 사본을 옮겨 담고, 주인이 끝내 없는 번호�
   const said = [];
   const run = (...args) => main([...args, `--config=${file}`], { say: (x) => said.push(x) });
   assert.equal(await run('import', team), 0);
-  assert.match(said.at(-1), /파일 2개와 팀 설정을[\s\S]*server\.cmd pair u0b2 로그인/);
+  assert.match(said.at(-1), /기록 파일 2개, 팀 설정\.[\s\S]*server\.cmd pair u0b2 로그인/);
   await assert.rejects(run('import', team), /이미 기록이 있어요/);
   assert.equal(await run('status'), 0);
   assert.match(said.at(-1), /파일 2개/);
@@ -55,7 +55,7 @@ test('상한 사본은 하나도 옮기지 않는다', async (t) => {
   assert.equal(made.ok, true, made.lines.join('\n'));
   const copy = path.join(dir, 'copy', fs.readdirSync(path.join(dir, 'copy'))[0]);
   const empty = async (name) => { const store = createStore({ dir: path.join(dir, name) }); await store.open(); return store; };
-  assert.deepEqual(await importFrom(await empty('one'), copy), { files: 2, info: true });
+  assert.deepEqual(await importFrom(await empty('one'), copy), { files: 2, info: true, items: 0 });
   const file = path.join(copy, 'log', ...B.split('/'));
   fs.writeFileSync(file, LINE.replace('샘플', '바뀜'));
   const two = await empty('two');
@@ -84,7 +84,7 @@ test('옮겨 담다가 멈추면 처음으로 되돌리고, 꺼져서 반만 옮
   await store.append(A, 0, LINE);
   fs.writeFileSync(path.join(data, 'import-unfinished'), '');
   await assert.rejects(server(t, PROXY, dir), /옮겨 담다가 멈춘 폴더/);
-  assert.deepEqual(await importFrom(store, path.join(dir, 'team')), { files: 3, info: false });
+  assert.deepEqual(await importFrom(store, path.join(dir, 'team')), { files: 3, info: false, items: 0 });
   // 옮겨 온 번호는 한 로그인이 하나만 이어받는다. 더 필요하면 서버 담당이 짝지어 준다
   const s = await server(t, PROXY, dir);
   assert.equal((await s.add('ja', A, SIZE)).status, 200);
@@ -168,4 +168,20 @@ test('공유 폴더: 오래된 잠금 파일을 치우고 목록에는 기록만
   assert.deepEqual((await folder.list()).map(({ name }) => name), [A]);
   assert.equal((await folder.append(A, Buffer.from('b'), 1)).ok, true);
   assert.equal(fs.existsSync(lock), false);
+});
+
+test('저장 폴더가 공유 스토리지에 있을 때: 다른 컴퓨터의 서버가 쓰고 있으면 켜지 않고, 꺼진 서버의 자리는 이어받는다', async (t) => {
+  const s = await server(t);
+  const lease = path.join(s.data, 'lease.json');
+  const mine = JSON.parse(fs.readFileSync(lease, 'utf8'));
+  assert.deepEqual([mine.host, mine.pid], [require('node:os').hostname(), [process.pid]]);
+  await s.close();
+  assert.equal(fs.existsSync(lease), false, '끄면 자리를 비운다');
+  const there = (more) => fs.writeFileSync(lease, JSON.stringify({ ...mine, id: 'x', ...more }));
+  there({ host: 'other-pc', at: Date.now() / 1000 - 5 });
+  await assert.rejects(server(t, {}, s.dir), /다른 서버\(other-pc\)가 이 저장 폴더를 쓰고 있어요/);
+  there({ host: 'other-pc', at: Date.now() / 1000 - 60 });
+  await (await server(t, {}, s.dir)).close();
+  there({ pid: [2 ** 22 + 1], at: Date.now() / 1000 }); // 같은 컴퓨터에서 갑자기 꺼진 서버
+  await (await server(t, {}, s.dir)).close();
 });

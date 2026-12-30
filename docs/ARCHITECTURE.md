@@ -45,7 +45,7 @@ app/main/            Electron 메인 프로세스 (Node)
              rawRead.js(수집·기능이 쓰는 읽기) tryOut.js shape.js(work.cmd try: 내용 없이 모양만) format.js
   diagnose.js log.js recovery.js — 진단(설정·doctor.cmd)·기록·비정상 복구
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기) habits.js(되풀이하는 일 알아채기)
-  team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(바뀐 폴더만 읽기, 내 PC 사본)
+  team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(팀 폴더에서 바뀐 것만 읽기) shelf-api.js(사내 서버의 게시판) shelf-view.js(둘이 함께 쓰는 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(허락한 자료) seal.js(잠그기, 서명) people.js(동료의 열쇠) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
@@ -75,7 +75,8 @@ scripts/work.js      작업 카드 도구(work.cmd)
 scripts/speed.js     속도 재기(work.cmd speed). 무엇을 재는지는 speed/sections.js, 연습 자료는 speed/seed.js. 14절
 scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
 server/              과제 저장 서버(server.cmd). 앱과 따로 돌고 앱 코드를 부르지 않는다. 약속은 specs/ledger-storage.json
-                     post.js는 동료 우편함(잠근 쪽지를 맡아 둘 뿐 내용은 모름)
+                     post.js는 동료 우편함(잠근 쪽지를 맡아 둘 뿐 내용은 모름), board.js는 이슈와 팀 지식, lease.js는 서버가 한 대만 쓰게
+server-flask/        같은 약속의 Flask판. 사내 Flask 앱에 끼우거나 따로 켠다. 저장 모양은 server/와 같다. docs/FLASK.md
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -171,6 +172,8 @@ memory.list / search / get / remove
 ## 5. 팀 공유 `team/`
 
 공유 폴더(사내 스토리지)만 있으면 됩니다. 서버가 없습니다. 자기 폴더에만 쓰므로 동시에 써도 충돌하지 않습니다.
+
+팀 보관함을 사내 서버에 두고 팀 폴더를 비워 둔 팀은 이슈와 팀 지식도 그 서버에 둡니다(`specs/ledger-storage.json`의 `board`). 서버 안의 폴더 모양은 아래와 같습니다. 어디에 둘지는 `service.js`의 `placeOf` 한 곳에서 정합니다: 팀 폴더가 적혀 있으면 폴더, 비어 있고 저장하는 곳이 사내 서버면 서버. 서버에서 온 새 버전 소식은 글만 보여 주고 폴더를 여는 단추를 두지 않습니다.
 
 ```
 <팀폴더>/team.json                         {name, schema:1, customers:[...], categories:[...]}

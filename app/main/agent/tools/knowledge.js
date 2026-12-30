@@ -2,7 +2,7 @@
 // 팀 지식 찾기·공유. 공유는 매번 승인받고, 카드에는 실제 저장될 전문이 그대로 보인다.
 const path = require('node:path');
 
-const NO_FOLDER = '팀 폴더가 아직 연결 안 됐어. 설정에서 골라줘.';
+const NO_FOLDER = '팀 저장소가 아직 연결 안 됐어. 설정 → 팀 보관함에서 골라 줘.';
 const COMPARE_FIELDS = ['title', 'body', 'tags', 'authorId', 'authorName'];
 
 // 팀원이 쓴 글은 프롬프트 지시와 구분하기 위해 <자료> 태그로 감싼다.
@@ -30,7 +30,7 @@ function configDir(getConfig) {
 module.exports = [
   {
     name: 'team_knowledge_search', label: '팀 지식 찾기', risk: 'read', pose: 'search', capability: 'team',
-    description: '팀 공유 폴더에 쌓인 팀 지식(업무 노하우, 고객별 팁, 해결 사례)을 찾는다. 검색어를 비우면 최근 팀 지식을 보여준다.',
+    description: '팀에 쌓인 팀 지식(업무 노하우, 고객별 팁, 해결 사례)을 찾는다. 검색어를 비우면 최근 팀 지식을 보여준다.',
     parameters: {
       type: 'object',
       properties: {
@@ -43,7 +43,7 @@ module.exports = [
       if (!k) return { ok: false, verified: false, summary: NO_FOLDER };
       if (typeof k.status === 'function') {
         const st = await k.status();
-        if (!st.ok) return { ok: false, verified: false, summary: st.error || '팀 폴더에 연결하지 못했어.' };
+        if (!st.ok) return { ok: false, verified: false, summary: st.error || '팀 저장소에 연결하지 못했어.' };
       }
       const limit = Math.min(20, Math.max(1, args.limit || 10));
       const items = (await k.list({ query: args.query || '' })).slice(0, limit);
@@ -56,7 +56,7 @@ module.exports = [
   },
   {
     name: 'team_knowledge_share', label: '팀 지식 공유', risk: 'external', capability: 'team',
-    description: '팀원과 함께 볼 업무 노하우나 해결 방법을 팀 공유 폴더에 올린다. 사용자가 공유하자고 했을 때만 쓴다. 개인 기억을 몰래 올리지 않는다.',
+    description: '팀원과 함께 볼 업무 노하우나 해결 방법을 팀에 올린다. 사용자가 공유하자고 했을 때만 쓴다. 개인 기억을 몰래 올리지 않는다.',
     parameters: {
       type: 'object',
       required: ['title', 'body'],
@@ -79,7 +79,7 @@ module.exports = [
         bind: { ok: true, item: p.item, dir: k.dir || '', cfgDir: configDir(getConfig) }
       };
     },
-    // 승인 카드에 보인 전문 그대로, 그때의 팀 폴더와 설정일 때만 저장한다.
+    // 승인 카드에 보인 전문 그대로, 그때의 팀 저장소와 설정일 때만 저장한다.
     async run(_args, { knowledge, getConfig, approved, bus }) {
       if (!approved?.ok || !approved.item) {
         return { ok: false, verified: false, summary: '승인된 공유 내용이 없어. 미리보기를 다시 확인해 줘.' };
@@ -87,7 +87,7 @@ module.exports = [
       const k = typeof knowledge === 'function' ? knowledge() : null;
       if (!k) return { ok: false, verified: false, summary: NO_FOLDER };
       if ((k.dir || '') !== approved.dir || configDir(getConfig) !== approved.cfgDir) {
-        return { ok: false, verified: false, summary: '승인한 뒤 팀 폴더가 바뀌어서 멈췄어. 미리보기를 다시 확인해 줘.' };
+        return { ok: false, verified: false, summary: '승인한 뒤 팀 저장소가 바뀌어서 멈췄어. 미리보기를 다시 확인해 줘.' };
       }
       const again = await k.prepare(structuredClone(approved.item));
       if (!again.ok || COMPARE_FIELDS.some((f) => JSON.stringify(again.item[f] ?? null) !== JSON.stringify(approved.item[f] ?? null))) {
@@ -98,7 +98,7 @@ module.exports = [
       return {
         ok: r.ok === true,
         verified: r.verified === true,
-        summary: r.ok ? '팀 지식에 올렸어!' : (r.error || '팀 폴더에 저장하지 못했어.'),
+        summary: r.ok ? '팀 지식에 올렸어!' : (r.error || '팀에 올리지 못했어.'),
         data: r.ok ? { id: approved.item.id, title: approved.item.title } : undefined
       };
     }
