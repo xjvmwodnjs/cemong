@@ -11,6 +11,7 @@ const { loadPacks } = require('../app/main/packs');
 const { createScheduler } = require('../app/main/proactive/scheduler');
 const { buildPersona, buildSystemPrompt } = require('../app/main/llm/persona');
 const baseline = require('./fixtures/ce-before-packs.json');
+require('../app/main/site').prompt = () => ''; // 회사 키트에는 우리 팀 지시문이 있다. 여기서는 틀의 지시문만 본다
 
 test('분리 전 CE의 내장 도구와 기본 노출 도구의 이름과 순서를 보존한다', () => {
   const packs = loadPacks({ enabled: DEFAULTS.packs.enabled });

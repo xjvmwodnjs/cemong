@@ -296,13 +296,14 @@ test('내보내기는 네 가지 파일을 만들고, 명령줄은 모르는 말
   assert.deepEqual(readArgs(['team', '--keep=24', '--name=우리 팀', '--manager=me']).args, { keep: 24, name: '우리 팀', manager: 'me' });
   const said = [];
   const data = tempDir(t);
-  assert.equal(await main(['status', `--data=${data}`], { say: (x) => said.push(x) }), 1);
+  const opts = { say: (x) => said.push(x), policyFiles: [] }; // 회사 키트에는 policy.json이 있다. 그 값에 시험이 흔들리지 않게 한다
+  assert.equal(await main(['status', `--data=${data}`], opts), 1);
   assert.match(said[0], /팀 폴더가 아직 없어/);
-  assert.equal(await main(['status', `--data=${data}`, `--dir=${team.dir}`], { say: (x) => said.push(x) }), 0);
+  assert.equal(await main(['status', `--data=${data}`, `--dir=${team.dir}`], opts), 0);
   assert.match(said[1], /기록 2건/);
   assert.deepEqual(fs.readdirSync(data), []);
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ ledger: { store: 'api' } }));
-  assert.equal(await main(['status', `--data=${data}`], { say: (x) => said.push(x) }), 1);
+  assert.equal(await main(['status', `--data=${data}`], opts), 1);
   assert.match(said[2], /--data를 쓸 수 없어/); // 앱을 켜지 않고 멈춘다
 });
 

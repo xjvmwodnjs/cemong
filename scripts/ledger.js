@@ -40,10 +40,10 @@ function readArgs(argv) {
   return { name, args: { ...more, ...(file ? (name === 'import' ? { file } : { dir: file }) : {}) }, dir: at.dir || '', other: Boolean(at.data), dataDir: at.data || path.join(process.env.APPDATA || '', 'CEmong') };
 }
 
-async function main(argv, { say = console.log } = {}) {
+async function main(argv, { say = console.log, policyFiles = [path.join(ROOT, 'policy.json')] } = {}) {
   const { help, name, args, dir, dataDir, other } = readArgs(argv);
   if (help) { say(HELP); return 0; }
-  const config = createConfig({ file: path.join(dataDir, 'settings.json'), policyFiles: [path.join(ROOT, 'policy.json')], readOnly: true });
+  const config = createConfig({ file: path.join(dataDir, 'settings.json'), policyFiles, readOnly: true });
   if (config.policy().broken) { say('policy.json에 오류가 있어. landing.cmd --only=files 로 고칠 곳을 먼저 봐 줘.'); return 1; }
   const cfg = config.get();
   // 앱은 늘 이 PC의 진짜 설정으로 켜진다. 다른 설정 폴더를 준 것을 모른 척하면 엉뚱한 곳에 일하게 된다.
