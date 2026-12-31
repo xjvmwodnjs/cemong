@@ -142,7 +142,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
   function applyPet() {
     const cfg = getConfig().pet;
     raise();
-    if (!pet.webContents.isLoading()) { if (cfg.visible) pet.showInactive(); else pet.hide(); }
+    if (!cfg.visible) pet.hide(); else if (!pet.webContents.isLoading()) pet.showInactive(); // 불러오는 중이라도 숨기는 것은 바로 한다
   }
 
   function openPage(name) {
@@ -173,7 +173,9 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
   }
   /* 캐릭터를 누르면 대화창이 열리고, 열려 있으면 접힌다. 접은 창은 쓰던 글과 보던 자리를 그대로 들고 있다가 다시 누르면 돌아온다.
      다른 창에 완전히 가려져 있으면 접지 않고 앞으로 가져온다. 안 보이는 것을 접으면 눌러도 아무 일이 없는 것 같다. */
-  async function toggleChat() {
+  let toggling = null; // 확인하는 사이에 또 누른 것은 같은 한 번으로 본다. 따로 세면 둘 다 접어 버린다
+  function toggleChat() { toggling ||= foldOrOpen().finally(() => { toggling = null; }); return toggling; }
+  async function foldOrOpen() {
     const win = open.get('chat');
     const up = win && !win.isDestroyed() && !spare.has('chat') && win.isVisible() && !win.isMinimized();
     if (!up || await covered(win)) { openPage('chat'); return true; }

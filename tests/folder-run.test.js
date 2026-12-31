@@ -48,6 +48,13 @@ test('맡은 폴더에서 돌고, 한글과 실패 번호를 알려 준다', win
   assert.match((await go('.\\git.cmd')).text, /fake-git/);
 });
 
+test('긴 결과는 가린 뒤에 줄이고, 뒤에 남은 프로그램이 있으면 알려 준다', windows, async (t) => {
+  const p = place(t, { 'long.js': "console.log('가나다 '.repeat(1500) + '비밀 ' + '라마바 '.repeat(1500))", 'stay.js': 'setTimeout(() => {}, 5000)' });
+  const node = `"${process.execPath}"`; let seen = 0;
+  const r = await run({ command: `${node} long.js`, cwd: p.root, hide: (x) => { seen = x.length; return x; } }); assert.ok(seen > 12000 && r.cut > 0 && !r.left);
+  const s = await run({ command: `start /b "" ${node} stay.js`, cwd: p.root }); assert.deepEqual([s.code, s.left, s.seconds < 4], [0, true, true]);
+});
+
 test('오래 걸리는 명령과 입력을 기다리는 명령은 멈추고, 딸린 프로그램도 함께 끝낸다', windows, async (t) => {
   const p = place(t, { 'child.js': "require('node:fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000);" });
   const alive = () => { try { process.kill(Number(fs.readFileSync(p.at('pid'), 'utf8')), 0); return true; } catch { return false; } };

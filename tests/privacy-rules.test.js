@@ -117,6 +117,8 @@ test('개인 열쇠 묶음, 주소 속 비밀번호, 열쇠 칸의 값은 어디
   const block = (kind, end = true) => `-----BEGIN ${kind}-----\n${body}\n${body}\n${end ? `-----END ${kind}-----` : '(여기서 잘림)'}`;
   for (const t of [block('RSA PRIVATE KEY'), block('OPENSSH PRIVATE KEY', false), block('PGP PRIVATE KEY BLOCK')]) assert.ok(!mask(t).includes(body), t);
   assert.equal(mask(`앞\n${block('PRIVATE KEY')}\n뒤`), '앞\n[토큰]\n뒤');
+  const cut = block('RSA PRIVATE KEY').split('\n').slice(2).join('\n'); assert.equal(mask(`로그 끝.\n${cut}\n뒤`), '로그 끝.\n[토큰]\n뒤', '머리글이 잘려 나간 뒤쪽도 가린다');
+  const many = Array.from({ length: 30000 }, (_, i) => `n${i} = postgres://app:pw.${secret}@db1.example.internal/x${i}`).join('\n'); const began = Date.now(); assert.ok(!mask(many).includes(secret)); assert.ok(Date.now() - began < 8000, '주소가 많아도 느려지지 않는다');
   for (const t of [`postgres://app:${secret}@db1.example.internal/main`, `https://bot:${secret}@git.example.internal/a.git`, `AccountKey=${secret};`, `api_key: "${secret}"`, `"secret_key": "${secret}"`, `Authorization: Basic ${secret}==`]) assert.ok(!mask(t).includes(secret), t);
   assert.equal(mask(`postgres://app:${secret}@db1.example.internal/main`), 'postgres://app:[비밀번호]@db1.example.internal/main', '뒤의 서버 이름은 메일이 아니다');
   for (const t of ['https://wiki.example.internal:8080/a@b', 'primary_key: lot_id_2026', 'access_key: process.env.ACCESS_KEY_1', 'secret_key = SECRET_KEY_V2', 'Basic information about ETCH12', 'license key: 담당자에게 문의']) assert.equal(mask(t), t);

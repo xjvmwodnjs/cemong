@@ -5,13 +5,14 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { locate, isSecret, isGit, isGuarded, SKIP } = require('./place');
-const { decode, encode, diff, MOST } = require('./text');
+const { decode, encode, diff, fit, MOST } = require('./text');
 const { createBreath } = require('../breath');
 const { aside } = require('../ingest/feed');
 
 const PAGE = 9000;       // 한 번에 보여 줄 글자 수
 const LOOK = 20000;      // 한 번에 훑을 파일 수
 const [NAMES, LINES] = [80, 60];
+const MANY = 5000;       // 옮기거나 버리기 전에 살필 폴더 속 개수
 const HIDE_ALL = 300000; // 찾을 때 통째로 가려 볼 글의 길이
 const UNDO_BYTES = 40 * 1024 * 1024;
 // 눈에 안 보이거나 글의 방향을 바꾸는 글자. 카드에 보인 것과 파일에 든 것이 달라 보이게 한다. 그림 글자를 잇는 \u200d는 뺀다.
@@ -39,6 +40,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
   let kept = 0; // 되돌리려고 메모리에 들고 있는 양
   const at = async (given) => { const r = await locate(root(), given); return r.ok && isSecret(r.rel) ? { ok: false, error: SECRET_NO } : r; };
 
+  const stays = async (dir) => (await fs.realpath(dir).catch(() => '')) === dir;
   async function* walk(dir, signal, state = { n: 0 }) {
     for (const e of (await fs.readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
       signal?.throwIfAborted();
@@ -119,15 +121,18 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     if (!(await fs.stat(p.file)).isFile()) return { ok: false, error: '파일이 아니야.' };
     if (DOCUMENT.test(p.rel)) return { ok: false, error: '워드·엑셀 같은 문서는 여기서 못 고쳐. 화면에서 대신 하거나(screen_start), 파이썬 스크립트를 만들어 folder_run으로 할 것.' };
     const buf = await fs.readFile(p.file); const got = decode(buf);
-    return got.ok ? { ok: true, buf, text: got.text, how: got } : got;
+    if (!got.ok) return got;
+    // 읽은 글을 그대로 되써서 같은 파일이 나올 때만 고친다. 아니면 부탁받지 않은 곳의 글자가 말없이 바뀐다.
+    const back = encode(got.text, got);
+    return back.ok && back.buf.equals(buf) ? { ok: true, buf, text: got.text, how: got } : { ok: false, error: '깨진 글자나 섞인 줄 끝이 있는 파일이라, 고치면 다른 곳까지 바뀌어서 하지 않아.' };
   }
-  const show = (p, d, how) => `${p.rel}${how}\n\n${d.lines.map((l) => (l.length > 400 ? `${l.slice(0, 400)}...(${l.length - 400}자 더)` : l)).join('\n')}${d.more ? `\n...(${d.more}줄 더 바뀜)` : ''}`;
+  const show = (p, d, how) => `${p.rel}${how}\n\n${d.lines.join('\n')}${d.more ? `\n...(${d.more}줄 더 바뀜)` : ''}`;
   function planned(p, now, text) {
     const made = encode(text, now.how);
     if (!made.ok) return made;
     if (now.buf?.equals(made.buf)) return { ok: false, error: '바뀌는 것이 없어.' };
-    const d = diff(now.text, text); const hidden = unseen(text) > unseen(now.text);
-    return { ok: true, file: p.file, rel: p.rel, hidden, guarded: p.guarded || hidden, fresh: !p.exists, buf: made.buf, was: now.buf, wasHash: now.buf ? sha(now.buf) : '', hash: sha(made.buf), body: show(p, d, p.exists ? ` · ${d.added}줄 더하고 ${d.removed}줄 뺌` : ` · 새 파일 ${d.added}줄`), more: d.more };
+    const d = diff(now.text, text); const shown = fit(d.lines); d.lines = shown.lines; const hidden = unseen(text) > unseen(now.text);
+    return { ok: true, file: p.file, rel: p.rel, hidden, guarded: p.guarded || hidden, fresh: !p.exists, buf: made.buf, was: now.buf, wasHash: now.buf ? sha(now.buf) : '', hash: sha(made.buf), body: show(p, d, p.exists ? ` · ${d.added}줄 더하고 ${d.removed}줄 뺌` : ` · 새 파일 ${d.added}줄`), more: d.more, cut: shown.cut };
   }
 
   async function planEdit({ path: given, edits }) {
@@ -172,6 +177,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     const now = again.exists ? await fs.readFile(plan.file) : null;
     if ((now ? sha(now) : '') !== plan.wasHash) return no('그사이 파일이 바뀌어서 멈췄어. 다시 읽고 할 것.');
     await fs.mkdir(path.dirname(plan.file), { recursive: true });
+    if (!await stays(path.dirname(plan.file))) return no('그사이 폴더의 자리가 바뀌어서 멈췄어.');
     const beside = path.join(path.dirname(plan.file), `.${path.basename(plan.file)}.${randomUUID().slice(0, 8)}.tmp`);
     try {
       await fs.writeFile(beside, plan.buf, { flag: 'wx' });
@@ -190,6 +196,8 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     const name = `파일 "${plan.rel}"`; // 이름 뒤에 토씨를 붙이지 않는다. 영어 이름은 받침을 알 수 없다
     return { kind: 'file', verb: plan.fresh ? 'add' : 'edit', title: plan.rel, back() {
       try {
+        const up = path.dirname(plan.file);
+        if (fsSync.existsSync(up) && fsSync.realpathSync.native(up) !== up) return { skipped: `${name}: 폴더가 다른 곳으로 이어져 있어서 그대로 뒀어` };
         const now = fsSync.existsSync(plan.file) ? sha(fsSync.readFileSync(plan.file)) : '';
         if (now !== plan.hash) return { skipped: `${name}: 그 뒤에 또 바뀌어서 그대로 뒀어` };
         if (plan.fresh) { fsSync.rmSync(plan.file); return { did: `${name} 지웠어` }; }
@@ -200,21 +208,37 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     } };
   }
 
+  // 카드를 띄운 뒤에 달라졌는지 볼 표시. 폴더면 안에 든 것까지 본다(폴더 자신의 시각은 안쪽 파일을 고쳐도 그대로다).
+  async function weigh(file, s) {
+    const own = `${s.size}|${s.mtimeMs}`;
+    if (!s.isDirectory()) return { stamp: own, count: '' };
+    const hash = createHash('sha256'); let n = 0; let files = 0;
+    const down = async (dir) => {
+      for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        if ((n += 1) > MANY) return;
+        const full = path.join(dir, e.name); const t = await fs.lstat(full).catch(() => null);
+        hash.update(`${path.relative(file, full)}|${t?.size}|${t?.mtimeMs}\n`);
+        if (e.isDirectory()) await down(full); else files += 1;
+      }
+    };
+    await down(file);
+    return { stamp: `${own}|${hash.digest('hex')}`, count: ` (파일 ${files}개${n > MANY ? ' 넘음' : ''})` };
+  }
   async function planMove({ path: given, to }) {
     const p = await target(given);
     if (!p.ok) return p;
     if (!p.exists) return { ok: false, error: '그런 파일이 없어.' };
-    const s = await fs.stat(p.file); const kind = s.isDirectory() ? '폴더' : '파일';
-    if (!to) return { ok: true, act: 'trash', file: p.file, rel: p.rel, stamp: `${s.size}|${s.mtimeMs}`, body: `${kind}: ${p.rel}\n휴지통으로 옮겨. 휴지통에서 되살릴 수 있어.` };
+    const s = await fs.stat(p.file); const kind = s.isDirectory() ? '폴더' : '파일'; const { stamp, count } = await weigh(p.file, s);
+    if (!to) return { ok: true, act: 'trash', file: p.file, rel: p.rel, stamp, body: `${kind}: ${p.rel}${count}\n휴지통으로 옮겨. 휴지통에서 되살릴 수 있어.` };
     const q = await target(to);
     if (!q.ok) return q;
     if (q.exists) return { ok: false, error: '옮길 자리에 이미 같은 이름이 있어. 다른 이름으로 할 것.' };
-    return { ok: true, act: 'move', file: p.file, rel: p.rel, dest: q.file, destRel: q.rel, stamp: `${s.size}|${s.mtimeMs}`, body: `${kind}: ${p.rel}\n      → ${q.rel}` };
+    return { ok: true, act: 'move', file: p.file, rel: p.rel, dest: q.file, destRel: q.rel, stamp, body: `${kind}: ${p.rel}${count}\n      → ${q.rel}` };
   }
   async function applyMove(plan) {
     const p = await target(plan.rel);
     const s = p.ok && p.exists && p.file === plan.file ? await fs.stat(p.file) : null;
-    if (!s || `${s.size}|${s.mtimeMs}` !== plan.stamp) return no('그사이 파일이 바뀌어서 멈췄어.');
+    if (!s || (await weigh(p.file, s)).stamp !== plan.stamp) return no('그사이 파일이 바뀌어서 멈췄어.');
     if (plan.act === 'trash') {
       try { await trash(plan.file); } catch { return no('휴지통으로 옮기지 못했어. 네트워크 폴더면 휴지통이 없을 수 있어. 직접 지워 달라고 할 것.'); }
       const gone = !fsSync.existsSync(plan.file);

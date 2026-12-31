@@ -21,7 +21,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => fal
     const w = waiting.get(id);
     if (!w) return false;
     if (decision === 'session' && !w.allowSession) decision = 'deny'; // 화면이 잘못 보내도 위험한 일은 통째로 허용되지 않는다
-    if (decision === 'always') { decision = w.card.offer && onOffer(w.card.offer) === true ? 'always' : 'once'; }
+    if (decision === 'always') { decision = w.card.offer && onOffer(w.card.offer, w.offerFor) === true ? 'always' : 'once'; }
     if (!['once', 'session', 'always', 'deny'].includes(decision)) decision = 'deny';
     waiting.delete(id);
     clearTimeout(w.timer);
@@ -59,7 +59,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => fal
       return new Promise((resolve) => {
         const onAbort = () => finish(id, 'deny');
         // 자리를 비운 사이 열린 채로 남지 않게, 답이 없으면 안 하는 쪽으로 닫는다.
-        waiting.set(id, { resolve, allowSession, sessionKey, signal: ctx.signal, onAbort, timer: setTimeout(onAbort, timeoutMs) });
+        waiting.set(id, { offerFor: view.offerFor, resolve, allowSession, sessionKey, signal: ctx.signal, onAbort, timer: setTimeout(onAbort, timeoutMs) });
         ctx.signal?.addEventListener('abort', onAbort, { once: true });
         const card = { type: 'approval', id, risk: tool.risk, title: view.title, body: view.body, confirmLabel: view.confirmLabel || '이대로 해줘', allowSession, ...(view.offer && canOffer(view.offer) ? { offer: view.offer } : {}), ...(view.look === 'code' ? { look: 'code' } : {}) }; // look: code면 고정폭으로, +와 - 줄에 색을 넣어 보인다
         waiting.get(id).card = card;

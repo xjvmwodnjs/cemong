@@ -121,6 +121,21 @@ test('눈에 안 보이는 글자가 새로 들어가는 고치기는 카드에 
   assert.ok((await s.call('folder_write', { path: 'd.md', content: '가족 👨\u200d👩\u200d👧\n' })).ok); assert.equal(s.cards.length, 1);
 });
 
+test('전에 띄운 카드로는 바꾼 폴더나 잠갔다 푼 뒤의 묻지 않기를 켤 수 없다', async (t) => {
+  let before = async () => {}; const s = await folderTalk(t, { 'a.txt': '1' }, { answer: async () => { await before(); return 'always'; } });
+  const other = path.join(s.base, '다른 일감'); fs.mkdirSync(other);
+  const go = (content) => s.call('folder_write', { path: 'a.txt', content });
+  before = () => s.work.openAt(other); assert.equal((await go('2')).ok, false); assert.deepEqual([s.work.root(), s.work.trust(), fs.readdirSync(other)], [other, false, []]);
+  await s.work.openAt(s.root); before = async () => s.work.locked(); assert.ok((await go('3')).ok, '고치기 자체는 이번 한 번 된다'); assert.equal(s.work.trust(), false);
+  before = async () => s.work.setTrust(false); await go('4'); assert.equal(s.work.trust(), false);
+  before = async () => {}; await go('5'); assert.equal(s.work.trust(), true);
+});
+
+test('남의 말로 시작한 대화에서는 폴더 고르는 창도 띄우지 않는다', async (t) => {
+  let asked = 0; const s = await folderTalk(t, { 'AGENTS.md': '안내' }, { open: false, asked: '', folderWork: { pickDir: async () => { asked += 1; return ''; } } });
+  assert.match((await s.call('folder_open')).summary, /직접 시킨 일이 아니라/); assert.equal(asked, 0);
+});
+
 test('폴더를 그만 맡기면 돌던 명령도 멈춘다', async (t) => {
   const exec = ({ signal }) => new Promise((done) => { signal.addEventListener('abort', () => done({ started: true, stopped: true, code: -1, text: '하던 중', seconds: 1 })); setTimeout(() => s.work.close(), 20); });
   const s = await folderTalk(t, { 'a.txt': '1' }, { folderWork: { exec } });

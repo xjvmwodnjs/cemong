@@ -58,7 +58,7 @@ function shorten(text) {
   return { text: `${all.slice(0, HEAD)}\n...(가운데 ${all.length - HEAD - TAIL}자 뺌)...\n${all.slice(-TAIL)}`, cut: all.length - HEAD - TAIL };
 }
 
-function run({ command, shell = 'cmd', cwd, signal, timeoutMs = 120000, spawn = nodeSpawn, kill = killTree, env = cleanEnv() }) {
+function run({ command, shell = 'cmd', cwd, signal, timeoutMs = 120000, spawn = nodeSpawn, kill = killTree, env = cleanEnv(), hide = (t) => t }) {
   return new Promise((resolve) => {
     const started = Date.now();
     let child;
@@ -67,7 +67,7 @@ function run({ command, shell = 'cmd', cwd, signal, timeoutMs = 120000, spawn = 
         ? spawn(EXE, powershellArgs('-Command', command), { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
         : spawn(CMD, ['/d', '/s', '/c', `"${command}"`], { cwd, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch { resolve({ started: false, code: -1, text: '', cut: 0, seconds: 0 }); return; }
-    let head = []; let size = 0; let over = false; let why = ''; let done = false; let linger = null;
+    let left = false; let head = []; let size = 0; let over = false; let why = ''; let done = false; let linger = null;
     const take = (d) => { head.push(d); size += d.length; if (size > KEEP * 2) { const all = Buffer.concat(head); head = [all.subarray(0, KEEP / 4), all.subarray(-KEEP)]; size = KEEP * 1.25; over = true; } };
     const stop = (reason) => { if (done || why) return; why = reason; kill(child); linger = setTimeout(() => finish(-1), 4000); };
     const timer = setTimeout(() => stop('time'), timeoutMs);
@@ -76,12 +76,12 @@ function run({ command, shell = 'cmd', cwd, signal, timeoutMs = 120000, spawn = 
       if (done) return;
       done = true; clearTimeout(timer); clearTimeout(linger); signal?.removeEventListener('abort', onAbort);
       child.stdout?.destroy(); child.stderr?.destroy(); // 명령이 남긴 프로그램이 통로를 쥐고 있어도 놓는다
-      const s = shorten(outputText(Buffer.concat(head)));
-      resolve({ started: ran, code, ...s, cut: s.cut || (over ? 1 : 0), late: why === 'time', stopped: why === 'abort', seconds: Math.round((Date.now() - started) / 100) / 10 });
+      const s = shorten(hide(outputText(Buffer.concat(head)))); // 가린 뒤에 줄인다. 줄인 뒤에는 잘린 열쇠를 알아볼 수 없다
+      resolve({ started: ran, code, ...s, cut: s.cut || (over ? 1 : 0), late: why === 'time', stopped: why === 'abort', left, seconds: Math.round((Date.now() - started) / 100) / 10 });
     }
     child.stdout.on('data', take); child.stderr.on('data', take);
     child.once('error', () => finish(-1, false));
-    child.once('exit', (code) => { linger ||= setTimeout(() => finish(code ?? -1), 1500); }); // 뒤에 남은 프로그램이 있으면 닫힘이 안 온다
+    child.once('exit', (code) => { linger ||= setTimeout(() => { left = true; finish(code ?? -1); }, 1500); }); // 뒤에 남은 프로그램이 있으면 닫힘이 안 온다
     child.once('close', (code) => finish(code ?? -1));
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   });

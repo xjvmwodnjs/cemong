@@ -143,6 +143,34 @@ test('고치기: 두 곳에 맞거나 없으면 고치지 않고, 카드에는 �
   assert.deepEqual(fs.readdirSync(p.root), ['a.txt'], '쓰다 만 파일이 남지 않는다');
 });
 
+test('긴 줄의 끝만 바뀌어도 카드에 바뀐 곳이 보이고, 다 못 보이면 그렇다고 말한다', async (t) => {
+  const long = '가'.repeat(3000); const p = place(t, { 'a.txt': `${long}끝\n짧은 줄\n` });
+  const files = filesOf(p); const edit = await files.planEdit({ path: 'a.txt', edits: [{ old: '끝\n', new: '다른 끝\n' }] });
+  assert.match(edit.body, /- \(앞 2960자 같음\)\.\.\.가+끝\n\+ \(앞 2960자 같음\)\.\.\.가+다른 끝/); assert.equal(edit.cut, 0);
+  const fresh = await files.planWrite({ path: 'b.txt', content: `${'나'.repeat(3000)}숨은 말` }); assert.equal(fresh.cut, 1); assert.ok(!fresh.body.includes('숨은 말'));
+});
+
+test('그대로 되쓸 수 없는 파일은 한 곳만 고쳐도 다른 곳이 바뀌므로 고치지 않는다', async (t) => {
+  const p = place(t, { 'bom.txt': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('하나\n'), Buffer.from([0xff, 0xfe]), Buffer.from('\n둘\n')]), 'cr.txt': '하나\r\r\n둘\r\n', 'ok.txt': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('하나\r\n둘\r\n')]) });
+  const files = filesOf(p); const plan = (path) => files.planEdit({ path, edits: [{ old: '둘', new: '셋' }] });
+  assert.match((await plan('bom.txt')).error, /다른 곳까지/); assert.match((await plan('cr.txt')).error, /다른 곳까지/); assert.ok((await plan('ok.txt')).ok);
+});
+
+test('폴더를 버리거나 옮기는 카드를 보는 사이 안의 파일이 바뀌면 멈춘다', async (t) => {
+  const p = place(t, { 'sub/a.txt': '1', 'sub/in/b.txt': '2' }); const files = filesOf(p);
+  const plan = await files.planMove({ path: 'sub' }); assert.match(plan.body, /폴더: sub \(파일 2개\)/);
+  fs.writeFileSync(p.at('sub/in/b.txt'), '사람이 고침');
+  assert.match((await files.applyMove(plan)).summary, /그사이 파일이 바뀌어서/); assert.ok(fs.existsSync(p.at('sub/in/b.txt')));
+  const again = await files.planMove({ path: 'sub', to: 'moved' }); assert.ok((await files.applyMove(again)).ok); assert.equal(p.text('moved/in/b.txt'), '사람이 고침');
+});
+
+test('되돌리기는 폴더가 다른 곳으로 이어졌으면 손대지 않는다', async (t) => {
+  const p = place(t, { 'sub/a.txt': '1' }); const files = filesOf(p); const out = path.join(p.base, '밖'); fs.mkdirSync(out);
+  const plan = await files.planEdit({ path: 'sub/a.txt', edits: [{ old: '1', new: '2' }] }); const step = files.stepOf(plan); await files.apply(plan);
+  fs.rmSync(p.at('sub'), { recursive: true }); fs.writeFileSync(path.join(out, 'a.txt'), '2'); fs.symlinkSync(out, p.at('sub'), 'junction');
+  assert.match(step.back().skipped, /다른 곳으로 이어져/); assert.equal(fs.readFileSync(path.join(out, 'a.txt'), 'utf8'), '2');
+});
+
 test('카드를 보는 사이 파일이나 자리가 바뀌면 쓰지 않는다', async (t) => {
   const p = place(t, { 'a.txt': '하나', 'sub/b.txt': '둘' });
   const files = filesOf(p); const out = path.join(p.base, '밖'); fs.mkdirSync(out);

@@ -20,7 +20,7 @@ function changing({ name, label, description, parameters, plan, title }) {
     granted: (args, ctx) => ready(ctx) && ctx.folder.trust() && !isGuarded(String(args.path)),
     async preview(args, ctx) {
       const p = await make(args, ctx);
-      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder' }) };
+      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder', offerFor: ctx.folder.offerFor() }) };
     },
     async run(args, ctx) {
       const { folder, approved } = ctx; const p = await make(args, ctx);
@@ -37,8 +37,9 @@ module.exports = [
     ...base, name: 'folder_open', label: '맡을 폴더 고르기', risk: 'personal',
     description: '내 PC의 폴더에서 파일을 고치거나, 코드를 짜거나, 명령을 돌려야 하는데 맡은 폴더가 없을 때 부른다. 사용자에게 폴더 고르는 창을 보여 준다.',
     parameters: { type: 'object', properties: {} },
-    async run(_args, { folder, signal }) {
-      if (!folder) return refuse('폴더를 맡을 수 없어.');
+    async run(_args, ctx) {
+      const { folder, signal } = ctx;
+      if (!folder || !ctx.asked || ctx.unattended) return refuse(folder ? why(ctx) : '폴더를 맡을 수 없어.');
       if (folder.active()) return { ok: true, verified: true, summary: `이미 "${folder.status().name}" 폴더를 맡고 있어. 다른 폴더가 필요하면 사용자에게 입력창 위에서 "그만 맡기기"를 눌러 달라고 할 것.` };
       const r = await folder.pick();
       signal.throwIfAborted();
@@ -112,14 +113,14 @@ module.exports = [
       const { folder, approved, signal } = ctx;
       if (!approved || !ready(ctx) || folder.root() !== approved.root || !folder.mayRun()) return refuse('승인한 뒤에 맡은 폴더가 바뀌어서 멈췄어.');
       if (folder.quiet.length !== approved.quiet) return refuse('카드를 보는 사이에 파일을 더 고쳐서 멈췄어. 고치기를 다 끝낸 뒤에 다시 할 것.');
-      const r = await folder.run({ command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
+      const r = await folder.run({ hide: folder.seal.hide, command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
       signal.throwIfAborted();
       folder.used();
       if (r.stopped) return refuse('사용자가 폴더를 그만 맡겨서 명령을 멈췄어.');
       if (r.started) { folder.quiet.forEach((f) => folder.told.add(f)); folder.quiet.length = 0; }
       if (!r.started) return refuse('명령을 시작하지 못했어. 폴더가 옮겨졌거나, 회사 보안 프로그램이 막았을 수 있어.');
       const good = r.code === 0 && !r.late;
-      return { ok: good, verified: good, outside: true, summary: r.late ? `시간이 다 돼서 멈췄어(${r.seconds}초).` : `끝났어. 결과 번호 ${r.code}, ${r.seconds}초.${r.code ? ' 0이 아니면 보통 실패한 것이다.' : ''}`, data: { output: quote('명령 결과', folder.seal.hide(r.text) || '(나온 글 없음)') } };
+      return { ok: good, verified: good, outside: true, summary: r.late ? `시간이 다 돼서 멈췄어(${r.seconds}초).` : `끝났어. 결과 번호 ${r.code}, ${r.seconds}초.${r.code ? ' 0이 아니면 보통 실패한 것이다.' : ''}${r.left ? ' 명령이 띄운 프로그램이 뒤에서 계속 돌고 있어. CE몽이 끄지 않으니 사용자에게 알릴 것.' : ''}`, data: { output: quote('명령 결과', folder.seal.hide(r.text) || '(나온 글 없음)') } };
     }
   }
 ];

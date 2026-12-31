@@ -117,6 +117,7 @@ copy /Y D:\cemong-release\releases\latest.json \\filer.example.internal\cemong\r
 | "이 PC에서는 잘 안 돼서 쓰던 버전 그대로야" | 설정 → 진단 → 결과 복사와 `%APPDATA%\CEmong\logs`의 `[update]` 줄을 받아 봅니다. 여러 명이면 `release.cmd stop` |
 | "새 판을 넣는 도우미가 돌지 못했어" | 보안 프로그램의 차단 기록에서 `CEmong.next\CEmong.exe`를 찾습니다. 보안 담당에게 허용을 묻습니다. 그동안은 `install.cmd`로 설치합니다 |
 | "디스크가 모자라서" | C 드라이브에 1GB쯤 비웁니다 |
+| 갈아입던 순간에 PC 전원이 꺼진 뒤 바탕화면의 CE몽이 안 열려요 | 폴더 이름을 바꾸는 짧은 사이에 꺼진 것입니다. 자료는 그대로입니다. 탐색기 주소칸에 `%LOCALAPPDATA%\Programs\CEmong.prev`를 적어 열고 그 안의 `rollback.cmd`를 누릅니다 |
 | 담당자 PC에서 "암호는 사람이 직접 쳐야 해요" | 더블클릭이나 AI가 아니라 명령 프롬프트 창에서 실행합니다 |
 
 ## 9. 보낼 곳에 생기는 것

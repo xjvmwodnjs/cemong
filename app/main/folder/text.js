@@ -68,4 +68,26 @@ function diff(before, after, { around = 2, most = 200 } = {}) {
   all.forEach(([m, t], i) => { if (near[i]) { if (hidden) lines.push('  ...'); hidden = false; lines.push(`${m} ${t}`); } else hidden = true; });
   return { lines: lines.slice(0, most), more: Math.max(0, lines.length - most), added: rows.filter(([m]) => m === '+').length, removed: rows.filter(([m]) => m === '-').length };
 }
-module.exports = { decode, encode, outputText, diff, MOST };
+// 긴 줄은 바뀐 곳이 보이게 자른다. 앞이 똑같은 긴 줄의 끝만 바뀌면, 앞만 보여서는 무엇이 바뀌었는지 알 수 없다. cut: 바뀐 곳이 다 안 보이는 줄 수
+function fit(lines, most = 1000) {
+  const out = []; let cut = 0;
+  const one = (line, other) => {
+    if (line.length <= most) return line;
+    const [mark, a, b] = [line.slice(0, 2), line.slice(2), (other || '').slice(2)];
+    let from = 0; while (from < a.length && from < b.length && a[from] === b[from]) from += 1;
+    let end = a.length; while (end > from && a.length - end < b.length - from && a[end - 1] === b[b.length - 1 - (a.length - end)]) end -= 1;
+    if (line[0] === ' ') [from, end] = [0, 0];
+    const start = from > 60 ? from - 40 : 0; const stop = Math.min(a.length, start + most);
+    if (end > stop) cut += 1;
+    return `${mark}${start ? `(앞 ${start}자 같음)...` : ''}${a.slice(start, stop)}${stop < a.length ? `...(${a.length - stop}자 더)` : ''}`;
+  };
+  for (let i = 0; i < lines.length;) {
+    let j = i; while (lines[j]?.[0] === '-') j += 1;
+    let k = j; while (lines[k]?.[0] === '+') k += 1;
+    if (k === i) { out.push(one(lines[i])); i += 1; continue; }
+    const [gone, came] = [lines.slice(i, j), lines.slice(j, k)];
+    out.push(...gone.map((l, n) => one(l, came[n])), ...came.map((l, n) => one(l, gone[n]))); i = k;
+  }
+  return { lines: out, cut };
+}
+module.exports = { decode, encode, outputText, diff, fit, MOST };

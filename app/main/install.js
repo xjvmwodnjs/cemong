@@ -344,7 +344,7 @@ async function installAtomic({
     if (movedCurrent) {
       try { await retryFs(() => renameDir(prev, dst)); } catch { restored = false; }
     }
-    if (movedOldPrev) {
+    if (movedOldPrev && restored) { // 못 돌려놨으면 .prev에는 지금 쓰던 버전이 있다. 그 자리를 건드리지 않는다
       try { await retryFs(() => renameDir(oldPrev, prev)); } catch { /* 복원 시도 */ }
     }
     await safeRemove(removeDir, staging);
@@ -352,7 +352,7 @@ async function installAtomic({
       ok: false,
       stage: 'swap',
       restored,
-      error: `폴더를 바꾸다 막혔어. 기존 버전은 그대로 두었으니 CE몽이 켜져 있지 않은지 확인하고 다시 시도해 줘. (${err?.code || err?.message || '오류'})`
+      error: `폴더를 바꾸다 막혔어. ${restored ? '기존 버전은 그대로 두었으니' : `쓰던 버전은 옆의 ${path.basename(prev)} 폴더에 있어. 그 안의 rollback.cmd를 누르면 돌아와.`} CE몽이 켜져 있지 않은지 확인하고 다시 시도해 줘. (${err?.code || err?.message || '오류'})`
     };
   }
 

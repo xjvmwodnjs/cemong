@@ -86,6 +86,11 @@ test('바깥에서 최소화하거나 숨기면 돌아오지만, 사람이 숨�
   assert.equal(s.pet().isVisible(), true);
 });
 
+test('화면을 다시 불러오는 사이에 숨기기를 골라도 바로 숨는다', (t) => {
+  const s = setup(t); s.pet().loaded = false; s.config.pet.visible = false; s.windows.applyPet();
+  assert.equal(s.pet().isVisible(), false); s.pet().ready(); assert.equal(s.pet().isVisible(), false);
+});
+
 test('다른 창 뒤로 밀리면 다시 맨 위로 온다. 작업 표시줄에 묶이는 단계는 쓰지 않는다', (t) => {
   const s = setup(t);
   s.pet().top = false; s.tick(3000);
@@ -174,6 +179,8 @@ test('최소화했거나 다른 창에 완전히 가려진 대화창은 접지 �
   assert.equal(await s.windows.toggleChat(), false);
   // 응답이 없는 대화창도 눌러서 접을 수 있다
   await s.windows.toggleChat(); chat.webContents.executeJavaScript = () => new Promise(() => {});
-  const folding = s.windows.toggleChat(); s.tick(500);
-  assert.equal(await folding, false);
+  const folding = s.windows.toggleChat(); const twice = s.windows.toggleChat(); s.tick(500);
+  assert.deepEqual([await folding, await twice, chat.isVisible()], [false, false, false]);
+  await s.windows.toggleChat(); const n = chat.webContents.sent.length; s.tick(1200000);
+  assert.equal(chat.webContents.sent.slice(n).some(([name]) => name === 'chat:tidy'), false, '다시 연 창을 치우려 들지 않는다');
 });

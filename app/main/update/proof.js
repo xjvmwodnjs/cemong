@@ -5,22 +5,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PROOF = 'proof.json';
+const PENDING = 'pending.json'; // 도우미가 새 판을 막 넣고 지켜보는 중이라는 표시
+const PENDING_MS = 5 * 60000;
+const TAKEN = 3; // 도우미가 켠 앱이, 사람이 먼저 켠 앱이 있어서 물러날 때의 번호
 const SETTLE_MS = 12000; // 화면이 뜬 뒤 이만큼 아무 일 없으면 잘 켜진 것으로 본다
 
 function createProof({ argv = process.argv, dir, exe, settleMs = SETTLE_MS }) {
-  let proving = argv.includes('--updated');
+  const own = () => JSON.parse(fs.readFileSync(path.join(path.dirname(exe), 'manifest.json'), 'utf8')).release || 0;
+  function pending() { // 도우미보다 사람이 먼저 켰을 때
+    try { const p = JSON.parse(fs.readFileSync(path.join(dir, PENDING), 'utf8')); return Math.abs(Date.now() - p.at) < PENDING_MS && p.release === own(); } catch { return false; }
+  }
+  let proving = argv.includes('--updated') || pending();
   let timer = null;
   function prove() {
     proving = false;
     try {
-      const { release = 0 } = JSON.parse(fs.readFileSync(path.join(path.dirname(exe), 'manifest.json'), 'utf8'));
+      const release = own();
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, PROOF), JSON.stringify({ release }));
     } catch (e) { console.error('[update]', e.code || e.message); }
   }
   return {
     proving: () => proving,
-    shown() { if (proving && !timer) { timer = setTimeout(prove, settleMs); timer.unref?.(); } } // 캐릭터 화면이 다 뜬 때 부른다
+    shown() { if (proving && !timer) { timer = setTimeout(prove, settleMs); timer.unref?.(); } }, // 캐릭터 화면이 다 뜬 때 부른다
+    broken() { clearTimeout(timer); timer = null; } // 화면이 죽었다. 다시 뜬 때부터 새로 센다
   };
 }
-module.exports = { createProof, PROOF };
+module.exports = { createProof, PROOF, PENDING, TAKEN };

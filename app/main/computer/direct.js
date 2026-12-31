@@ -63,7 +63,7 @@ const mayLook = (ctx, config, bound, name) => isDirect(config) && !ctx.unattende
 // 카드의 "앞으로는 바로 하기"를 눌렀을 때. 팀 정책이 막아 두었으면 설정이 바뀌지 않으므로 묻지 않고 넘어가지 않는다.
 const offerOf = ({ config, apply, folder }) => ({
   canOffer: (what) => (what === 'folder' ? folder?.canTrust() === true : what === 'direct' && usable(config.get()) && config.get().computer.direct !== true && (typeof config.policy === 'function' ? config.policy() : config.policy)?.locked?.computer?.direct === undefined),
-  onOffer: (what) => (what === 'folder' ? folder?.setTrust(true) === true : what === 'direct' && apply({ computer: { direct: true } })?.computer?.direct === true)
+  onOffer: (what, forWhat) => (what === 'folder' ? folder?.setTrust(true, forWhat) === true : what === 'direct' && apply({ computer: { direct: true } })?.computer?.direct === true)
 });
 // 입력창의 "화면에서 하기"가 보여 줄 맨 앞 업무 창
 async function frontWindow(tasks, config) {

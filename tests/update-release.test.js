@@ -8,7 +8,7 @@ const { EventEmitter } = require('node:events');
 const { main } = require('../scripts/release');
 const place = require('../scripts/release/place');
 const { run, RESULT } = require('../app/main/update/helper');
-const { createProof, PROOF } = require('../app/main/update/proof');
+const { createProof, PROOF, PENDING, TAKEN } = require('../app/main/update/proof');
 const early = require('../app/main/update/early');
 const { createUpdateApp } = require('../app/main/update/setup');
 const { createRecovery } = require('../app/main/recovery');
@@ -86,11 +86,11 @@ test('옛 파일은 세 판 뒤에 치우고, 목록을 읽지 못하면 하나�
 });
 
 // 설치된 앱과 옆에 만들어 둔 새 판
-function change(t, { ask = async () => true, start = () => {}, ...more } = {}) {
+function change(t, { ask = async () => true, start = () => {}, rename, ...more } = {}) {
   const root = temp(t); const to = path.join(root, 'CEmong'); const from = `${to}.next`; const stateDir = path.join(root, 'state'); fs.mkdirSync(stateDir);
   makeApp(to, { version: '1.0.0', release: 100 }); makeApp(from, { version: '1.1.0', release: 200 });
   const s = { root, to, stateDir, started: [], stopped: 0 };
-  const io = { wait: { leave: 60, prove: 120, step: 5 }, ask, stop: async () => { s.stopped += 1; },
+  const io = { rename, wait: { leave: 60, prove: 120, mend: 3000, again: 5, step: 5 }, ask, stop: async () => { s.stopped += 1; },
     start(args) { const child = new EventEmitter(); s.started.push([args[0], json(to, 'manifest.json').release]); setImmediate(() => start(child, s, args)); return child; } };
   s.go = () => run({ from, to, dataDir: root, stateDir, pid: 0x7ffffffe, release: 200, version: '1.1.0', ...more }, io);
   s.now = () => json(to, 'manifest.json').release;
@@ -113,6 +113,27 @@ test('도우미: 새 판이 잘 켜지면 끝내고, 죽거나 멈추면 전 판
   assert.equal((await closed.go()).ok, true, '사람이 바로 끈 것은 고장이 아니다');
 });
 
+// 다른 프로그램이 폴더를 잡고 있어서 이름을 못 바꾸는 때. stuck(from, to)이 참인 동안 막힌다
+const held = (stuck) => async (from, to) => { if (stuck(path.basename(from), path.basename(to))) throw Object.assign(new Error('잡고 있음'), { code: 'EBUSY' }); return fs.promises.rename(from, to); };
+
+test('도우미: 폴더가 잡혀 이름을 못 바꿔도 설치 폴더를 비워 두거나, 고장 난 새 판을 다시 켜지 않는다', async (t) => {
+  let n = 0; // 새 판도 못 넣고 쓰던 판도 바로는 못 돌려놓는다. 한참 뒤에 풀린다
+  const s = change(t, { rename: held((from, to) => (from.startsWith('CEmong.new') && to === 'CEmong') || (from === 'CEmong.prev' && to === 'CEmong' && (n += 1) < 8)) });
+  makeApp(`${s.to}.prev`, { version: '0.9.0', release: 50 });
+  const r = await s.go(); assert.deepEqual([r.ok, r.stage, s.now(), s.started], [false, 'swap', 100, [['--update-failed', 100]]]);
+  assert.equal(fs.existsSync(path.join(s.to, 'CEmong.exe')), true);
+  let m = 0; // 새 판이 죽었는데 남은 것이 폴더를 잡고 있다
+  const b = change(t, { start: (child, _s, [a]) => { if (a === '--updated') child.emit('exit', 1); }, rename: held((from, to) => from === 'CEmong' && to.startsWith('CEmong.rollback-old') && (m += 1) < 7) });
+  assert.equal((await b.go()).stage, 'start'); assert.deepEqual([b.now(), b.started], [100, [['--updated', 200], ['--update-failed', 100]]]);
+});
+
+test('도우미: 사람이 먼저 켰으면 그쪽이 잘 켜졌다고 할 때까지 본다', async (t) => {
+  const by = (then) => change(t, { start: (child, s, [a]) => { if (a !== '--updated') return; s.pending = json(s.stateDir, PENDING); child.emit('exit', TAKEN); then(s); } });
+  const good = by((s) => setTimeout(() => fs.writeFileSync(path.join(s.stateDir, PROOF), JSON.stringify({ release: 200 })), 20));
+  assert.equal((await good.go()).ok, true); assert.equal(good.pending.release, 200); assert.equal(fs.existsSync(path.join(good.stateDir, PENDING)), false);
+  const bad = by(() => {}); assert.equal((await bad.go()).stage, 'start'); assert.equal(bad.now(), 100);
+});
+
 test('도우미: 앱이 비켜 주지 않거나 꺼지지 않으면 아무것도 바꾸지 않는다', async (t) => {
   for (const more of [{ ask: async () => false }, { pid: process.pid }]) {
     const s = change(t, more); const r = await s.go();
@@ -129,8 +150,12 @@ test('새 판은 화면이 뜬 뒤 탈이 없을 때만 잘 켜졌다고 적고,
   const plain = createProof({ argv: ['x'], dir, exe }); plain.shown(); t.mock.timers.tick(60000); assert.equal(json(dir, PROOF), null);
   const proof = createProof({ argv: ['x', '--updated'], dir, exe }); t.mock.timers.tick(60000);
   assert.equal(json(dir, PROOF), null, '화면이 안 떴으면 적지 않는다');
+  const manual = () => createProof({ argv: ['x'], dir, exe }).proving(); const mark = (p) => fs.writeFileSync(path.join(dir, PENDING), JSON.stringify(p)); fs.mkdirSync(dir, { recursive: true });
+  mark({ release: 200, at: Date.now() }); assert.equal(manual(), true, '갈아입는 사이에 사람이 켠 것도 지켜본다');
+  mark({ release: 100, at: Date.now() }); assert.equal(manual(), false); mark({ release: 200, at: Date.now() - 6 * 60000 }); assert.equal(manual(), false, '남은 표시는 믿지 않는다'); fs.rmSync(path.join(dir, PENDING));
   const log = []; const recovery = createRecovery({ proving: proof.proving, exit: (c) => log.push(c), showErrorBox: () => log.push('창'), relaunch: () => log.push('다시 켬'), proc: new EventEmitter() });
   recovery.handleStartupError(new Error('고장')); assert.deepEqual(log, [1]);
+  proof.shown(); t.mock.timers.tick(8000); proof.broken(); t.mock.timers.tick(60000); assert.equal(json(dir, PROOF), null, '화면이 죽었으면 다시 뜬 때부터 센다');
   proof.shown(); t.mock.timers.tick(12000);
   assert.deepEqual([json(dir, PROOF).release, proof.proving()], [200, false]);
   recovery.handleStartupError(new Error('고장')); assert.deepEqual(log, [1, '창', 1], '그 뒤로는 전처럼 알린다');

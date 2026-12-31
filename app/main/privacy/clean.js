@@ -25,6 +25,8 @@ const PLAIN = { '＠': '@', '．': '.', '－': '-', '‐': '-', '‑': '-', '‒
 const flat = (text) => text.replace(/[＠．－‐‑‒–—−（）：\u00a0\u3000\u2002\u2003\u2009０-９]/g, (c) => PLAIN[c] ?? String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
 // 글자만 남긴다. 그림·파일이 글로 바뀐 덩어리와 제어 문자는 버린다.
+const IN_URL = 3; // 주소 속 비밀번호가 있던 자리(taken)
+const KEY_END = /-----END [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----/g;
 const isBlob = (v) => /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v);
 function onlyText(value) {
   return value.normalize('NFC')
@@ -73,9 +75,17 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
       const ok = (!team && rule.atHome) || rule.accepts;
       for (const m of view.matchAll(rule.pattern)) {
         const raw = rule.tail ? m[1] : m[0];
-        if (rule.type === '이메일' && taken[m.index] && spans.some((s) => s.type === '비밀번호' && s.start <= m.index && s.end > m.index && view[s.end] === '@')) continue; // 주소 속 비밀번호 뒤의 @서버는 메일이 아니다
-        if (raw && (!ok || ok(raw))) mark(rule.type, rule.tail ? m.index + m[0].lastIndexOf(m[1]) : m.index, raw);
+        if (rule.type === '이메일' && taken[m.index] === IN_URL) { let end = m.index; while (taken[end] === IN_URL) end += 1; if (view[end] === '@') continue; } // 주소 속 비밀번호 뒤의 @서버는 메일이 아니다
+        const at = rule.tail ? m.index + m[0].lastIndexOf(m[1]) : m.index;
+        if (raw && (!ok || ok(raw))) { mark(rule.type, at, raw); if (rule.inUrl) taken.fill(IN_URL, at, at + raw.length); }
       }
+    }
+    // 긴 명령 결과의 뒤쪽처럼 머리글이 잘려 나간 개인 열쇠. 끝 표시에서 거꾸로 열쇠 모양의 줄을 따라 올라간다.
+    if (view.includes('PRIVATE KEY')) for (const m of view.matchAll(KEY_END)) {
+      if (taken[m.index]) continue;
+      let at = m.index;
+      while (at > 0) { const up = view.lastIndexOf('\n', at - 2) + 1; if (!/^[A-Za-z0-9+/=]{1,80}\r?\n$/.test(view.slice(up, at).slice(-90))) break; at = up; }
+      mark('토큰', at, view.slice(at, m.index + m[0].length));
     }
   } else for (const rule of RULES) if (rule.type === '주소') for (const m of view.matchAll(rule.pattern)) mark(rule.type, m.index, m[0]);
   for (const p of patterns) {

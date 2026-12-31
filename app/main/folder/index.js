@@ -16,6 +16,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
   let open = null;   // { root, name, at } root: 진짜 자리  at: 사람이 고른 자리(Z:\일감처럼 이어진 드라이브면 명령은 이쪽에서 돌려야 한다)
   let trusted = 0;   // "고치기는 묻지 않기"를 마지막으로 쓴 때. 0이면 묻는다
   let picking = null;
+  let turn = 0;      // 폴더를 바꾸거나, 화면이 잠기거나, "다시 묻기"를 누를 때마다 오른다. 그전에 띄운 카드로는 묻지 않기를 켤 수 없다
   const quiet = [];  // 묻지 않고 고친 파일을 고친 차례대로. 다음 명령이 그 파일을 돌릴 수 있어서 명령 카드에 적는다
   const told = new Set(); // 그 가운데 이미 한 번 알린 것
   let halt = new AbortController(); // 폴더를 그만 맡기면 돌던 명령도 멈춘다
@@ -27,7 +28,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
   const changed = () => bus?.emit('data', { kind: 'folder' });
   const trust = () => Boolean(open) && trusted > 0 && mayTrust() && now() - trusted < TRUST_MS;
 
-  function close() { const was = Boolean(open); open = null; trusted = 0; quiet.length = 0; told.clear(); halt.abort(); halt = new AbortController(); seal.clear(); files.clear(); if (was) changed(); return { ok: true }; }
+  function close() { const was = Boolean(open); open = null; trusted = 0; turn += 1; quiet.length = 0; told.clear(); halt.abort(); halt = new AbortController(); seal.clear(); files.clear(); if (was) changed(); return { ok: true }; }
   async function openAt(dir) {
     if (!allowed()) return { ok: false, error: '팀 설정이나 내 설정에서 폴더 맡기기가 꺼져 있어.' };
     const r = await checkRoot(dir, protectedBy(process.env, guarded));
@@ -58,7 +59,8 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     mayRun, trust, quiet, told,
     // 카드의 "이 폴더에서는 묻지 않고 고치기"
     canTrust: () => Boolean(open) && mayTrust() && !trust(),
-    setTrust(on) { if (on && (!open || !mayTrust())) return false; trusted = on ? now() : 0; changed(); return trust() === on; },
+    offerFor: () => turn,
+    setTrust(on, from = turn) { if (on && (!open || !mayTrust() || from !== turn)) return false; if (!on) turn += 1; trusted = on ? now() : 0; changed(); return trust() === on; },
     used() { if (trusted) trusted = now(); },
     remember(step) { if (step) undo?.add(step); },
     review: (command, shell) => runner.review(command, { shell, roots: open ? [open.root, open.at] : [] }),
@@ -74,7 +76,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
       if (open.at.startsWith('\\\\')) return { ok: false, error: '네트워크 주소로 고른 폴더는 바로 못 열어. 드라이브(Z: 등)로 연결해서 다시 골라 줘.' };
       return openCode(open.at);
     },
-    locked() { if (trusted) { trusted = 0; changed(); } },
+    locked() { turn += 1; if (trusted) { trusted = 0; changed(); } },
     settingsChanged() { if (open && !allowed()) close(); else if (trusted && !mayTrust()) { trusted = 0; changed(); } }
   };
 }

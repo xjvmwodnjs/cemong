@@ -118,7 +118,7 @@ else if (DOCTOR) app.whenReady().then(() => require('./demo').runDoctor({ app, s
   try { fs.rmSync(doctorTempDir, { recursive: true, force: true }); } catch {}
   app.exit(1);
 });
-else if (!app.requestSingleInstanceLock()) { if (TRY) { console.log('CE몽이 켜져 있어. 트레이에서 끈 뒤 다시 해 줘.'); app.exit(1); } else app.quit(); }
+else if (!app.requestSingleInstanceLock()) { if (TRY) { console.log('CE몽이 켜져 있어. 트레이에서 끈 뒤 다시 해 줘.'); app.exit(1); } else if (process.argv.includes('--updated')) app.exit(3); else app.quit(); } // 3: 사람이 먼저 켰다(update/proof.js의 TAKEN)
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
 
 function start() {
@@ -160,7 +160,7 @@ function start() {
     log,
     onBroken: () => say({ event: 'task_failed', text: '내 자료 파일에 이상이 보여. 나를 껐다 켜면 최근 백업으로 고쳐 볼게.', ttlMs: 60000 })
   });
-  const undo = createUndo({ riskOf: (name) => registry.get(name)?.risk, onChange: (kind) => bus.emit('data', { kind }) });
+  const undo = createUndo({ riskOf: (name) => registry.get(name)?.risk, onChange: (kind) => { if (kind === 'feed') peers.fed(); bus.emit('data', { kind }); } }); // 되돌린 자료는 동료에게 맡겨 둔 묶음에서도 바뀌어야 한다
   const store = undo.watch(opened.store);
   const memory = createMemory({ store });
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
@@ -342,9 +342,9 @@ function start() {
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
 
-  windows.pet().webContents.once('did-finish-load', () => {
+  const face = windows.pet().webContents; face.on('did-finish-load', proof.shown); face.on('render-process-gone', proof.broken);
+  face.once('did-finish-load', () => {
     if (policyBroken() && proof.proving()) { app.exit(1); return; } // 새 판에 딸려 온 정책이 깨졌다. AI가 꺼진 채로 두지 말고 전 판으로 돌아간다
-    proof.shown();
     const cfgNotice = config.status().settingsNotice;
     if (policyBroken()) {
       say({ event: 'task_failed', text: POLICY_BLOCKED, ttlMs: 30000, actions: [{ id: 'open_settings', label: '설정 보기' }] });

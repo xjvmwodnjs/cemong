@@ -65,7 +65,7 @@ const NUM = '(?:번호|no\\.?|number|#)?\\s*(?:은|는|이|가)?\\s*[:：.]?\\s*
 const RULES = [
   // 개인 열쇠 묶음은 끝 표시가 잘려 나갔어도 거기서부터 모두 가린다
   ['토큰', /-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----[\s\S]{0,20000}?(?:-----END [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----|$)/g],
-  ['비밀번호', /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/"'<>]{0,64}:([^\s@/"'<>]{1,128})@/gi, null, { tail: true }], // 주소 속의 비밀번호(postgres://app:비밀번호@서버)
+  ['비밀번호', /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/"'<>]{0,64}:([^\s@/"'<>]{1,128})@/gi, null, { tail: true, inUrl: true }], // 주소 속의 비밀번호(postgres://app:비밀번호@서버)
   ['비밀번호', /(?:비밀번호|패스워드|비번|암호|password|passwd|pwd)["']?\s*(?:는|은)?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;]+)/gi],
   // "비밀번호 초기값은 Pilot!427"처럼 풀어 적은 것. 영문과 숫자가 섞인 말만 본다.
   ['비밀번호', /(?:비밀번호|패스워드|비번)\s?(?:초기\s?값|초기|임시|기본\s?값)?\s*(?:는|은|이|가|를|을)?\s+([\x21-\x7e]{6,40})/g, (v) => /[A-Za-z]/.test(v) && /\d/.test(v) && !/^(?:AES|SHA|MD5|RSA|HMAC|v?\d+\.)/i.test(v), { tail: true }],
@@ -108,6 +108,6 @@ const RULES = [
   ['금액', /(?:급여|연봉|월급|성과급|상여금?|퇴직금|실\s?수령액|기본급|월\s?지급액)[^\d\n]{0,20}(\d[\d,.]*\s*(?:만\s?|천\s?|백\s?)*(?:원|억))/g, null, { tail: true }],
   ['내부 주소', /(?<![A-Z0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![A-Z0-9]|\.\d)(?::\d+)?/gi, (value) => isPrivateIp(value.split(':')[0]), { where: 'team' }],
   ['내부 주소', /(?<![a-z0-9:])(?:[a-f0-9]{0,4}:){2,7}[a-f0-9]{0,4}(?![a-z0-9:])/gi, isPrivateIp, { where: 'team' }]
-].map(([type, pattern, accepts = null, { where = 'all', tail = false, atHome = null } = {}]) => ({ type, pattern, accepts, where, tail, atHome }));
+].map(([type, pattern, accepts = null, { where = 'all', tail = false, atHome = null, inUrl = false } = {}]) => ({ type, pattern, accepts, where, tail, atHome, inUrl }));
 
 module.exports = { RULES };
