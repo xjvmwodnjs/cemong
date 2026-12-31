@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { tidy } = require('./tidy');
 const { createHmac } = require('node:crypto');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
 
@@ -69,7 +70,7 @@ async function startFlask(raw, dir, { workers = 2 } = {}) {
 function scene(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-flask-'));
   const stops = [];
-  t.after(async () => { for (const stop of stops) await stop(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  t.after(async () => { for (const stop of stops) await stop(); await tidy(dir); });
   return { dir, onStop: (stop) => stops.push(stop) };
 }
 module.exports = { scene, PYTHON, HOME, ENV, python, worker, startFlask };

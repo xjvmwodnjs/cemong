@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tidy } = require('./tidy');
 const { start } = require('../../server');
 const { check } = require('../../server/config');
 const { ledgerConnection } = require('../../scripts/fake-storage');
@@ -19,7 +20,7 @@ const FLASK = process.env.CEMONG_SERVER === 'flask'; // 같은 시험을 Flask�
 const closers = new WeakMap(); // 켜 둔 서버를 끈 다음에 폴더를 지운다. 지우기가 먼저면 쓰는 중인 파일에 막힌다
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-server-'));
-  t.after(async () => { for (const close of closers.get(t) || []) await close(); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  t.after(async () => { for (const close of closers.get(t) || []) await close(); await tidy(dir); });
   return dir;
 }
 async function server(t, raw = {}, dir = tempDir(t)) {

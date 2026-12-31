@@ -112,7 +112,6 @@ const commands = {
     const r = snapshot.restore(ROOT);
     writeState({ done: state.done, current: null });
     snapshot.clear(ROOT);
-    const cardFile = /^N\d+$/.test(c.id) ? `, work/cards/${c.id}.json` : '';
     say(`파일 ${r.count}개를 시작할 때로 되돌렸어. ${r.missed.length ? `큰 파일은 직접 되돌려 줘: ${r.missed.join(', ')}` : ''}${kept(r)}`);
   },
   people(cards, state) {

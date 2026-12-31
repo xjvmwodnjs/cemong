@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const { startCompany, NAMES } = require('../scripts/practice/servers');
 const practice = require('../scripts/practice');
@@ -128,13 +129,16 @@ test('쓰는 중인 포트면 빈 포트로 열고, 닫으면 모두 놓는다. 
   for (const url of [...Object.values(one.urls), ...Object.values(two.urls)]) await assert.rejects(fetch(url));
 });
 
-test('둘러보기부터 맞춤표 적용까지 저절로 되고, 끝나면 임시 폴더가 없다', async () => {
-  const left = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('cemong-practice-'));
-  const before = left();
+test('둘러보기부터 맞춤표 적용까지 저절로 되고, 끝나면 임시 폴더가 없다', async (t) => {
+  // 같은 때에 practice.cmd나 다른 시험이 만든 폴더를 세지 않게 이 시험만의 임시 폴더를 쓴다
+  const [mine, was] = [fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-own-')), [process.env.TEMP, process.env.TMP]];
+  t.after(() => { for (const [k, v] of [['TEMP', was[0]], ['TMP', was[1]]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; fs.rmSync(mine, { recursive: true, force: true }); });
+  process.env.TEMP = mine; process.env.TMP = mine;
+  const left = () => fs.readdirSync(mine).filter((n) => n.startsWith('cemong-practice-'));
   const said = [];
   assert.equal(await practice.main([], { say: (x) => said.push(x), withApp: false }), 0, said.join('\n'));
   assert.doesNotMatch(said.join('\n'), /안 됨|practice-(?:secret|mail|wiki)-/);
-  assert.deepEqual(left().filter((n) => !before.includes(n)), []);
+  assert.deepEqual(left(), []);
   assert.equal(await practice.main(['모르는말'], { say: () => {} }), 2);
 });
 

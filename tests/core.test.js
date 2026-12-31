@@ -60,6 +60,12 @@ test('시험이 실패하면 스스로 되돌리고, 사내에서 고친 틀은 
   assert.equal(read(mine, `site/틀에서-고친-것/${kept[0]}/app/main/a.js`), '사내에서 고침\n');
 });
 
+test('실패한 시험은 그것만 한 번 더 해 보고, 그때 통과하면 새 틀을 그대로 둔다', (t) => {
+  const go = (second) => { const { mine, next } = pair(t); const asked = []; const r = update({ root: mine, from: next, say() {}, test: (_root, files) => { asked.push(files); return asked.length === 1 ? { ok: false, failed: ['늦은 시험'], files: ['tests/a.test.js'], pass: 9 } : second; } }); return { r, asked, now: read(mine, 'app/main/a.js') }; };
+  const good = go({ ok: true, failed: [], files: [], pass: 3 }); assert.deepEqual([good.r.ok, good.asked, good.now], [true, [undefined, ['tests/a.test.js']], 'a2\n']);
+  const bad = go({ ok: false, failed: ['늦은 시험'], files: ['tests/a.test.js'], pass: 0 }); assert.deepEqual([bad.r.ok, bad.now], [false, 'a1\n']);
+});
+
 test('상했거나 사내 것을 건드리는 꾸러미, 옛 꾸러미는 하나도 바꾸지 않고 멈춘다', (t) => {
   const { mine, next } = pair(t);
   const same = () => assert.equal(read(mine, 'app/main/a.js'), 'a1\n');

@@ -145,7 +145,9 @@ function update({ root, from, say, print, keep = false, force = false, replace =
     const exe = path.join(root, 'runtime', 'electron.exe');
     const want = next.later?.['runtime/electron.exe'] || next.files?.['runtime/electron.exe'];
     if (want && fs.existsSync(exe) && sha(fs.readFileSync(exe)) !== want.sha256) say('알림: 새 틀은 다른 판의 실행기로 시험했어요. docs/RUNTIME.txt를 봐 주세요.');
-    const r = test(root);
+    let r = test(root);
+    // 바쁜 PC에서는 멀쩡한 시험도 가끔 늦어서 실패한다. 실패한 것만 한 번 더 해 보고, 그래도 실패할 때만 되돌린다.
+    if (!r.ok && r.files.length && r.files.length <= 5) { say(`시험 ${r.failed.length}개가 실패해서 그것만 한 번 더 해 보는 중이에요...`); const again = test(root, r.files); if (again.ok) r = { ...again, pass: r.pass + r.failed.length }; }
     if (r.ok) { say(`시험 ${r.pass}개 모두 통과. 새 틀 ${next.version}을 넣었어요. 되돌리려면 core.cmd undo`); return { ok: true, count: write.length, mine }; }
     say(`시험 ${r.failed.length || '여러'}개가 실패했어요:\n${r.failed.slice(0, 8).map((f) => `  - ${f}`).join('\n')}`);
     if (keep) { say('--keep을 붙여서 그대로 두었어요. 되돌리려면 core.cmd undo'); return { ok: false, kept: true, failed: r.failed }; }

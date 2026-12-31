@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tidy } = require('./tidy');
 const { DEFAULTS } = require('../../app/main/config');
 const { createBus } = require('../../app/main/bus');
 const { createGate } = require('../../app/main/agent/gate');
@@ -14,7 +15,7 @@ const { offerOf } = require('../../app/main/computer/direct');
 
 function place(t, files = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-folder-')));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  t.after(() => tidy(base));
   const root = path.join(base, '일감'); fs.mkdirSync(root);
   for (const [rel, body] of Object.entries(files)) { const at = path.join(root, rel); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, body); }
   return { base, root, at: (rel) => path.join(root, rel), text: (rel) => fs.readFileSync(path.join(root, rel), 'utf8') };

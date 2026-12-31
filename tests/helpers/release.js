@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tidy } = require('./tidy');
 const { generateKeyPairSync, sign } = require('node:crypto');
 const { buildManifest } = require('../../scripts/package');
 const { pack } = require('../../scripts/release/pack');
@@ -14,7 +15,7 @@ const pair = () => {
   return { key: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     seal(payload) { const bytes = Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)); return { sealed: bytes.toString('base64'), sign: sign(null, message(bytes), privateKey).toString('base64') }; } };
 };
-const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-update-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })); return dir; };
+const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-update-')); t.after(() => tidy(dir)); return dir; };
 const put = (dir, files) => { for (const [rel, data] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), data); } };
 const read = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8'); } catch { return null; } };
 const json = (...p) => { const text = read(...p); return text === null ? null : JSON.parse(text); };

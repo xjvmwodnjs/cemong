@@ -161,22 +161,32 @@ test('시험 부르기는 막힌 까닭을 알려 주고 읽기 도구만 지난
   assert.match((await look({ integrations, sync, spec: spec({ name: 'sync:mail' }) })).lines.join('\n'), /mail: 목록 2개[\s\S]*켜면 돼/);
 });
 
-test('작업 끝내기 안내는 새 카드와 사람의 답도 커밋에 넣는다', async () => {
+// work.cmd의 명령 하나를 가짜 카드로 돌리고, 한 말과 적은 상태를 준다
+async function command(...argv) {
   const vm = require('node:vm');
   const { createRequire } = require('node:module');
   const script = path.join(ROOT, 'scripts/work.js');
   const load = createRequire(script);
-  const said = [];
+  const said = []; const wrote = [];
   const state = { current: 'N12', done: {}, checked: '확인' };
   await vm.runInNewContext(fs.readFileSync(script, 'utf8'), {
     require(name) {
       if (name === '../work/lib/cards') return { ROOT, readCards: () => ({ cards: [{ id: 'N12', title: '시험' }], errors: [] }),
-        readState: () => state, writeState() {} };
-      if (name === '../work/lib/snapshot') return { stamp: () => '확인', changes: () => [], settings: () => [], clear() {} };
+        readState: () => state, writeState: (s) => wrote.push(s) };
+      if (name === '../work/lib/snapshot') return { stamp: () => '확인', changes: () => [], settings: () => [], clear() {}, restore: (_root, only = () => true) => ({ count: ['site/a.js', 'site/b.js'].filter(only).length, missed: [], kept: 'work/.undo/때' }) };
       return load(name);
     },
-    process: { argv: ['node', script, 'done'] }, console: { log: (line) => said.push(line), error: (error) => { throw error; } }
+    process: { argv: ['node', script, ...argv] }, console: { log: (line) => said.push(line), error: (error) => { throw error; } }
   });
-  assert.match(said.join('\n'), /work\/cards\/N12\.json/);
-  assert.match(said.join('\n'), /work\/answers\/N12\.md/);
+  return { said: said.join('\n'), wrote };
+}
+test('작업 끝내기 안내는 새 카드와 사람의 답도 커밋에 넣는다', async () => {
+  const { said } = await command('done');
+  assert.match(said, /work\/cards\/N12\.json/); assert.match(said, /work\/answers\/N12\.md/);
+});
+test('되돌리기는 하던 카드를 놓고 몇 개를 되돌렸는지 말한다', async () => {
+  const all = await command('undo');
+  assert.match(all.said, /파일 2개를 시작할 때로 되돌렸어/); assert.equal(all.wrote.at(-1).current, null);
+  const one = await command('undo', 'site\\a.js');
+  assert.match(one.said, /site\/a\.js를 되돌렸어/); assert.equal(one.wrote.length, 0, '파일 하나만 되돌리면 카드는 이어서 한다');
 });
