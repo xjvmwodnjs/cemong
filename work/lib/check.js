@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process');
 const { loadFeatures } = require('../../app/main/features/load');
 const { runScenario } = require('./scenario');
 const { comparePromise } = require('./skeleton');
-const { changes, settings, scope } = require('./snapshot');
+const { changes, settings, scope, moved } = require('./snapshot');
 const { missing } = require('./answers');
 const { isCore } = require('../../scripts/core/owner');
 
@@ -72,6 +72,7 @@ async function checkCard(root, card, say) {
   if (!await step('카드에 적힌 파일만 고쳤나', () => (changed.length ? changed.filter((c) => !allows({ files }, c.file)).map((c) => `${c.file} (${c.how}) 는 이 카드의 파일이 아니야. work.cmd undo ${c.file} 로 되돌려 줘.`) : ['아직 바꾼 파일이 없어.']))) return false;
   const core = code.filter((f) => isCore(f) && !f.startsWith('tests/'));
   if (core.length && !card.feature) say(`[알림]   이 카드는 틀을 고쳤어(${core.slice(0, 3).join(', ')}). 새 틀을 넣으면 덮이니 core.cmd report로 밖에도 알려 줘(docs/SITE.md).`);
+  if (moved(root)) say(`[알림]   카드를 하는 사이에 틀이 바뀌었어(${moved(root)}). 새 틀의 파일은 이 카드가 고친 것으로 세지 않아.`);
   for (const f of settings(root)) say(`[알림]   ${f}이 카드를 시작한 때와 달라졌어. 사람이 고친 것이 아니라면 사람에게 알리고 되돌려 줘.`);
   if (!await step('문법', () => code.map((f) => { const r = run(root, ['--check', f]); return ran(r) ? '' : `${f}\n${why(r).split('\n').slice(0, 5).join('\n')}`; }))) return false;
   if (card.feature) {

@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { isCore, isSite, coreTable, compare, readManifest, fingerprint, MANIFEST } = require('../scripts/core/owner');
 const { update, undo, covered } = require('../scripts/core/update');
+const snapshot = require('../work/lib/snapshot');
 const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
 const { brief } = require('../scripts/core/read');
 const { shape, sample, textShape } = require('../scripts/core/shape');
@@ -88,6 +89,21 @@ test('옛 표에 적힌 이상한 자리는 지우지 않고, 이어진 폴더(�
   fs.symlinkSync(out, path.join(two.mine, 'app', 'main'), 'junction');
   assert.throws(() => update({ root: two.mine, from: two.next, ...quiet }), /다른 곳으로 이어진/);
   assert.deepEqual(fs.readdirSync(out), ['keep.js']);
+});
+
+test('카드를 하던 중에 새 틀을 넣어도 하던 것은 그대로이고, 되돌리기가 새 틀을 건드리지 않는다', (t) => {
+  const { mine: root, next } = pair(t);
+  put(root, { 'site/features/ours/feature.js': '처음', 'AGENTS.md': '지침 1', 'docs/GLM_GUIDE.md': '지침 1', 'app/old.js': '없어질 틀' }); seal(root, '1.0.0');
+  put(next, { 'docs/GLM_GUIDE.md': '지침 2', 'app/brand-new.js': '새 틀 파일' }); seal(next, '1.1.0');
+  snapshot.take(root, ['site/features/ours/**']);
+  put(root, { 'site/features/ours/feature.js': '하던 것', 'app/main/a.js': '사내에서 고친 틀' });
+  assert.ok(update({ root, from: next, ...quiet }).ok); assert.equal(read(root, 'AGENTS.md'), '지침 2'); assert.equal(read(root, 'app/old.js'), null);
+  const files = () => snapshot.changes(root).map((c) => `${c.file} ${c.how}`);
+  assert.deepEqual(files(), ['site/features/ours/feature.js 고침'], '틀이 바뀐 것은 카드가 고친 것이 아니다'); assert.equal(snapshot.moved(root), '1.0.0 → 1.1.0');
+  put(root, { 'app/brand-new.js': '넣은 뒤에 고침' }); assert.deepEqual(files(), ['app/brand-new.js 고침', 'site/features/ours/feature.js 고침']);
+  assert.equal(snapshot.restore(root).count, 2);
+  assert.deepEqual([read(root, 'site/features/ours/feature.js'), read(root, 'app/brand-new.js'), readManifest(root).version, compare(root).changed], ['처음', '새 틀 파일', '1.1.0', []]);
+  undo(root); assert.deepEqual(files(), ['app/main/a.js 고침'], '틀을 되돌리면 사내에서 고쳤던 틀 파일만 다시 보인다'); assert.equal(read(root, 'app/old.js'), '없어질 틀');
 });
 
 test('지문을 적기 전에는 보여 주기만 하고, 지문이 다르면 넣지 않는다', (t) => {

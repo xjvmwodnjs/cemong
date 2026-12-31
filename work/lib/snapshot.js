@@ -3,8 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { MANIFEST, readManifest, fingerprint } = require('../../scripts/core/owner');
 
-const SKIP = /^TEAM-[A-Z]+\.md$|^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.(?:snapshot|undo|core)|고장신고|work\/answers|align|server\/data|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new|server\/config)\.json$|^landing-report\.|^tests\/\.team-|^work\/(?:state|speed)\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
+const SKIP = /^TEAM-[A-Z]+\.md$|^(?:node_modules|runtime|dist|tmp|tmp-shots|\.git|\.team|eval\/results|eval\/cases\/local|work\/\.(?:snapshot|undo|core)|고장신고|site\/틀에서-고친-것|work\/answers|align|server\/data|\.opencode\/node_modules)(?:\/|$)|^(?:policy|connections|policy\.new|server\/config)\.json$|^landing-report\.|^tests\/\.team-|^work\/(?:state|speed)\.json$|^\.opencode\/(?:package(?:-lock)?\.json|bun\.lockb?|\.gitignore)$|\.(?:log|tmp)$/;
 const BIG = 1000000;
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // 줄 끝만 바뀐 것은 바뀐 것으로 보지 않는다. 편집기마다 줄 끝이 다르다.
@@ -40,9 +41,32 @@ function take(root, own = []) {
 }
 const index = (root) => { try { return JSON.parse(fs.readFileSync(path.join(home(root), 'index.json'), 'utf8')); } catch { return null; } };
 
+/* 카드를 하는 사이에 새 틀을 넣었거나 되돌렸으면(core.cmd), 틀이 바뀐 것은 카드가 고친 것이 아니다. 그대로 두면 확인이 막히고, 되돌리기가 새 틀을 옛 틀로 바꿔 버린다.
+   그래서 받은 그대로인 틀 파일은 새것을 처음 모습으로 삼는다. 새 틀을 넣은 뒤에 고친 틀 파일은 고친 것으로 세고, 옛 모습으로 되돌리지는 않는다(처음 모습이 없다). */
+function follow(root, saved) {
+  const base = path.join(home(root), 'files'); const now = readManifest(root);
+  let was = null; try { was = JSON.parse(fs.readFileSync(path.join(base, MANIFEST), 'utf8')); } catch { /* 표가 없던 폴더 */ }
+  if (!now || !was?.core || fingerprint(now) === fingerprint(was)) return saved;
+  const files = { ...saved.files }; const have = new Set(walk(root, saved.own));
+  const put = (rel) => { const from = path.join(root, rel); const keep = fs.statSync(from).size <= BIG; files[rel] = { sha: digest(from), keep }; const to = path.join(base, rel); fs.rmSync(to, { force: true }); if (keep) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); } };
+  for (const rel of Object.keys(was.core)) if (!Object.hasOwn(now.core, rel) && !have.has(rel)) delete files[rel];
+  for (const [rel, sum] of Object.entries(now.core)) {
+    if (have.has(rel) && digest(path.join(root, rel)) === sum) put(rel);
+    else { files[rel] = { sha: sum, keep: false }; fs.rmSync(path.join(base, rel), { force: true }); }
+  }
+  const guide = [path.join(root, 'AGENTS.md'), path.join(root, 'docs', 'GLM_GUIDE.md')];
+  if (guide.every((f) => fs.existsSync(f)) && digest(guide[0]) === digest(guide[1])) put('AGENTS.md'); // 새 틀의 지침을 따라 바뀐 것
+  put(MANIFEST);
+  const next = { ...saved, files, moved: `${was.version} → ${now.version}` };
+  fs.writeFileSync(path.join(home(root), 'index.json'), JSON.stringify(next));
+  return next;
+}
+const moved = (root) => index(root)?.moved || '';
+
 function changes(root) {
-  const saved = index(root);
+  let saved = index(root);
   if (!saved?.files) return null;
+  saved = follow(root, saved);
   const before = saved.files;
   const now = new Set(walk(root, saved.own));
   const out = [];
@@ -95,4 +119,4 @@ function restore(root, only = () => true) {
 const clear = (root) => fs.rmSync(home(root), { recursive: true, force: true });
 // 확인한 뒤 또 고쳤는지 알아보는 표시.
 const stamp = (root) => sha(JSON.stringify((changes(root) || []).map((c) => [c.file, c.how, c.how === '지움' ? '' : digest(path.join(root, c.file))])));
-module.exports = { take, changes, restore, clear, stamp, settings, scope };
+module.exports = { take, changes, restore, clear, stamp, settings, scope, moved };

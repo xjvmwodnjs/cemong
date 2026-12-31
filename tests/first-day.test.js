@@ -102,7 +102,7 @@ test('실행기가 없으면 PC의 Node로 돌리고, 그것도 안 되면 할 �
   const root = makeDir(t);
   for (const d of ['scripts', 'docs', 'node', 'old']) fs.mkdirSync(path.join(root, d));
   for (const f of ['scripts/runtime.cmd', 'docs/RUNTIME.txt']) fs.copyFileSync(path.join(ROOT, f), path.join(root, f));
-  fs.writeFileSync(path.join(root, 'look.cmd'), '@echo off\r\ncd /d "%~dp0"\r\ncall scripts\\runtime.cmd %1 || exit /b 3\r\necho E=%E%\r\n');
+  fs.writeFileSync(path.join(root, 'look.cmd'), '@echo off\r\ncd /d "%~dp0"\r\ncall scripts\\runtime.cmd %1 || exit /b 3\r\necho "E=%E%"\r\n');
   const system = path.join(process.env.SystemRoot, 'System32');
   const look = (kind, dir) => spawnSync('cmd.exe', ['/d', '/c', 'look.cmd', kind], { cwd: root, encoding: 'utf8', env: { SystemRoot: process.env.SystemRoot, PATH: [...(dir ? [path.join(root, dir)] : []), system].join(';'), CEMONG_NO_PAUSE: '1' } });
   const none = look('tool');

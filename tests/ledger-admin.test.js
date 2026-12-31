@@ -343,7 +343,7 @@ test('자가 진단: 켜진 앱의 상태와 공유 폴더를 보고, 할 일을
   assert.deepEqual([(await live({})).status, (await live({ error: '끊김', waiting: 2 })).status, (await live({ cut: 1 })).status, (await live({ newer: 1 })).status, (await live({ on: false, why: '골라 줘' })).status], ['ok', 'fail', 'warn', 'warn', 'skip']);
   assert.match((await live({ error: '끊김', waiting: 2 })).fix, /2개.*이 PC에/);
   assert.match((await checkLedger({ cfg })).detail, /파일 2개, 내 파일 온전함/);
-  const mine = team.files().find((f) => f.includes('ua'));
+  const mine = team.files().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ua')));
   fs.appendFileSync(mine, '깨진 줄\n');
   assert.equal((await checkLedger({ cfg })).status, 'warn');
   assert.equal((await checkLedger({ cfg: { ...cfg, team: { dir: path.join(team.dir, '없음') } } })).status, 'fail');

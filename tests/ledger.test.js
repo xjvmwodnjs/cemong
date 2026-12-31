@@ -87,7 +87,7 @@ test('지우면 저장소 파일에서 내용이 사라지고, 다른 PC 사본�
   assert.equal(b.ledger.record(r.id), null);
   assert.equal(b.ledger.open(project).records.length, 1);
   assert.equal(JSON.stringify(b.cache.eventsOf(r.id)).includes('지워질 글'), false);
-  const file = files().find((f) => f.includes('ua'));
+  const file = files().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ua')));
   const read = readLines(fs.readFileSync(file), { name: 'ua/2026-12.jsonl' });
   assert.deepEqual([read.broken, read.cut], [0, 0]);
 });
@@ -121,7 +121,7 @@ test('보냈는데 답을 못 받아도 두 번 쌓이지 않는다', async (t) 
 
 test('저장소가 옛 백업으로 돌아가면 내 기록을 다시 보낸다', async (t) => {
   const { a, project, files, raw } = await pair(t);
-  const file = files().find((f) => f.includes('ua'));
+  const file = files().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ua')));
   const old = fs.readFileSync(file);
   await a.ledger.addRecord({ project, title: '백업 뒤에 적은 기록' });
   fs.writeFileSync(file, old);
@@ -148,7 +148,7 @@ test('저장소가 옛 백업으로 돌아가도 내가 지운 내용은 다시 
 
 test('쓰다 끊긴 반쪽 줄이 있어도 앞뒤 기록이 모두 읽힌다', async (t) => {
   const { a, b, project, files } = await pair(t);
-  fs.appendFileSync(files().find((f) => f.includes('ua')), '{"v":1,"id":"반쪽');
+  fs.appendFileSync(files().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ua'))), '{"v":1,"id":"반쪽');
   await a.ledger.sync({ full: true });
   assert.equal((await a.ledger.addRecord({ project, title: '끊긴 뒤 기록' })).verified, true);
   await b.ledger.sync({ full: true });
@@ -159,7 +159,7 @@ test('쓰다 끊긴 반쪽 줄이 있어도 앞뒤 기록이 모두 읽힌다', 
 test('앱 밖에서 내용을 고친 줄은 읽지 않고, 더 새 버전이 쓴 줄은 세어 둔다', async (t) => {
   const { a, b, project, files } = await pair(t);
   await a.ledger.addRecord({ project, title: '원래 제목' });
-  const file = files().find((f) => f.includes('ua'));
+  const file = files().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ua')));
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('원래 제목', '바꾼 제목') + '{"v":9,"id":"x"}\n');
   await b.ledger.sync({ full: true });
   assert.equal(b.ledger.open(project).records.length, 0);

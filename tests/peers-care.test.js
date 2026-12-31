@@ -31,7 +31,7 @@ test('옛 명함을 도로 갖다 놓거나 묶음을 바꿔치기하면 쓰지 
   b.feed('알파 보고', '알파 수율 92%');
   const { item } = alpha(b, { away: true });
   await b.tick();
-  const [card, shelf] = [office.cards().find((f) => f.includes('ub')), office.shelves()[0]];
+  const [card, shelf] = [office.cards().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ub'))), office.shelves()[0]];
   const [oldCard, oldShelf] = [fs.readFileSync(card), fs.readFileSync(shelf)];
   await a.tick({ people: 0 });
   office.clock.minutes(1);
@@ -141,7 +141,7 @@ test('물은 뒤에 맡겨 둔 자료가 생기면 그때 찾아 알려 주고, 
 
 test('명함의 날짜는 켤 때마다 바뀌지 않는다', async (t) => {
   const { office, b } = await two(t);
-  const read = () => fs.readFileSync(office.cards().find((f) => f.includes('ub')), 'utf8');
+  const read = () => fs.readFileSync(office.cards().find((f) => f.split(/[\\/]/).slice(-2).some((p) => p.includes('ub'))), 'utf8');
   const first = read();
   office.clock.days(5);
   await b.tick({ people: 0 });
