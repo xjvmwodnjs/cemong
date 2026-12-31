@@ -70,17 +70,23 @@ async function smoke({ app, windows, store, agent, teamService, ledger, canShare
     win.webContents.on('did-fail-load', (_e, _code, error, _url, mainFrame) => { if (mainFrame) problems.push(`${name}: ${error}`); });
   };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const shoot = async (name, win) => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
+  // 막 풀어 놓은 파일은 백신이 훑느라 처음 한 번은 느리다. 정해진 시간만 기다리지 않고 될 때까지 본다.
+  const until = async (ok) => { for (let i = 0; i < 100 && !(await ok()); i += 1) await wait(150); };
+  const loaded = (win) => until(() => win.isDestroyed() || !win.webContents.isLoading());
+  const shoot = async (name, win) => { if (shots) await win.webContents.capturePage().then((p) => fs.writeFileSync(path.join(shots, `${name}.png`), p.toPNG())).catch((e) => console.log(`[그림] ${name}: ${e.message}`)); };
   try {
     watch('pet', windows.pet());
-    await wait(2500);
+    await wait(2500); await loaded(windows.pet());
     await shoot('pet', windows.pet());
     for (const name of ['chat', 'team', 'settings']) watch(name, windows.openPage(name));
-    await wait(2500);
+    await wait(2500); for (const name of ['chat', 'team', 'settings']) await loaded(windows.get(name));
     const quick = windows.prewarmQuick();
     watch('quick', quick);
     windows.openQuick('menu');
-    await wait(1200);
+    // 다른 창이 앞으로 나오면 빠른 창은 스스로 숨는다. 늦게 뜬 창이나 PC를 쓰는 사람 때문에 숨었으면 다시 연다.
+    const shown = () => !quick.isDestroyed() && quick.isVisible() && !quick.webContents.isLoading();
+    let tries = 0;
+    await until(async () => { if (shown()) { await wait(500); return shown(); } if (!quick.webContents.isLoading() && (tries += 1) % 8 === 0) windows.openQuick('menu'); return false; });
     if (!quick.isVisible() || quick.webContents.isLoading()) problems.push('빠른 창이 열리지 않음');
     const shape = await quick.webContents.executeJavaScript(`(async () => {
       const [today, care, focus] = await Promise.all([cemong.today.get(), cemong.care.get(), cemong.focus.get()]);
@@ -122,7 +128,7 @@ async function smoke({ app, windows, store, agent, teamService, ledger, canShare
     const js = (code) => chat.webContents.executeJavaScript(code);
     const count = async () => (await teamService.team().list({})).length;
     await js("cemong.chat.send({ text: '이 이슈 팀에 공유해줘', session: 'main' })");
-    await wait(2000);
+    await wait(2000); if (canShare) await until(() => js("Boolean(document.querySelector('.approval-card button'))"));
     await shoot('approval', chat);
     if ((await count()) !== 4) problems.push('승인 전에 공유됨');
     // 이슈 공유는 CE 묶음의 도구다. 그 도구가 없는 묶음에서는 공유가 일어나지 않는 것까지만 본다.
