@@ -11,6 +11,7 @@
    - 나눠주기 전에 `landing.cmd --only=files,links`로 오타와 안 바꾼 예시 값을 확인합니다.
    - 비밀값(API 키, 토큰, 비밀번호)은 `policy.json`이나 `connections.json`에 절대 넣지 않습니다.
 2. `build.cmd`를 실행하면 `dist\CEmong\` 배포 폴더와 `dist\latest.json`이 만들어집니다.
+   - 자동 업데이트를 쓸 팀은 `build.cmd` 대신 `release.cmd`를 씁니다. 배포본 만들기까지 함께 합니다(`docs/UPDATE.md`).
    - 배포 폴더에는 `CEmong.exe`, `install.cmd`, `rollback.cmd`, `doctor.cmd`, `manifest.json`(파일별 SHA-256·버전), 안내 문서(`OPENCODE_SETUP.md`, `PRIVACY.md`, `DEPLOY.md`)가 함께 들어갑니다.
    - `policy.json`과 `connections.json`은 팀이 직접 바꿀 수 있는 파일이므로 `manifest.json`의 무결성 검사 대상에서 제외됩니다.
 3. 사내 개발자에게 소스 키트를 넘길 때는 `node scripts/package.js --kit`으로 `dist\CEmong_DevKit\`을 만듭니다. 실행 파일 반입을 따로 심사받아야 하면 `--kit --slim`으로 실행 파일을 뺀 `dist\CEmong_DevKit_Slim\`을 만들고, 받은 쪽에서 `docs/RUNTIME.txt`대로 실행기를 넣습니다. 이미 키트가 있는 곳에는 바뀐 틀 파일만 담은 `--core` 꾸러미를 보냅니다(`docs/OUTSIDE.md`).
@@ -48,13 +49,14 @@ build.cmd
      ledger\                    # 팀 보관함: 과제 기록(자동 생성, docs/LEDGER.md)
      peers\                     # 동료 우편함: 명함, 잠근 쪽지, 맡겨 둔 자료(자동 생성, docs/PEERS.md)
      releases\
-       CEmong-0.17.0\           # dist\CEmong\ 전체 복사
-       latest.json              # {"version":"0.17.0","notes":"시범 배포","path":"CEmong-0.17.0"}
+       CEmong-0.18.0\           # dist\CEmong\ 전체 복사
+       latest.json              # {"version":"0.18.0","notes":"시범 배포","path":"CEmong-0.18.0"}
    ```
+   `releases`는 `release.cmd go`가 만들어 주기도 합니다(`docs/UPDATE.md`). 그때는 폴더 이름 뒤에 번호가 붙습니다.
 2. 시범 참여자 3~5명에게 안내할 순서:
    - `PRIVACY.md`(무엇을 보고 안 보는지) 먼저 공유
    - `OPENCODE_SETUP.md`에 따라 OpenCode 설치 및 사내 계정 로그인
-   - `releases\CEmong-0.17.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
+   - `releases\CEmong-0.18.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
    - `doctor.cmd` 실행해 빨간 실패 항목이 없는지 확인
 3. 시범 기간에 확인할 것:
    - 사내 OpenCode 호출 한도(`maxCallsPerMinute`)가 적절한지
@@ -71,14 +73,16 @@ build.cmd
 ### 3단계. 팀 전체 배포 (최대 120명)
 
 1. 배포 전 `test.cmd` 통과와 `soak.cmd --minutes 30` 장시간 안정성 점검을 확인합니다.
-2. 30~40명 단위로 2~3일에 걸쳐 순차 안내해 설치·문의가 한꺼번에 몰리지 않게 합니다.
+2. 처음 설치는 30~40명 단위로 2~3일에 걸쳐 순차 안내해 설치·문의가 한꺼번에 몰리지 않게 합니다.
 3. 공지에는 `PRIVACY.md`, `OPENCODE_SETUP.md`, 설치 폴더 경로, 문제 신고 방법(아래 5절)을 함께 적습니다.
 
 ---
 
 ## 4. 업데이트와 되돌리기
 
-### 업데이트 배포 (담당자)
+**자동으로 나눠 주려면 `docs/UPDATE.md`를 봅니다.** 담당자가 `release.cmd go`를 한 번 하면 각자의 CE몽이 스스로 받아 자리를 비웠을 때 갈아입고, 안 켜지면 전 버전으로 돌아옵니다. 아래는 자동 업데이트를 쓰지 않는 팀이 손으로 하는 방법입니다. 둘을 섞어 쓰지 않습니다. 손으로 고친 `latest.json`에는 서명이 없어 자동 업데이트가 멈춥니다.
+
+### 업데이트 배포 (손으로, 담당자)
 
 1. 새 버전 배포본을 `releases\CEmong-<새버전>\`에 통째로 복사합니다.
    - 복사 도중 팀원이 받지 않도록 먼저 임시 이름(예: `_CEmong-0.5.1`)으로 다 올린 뒤 이름을 바꾸는 것이 안전합니다.
@@ -90,9 +94,9 @@ build.cmd
      "path": "CEmong-0.5.1"
    }
    ```
-3. 팀원 PC에서는 CE몽이 실행 중 `latest.json`을 확인해 말풍선으로 새 버전 소식을 알려 줍니다(자동 강제 설치는 하지 않습니다).
+3. 팀원 PC에서는 CE몽이 실행 중 `latest.json`을 확인해 말풍선으로 새 버전 소식을 알려 줍니다.
 
-### 업데이트 설치 (팀원)
+### 업데이트 설치 (손으로, 팀원)
 
 1. 말풍선의 **폴더 열기**를 누르거나 `releases\CEmong-<새버전>\` 폴더를 열어 `install.cmd`를 실행합니다.
 2. 설치 프로그램은 다음 순서로 안전하게 교체합니다.
@@ -149,7 +153,7 @@ CE몽은 Windows 레지스트리나 시스템 폴더를 건드리지 않고 사�
 탐색기 주소창에 아래 경로를 붙여 넣어 폴더와 바로가기를 지웁니다.
 
 - 프로그램 폴더: `%LOCALAPPDATA%\Programs\CEmong`
-- 이전 버전 보관 폴더(있다면): `%LOCALAPPDATA%\Programs\CEmong.prev`
+- 이전 버전 보관 폴더와 준비하던 새 버전(있다면): `%LOCALAPPDATA%\Programs\CEmong.prev`, `CEmong.next`
 - 개인 데이터·설정·로그 폴더: `%APPDATA%\CEmong`
 - 바로가기:
   - 바탕 화면의 `CEmong`

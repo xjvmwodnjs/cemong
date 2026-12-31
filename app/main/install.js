@@ -138,7 +138,6 @@ async function verifyManifest(dir, { excluded = DEFAULT_EXCLUDES } = {}) {
     checked += 1;
   }
 
-  const ok = missing.length === 0 && incomplete.length === 0 && tampered.length === 0;
   const parts = [];
   const preview = (list) => list.slice(0, 3).join(', ') + (list.length > 3 ? ` 외 ${list.length - 3}개` : '');
   if (missing.length) {
@@ -150,18 +149,8 @@ async function verifyManifest(dir, { excluded = DEFAULT_EXCLUDES } = {}) {
   if (tampered.length) {
     parts.push(`내용이 달라진(변조·손상) 파일이 ${tampered.length}개 있어 (${preview(tampered)}). 공식 배포 폴더에서 다시 받아 설치해 줘.`);
   }
-  const dbSchemaVersion = Number.isInteger(manifest.dbSchemaVersion) && manifest.dbSchemaVersion > 0
-    ? manifest.dbSchemaVersion : null;
-  return {
-    ok,
-    version: manifest.version,
-    dbSchemaVersion,
-    checked,
-    missing,
-    incomplete,
-    tampered,
-    error: ok ? '' : parts.join(' ')
-  };
+  const dbSchemaVersion = Number.isInteger(manifest.dbSchemaVersion) && manifest.dbSchemaVersion > 0 ? manifest.dbSchemaVersion : null;
+  return { ok: !parts.length, version: manifest.version, dbSchemaVersion, checked, missing, incomplete, tampered, error: parts.join(' ') };
 }
 
 // 폴더 안의 manifest.json 또는 코드에서 지원하는 데이터 스키마 버전을 읽는다.
@@ -270,6 +259,7 @@ async function installAtomic({
   dataDir,
   requireManifest = true,
   checkSource = true,
+  beforeSwap = async () => '',
   copyDir = (src, dst) => fsp.cp(src, dst, { recursive: true, force: true }),
   renameDir = (src, dst) => fsp.rename(src, dst),
   removeDir = (dir) => fsp.rm(dir, { recursive: true, force: true })
@@ -325,6 +315,10 @@ async function installAtomic({
     await safeRemove(removeDir, staging);
     return { ok: false, stage: 'copy', error: `지금 쓰는 팀 설정 파일을 옮기지 못해서 멈췄어. 기존 버전은 그대로야. (${err?.code || '오류'})` };
   }
+
+  // 여기까지는 켜져 있는 앱을 건드리지 않는다. 자동 업데이트는 이때 앱에게 비켜 달라고 하고, 안 된다고 하면 까닭을 받아 물러난다.
+  const stop = await beforeSwap();
+  if (stop) { await safeRemove(removeDir, staging); return { ok: false, stage: 'postponed', error: stop }; }
 
   // 3단계: 기존 폴더를 이전 버전(.prev)으로 보관하고 staging을 본 이름으로 교체
   const hadTo = fs.existsSync(dst);

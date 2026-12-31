@@ -6,11 +6,12 @@ const path = require('node:path');
 const DAY = 86400000;
 const num = (v) => String(v).split('.').map(Number).reduce((n, x) => n * 1000 + (x || 0), 0);
 
-function createDaily({ store, getConfig, version, notify, quiet = () => false, release = async () => '', onExpired = () => {}, now = () => new Date() }) {
+function createDaily({ store, getConfig, version, notify, quiet = () => false, release = async () => '', auto = () => false, onExpired = () => {}, now = () => new Date() }) {
   let timer = null;
   let told = ''; // 같은 버전을 하루에 여러 번 말하지 않는다
   // 새 버전 소식은 팀 폴더의 releases/latest.json이나, 팀 폴더 없이 쓰는 저장 서버(release)에서 본다
   async function checkUpdate() {
+    if (auto()) return; // 스스로 받아 갈아입는다(update/)
     try {
       const { dir } = getConfig().team;
       const latest = JSON.parse(dir ? fs.readFileSync(path.join(dir, 'releases', 'latest.json'), 'utf8') : await release());

@@ -1,6 +1,7 @@
 'use strict';
 // 창 관리. 캐릭터 창은 투명하고 항상 위에 있지만, 캐릭터 몸과 말풍선 말고는 클릭이 아래 창으로 지나간다.
 const path = require('node:path');
+const { createPetKeeper } = require('./petKeeper');
 
 const PET = { width: 300, height: 340 };
 const THROW = 1.1; // 이보다 빠르게(px/ms) 놓으면 던진 것으로 본다
@@ -13,9 +14,10 @@ const PAGES = {
 };
 // 곧 열 것 같으면 안 보이게 미리 만들어 둔다. 이만큼 안 열면 버린다(메모리를 오래 잡지 않게).
 const SPARE_MS = { chat: 180000, settings: 60000, team: 60000 };
+const FOLD_MS = 600000; // 접어 둔 대화창을 이만큼 안 펴면, 쓰던 글이 없을 때 닫는다
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
-function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
+function createWindows({ BrowserWindow, screen, app = null, power = null, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
   onQuickOpen = () => {}, onSessionEnd = () => {} }) {
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
@@ -33,6 +35,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   let quickSource = null;
   let quickLoaded = false;
   let quitting = false;
+  let folded = null; // 캐릭터를 눌러 접어 둔 대화창: { timer, at: 접을 때의 캐릭터 자리 }
 
   // 렌더러가 다른 주소로 이동하거나 새 창을 열지 못하게 한다.
   function harden(win) {
@@ -77,11 +80,17 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     return { x: b.x + box.x, y: b.y + box.y };
   }
 
+  // 마지막으로 앉힌 자리. 모니터가 빠졌다 돌아오면 이 자리로 되돌아간다.
+  const home = () => { const { x, y } = getConfig().pet; return x === null ? null : { x, y }; };
+  const keeper = createPetKeeper({ screen, pet: () => pet, box: petBox, wanted: () => getConfig().pet.visible, onTop: () => getConfig().pet.alwaysOnTop, moving: () => Boolean(drag || glide),
+    show: () => pet.showInactive(), raise, place: () => place(home()), rebuild: makePet });
+
   // 마우스 위치를 직접 확인해 클릭 통과를 정한다. 파일을 끌고 오는 중에도 동작해야 해서 이 방식을 쓴다.
   function tick() {
-    if (!pet || pet.isDestroyed()) return;
+    if (quitting) return;
+    keeper.look();
     let next = 600;
-    if (pet.isVisible()) {
+    if (!pet.isDestroyed() && pet.isVisible()) {
       const c = screen.getCursorScreenPoint();
       const b = pet.getBounds();
       if (drag) {
@@ -104,22 +113,35 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
   }
 
   function createPet() {
-    const cfg = getConfig().pet;
-    pet = new BrowserWindow({ ...PET, show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: true, alwaysOnTop: cfg.alwaysOnTop, title: 'CE몽', icon, webPreferences: { ...prefs, backgroundThrottling: true } });
-    harden(pet);
-    pet.on('session-end', onSessionEnd); // 윈도우를 끌 때는 정상 종료를 기다려 주지 않는다
-    pet.setIgnoreMouseEvents(true);
-    applyPet();
-    pet.loadFile(page('pet/index.html'));
-    pet.webContents.on('did-finish-load', () => { place(cfg.x === null ? null : { x: cfg.x, y: cfg.y }); if (getConfig().pet.visible) pet.showInactive(); });
-    screen.on('display-removed', () => place(current()));
-    screen.on('display-metrics-changed', () => { if (!drag) place(current()); });
+    makePet();
+    for (const name of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(name, () => { if (!drag && !glide && !pet.isDestroyed()) place(home()); keeper.shaken(); });
+    // 그래픽 장치가 다시 시작되거나 절전·잠금에서 돌아오면 그림이 비어 있을 수 있다
+    app?.on('child-process-gone', (_e, what) => { if (what?.type === 'GPU') keeper.shaken(); });
+    power?.on('lock-screen', () => keeper.locked(true));
+    for (const name of ['resume', 'unlock-screen']) power?.on(name, () => { keeper.locked(false); keeper.shaken(); });
     tick();
     return pet;
   }
+  // 창 종류가 toolbar라서 Alt+Tab과 작업 보기에 나오지 않고(거기서 닫히지 않고), 가상 데스크톱을 옮겨도 따라온다.
+  function makePet() {
+    const cfg = getConfig().pet;
+    ignoring = null; looking = null; drag = null; regions = [];
+    pet = new BrowserWindow({ ...PET, type: 'toolbar', show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: true, alwaysOnTop: cfg.alwaysOnTop, title: 'CE몽', icon, webPreferences: { ...prefs, backgroundThrottling: true } });
+    harden(pet);
+    pet.on('session-end', onSessionEnd); // 윈도우를 끌 때는 정상 종료를 기다려 주지 않는다
+    pet.on('close', (e) => { if (!quitting) e.preventDefault(); }); // 캐릭터를 누른 뒤의 Alt+F4. 끄기는 메뉴에 있다
+    for (const name of ['minimize', 'hide', 'closed']) pet.on(name, keeper.soon);
+    keeper.loaded(); // 불러오기 전의 빈 창을 "그림이 비었다"고 보지 않게
+    pet.setIgnoreMouseEvents(true);
+    applyPet();
+    pet.loadFile(page('pet/index.html'));
+    pet.webContents.on('did-finish-load', () => { keeper.loaded(); place(home()); if (getConfig().pet.visible) pet.showInactive(); });
+  }
+  // floating 단계는 "작업 표시줄 바로 뒤"에 놓는다. 전체 화면 창이 있으면 작업 표시줄이 맨 아래로 내려가서 캐릭터도 같이 묻힌다. 그래서 그 위 단계를 쓴다.
+  function raise() { pet.setAlwaysOnTop(getConfig().pet.alwaysOnTop, 'pop-up-menu'); }
   function applyPet() {
     const cfg = getConfig().pet;
-    pet.setAlwaysOnTop(cfg.alwaysOnTop, 'floating');
+    raise();
     if (!pet.webContents.isLoading()) { if (cfg.visible) pet.showInactive(); else pet.hide(); }
   }
 
@@ -128,7 +150,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     if (!Object.hasOwn(PAGES, name)) return null;
     const old = open.get(name);
     if (old && !old.isDestroyed()) {
-      if (!spare.has(name)) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
+      if (!spare.has(name)) { if (name === 'chat') unfold(old); if (old.isMinimized()) old.restore(); old.show(); old.focus(); return old; }
       clearTimeout(spare.get(name)); spare.delete(name);
       if (name === 'chat') besidePet(old);
       if (painted.has(old)) { old.show(); old.focus(); } // 아직 그리는 중이면 다 그린 뒤 스스로 뜬다
@@ -145,13 +167,34 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     if (name === 'chat') win.on('focus', prepare);
     win.loadFile(page(file)).catch((e) => { if (quitting || win.isDestroyed()) return; console.error(`[${name}]`, e.message); win.destroy(); }); // 못 뜬 창을 남겨 두면 다음에 열 때도 안 보인다
     win.once('ready-to-show', () => { painted.add(win); if (!spare.has(name)) win.show(); });
-    win.on('closed', () => { if (open.get(name) !== win) return; open.delete(name); clearTimeout(spare.get(name)); spare.delete(name); });
+    win.on('closed', () => { if (open.get(name) !== win) return; if (name === 'chat') unfold(null); open.delete(name); clearTimeout(spare.get(name)); spare.delete(name); });
     open.set(name, win);
     return win;
   }
+  /* 캐릭터를 누르면 대화창이 열리고, 열려 있으면 접힌다. 접은 창은 쓰던 글과 보던 자리를 그대로 들고 있다가 다시 누르면 돌아온다.
+     다른 창에 완전히 가려져 있으면 접지 않고 앞으로 가져온다. 안 보이는 것을 접으면 눌러도 아무 일이 없는 것 같다. */
+  async function toggleChat() {
+    const win = open.get('chat');
+    const up = win && !win.isDestroyed() && !spare.has('chat') && win.isVisible() && !win.isMinimized();
+    if (!up || await covered(win)) { openPage('chat'); return true; }
+    if (win.isDestroyed()) return false;
+    win.hide();
+    folded = { at: current(), timer: setInterval(() => { if (!win.isDestroyed()) win.webContents.send('chat:tidy'); }, FOLD_MS) };
+    return false;
+  }
+  function unfold(win) {
+    if (!folded) return;
+    clearInterval(folded.timer);
+    const { at } = folded; folded = null;
+    if (win && JSON.stringify(at) !== JSON.stringify(current())) besidePet(win); // 그사이 캐릭터를 옮겼다
+  }
+  function covered(win) { // Chromium이 가려진 창을 안다
+    let timer = null;
+    return Promise.race([win.webContents.executeJavaScript('document.hidden').catch(() => false), new Promise((done) => { timer = setTimeout(() => done(false), 400); })]).finally(() => clearTimeout(timer));
+  }
   function besidePet(win) { // 대화창은 캐릭터 옆에 연다
-    if (!pet || !pet.isVisible()) return;
-    const { width, height } = PAGES.chat;
+    if (!pet || pet.isDestroyed() || !pet.isVisible()) return;
+    const { width, height } = win.getBounds();
     const at = current();
     const area = screen.getDisplayNearestPoint({ x: Math.round(at.x), y: Math.round(at.y) }).workArea;
     const left = at.x - width - 12;
@@ -204,6 +247,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
     const { file, ...size } = PAGES.quick;
     const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
     harden(win);
+    win.setAlwaysOnTop(true, 'pop-up-menu');
     open.set('quick', win);
     win.on('focus', prepare);
     win.on('blur', () => { if (!keepQuick()) hideQuick(); });
@@ -224,7 +268,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
 
   return {
     focused: (name) => { const w = open.get(name); return Boolean(w && !w.isDestroyed() && w.isFocused()); },
-    createPet, openPage, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
+    createPet, openPage, toggleChat, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
     resizeQuick(height) {
       const win = open.get('quick');
@@ -236,6 +280,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       return true;
     },
     pet: () => pet,
+    showing: () => [...open].some(([name, w]) => !w.isDestroyed() && !spare.has(name) && (name !== 'quick' || w.isVisible())), // 사람이 열어 둔 창이 있는가
     get: (name) => open.get(name),
     refreshPet() { applyPet(); place(current()); },
     resetPet() { savePet(place(null)); },
@@ -273,7 +318,7 @@ function createWindows({ BrowserWindow, screen, getConfig, savePet, icon, prepar
       if (mine.length) await new Promise((r) => setTimeout(r, 350));
       return () => { for (const w of mine) if (!w.isDestroyed()) w.showInactive(); };
     },
-    destroy() { quitting = true; for (const name of [...spare.keys()]) cool(name); clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
+    destroy() { quitting = true; keeper.close(); clearInterval(folded?.timer); for (const name of [...spare.keys()]) cool(name); clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
   };
 }
 module.exports = { createWindows, PET, PAGES };

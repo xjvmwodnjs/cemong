@@ -24,6 +24,7 @@ function createMiniDom() {
     get childElementCount() { return this.children.length; }
     setAttribute(k, v) { if (k === 'class') this.className = v; else if (k === 'id') this.id = String(v); else this.attrs.set(k, String(v)); }
     getAttribute(k) { return k === 'class' ? this.className : k === 'id' ? this.id : (this.attrs.get(k) ?? null); }
+    append(...nodes) { for (const n of nodes) this.appendChild(n); }
     appendChild(child) {
       if (!child) return child;
       if (child.parentNode) child.parentNode.removeChild(child);

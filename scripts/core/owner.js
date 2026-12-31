@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { isPlace } = require('../../app/main/update/envelope'); // 표에 적힌 자리를 믿어도 되는가
 
 const ROOT = path.join(__dirname, '..', '..');
 const MANIFEST = 'kit-manifest.json';
@@ -12,8 +13,6 @@ const SITE = /^(?:site|align|고장신고|eval\/(?:cases\/local|results)|work\/(
 const LOCAL = /^(?:node_modules|dist|tmp|tmp-shots|\.git|\.team|\.opencode\/node_modules|server-flask\/(?:run|\.?venv))(?:\/|$)|(?:^|\/)__pycache__(?:\/|$)|^\.gitignore$|^TEAM-[A-Z]+\.md$|^AGENTS\.md$|^CLAUDE\.md$|\.log$/i;
 const STATE = 'work/state.json'; // 틀이 끝낸 카드와 사내에서 끝낸 카드가 함께 적혀 있어 합친다
 const RUNTIME = /^runtime\//i;
-// 표에 적힌 자리를 믿어도 되는가. Windows가 다르게 읽는 이름(끝의 점과 빈칸, 짧은 이름, 다른 드라이브)은 검사와 실제 자리가 어긋날 수 있어 받지 않는다.
-const isPlace = (rel) => typeof rel === 'string' && !/[\\:*?"<>|\u0000-\u001f]/.test(rel) && rel.split('/').every((p) => p && !/[. ]$/.test(p) && !/~\d/.test(p));
 // 쓰거나 지울 자리의 윗폴더가 다른 곳으로 이어진 것(정션, 링크)이면 틀 밖을 건드리게 된다.
 function leadsAway(root, rel) {
   const parts = rel.split('/');

@@ -179,6 +179,22 @@ test('크래시 복구: 1분 5회 이하는 말풍선으로 계속 실행, 5회 
   assert.deepEqual(exits4, [1]);
 });
 
+test('창 복구: 세 번 되살려도 죽어 있으면 1분 쉬고 다시 해 보고, 되살아났거나 닫힌 창은 두지 않는다', () => {
+  let t = 0; const queue = []; let reloads = 0; let crashed = true;
+  const recovery = createRecovery({ log: { error() {}, warn() {} }, now: () => t, proc: new EventEmitter(), later: (fn, ms) => queue.push([fn, ms]) });
+  const win = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: Object.assign(new EventEmitter(), { isDestroyed: () => false, isCrashed: () => crashed, reload: () => { reloads += 1; } }) });
+  recovery.attachWindow(win, 'pet');
+  const die = () => { t += 1000; win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 }); };
+  for (let i = 0; i < 6; i += 1) die();
+  assert.deepEqual([reloads, queue.length, queue[0][1]], [3, 1, 60000]);
+  queue.shift()[0]();
+  assert.equal(reloads, 4);
+  for (let i = 0; i < 4; i += 1) die();
+  assert.deepEqual([reloads, queue.length], [6, 1]);
+  crashed = false; queue.shift()[0]();
+  assert.equal(reloads, 6);
+});
+
 test('창 복구: render-process-gone과 unresponsive는 5분 내 최대 3회만 리로드한다', () => {
   let clock = 0;
   let reloads = 0;

@@ -10,7 +10,8 @@
   const clampStage = (n) => max(0, min(4, floor(Number(n) || 0)));
   const limit = (v, lo, hi) => min(hi, max(lo, v));
 
-  // 그림을 화면 크기에 맞게 한 번만 줄여 들고 있는다. 원본은 바로 놓아 메모리를 아낀다.
+  /* 그림을 화면 크기에 맞게 한 번만 줄여 들고 있는다. 원본은 바로 놓아 메모리를 아낀다.
+     캔버스에 담아 두면 안 된다. 캔버스는 그래픽 장치에 있어서 절전 복귀나 드라이버 재시작 뒤에 빈 그림이 되고, 캐릭터가 통째로 사라진다. ImageBitmap은 메모리에 남는다. */
   function createShelf(onReady) {
     const items = new Map(); let size = 0;
     function get(key, want) {
@@ -19,11 +20,10 @@
       const item = { image: null }; items.set(key, item);
       const image = new root.Image(); const mine = size;
       image.src = `${base}${key}.webp`;
-      image.decode().then(() => {
-        if (items.get(key) !== item || mine !== size) return;
-        const px = want || size; const canvas = root.document.createElement('canvas'); canvas.width = px; canvas.height = px;
-        const ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, 0, 0, px, px);
-        item.image = canvas; onReady(key);
+      const px = want || size;
+      image.decode().then(() => root.createImageBitmap(image, { resizeWidth: px, resizeHeight: px, resizeQuality: 'high' })).then((bitmap) => {
+        if (items.get(key) !== item || mine !== size) { bitmap.close(); return; }
+        item.image = bitmap; onReady(key);
       }).catch(() => { item.failed = true; onReady(key); });
       return null;
     }
@@ -70,6 +70,8 @@
       this.body = { q: 0, qv: 0, lean: 0, leanv: 0, sway: 0, swayv: 0, perk: 1, perkv: 0 }; this.lastY = 0; this.lastX = 0;
       this.look = null; this.eye = { x: 0, y: 0 }; this.pressed = false; this.pull = 0; this.petX = null;
       this.pose = ''; this.from = null; this.next = null; this.shot = -1; this.habit = this.motion.createHabits(random);
+      this.restored = () => { if (this.paused && !this.destroyed) this.renderStill(); }; // 멈춰 있을 때는 다음 장면이 없으니 직접 다시 그린다
+      if (canvas.addEventListener) canvas.addEventListener('contextrestored', this.restored);
       this.tick = this.tick.bind(this); this.setState(state, true); this.raf = root.requestAnimationFrame(this.tick);
     }
     get act() { return this.motion.ACTS[this.state]; }
@@ -194,7 +196,7 @@
       if (next) { if (this.raf) root.cancelAnimationFrame(this.raf); this.raf = 0; } else if (!this.destroyed) { this.now = root.performance.now(); this.start = this.now; this.shot = -1; this.raf = root.requestAnimationFrame(this.tick); }
     }
     resized() { this.fit(); if (this.paused) this.renderStill(); }
-    destroy() { this.destroyed = true; if (this.raf) root.cancelAnimationFrame(this.raf); this.raf = 0; this.shelf.clear(); }
+    destroy() { this.destroyed = true; if (this.canvas.removeEventListener) this.canvas.removeEventListener('contextrestored', this.restored); if (this.raf) root.cancelAnimationFrame(this.raf); this.raf = 0; this.shelf.clear(); }
   }
   root.CEmong.Mascot = Mascot;
   root.CEmong.K = K;

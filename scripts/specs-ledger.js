@@ -101,7 +101,10 @@ function ledgerStorageSpec() {
         ['로그인한 누구나 읽는다.', '물은 차례대로 앞에서부터, 응답이 2MB를 넘지 않을 만큼만 준다. 적어도 하나는 준다. 나머지는 앱이 다시 묻는다.']),
       put: way('올리거나 고치기', { shelf, name: note, text: '저장할 글' }, {}, ['name의 올린 사람 번호가 본인일 때만. 관리자도 남의 것은 바꾸지 못한다.', '같은 이름이 있으면 바꾼다.']),
       drop: way('거두기', { shelf, name: note }, {}, ['본인 것만.', '이미 없어도 성공으로 답한다.']),
-      about: way('서버 담당이 둔 글', {}, { properties: { team: { type: 'string', description: '팀 이름과 분류표(team.json의 글). 없으면 빈 글' }, release: { type: 'string', description: '새 버전 소식(releases/latest.json의 글). 없으면 빈 글' } }, required: ['team', 'release'] }, ['로그인한 누구나 읽는다.'])
+      about: way('서버 담당이 둔 글', {}, { properties: { team: { type: 'string', description: '팀 이름과 분류표(team.json의 글). 없으면 빈 글' }, release: { type: 'string', description: '새 버전 소식(releases/latest.json의 글). 없으면 빈 글' } }, required: ['team', 'release'] }, ['로그인한 누구나 읽는다.']),
+      part: way('새 버전의 파일을 한 조각', { name: { type: 'string', pattern: '^[0-9a-f]{64}$', description: '파일의 지문. releases/files/<지문>.gz를 읽는다' }, text: { type: 'string', pattern: '^[0-9]{1,12}$', description: '몇 번째 바이트부터인지' } },
+        { properties: { size: { type: 'integer', minimum: 0, description: '파일 전체의 바이트. 그런 파일이 없으면 0' }, data: { type: 'string', description: 'text 자리부터 이어지는 바이트를 base64로 적은 글. 끝이면 빈 글' } }, required: ['size', 'data'] },
+        ['로그인한 누구나 읽는다.', '한 번에 700,000바이트까지 준다. 더 적게 줘도 앱이 이어서 묻는다.', '파일은 담당자가 release.cmd로 서명해 둔 것이라 서버는 고치지 않고 그대로 준다.', '누가 무엇을 받았는지 적거나 세지 않는다.', '자동 업데이트에만 쓴다. 없으면 새 버전을 스스로 받지 못할 뿐 나머지는 그대로 된다.'])
     }
   };
   return {

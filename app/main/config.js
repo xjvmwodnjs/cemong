@@ -23,6 +23,7 @@ const DEFAULTS = {
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false }, // peers: 동료 CE몽의 물음에 답하는 방법
   computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
+  update: { auto: true, early: false, key: '' }, // 새 판을 스스로 받아 갈아입기(update/). key는 배포 담당의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
   app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0 }
 };
 const ENUMS = {

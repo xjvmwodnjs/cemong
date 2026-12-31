@@ -147,7 +147,7 @@ function createDiagnose({
   log,
   isEncryptionAvailable = () => false,
   probeToolServer = defaultProbeToolServer,
-  privacyState, ledgerState, teamState, peersState, sight, statfs = (p) => fsp.statfs(p), now = () => new Date(),
+  privacyState, ledgerState, teamState, peersState, updateState, sight, statfs = (p) => fsp.statfs(p), now = () => new Date(),
   userProfile = process.env.USERPROFILE || process.env.HOME || '',
   timeouts = {}
 } = {}) {
@@ -388,7 +388,7 @@ function createDiagnose({
     }, '팀 공유 폴더 연결과 쓰기 권한을 확인해 줘.'));
     jobs.push(runWithTimeout('ledger', '팀 보관함', ms.team, () => require('./ledger/health').checkLedger({ cfg, state: ledgerState }), '팀 폴더나 사내 저장소에 연결되는지 확인해 줘.'));
     jobs.push(runWithTimeout('peers', '동료 우편함', ms.fast, async () => require('./peers/health').checkPeers({ cfg, state: peersState }), '팀 보관함의 연결을 확인해 줘.'));
-
+    jobs.push(runWithTimeout('update', '자동 업데이트', ms.fast, async () => require('./update/health').checkUpdate(updateState?.()), 'CE몽을 다시 켜 줘.'));
     if (sight) jobs.push(runWithTimeout('pictures', '그림·스캔 문서 읽기', ms.powershell, () => sight.health(), 'Windows 도우미가 켜지는지 확인해 줘. 문서와 메일은 그대로 읽을 수 있어.'));
 
     // 9. PowerShell 도우미 (PC 기능이 켜져 있을 때만)

@@ -18,6 +18,7 @@ const knowledge = 'app/main/team/knowledge.js';
 const daily = 'app/main/daily.js';
 const ledger = 'app/main/ledger/';
 const peers = 'app/main/peers/';
+const update = 'app/main/update/';
 const personal = (name) => find(main, new RegExp("path\\.join\\((?:data|realDataDir), '(" + name + ")'\\)"));
 
 const tables = {
@@ -71,6 +72,12 @@ function storageSpec() {
   anchors(ledger + 'storage/folder-lock.js', ["'.lock'", "'wx'"]);
   anchors(peers + 'post/folder.js', ["'peers'", "'cards'", "'box'", "'shelf'"]);
   anchors(peers + 'setup.js', ["'(peers)'"]);
+  anchors(update + 'service.js', ["'state.json'", "'files'"]);
+  anchors(update + 'setup.js', ["'update'", "'job.json'", '.next']);
+  anchors(update + 'helper.js', ["'result.json'"]);
+  anchors(update + 'proof.js', ["'proof.json'"]);
+  anchors(update + 'source.js', ["'releases'", "'latest.json'"]);
+  anchors('scripts/release/place.js', ["'lists.json'", "'files'"]);
   const settings = personal('settings.json');
   const db = personal('cemong.db');
   const key = personal('key.bin');
@@ -106,6 +113,9 @@ function storageSpec() {
         entry(personal('logs') + '/', '가림을 적용한 날짜별 진단 로그.', 'remove', 'app/main/log.js', main),
         entry('engine-state.json', '정리할 OpenCode 세션 ID와 전용 서버의 재시작 정리 정보. 전체 삭제 때 이 목록의 대화를 OpenCode 기록에서도 지웁니다.', 'partial', engine, main),
         entry('opencode/', 'OpenCode를 실행하는 작업 폴더.', 'keep', engine),
+        entry('update/state.json', '새 버전을 받는 차례. 이 PC가 스스로 뽑은 번호와 마지막에 본 안내문의 번호, 막힌 까닭. 누구인지 알 수 있는 것은 없고 밖으로 보내지 않음.', 'keep', update + 'service.js'),
+        entry('update/files/', '받는 중인 새 버전의 파일. 갈아입거나 그만두면 치움.', 'keep', update + 'service.js', update + 'fetch.js'),
+        entry('update/job.json·proof.json·result.json', '새 버전으로 바꾸는 도우미에게 주는 할 일, 새 버전이 탈 없이 켜졌다는 표시, 바꾼 결과. 업무 내용은 없음.', 'keep', update + 'setup.js', update + 'helper.js', update + 'proof.js'),
         entry(doctorReport, '실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.', 'keep', doctor),
         entry('Electron 기본 프로필 캐시', 'Electron이 관리하는 기본 세션과 실행 캐시.', 'keep', main)
       ],
@@ -127,13 +137,18 @@ function storageSpec() {
         entry('peers/box/<받는 사람 번호>/<보낸 사람 번호>.<쪽지 번호>.json', '받는 사람만 열 수 있게 봉한 질문과 답. 읽으면 치우고, 안 읽힌 것은 2주 뒤 보낸 쪽이 거둠.', 'keep', peers + 'post/folder.js', peers + 'seal.js'),
         entry('peers/shelf/<사람 번호>.json', '"내 PC가 꺼져 있어도 답하기"를 켠 주제의 자료. 개인정보를 빼고 허락한 사람만 열 수 있게 봉함. 허락을 거두거나 기능을 끄거나 전체 삭제를 하면 거둠. 끊겨 있었으면 이어진 뒤에 거둠.', 'remove', peers + 'post/folder.js', peers + 'leave.js'),
         entry('issues 및 knowledge 아래 .*.tmp', '이슈와 지식 파일 교체에 쓰는 임시 파일.', 'keep', teamIssues, knowledge),
-        entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로.', 'keep', daily)
+        entry('releases/latest.json', '최신 배포 버전, 변경 안내, 배포 경로. release.cmd로 내보낸 것에는 담당자의 서명이 붙음.', 'keep', daily, update + 'source.js', 'scripts/release/place.js'),
+        entry('releases/files/<지문>.gz', '새 버전의 파일을 줄인 것. 이름이 내용의 지문이라 판이 달라도 같은 파일은 하나만 둠. 세 판이 지난 것은 release.cmd go가 치움.', 'keep', 'scripts/release/place.js'),
+        entry('releases/lists.json', '최근에 내보낸 판의 파일 목록 번호. 옛 파일을 치울 때만 봄.', 'keep', 'scripts/release/place.js'),
+        entry('releases/CEmong-<버전>-<번호>/', '처음 설치하는 사람이 install.cmd를 여는 폴더. 팀 공유 폴더로 내보낼 때만 두고 최근 두 판을 남김.', 'keep', 'scripts/release/place.js')
       ]
     },
     other: [
       entry('<앱 또는 실행 파일 폴더>/policy.json', '팀 기본 설정, 고정 설정과 가림 규칙.', 'keep', main),
       entry('<정책 옆>/connections.json', '팀 REST와 MCP 연결 정의.', 'keep', main),
       entry('<설치 폴더> 및 <설치 폴더>.prev', '배포 파일과 이전 버전 복원본.', 'keep', 'app/main/install.js'),
+      entry('<설치 폴더>.next', '갈아입으려고 옆에 만들어 둔 새 버전. 갈아입거나 그만두면 없어짐.', 'keep', update + 'setup.js', update + 'stage.js'),
+      entry('<담당자의 appData>/CEmong-release/', '담당자 PC에만 있음. 새 버전에 서명하는 비밀 열쇠(담당자의 암호로 잠김)와 보낼 곳.', 'keep', 'scripts/release/key.js', 'scripts/release.js'),
       entry('<사용자가 고른 경로>', '개인 데이터 내보내기 사본과 승인 후 도구로 저장한 문서.', 'keep', 'app/main/ipc.js', 'app/main/agent/tools/files.js'),
       entry('<임시 폴더>/cemong-demo-* 및 cemong-doctor-*', '연습 실행과 진단에 쓰며 각 실행에서 정리하는 임시 프로필.', 'keep', main, 'app/main/demo.js'),
       entry('<사용자 OpenCode 설정과 로그인 저장소>', 'OpenCode가 별도로 관리하는 설정과 로그인 정보.', 'keep', engine)

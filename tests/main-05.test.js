@@ -240,6 +240,7 @@ test('빠른 창은 미리 만든 창을 다시 쓰고 바쁘거나 승인 대�
     getSize() { return [this.bounds.width, this.bounds.height]; }
     setSize(width, height) { Object.assign(this.bounds, { width, height: Math.max(height, this.bounds.height) }); } // 진짜 창처럼 늘기만 한다
     setBounds(b) { this.bounds = { ...b }; }
+    setAlwaysOnTop(...a) { this.top = a; }
     destroy() { this.emit('closed'); }
   }
   let pinned = false, prepared = 0;
@@ -248,6 +249,7 @@ test('빠른 창은 미리 만든 창을 다시 쓰고 바쁘거나 승인 대�
     keepQuick: () => pinned, screen: { getCursorScreenPoint: () => ({ x: 1200, y: 300 }),
       getDisplayNearestPoint: (p) => { assert.ok(p.x >= 1000); return { workArea: { x: 1000, y: 0, width: 800, height: 600 } }; } } });
   const win = windows.prewarmQuick();
+  assert.deepEqual(win.top, [true, 'pop-up-menu'], '전체 화면 창이 있어도 뒤로 묻히지 않는 높이');
   assert.match(win.file, /quick[\\/]index\.html$/);
   assert.equal(win.options.skipTaskbar && win.options.alwaysOnTop && !win.options.frame, true);
   assert.equal(win.isVisible(), false);

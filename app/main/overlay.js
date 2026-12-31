@@ -63,6 +63,7 @@ function createOverlay({ BrowserWindow, screen }) {
         });
         window = current;
         current.setIgnoreMouseEvents(true);
+        current.setAlwaysOnTop?.(true, 'pop-up-menu'); // 전체 화면 창이 있어도 뒤로 밀리지 않는 단계(windows.js의 raise)
         const contents = current.webContents;
         for (const event of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
           contents.on(event, (e) => e.preventDefault());

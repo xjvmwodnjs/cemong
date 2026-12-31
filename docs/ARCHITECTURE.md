@@ -19,6 +19,7 @@
 app/main/            Electron 메인 프로세스 (Node)
   main.js            시작점, 부품 조립
   windows.js tray.js ipc.js
+  petKeeper.js       캐릭터가 화면에서 사라지면 까닭을 남기고 되살리기(8절)
   bus.js petState.js bubble.js bubblePress.js  이벤트 → 캐릭터 상태, 말풍선 순서와 단추
   holidays.js        우리나라 공휴일과 대체공휴일 셈
   shortcuts.js       빠른 창 단축키
@@ -48,6 +49,7 @@ app/main/            Electron 메인 프로세스 (Node)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(팀 폴더에서 바뀐 것만 읽기) shelf-api.js(사내 서버의 게시판) shelf-view.js(둘이 함께 쓰는 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
   peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(허락한 자료) seal.js(잠그기, 서명) people.js(동료의 열쇠) history.js(묻고 답한 기록) life.js·leave.js(끌 때 멈추고 거두기) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
+  update/    새 버전을 스스로 받아 갈아입기: service.js(차례) envelope.js(서명 확인) source.js(공유 폴더, 저장 서버) fetch.js(이어 받기) stage.js(옆에 만들기) helper.js(바꿔 끼우는 도우미) proof.js early.js(잘 켜졌나) health.js setup.js(앱에 잇기). 10-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
              task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
              tables.js(표를 줄과 칸으로) pick.js(부른 이름이 화면의 무엇인가) fill.js(엑셀 여러 칸 채우기) words.js(한도와 말)
@@ -178,7 +180,8 @@ memory.list / search / get / remove
 ```
 <팀폴더>/team.json                         {name, schema:1, customers:[...], categories:[...]}
 <팀폴더>/issues/<authorId>/<issueId>.json   이슈 1건 = 파일 1개 (임시 파일에 쓰고 rename)
-<팀폴더>/releases/latest.json               {version, notes, path}
+<팀폴더>/releases/latest.json               {version, notes, path, sealed, sign}   sealed부터는 release.cmd가 붙임(10-1절)
+<팀폴더>/releases/files/<sha256>.gz         새 버전의 파일. 이름이 내용의 지문
 ```
 
 ```js
@@ -333,6 +336,12 @@ module.exports = [{
 
 일하는 상태(think, work, search, ask)일 때 쓰다듬거나 옮기면 반응을 보인 뒤 원래 상태로 돌아옵니다. 가만히 있을 때의 깜빡임과 혼자 놀기는 화면이 스스로 하며 사건을 보내지 않습니다.
 
+**캐릭터 창은 사라지지 않습니다.** `petKeeper.js`가 "보여야 하는데 안 보이는" 때를 찾아 되살립니다(까닭과 방법은 `docs/CHARACTER.md` 3절). 고칠 때 지킬 것:
+
+- 캐릭터 창은 `type:'toolbar'`에 `pop-up-menu` 높이입니다. 보통 창이면 가상 데스크톱 하나에 묶이고, `floating` 높이면 전체 화면 창이 있을 때 다른 창들 뒤로 내려갑니다. 말풍선·빠른 창·맡은 창 테두리도 같은 높이를 씁니다.
+- 그림은 캔버스가 아니라 `ImageBitmap`으로 들고 있습니다. 그래픽 장치가 다시 시작되면 캔버스에 담아 둔 그림은 비고 돌아오지 않습니다.
+- `hide()`를 새로 부르는 곳을 만들면 `wanted()`도 함께 고칩니다. 아니면 지킴이가 2초 뒤에 다시 보이게 합니다.
+
 ## 9. 렌더러 API `window.cemong`
 
 전체 목록과 통로 이름은 `specs/bridge.json`에 있습니다. 모든 함수는 Promise. 실패는 `{ok:false, error:'친근한 한국어 문장'}`로 돌아오며 throw하지 않습니다.
@@ -340,6 +349,7 @@ module.exports = [{
 ```js
 cemong.pet.ready()                      // 화면이 준비됐다고 알리면 크기와 지금 상태를 보내 줌
 cemong.pet.setHitRegions([{x,y,w,h}])   // 창 기준 CSS px. 이 밖은 클릭이 아래 창으로 통과
+cemong.pet.chat()                       // 캐릭터를 눌렀을 때. 대화창을 열거나, 보이는 중이면 접거나, 가려졌으면 앞으로
 cemong.pet.dragStart() / dragEnd({vx,vy,shaken}) / menu() / bubbleAction(id) / dragHover(bool)
 cemong.chat.send({text, session}) / stop() / history(session) / clear(session) / typing(bool)
 cemong.chat.prepare() / resume()        // 창을 열 때 OpenCode를 미리 깨움 / 다시 연 창에 답변 중 여부와 기다리는 승인 카드를 돌려줌
@@ -361,7 +371,8 @@ cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id)
 cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,button,value,news}) / seen(id)   // 비서 기능: 목록, 오늘 화면 카드, 소식, 버튼
 cemong.app.open('chat'|'team'|'settings') / warm(같은 이름)  // 곧 열 창을 보이지 않게 미리 만듦 / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
-cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill', cb) -> unsubscribe
+cemong.update.status() / check() / now()   // 새 버전: 지금 어디까지 왔나, 지금 보기, 지금 갈아입기
+cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill'|'chat:tidy', cb) -> unsubscribe
 ```
 
 - `team.draft` → `{ok, issue, hits, by:'llm'|'rule'}`. `team.preview(issue)` → `{ok, issue, hits, errors}`: **실제 저장될 내용 그대로**. `team.share(issue)`는 화면에서 사람이 버튼을 눌러 부르는 것이라 별도 승인 카드가 없고, 저장 직전에 정규화와 가리기를 한 번 더 합니다.
@@ -406,11 +417,25 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[], apps:[], tasks:true},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},
   features:{off:[], on:[], aiPerDay:30},   // 끈 기능, 처음엔 꺼져 있지만 켠 기능, 하루 AI 호출 상한
+  update:{auto:true, early:false, key:''}, // 새 버전 스스로 받기, 먼저 받기. key는 정책의 locked에 적힌 것만 믿음
   sync:{on:[], chat:false},                // 켠 자동 수집, 메신저 허용(정책으로만)
   app:{autostart:false, firstRunDone:false, theme:'light'|'dark'|'system', keepDays:0} }   // keepDays: 내 PC 자료를 둘 날 수. 0이면 지우지 않음
 ```
 
 항목별 형식과 범위는 `specs/policy.schema.json`에 있습니다. `policy.json`(앱 폴더 옆 또는 팀 배포본)의 `defaults`는 처음 값, `locked`는 사용자가 못 바꾸는 값입니다. API 키는 여기 넣지 않고 Windows 암호화(safeStorage)로 따로 보관합니다. 사내 연결은 `connections.json`에서 읽습니다(팀: policy.json 옆, 개인: 앱 데이터 폴더, 둘 다 선택). `connections.disabled`은 팀 연결 중 끈 것, `enabledMine`은 동의하고 켠 내 연결, `allowedHosts`는 정책으로 허용 주소를 고정할 때 씁니다. 이 파일에도 키·비밀을 넣지 않습니다.
+
+### 10-1. 새 버전 스스로 받기 `update/`, `scripts/release/`
+
+담당자 안내서는 `docs/UPDATE.md`입니다. 여기는 고칠 때 지킬 것입니다.
+
+1. 담당자의 `release.cmd go`가 배포본을 만들어 파일마다 줄이고, 안내문의 알맹이 `{schema, turn, release, version, list:{sha256,size}, share, over, hold, bad, notes}`에 서명해 `latest.json`의 `sealed`와 `sign`에 넣습니다. `version` `notes` `path`를 겉에 그대로 두어 0.17.0까지의 앱도 읽습니다.
+2. 앱은 한 시간마다 `sources()`(팀 폴더, 저장 서버의 `board`)에서 안내문을 읽고 `policy().locked.update.key`로 확인합니다. 내 설정의 값은 보지 않습니다. `turn`이 전보다 작으면 버립니다.
+3. 몫과 때는 이 PC가 뽑은 번호로 스스로 정합니다. 서버는 누가 받았는지 모릅니다.
+4. 다른 파일만 받아 `CEmong.next`에 통째로 만들고, 쓰지 않을 때 그 안의 실행 파일로 도우미를 띄웁니다. 도우미가 베끼고 확인한 뒤 `READY`라고 하면 앱이 `GO`라고 답하고 꺼집니다. **도우미가 못 뜨면 앱은 꺼지지 않습니다.**
+5. 바꿔 끼우는 것은 `install.js`의 `installAtomic` 하나입니다. 손으로 설치할 때와 같은 길입니다.
+6. 새 앱은 `--updated`로 켜지고, 캐릭터가 뜬 뒤 12초 동안 탈이 없으면 `proof.json`을 남깁니다. 없으면 도우미가 `rollbackAtomic`으로 되돌립니다. 그동안 앱은 오류 창을 띄우거나 스스로 다시 켜지 않습니다(`early.js`, `recovery.js`). 띄우면 도우미가 멈춘 줄 알고 3분을 기다립니다.
+
+지킬 것: 서명 확인을 건너뛰는 길을 만들지 않습니다. 버전을 서버에 알리지 않습니다. 정책에 열쇠가 없으면 아무것도 하지 않습니다. 저장 서버의 `part`가 없는 옛 서버와, 서명이 없는 손으로 쓴 `latest.json`에서는 전처럼 말풍선으로만 알립니다.
 
 ## 11. PC 제어 `computer/`
 

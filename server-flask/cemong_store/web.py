@@ -286,7 +286,7 @@ class Server:
                 given = body.get('name')
                 if isinstance(given, str) and rule.fullmatch(given) and (inside != '/board' or body.get('do') in ('put', 'drop')):
                     name = given
-                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about')):
+                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part')):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
             status, value = 200, known(who, body)
         except Fault as e:

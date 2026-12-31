@@ -110,6 +110,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 팀 폴더나 서버의 조작된 글 | 이슈·지식은 정해진 필드만 읽고 깨진 파일은 건너뛰고 개수만 표시합니다. 팀 글을 읽은 요청은 오염 표시가 붙고, 공유 직전에 정규화와 가림을 다시 합니다 | 팀 폴더에 쓸 수 있는 사람은 가짜 이슈·지식을 올릴 수 있습니다. 폴더 권한 통제가 필요합니다. 사내 서버에 두면 로그인한 사람이 자기 이름으로만 올립니다 | `app/main/team/schema.js`, `app/main/team/store.js`, `app/main/team/redact.js`, `app/main/agent/turn.js`, `tests/team-schema.test.js` |
 | 팀 보관함 기록의 조작 | 쓴 사람이 아니면 글을 바꾸는 줄을 읽을 때 무시합니다. 줄마다 앞줄과 이어지는 SHA-256 표시가 있어 앱 밖에서 고치거나 뺀 줄을 건너뛰고 `ledger.cmd verify`가 알려 줍니다 | 전자서명이 아닙니다. 공유 폴더에 쓸 수 있는 사람이 형식을 알고 파일을 통째로 다시 만들면 알아챌 수 없습니다. 사람별 폴더 권한이나 로그인한 사람을 확인하는 사내 서버가 필요합니다 | `app/main/ledger/log.js`, `app/main/ledger/fold.js`, `tests/ledger.test.js` |
 | 배포본 변조 | 설치·업데이트·되돌리기가 `manifest.json`의 파일별 SHA-256으로 빠짐·덜 복사·변조를 검사합니다. 검사를 통과한 복사본으로만 교체하고 실패하면 기존 버전을 남깁니다 | 팀이 직접 고치는 `policy.json`·`connections.json`은 무결성 검사에서 제외됩니다. 배포 폴더 쓰기 권한 통제가 필요합니다. 코드 서명은 선택입니다 | `app/main/install.js`, `docs/DEPLOY.md` 2절, `tests/install-safety.test.js` |
+| 자동 업데이트로 나쁜 프로그램을 나눠 주기 | 배포 담당이 자기 PC의 비밀 열쇠(Ed25519)로 서명한 안내문만 따릅니다. 안내문이 파일 목록의 지문을, 목록이 `policy.json`과 `connections.json`을 포함한 모든 파일의 지문을 묶으므로 하나라도 바뀌면 받지 않습니다. 맞는 공개 열쇠는 이미 깔린 `policy.json`의 `locked`에 적힌 것만 믿고, 사용자 설정에 적은 것은 무시합니다. 안내문의 차례 번호가 전보다 작으면 따르지 않아 옛 버전을 다시 내미는 것도 막습니다. 비밀 열쇠는 담당자의 암호로 잠겨 있고(scrypt, AES-256-GCM), 암호는 사람이 창에 직접 쳐야 합니다. 받은 양이 약속한 크기를 넘으면 바로 멈춥니다 | 비밀 열쇠 파일과 암호가 함께 새고 보낼 곳에 쓸 수도 있으면 모두의 PC에서 도는 것을 보낼 수 있습니다. 담당자를 정하고 `releases` 폴더의 쓰기 권한을 좁혀야 합니다. 처음 손으로 설치하는 배포본은 서명이 아니라 폴더 권한과 지문으로 지킵니다 | `app/main/update/envelope.js`, `app/main/update/fetch.js`, `scripts/release/key.js`, `docs/UPDATE.md` 6절, `tests/update.test.js`, `tests/update-release.test.js` |
 | 화면 코드의 스크립트 삽입 | 창은 contextIsolation·sandbox를 켜고 nodeIntegration을 끄며 페이지 이동·새 창·웹뷰를 차단합니다. 렌더러 세션은 로컬 주소만 허용하고 권한 요청을 전부 거절합니다. 모든 화면 HTML에 `default-src 'none'` CSP가 있고 인라인 스크립트·innerHTML·eval을 금지합니다. AI 답과 자료는 글자로만 그립니다 | 화면 코드를 고치면서 이 규칙을 어길 수 있습니다. 어기면 `test.cmd`가 실패하므로 시험을 통과한 것만 배포해야 합니다 | `app/main/windows.js`, `app/main/main.js`, `tests/rules.test.js` |
 
 ## 4. 권한 표 (도구 위험 분류)
@@ -225,6 +226,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
 - [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).
 - [ ] **동료 기능(쓸 때만)**: 두 PC로 묻고 답한 뒤 팀 폴더의 `peers/`에 읽을 수 있는 질문과 답이 없는지, 안 고른 사람에게는 나가지 않는지, 끄면 내 명함과 맡겨 둔 자료가 없어지는지(`docs/PEERS.md`)
+- [ ] **자동 업데이트(쓸 때만)**: `releases/latest.json`이나 `files/` 안의 파일을 한 글자 고치면 아무도 받지 않는지, 갈아입을 때 도는 `CEmong.next\CEmong.exe`를 보안 프로그램이 어떻게 보는지, 비밀 열쇠(`%APPDATA%\CEmong-release`)가 담당자 PC에만 있는지(`docs/UPDATE.md`)
 - [ ] **전체 삭제**: 설정 → "내 데이터 전부 삭제" 뒤 `cemong.db` 행이 비고 `logs/`가 비었는지(`specs/storage.json`).
 - [ ] **설치·제거 권한**: 관리자 권한 없이 `install.cmd`가 설치되는지, 제거 후 시스템 폴더에 남는 것이 없고 로그인 항목이 사라졌는지(`app/main/install.js`, `docs/DEPLOY.md` 6절).
 - [ ] **OpenCode 버전**: 설정 → 진단 결과의 OpenCode 버전이 `specs/opencode.json` 목록에 있는지(`app/main/diagnose.js`).

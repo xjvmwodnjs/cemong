@@ -48,7 +48,7 @@ function collectFiles(dir, prefix = '', out = []) {
 }
 
 // 배포본 폴더 전체의 파일별 크기와 SHA-256을 계산해 manifest 객체를 만든다.
-function buildManifest(dir, { name = 'CEmong', version, dbSchemaVersion = 2, now = () => new Date() } = {}) {
+function buildManifest(dir, { name = 'CEmong', version, release, dbSchemaVersion = 2, now = () => new Date() } = {}) {
   const files = {};
   for (const { rel, full } of collectFiles(dir)) {
     const buf = fs.readFileSync(full);
@@ -59,6 +59,7 @@ function buildManifest(dir, { name = 'CEmong', version, dbSchemaVersion = 2, now
     schema: 1,
     name,
     version,
+    ...(release ? { release } : {}), // 새 판끼리 견주는 번호. release.cmd로 만든 것에만 있다
     dbSchemaVersion,
     createdAt: now().toISOString(),
     excluded: [...MANIFEST_EXCLUDES],
@@ -68,9 +69,12 @@ function buildManifest(dir, { name = 'CEmong', version, dbSchemaVersion = 2, now
 
 // CEMONG_SIGN_CMD 환경 변수가 있으면 CEmong.exe에 서명 명령을 실행한다.
 // 실패하면 즉시 예외를 던져 서명 없는 배포본이 만들어지지 않게 막는다.
-function signExecutable(exePath, { signCmd = process.env.CEMONG_SIGN_CMD, run = spawnSync } = {}) {
+// keep: 서명한 실행 파일을 두었다가 다시 쓰는 폴더. 서명에는 시각이 들어가 매번 달라지므로, 안 그러면 새 판마다 모두가 실행 파일(약 150MB)을 다시 받는다.
+function signExecutable(exePath, { signCmd = process.env.CEMONG_SIGN_CMD, run = spawnSync, keep = '' } = {}) {
   const raw = String(signCmd || '').trim();
   if (!raw) return { signed: false, skipped: true };
+  const kept = keep && path.join(keep, `${crypto.createHash('sha256').update(raw).update(fs.readFileSync(exePath)).digest('hex')}.exe`);
+  if (kept && fs.existsSync(kept)) { fs.copyFileSync(kept, exePath); return { signed: true, skipped: false, kept: true }; }
   const quoted = `"${exePath}"`;
   const command = raw.includes('{file}')
     ? raw.replaceAll('{file}', quoted)
@@ -86,6 +90,7 @@ function signExecutable(exePath, { signCmd = process.env.CEMONG_SIGN_CMD, run = 
   if (res.status !== 0) {
     throw new Error(`서명 명령이 실패했어(종료 코드 ${res.status}). 배포본 생성을 멈췄어.`);
   }
+  if (kept) { fs.rmSync(keep, { recursive: true, force: true }); fs.mkdirSync(keep, { recursive: true }); fs.copyFileSync(exePath, kept); }
   return { signed: true, skipped: false, command };
 }
 
@@ -98,6 +103,8 @@ function buildApp({
   root = path.join(__dirname, '..'),
   runtime = findRuntime(root),
   outDir,
+  release,
+  keepSigned = '',
   signCmd = process.env.CEMONG_SIGN_CMD,
   runSign = spawnSync,
   now = () => new Date()
@@ -137,10 +144,11 @@ function buildApp({
   if (fs.existsSync(doctorSrc)) fs.copyFileSync(doctorSrc, path.join(out, 'doctor.cmd'));
 
   // 서명 후 해시를 계산해야 설치 시 서명된 CEmong.exe의 해시가 일치한다.
-  signExecutable(exePath, { signCmd, run: runSign });
+  signExecutable(exePath, { signCmd, run: runSign, keep: keepSigned });
   const manifest = buildManifest(out, {
     name: pkg.productName || pkg.name,
     version: pkg.version,
+    release,
     dbSchemaVersion: readDbSchemaVersion(root),
     now
   });
@@ -188,7 +196,7 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd', 'core.cmd', 'setup.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd', 'core.cmd', 'setup.cmd', 'release.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }

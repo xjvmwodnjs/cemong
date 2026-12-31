@@ -25,10 +25,11 @@
 | `doctor.cmd` | 창 없이 PC 상태를 점검해 결과를 콘솔과 `doctor-report.txt`로 알려줌 |
 | `input-check.cmd` | (선택) 마우스·키보드 대신 눌러주기가 이 PC에서 되는지 시험용 창으로 확인 |
 | `build.cmd` | 팀원에게 나눠줄 폴더 만들기 (`dist/CEmong`) |
+| `release.cmd` | 새 버전을 서명해서 팀 공유 폴더나 저장 서버에 올림. 각자의 CE몽이 스스로 받아 갈아입음(`docs/UPDATE.md`) |
 
 ## 이렇게 시킵니다
 
-친구를 한 번 누르면 채팅창, 두 번 누르거나 Ctrl+Alt+M이면 빠른 창이 열립니다. 둘 다 같은 말을 알아듣습니다. 더 많은 예는 채팅창의 "?"에 있습니다.
+친구를 한 번 누르면 채팅창이 열리고 다시 누르면 닫힙니다. 두 번 누르거나 Ctrl+Alt+M이면 빠른 창이 열립니다. 둘 다 같은 말을 알아듣습니다. 더 많은 예는 채팅창의 "?"에 있습니다.
 
 | 하고 싶은 일 | 적을 말 |
 |---|---|
@@ -65,7 +66,7 @@
    ```
 2. `landing.cmd --export-policy`로 지금 쓰는 설정에서 `policy.json`을 만듭니다. 직접 쓰려면 `policy.example.json`을 복사해 허용할 AI 제공자, 1분 최대 호출 횟수, 팀 폴더, CE몽이 열어도 되는 사내 사이트(`urlHosts`)를 채웁니다. 쓰지 않는 칸은 지웁니다. **키나 로그인 정보는 넣지 않습니다.** 팀원은 자기 OpenCode에 로그인만 하면 됩니다.
 3. `build.cmd` → `dist/CEmong` 폴더를 나눠줍니다. 팀원은 `install.cmd`를 한 번 누릅니다(관리자 권한 불필요).
-4. 새 버전은 `package.json`의 version을 올려 다시 빌드하고, 팀 폴더의 `releases/`에 폴더와 `latest.json`을 올립니다. CE몽이 "새 버전 나왔어!"라고 알려줍니다.
+4. 새 버전은 담당자가 `release.cmd go`를 한 번 하면 됩니다. 각자의 CE몽이 스스로 받아 자리를 비웠을 때 갈아입습니다. 처음 한 번만 열쇠를 만들고 손으로 설치합니다(`docs/UPDATE.md`).
 
 ## 문서
 
@@ -92,6 +93,7 @@
 - `docs/CHARACTER.md` 캐릭터 성격, 손길 반응, 동작과 친구 더하는 법
 - `docs/PACKS.md` 업무 묶음 만들기
 - `docs/EVAL.md` 답 품질 재기
-- `docs/DEPLOY.md` 배포, 업데이트, 되돌리기, 완전 삭제
+- `docs/DEPLOY.md` 배포, 되돌리기, 완전 삭제
+- `docs/UPDATE.md` 새 버전 자동으로 나눠 주기 (배포 담당자용)
 - `docs/OPENDIVE.md` OpenDive 도입 방법
 - `docs/CHECKLIST.md` 배포 전 점검, 안 뜰 때

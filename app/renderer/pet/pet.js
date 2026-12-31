@@ -65,11 +65,14 @@
     onEnd: () => { if (!isDropHover && !localTimer) mascotCtrl.setState(mainState); }
   });
 
+  // 누르면 대화창이 열리고, 한 번 더 누르면 접힌다.
+  function toggleChat() { if (api && api.pet && api.pet.chat) api.pet.chat(); }
+
   const hoverPath = life.createRubDetector({ cooldownMs: 3000 });
   const clickHandler = life.createClickHandler({
     dblClickMs: 190,
     hasDoubleAction: () => Boolean(api && api.quick && typeof api.quick.open === 'function'),
-    onSingle: () => { if (api && api.app && api.app.open) api.app.open('chat'); },
+    onSingle: () => toggleChat(),
     onDouble: () => { if (api && api.quick && api.quick.open) api.quick.open(); }
   });
 
@@ -345,7 +348,7 @@
     if (api && api.pet && api.pet.menu) api.pet.menu();
   });
   petWrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (api && api.app && api.app.open) api.app.open('chat'); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) toggleChat(); }
     else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); if (api && api.pet && api.pet.menu) api.pet.menu(); }
   });
 

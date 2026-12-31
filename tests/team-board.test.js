@@ -12,6 +12,8 @@ const { createLedgerCaller } = require('../app/main/integrations/ledgerCall');
 const { createTeamService, createKnowledgeService } = require('../app/main/team/service');
 const { createDaily } = require('../app/main/daily');
 const { checkBoard } = require('../app/main/ledger/health');
+const { serverSource, PART, LATE } = require('../app/main/update/source');
+const { beside } = require('../app/main/integrations/tryOut');
 const { main } = require('../server');
 
 const NOW = new Date('2026-12-31T09:00:00.000Z');
@@ -188,6 +190,28 @@ test('새 버전 소식은 서버가 둔 글만 보여 주고 아무것도 열�
   assert.equal(said[0].actions, undefined);
 });
 
+test('새 판의 파일을 조각으로 나눠 주고, 그 폴더 밖의 것은 내주지 않는다', async (t) => {
+  const s = await server(t, PROXY); const files = path.join(s.data, 'releases', 'files');
+  const part = (name, text = '0') => s.ask('ja', 'POST /board', { do: 'part', shelf: '', name, text });
+  const sha = 'a'.repeat(64);
+  assert.deepEqual((({ status, size, data }) => [status, size, data])(await part(sha)), [200, 0, ''], '아직 아무것도 내보내지 않은 서버');
+  fs.mkdirSync(files, { recursive: true });
+  const bytes = Buffer.alloc(PART + 321, 9); fs.writeFileSync(path.join(files, `${sha}.gz`), bytes);
+  const call = (name, args) => { const { do: what, shelf, name: at, text } = args; if (name !== 'board') throw new Error('여기서는 보지 않음'); return s.ask('ja', 'POST /board', { do: what, shelf, name: at, text }).then((r) => { if (r.status !== 200) throw Object.assign(new Error('막힘'), { status: r.status }); return r; }); };
+  const real = serverSource(call, 'k');
+  const [one, two, end] = [await real.part(sha, 0), await real.part(sha, PART), await real.part(sha, bytes.length)];
+  assert.deepEqual([one.size, one.data.length, two.data.length, end.data.length], [bytes.length, PART, 321, 0]);
+  assert.ok(Buffer.concat([one.data, two.data]).equals(bytes));
+  await assert.rejects(real.part('b'.repeat(64), 0), { message: LATE });
+  for (const [name, text] of [['../latest', '0'], ['..\\..\\team', '0'], [`${sha}/x`, '0'], [sha.toUpperCase(), '0'], [sha, '-1'], [sha, ''], [sha, '1e3'], [5, '0'], [sha, 5]]) assert.equal((await part(name, text)).status, 400, `${name} ${text}`);
+  assert.equal((await s.ask('', 'POST /board', { do: 'part', shelf: '', name: sha, text: '0' })).status, 401, '로그인하지 않은 사람에게는 주지 않는다');
+  assert.equal(await real.latest(), '');
+  // ledger.cmd check가 서버 담당에게 알려 준다. 옛 서버는 모르는 일을 400으로 답한다
+  assert.deepEqual((await beside(call)).slice(1), ['이슈와 팀 지식(게시판): 됨', '새 버전 나눠 주기(자동 업데이트): 됨']);
+  const old = async (name, args) => { if (args.do === 'part') throw Object.assign(new Error('모르는 일'), { status: 400 }); return call(name, args); };
+  assert.match((await beside(old))[2], /자동 업데이트\): 아직 안 됨\. 서버가 옛 판이야\. .*이것 없이도/);
+});
+
 // 이슈만 올리고 떠난 사람의 번호도 잠기고, 이미 번호가 있는 사람이 이어받지 못한다
 async function pcSeal(run, said) { assert.equal(await run('seal'), 0); assert.match(said.at(-1), /잠글 번호가 없어요/); }
 test('이슈만 있는 옛 번호를 다른 사람이 차지하지 못한다', async (t) => {
@@ -209,6 +233,7 @@ test('팀 폴더에 쌓은 이슈와 팀 지식도 server.cmd import로 옮겨 �
   await before.share(draft('옛 이슈'));
   await before.knowledge().share(before.knowledge().prepare({ title: '옛 지식', body: '내용' }));
   fs.writeFileSync(path.join(folder, 'team.json'), '{"schema":1,"name":"공정 1팀"}');
+  fs.mkdirSync(path.join(folder, 'releases')); fs.writeFileSync(path.join(folder, 'releases', 'latest.json'), '{"version":"9.0.0","sealed":"x","sign":"y"}');
   const file = path.join(dir, 'config.json');
   fs.writeFileSync(file, JSON.stringify({ port: 0, dataDir: 'data', auth: { type: 'proxy' } }));
   const said = [];
@@ -216,6 +241,7 @@ test('팀 폴더에 쌓은 이슈와 팀 지식도 server.cmd import로 옮겨 �
   assert.equal(await run('import', folder), 0);
   assert.match(said.at(-1), /기록 파일 0개, 이슈와 팀 지식 2개/);
   await assert.rejects(run('import', folder), /이미 이슈나 팀 지식이 있어요/);
+  assert.equal(fs.existsSync(path.join(dir, 'data', 'releases', 'latest.json')), false, '파일 없이 안내문만 옮기면 모두가 못 받는 새 판을 기다린다');
   const s = await server(t, PROXY, dir);
   const ja = pc(t, s.url, 'ja', 'uJa');
   const [old] = await ja.team.team().list({});

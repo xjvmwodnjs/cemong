@@ -31,6 +31,7 @@
     { id: 'mail', label: '메일 폴더' },
     { id: 'team', label: '팀 보관함' },
     { id: 'computer', label: '화면 대신 하기' },
+    { id: 'update', label: '새 버전' },
     { id: 'diagnose', label: '진단' },
     { id: 'data', label: '내 데이터' }
   ];
@@ -360,6 +361,7 @@
     const extra = root.CEmongSettingsSectionsExtra;
     const builders = {
       profile: [() => buildProfile(ctx)],
+      update: [() => root.CEmongSettingsUpdate.buildUpdate(ctx, makeCard)],
       llm: [() => buildLlm(ctx)],
       connections: [() => conn.buildConnectionsCard(ctx, makeCard), () => sync.buildSyncCard(ctx, makeCard)],
       packs: [() => buildPacks(ctx)],

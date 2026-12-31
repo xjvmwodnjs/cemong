@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { isCore, isSite, coreTable, compare, readManifest, fingerprint, MANIFEST } = require('../scripts/core/owner');
-const { update, undo } = require('../scripts/core/update');
+const { update, undo, covered } = require('../scripts/core/update');
 const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
 const { brief } = require('../scripts/core/read');
 const { shape, sample, textShape } = require('../scripts/core/shape');
@@ -101,6 +101,38 @@ test('지문을 적기 전에는 보여 주기만 하고, 지문이 다르면 �
   assert.equal(read(mine, 'app/main/a.js'), 'a1\n');
   assert.equal(go(print.toUpperCase().replace(/-/g, ' ')).ok, true);
   assert.equal(read(mine, 'app/main/a.js'), 'a2\n');
+});
+
+test('회사가 만든 파일과 이름이 같으면 먼저 묻고, 바꾸기로 하면 회사 것을 남긴다', (t) => {
+  const { mine, next } = pair(t); const said = [];
+  put(mine, { 'app/main/new.js': '회사가 만든 것\n', 'app/main/ours.js': '이름이 다른 회사 것\n' });
+  const go = (more) => update({ root: mine, from: next, ...quiet, say: (x) => said.push(x), ...more });
+  assert.equal(go({ print: null }).waiting, true);
+  assert.match(said.join('\n'), /회사에서 만든 파일과 이름이 같은 새 틀 파일이 1개 있어요: app\/main\/new\.js[\s\S]*--replace/);
+  assert.throws(() => go({ print: fingerprint(readManifest(next)) }), /app\/main\/new\.js\n아무것도 바꾸지 않았어요/);
+  assert.deepEqual([read(mine, 'app/main/new.js'), read(mine, 'app/main/a.js')], ['회사가 만든 것\n', 'a1\n']);
+  assert.equal(go({ replace: true }).ok, true);
+  const kept = fs.readdirSync(path.join(mine, 'site', '틀에서-고친-것'))[0];
+  assert.deepEqual([read(mine, 'app/main/new.js'), read(mine, `site/틀에서-고친-것/${kept}/app/main/new.js`), read(mine, 'app/main/ours.js'), covered(mine)], ['new\n', '회사가 만든 것\n', '이름이 다른 회사 것\n', []]);
+  undo(mine);
+  assert.equal(read(mine, 'app/main/new.js'), '회사가 만든 것\n');
+});
+
+test('겹침을 모르던 옛 도구로 넣었어도 알아챈다', (t) => {
+  const { mine, next } = pair(t);
+  put(mine, { 'app/main/new.js': '회사가 만든 것\n' });
+  update({ root: mine, from: next, ...quiet, replace: true });
+  assert.deepEqual(covered(mine), []);
+  const file = path.join(mine, 'work', '.core', 'prev', 'record.json'); const { replaced, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(replaced, ['app/main/new.js']);
+  fs.writeFileSync(file, JSON.stringify(old)); // 옛 도구는 이것을 적지 않는다
+  assert.deepEqual(covered(mine), ['app/main/new.js']);
+});
+
+// 이 키트에 방금 넣은 틀을 살핀다. 실패하면 옛 도구(0.17.0까지)도 스스로 되돌리고 이 이름을 보여 준다.
+const over = covered(ROOT);
+test(over.length ? `회사에서 만든 파일과 이름이 같아요: ${over.slice(0, 5).join(', ')} (회사 파일의 이름을 바꾸거나 지운 뒤 다시 넣어 주세요)` : '새 틀이 회사에서 만든 파일을 덮지 않았다', () => {
+  assert.deepEqual(over, []);
 });
 
 const SECRET = { host: 'mail.secretcorp.example.internal', person: '홍길동비밀', lot: 'ZX99-SECRET' };

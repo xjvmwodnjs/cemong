@@ -328,6 +328,7 @@ test('사내 API 저장소는 앱 안에서 돌고, 연결이 없거나 꺼져 �
   assert.equal(checked.ok, true);
   assert.match(checked.lines[1], /우편함\): 아직 안 됨\. .*서버를 새 판으로 바꾸고 align\.cmd apply.*이것 없이도/);
   assert.match(checked.lines[2], /게시판\): 아직 안 됨\. .*이것 없이도/);
+  assert.match(checked.lines[3], /자동 업데이트\): 아직 안 됨\. .*이것 없이도/);
   const list = path.join(dir, '목록.csv');
   fs.writeFileSync(list, '과제,제목\n고객A 신규 샘플,출하 완료\n');
   assert.equal((await look({ integrations, config, spec: spec('import', { file: list, yes: true }) })).ok, true);

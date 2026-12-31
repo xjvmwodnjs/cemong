@@ -24,7 +24,7 @@ test('앱의 저장소 합격 시험을 로그인 방식마다 모두 통과하�
   assert.equal((await checkStorage(async () => client((await server(t, { auth: { type: 'none' } })).url))).ok, true);
 });
 
-test('ledger.cmd check는 우편함과 게시판까지 되는지 함께 말한다', async (t) => {
+test('ledger.cmd check는 우편함, 게시판, 새 버전 나눠 주기까지 되는지 함께 말한다', async (t) => {
   const { look } = require('../app/main/integrations/tryOut');
   const s = await server(t, PROXY);
   const entry = { ...ledgerConnection(`${s.url}/api/v1`), purpose: 'ledger', headers: { 'x-remote-user': 'ja' } };
@@ -32,7 +32,7 @@ test('ledger.cmd check는 우편함과 게시판까지 되는지 함께 말한�
   const spec = Buffer.from(JSON.stringify({ name: 'ledger:check', args: {} })).toString('base64url');
   const r = await look({ integrations: { ledger }, config: { get: () => ({ user: { id: 'u0a1' } }), policy: () => ({}) }, spec });
   assert.equal(r.ok, true);
-  assert.match(r.lines.join('\n'), /약속 14가지[^\n]*\n동료와 묻고 답하기\(우편함\): 됨\n이슈와 팀 지식\(게시판\): 됨$/);
+  assert.match(r.lines.join('\n'), /약속 14가지[^\n]*\n동료와 묻고 답하기\(우편함\): 됨\n이슈와 팀 지식\(게시판\): 됨\n새 버전 나눠 주기\(자동 업데이트\): 됨$/);
 });
 
 test('남의 파일에는 쓸 수 없고, 같은 사람은 다른 PC(다른 번호)에서도 쓴다', async (t) => {

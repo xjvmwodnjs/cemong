@@ -42,7 +42,7 @@
 | 9 | `eval.cmd`: 질문 35개로 사내 기준 점수를 잡습니다. AI를 45번쯤 부르니 한가한 때 합니다 | 35개 중 28개 이상 |
 | 10 | `landing.cmd --ai`를 한 번 더 돌리고, `landing-report.md` 아래쪽 "사람이 확인할 일"에 이름과 날짜를 적습니다 | 빈칸이 없음 |
 
-여기까지 되면 `build.cmd`로 배포본을 만들어 2~3명에게 먼저 나눠줍니다. 그다음은 `docs/DEPLOY.md`를 따라갑니다.
+여기까지 되면 `build.cmd`로 배포본을 만들어 2~3명에게 먼저 나눠줍니다. 새 버전을 저절로 나눠 주려면 **이때 배포 열쇠부터** 만들고 `release.cmd go`로 만듭니다(`docs/UPDATE.md`). 나중에 만들면 모두 한 번 더 손으로 설치해야 합니다. 그다음은 `docs/DEPLOY.md`를 따라갑니다.
 
 맞춤표 대신 앱에서 고른 설정을 그대로 팀에 나눠주고 싶으면 `landing.cmd --export-policy`로 `policy.json`을 만들 수도 있습니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다.
 
@@ -103,5 +103,6 @@ OpenCode 서버가 안 뜨면 앱 설정의 연결 방식을 "명령줄"로 바�
 - 보안 담당: `docs/SECURITY.md`
 - 서버 담당: `docs/SERVER.md`, 사내 Flask 서버면 `docs/FLASK.md`
 - 팀원: `docs/PRIVACY.md`, `docs/OPENCODE_SETUP.md`
+- 배포 담당: `docs/UPDATE.md`
 - 팀장: `docs/DEPLOY.md`, `docs/CHECKLIST.md`, `docs/LEDGER.md`
 - 이어서 개발할 사람: `docs/WORKER.md`, `docs/SITE.md`, `docs/ARCHITECTURE.md`, `specs/README.md`, 캐릭터는 `docs/CHARACTER.md`

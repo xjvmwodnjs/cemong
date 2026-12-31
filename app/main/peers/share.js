@@ -6,6 +6,7 @@
 const { randomUUID } = require('node:crypto');
 const { redact, privateError } = require('../team/redact');
 const { localDay } = require('../localTime');
+const { createBreath } = require('../breath');
 
 const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, hidden: 1000, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
 const PLAIN = new Set(('자료 문서 파일 메일 회의 보고 보고서 내용 정리 요약 최근 오늘 어제 관련 대한 대해 상황 현황 어때 어떻게 어떤 어디 언제 누가 누구 무엇 무슨 뭐야 있어 있나 있는 있으면 있을까 알려 알려줘 알려줄래 알고 아는 보내 보내줘 좀 혹시 지금 이거 저거 그거 우리 그리고 '
@@ -137,8 +138,9 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
       return rank(question, load([...found.values()]), 8).docs.map((d) => ({ id: d.id, title: d.title, day: d.day }));
     },
     give: (question, ids) => serve(load(ids.slice(0, MAX.items).map((id) => ({ id }))), terms(question), MAX.item),
-    // 꺼져 있을 때도 답하도록 맡겨 둘 묶음. 볼 수 있는 사람이 같은 주제끼리 모은다.
-    shelf() {
+    // 꺼져 있을 때도 답하도록 맡겨 둘 묶음. 볼 수 있는 사람이 같은 주제끼리 모은다. 자료마다 개인정보를 다시 빼느라 오래 걸리므로 숨을 고르며 한다.
+    async shelf() {
+      const rest = createBreath();
       const groups = new Map();
       for (const t of topics.list().filter((x) => x.away && x.on !== false)) {
         const key = t.all ? '*' : [...t.to].sort().join(' ');
@@ -147,15 +149,21 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
         groups.set(key, g);
       }
       let room = MAX.shelfAll;
-      return [...groups.values()].map(({ all, to, topics: list }) => {
+      const out = [];
+      for (const { all, to, topics: list } of groups.values()) {
         const docs = [];
-        for (const { item } of serve(load([...new Map(list.flatMap(matching).map((f) => [f.id, f])).values()].slice(0, MAX.shelf)), list.flatMap((t) => t.words.map((w) => w.toLowerCase())), MAX.shelfItem)) {
-          if (item.text.length > room) break;
-          room -= item.text.length;
-          docs.push(item);
+        const words = list.flatMap((t) => t.words.map((w) => w.toLowerCase()));
+        for (const f of [...new Map(list.flatMap(matching).map((x) => [x.id, x])).values()].slice(0, MAX.shelf)) {
+          if (rest.due()) await rest();
+          const [got] = serve(load([f]), words, MAX.shelfItem);
+          if (!got) continue;
+          if (got.item.text.length > room) break;
+          room -= got.item.text.length;
+          docs.push(got.item);
         }
-        return { all, to, docs };
-      }).filter((g) => g.docs.length);
+        if (docs.length) out.push({ all, to, docs });
+      }
+      return out;
     },
     touches: (feed) => topics.list().some((t) => t.away && t.on !== false && withWord(feed, t.words)),
     away: () => topics.list().some((t) => t.away && t.on !== false)

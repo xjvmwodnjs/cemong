@@ -5,13 +5,13 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
-const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill',
+const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
   'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
     ready: () => call('pet:ready'), setHitRegions: (r) => call('pet:regions', r), dragStart: () => call('pet:dragStart'), dragEnd: (how) => call('pet:dragEnd', how),
-    menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
+    chat: () => call('pet:chat'), menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
   },
   chat: {
     send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s), resume: () => call('chat:resume'),
@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('cemong', {
     putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
     accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
   },
+  update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),
     cards: () => call('features:cards'), news: () => call('features:news'), seen: (id) => call('features:seen', id),

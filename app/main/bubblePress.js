@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
 
-function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers }) {
+function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, updateNow = async () => ({}) }) {
   const kinds = {
     open_chat: () => windows.openPage('chat'),
     open_settings: () => windows.openPage('settings'),
@@ -20,6 +20,7 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     feat: (value) => void features.bubble(value),
     feat_show: (value) => features.open(value),
+    async update_now() { say({ text: '옷 갈아입고 올게! 잠깐만 기다려 줘.', ttlMs: 60000 }); const r = await updateNow(); if (r?.error) say({ event: 'task_failed', text: r.error, ttlMs: 12000 }); },
     open_update: () => shell.openPath(path.join(getConfig().team.dir, 'releases'))
   };
   return (id) => {

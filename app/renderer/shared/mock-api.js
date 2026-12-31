@@ -230,7 +230,7 @@
   root.cemong = {
     pet: {
       setHitRegions: async () => ({ ok: true }), dragStart: async () => ({ ok: true }), dragEnd: async () => ({ ok: true }),
-      menu: async () => { emit('pet:state', { state: 'guide', bubble: { text: '메뉴는 앱에서 열려! 대화나 설정을 바로 열어볼래?', actions: [{ id: 'open_chat', label: '대화 열기' }, { id: 'open_settings', label: '설정' }], ttlMs: 6000 } }); return { ok: true }; },
+      chat: async () => { root.cemong.app.open('chat'); return { ok: true, open: true }; }, menu: async () => { emit('pet:state', { state: 'guide', bubble: { text: '메뉴는 앱에서 열려! 대화나 설정을 바로 열어볼래?', actions: [{ id: 'open_chat', label: '대화 열기' }, { id: 'open_settings', label: '설정' }], ttlMs: 6000 } }); return { ok: true }; },
       bubbleAction: async (id) => { if (id === 'open_settings') root.cemong.app.open('settings'); else if (id === 'open_chat') root.cemong.app.open('chat'); emit('pet:state', { state: 'idle', bubble: null }); return { ok: true }; },
       dragHover: async (on) => { emit('pet:state', { state: on ? 'listen' : 'idle', bubble: null }); return { ok: true }; }
     },

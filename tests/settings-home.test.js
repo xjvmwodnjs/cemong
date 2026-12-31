@@ -197,3 +197,24 @@ test('설정 화면: 이번 실행에만 적용된 값과 저장 실패 까닭�
   await ctx.savePatch({ pet: { lowPower: false } }, true);
   assert.equal(badge.textContent, '저장됨');
 });
+
+test('새 버전 카드는 지금 무슨 일이 있는지 한 줄로 말하고, 할 수 있는 단추만 보인다', async () => {
+  const { checkUpdate } = require('../app/main/update/health');
+  const base = { ok: true, installed: true, hasKey: true, on: true, auto: true, version: '1.0.0', release: 202701051430, phase: 'latest', percent: 0, next: null, problem: '', checkedAt: 1 };
+  const next = { version: '1.1.0', notes: '말풍선이 예뻐짐' };
+  const cases = [
+    [{}, /1\.0\.0 \(1월 5일에 만듦\)\. 가장 새 버전/, ['지금 확인'], 'ok'], [{ installed: false }, /설치해서 쓰는/, [], 'skip'], [{ hasKey: false }, /아직 자동 업데이트를 쓰지 않아/, [], 'skip'], [{ auto: false }, /꺼 뒀어/, [], 'skip'],
+    [{ phase: 'get', percent: 42, next }, /1\.1\.0 받는 중이야\. 42%/, [], 'ok'], [{ phase: 'ready', next }, /준비 끝/, ['지금 갈아입기', '지금 확인'], 'ok'], [{ phase: 'share', next }, /차례가 오면/, ['지금 확인'], 'ok'], [{ phase: 'hold', next }, /멈춰 뒀어/, ['지금 확인'], 'ok'],
+    [{ phase: 'gaveUp', next }, /담당에게/, ['지금 확인'], 'warn'], [{ problem: '서버에 닿지 않아.' }, /서버에 닿지 않아/, ['지금 확인'], 'warn'], [{ phase: 'ready', next, problem: '지난번 일' }, /준비 끝/, ['지금 갈아입기', '지금 확인'], 'warn']
+  ];
+  for (const [more, says, buttons, health] of cases) {
+    const o = open('settings-update.js'); const s = { ...base, ...more }; let pressed = 0;
+    o.window.cemong = { update: { status: async () => s, check: async () => s, now: async () => { pressed += 1; return { ok: false, error: '조금 뒤에' }; } } };
+    const card = o.at(o.window.CEmongSettingsUpdate.buildUpdate(o.ctx, (_id, title, _desc, ...rest) => { const box = o.window.CEmongUI.el('div', { className: 'card', text: '' }); rest.forEach((x) => box.appendChild(x)); return box; })); await settle();
+    assert.match(card.text(), says);
+    const shown = card.box.querySelectorAll('button').filter((b) => !b.classList.contains('hidden')).map((b) => b.textContent);
+    assert.deepEqual(shown, buttons, JSON.stringify(more));
+    assert.equal(checkUpdate(s).status, health, JSON.stringify(more));
+    if (buttons.includes('지금 갈아입기')) { await card.press('지금 갈아입기'); assert.deepEqual([pressed, card.log.at(-1)], [1, ['toast', '조금 뒤에']]); }
+  }
+});

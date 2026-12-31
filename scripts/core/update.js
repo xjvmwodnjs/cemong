@@ -51,6 +51,18 @@ function inspect(root, dir) {
   return { next, write, remove };
 }
 
+const list = (dir, at = '') => fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? list(dir, `${at}${e.name}/`) : [`${at}${e.name}`]));
+const CLASH = '회사 것을 계속 쓰려면 회사 파일의 이름을 바꾸고';
+/* 방금 넣은 틀이 회사에서 만든 파일을 덮었는가. 0.18.0 전의 도구는 이것을 몰라서 말없이 덮었다.
+   새 틀에 딸려 온 시험(tests/core.test.js)이 이것을 불러 보고, 덮었으면 실패해서 옛 도구가 스스로 되돌리게 한다. */
+function covered(root) {
+  const prev = path.join(root, ...HOME, 'prev');
+  const record = readJson(path.join(prev, 'record.json'));
+  const before = readJson(path.join(prev, 'files', MANIFEST))?.core;
+  if (!record || !before) return [];
+  return list(path.join(prev, 'files')).filter((rel) => isCore(rel) && !Object.hasOwn(before, rel) && !(record.replaced || []).includes(rel));
+}
+
 function runTests(root, files) {
   const own = fs.existsSync(path.join(root, 'site', 'tests')) ? ['site/tests/*.test.js'] : [];
   const r = spawnSync(process.execPath, ['--test', '--test-timeout=120000', '--test-reporter=tap', ...(files || ['tests/*.test.js', ...own])], { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, maxBuffer: 80 * 1024 * 1024 });
@@ -67,7 +79,7 @@ function mergeState(root, dir) {
 }
 
 // 바꾸기 전 모습을 work/.core/prev에 둔다. 도중에 꺼져도 undo로 돌아갈 수 있게 기록을 먼저 쓴다.
-function apply(root, dir, { next, write, remove }) {
+function apply(root, dir, { next, write, remove }, replaced = []) {
   const prev = path.join(root, ...HOME, 'prev');
   const before = readManifest(root);
   const made = write.filter((rel) => !fs.existsSync(path.join(root, rel)));
@@ -76,7 +88,7 @@ function apply(root, dir, { next, write, remove }) {
   fs.rmSync(prev, { recursive: true, force: true });
   for (const rel of [...write, ...remove]) if (!made.includes(rel)) put(path.join(root, rel), path.join(prev, 'files', rel));
   for (const rel of [MANIFEST, STATE, ...(copied ? ['AGENTS.md'] : [])]) if (fs.existsSync(path.join(root, rel))) put(path.join(root, rel), path.join(prev, 'files', rel));
-  fs.writeFileSync(path.join(prev, 'record.json'), JSON.stringify({ from: before?.version || '', to: next.version, made, hadManifest: Boolean(before) }, null, 1));
+  fs.writeFileSync(path.join(prev, 'record.json'), JSON.stringify({ from: before?.version || '', to: next.version, made, replaced, hadManifest: Boolean(before) }, null, 1));
   for (const rel of write) put(path.join(dir, rel), path.join(root, rel));
   for (const rel of remove) drop(path.join(root, rel));
   if (copied) put(path.join(root, 'docs', 'GLM_GUIDE.md'), guide);
@@ -90,8 +102,7 @@ function undo(root) {
   const record = readJson(path.join(prev, 'record.json'));
   if (!record) throw stop('되돌릴 것이 없어요.');
   for (const rel of record.made) if (isCore(rel) && !leadsAway(root, rel)) drop(path.join(root, rel));
-  const back = (dir = '') => fs.readdirSync(path.join(prev, 'files', dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? back(`${dir}${e.name}/`) : [`${dir}${e.name}`]));
-  const files = fs.existsSync(path.join(prev, 'files')) ? back() : [];
+  const files = fs.existsSync(path.join(prev, 'files')) ? list(path.join(prev, 'files')) : [];
   const done = readJson(path.join(root, STATE)); // 그사이 끝낸 카드는 잃지 않는다
   for (const rel of files) put(path.join(prev, 'files', rel), path.join(root, rel));
   if (done && readJson(path.join(root, STATE))) { const old = readJson(path.join(root, STATE)); fs.writeFileSync(path.join(root, STATE), `${JSON.stringify({ ...old, ...done, done: { ...old.done, ...done.done } }, null, 2)}\n`); }
@@ -101,7 +112,7 @@ function undo(root) {
 }
 
 // print: 보낸 사람이 알려 준 지문. null이면 무엇이 바뀌는지만 보여 준다. 꾸러미에는 실행되는 코드가 들어 있으니 넣기 전에 견준다.
-function update({ root, from, say, print, keep = false, force = false, test = runTests }) {
+function update({ root, from, say, print, keep = false, force = false, replace = false, test = runTests }) {
   const temp = path.join(root, ...HOME, 'new');
   try {
     const dir = open(path.resolve(from), temp);
@@ -111,20 +122,25 @@ function update({ root, from, say, print, keep = false, force = false, test = ru
     if (now && older(next.version, now.version) && !force) throw stop(`지금 틀(${now.version})이 더 새것이에요. 그래도 넣으려면 --force를 붙이세요.`);
     say(`지금 틀 ${now?.version || '(표 없음)'} → 새 틀 ${next.version} (지문 ${fingerprint(next)})`);
     if (!write.length && now && !remove.length) { say('바뀐 것이 없어요.'); return { ok: true, count: 0 }; }
+    // 회사가 틀 자리에 만든 파일과 이름이 같은 새 틀 파일. 돌고 있는 회사 서버를 말없이 바꿔 버릴 수 있어서 먼저 묻는다.
+    const clash = (now?.added || []).filter((rel) => write.includes(rel));
+    const clashed = `회사에서 만든 파일과 이름이 같은 새 틀 파일이 ${clash.length}개 있어요: ${clash.slice(0, 8).join(', ')}`;
     if (print === null) {
+      if (clash.length) say(`조심하세요. ${clashed}\n${CLASH}, 새 틀 것을 쓰려면 아래 명령 끝에 --replace를 붙이세요(회사 것은 site에 남겨 둬요).\n`);
       say(`바뀌는 파일 ${write.length}개, 없어지는 파일 ${remove.length}개\n${[...write, ...remove.map((f) => `${f} (없어짐)`)].slice(0, 60).map((f) => `  ${f}`).join('\n')}${write.length + remove.length > 60 ? `\n  이 밖에 ${write.length + remove.length - 60}개` : ''}`);
       say(`\n아직 넣지 않았어요. 위의 지문이 보낸 사람이 알려 준 것과 같으면 이렇게 넣어요:\n  core.cmd update "${from}" ${fingerprint(next)}`);
       return { ok: true, count: 0, waiting: true };
     }
     if (print !== undefined && String(print).toLowerCase().replace(/[^0-9a-f]/g, '') !== fingerprint(next).replace(/-/g, '')) throw stop('지문이 달라서 넣지 않았어요. 보낸 것과 다른 꾸러미예요. 다시 받아 주세요.');
+    if (clash.length && !replace) throw stop(`${clashed}\n아무것도 바꾸지 않았어요. ${CLASH}, 새 틀 것을 쓰려면 끝에 --replace를 붙여 다시 해 주세요(회사 것은 site에 남겨 둬요).`);
     // 사내에서 틀을 직접 고친 것이 있으면 덮기 전에 따로 남긴다.
-    const mine = (now?.changed || []).filter((rel) => write.includes(rel) || !Object.hasOwn(next.core, rel));
+    const mine = (now?.changed || []).filter((rel) => write.includes(rel) || !Object.hasOwn(next.core, rel)).concat(clash);
     if (mine.length) {
       const keepAt = path.join('site', '틀에서-고친-것', `${now.version}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`);
       for (const rel of mine) put(path.join(root, rel), path.join(root, keepAt, rel));
-      say(`사내에서 고친 틀 파일 ${mine.length}개는 새것으로 바뀌어요. 고친 모습은 ${keepAt.replace(/\\/g, '/')}에 남겼어요: ${mine.slice(0, 5).join(', ')}`);
+      say(`사내에서 고치거나 만든 파일 ${mine.length}개는 새것으로 바뀌어요. 쓰던 모습은 ${keepAt.replace(/\\/g, '/')}에 남겼어요: ${mine.slice(0, 5).join(', ')}`);
     }
-    const { made } = apply(root, dir, plan);
+    const { made } = apply(root, dir, plan, clash);
     say(`파일 ${write.length}개를 바꿨어요(새로 ${made.length}, 지움 ${remove.length}). 사내 것은 건드리지 않았어요. 시험하는 중이에요(1분쯤)...`);
     const exe = path.join(root, 'runtime', 'electron.exe');
     const want = next.later?.['runtime/electron.exe'] || next.files?.['runtime/electron.exe'];
@@ -139,4 +155,4 @@ function update({ root, from, say, print, keep = false, force = false, test = ru
     return { ok: false, failed: r.failed };
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
-module.exports = { update, undo, inspect, runTests };
+module.exports = { update, undo, inspect, runTests, covered };

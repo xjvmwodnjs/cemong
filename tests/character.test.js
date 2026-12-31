@@ -21,7 +21,8 @@ function makeFakeCanvas(width = 150, height = 150) {
   const canvas = { width, height, style: {}, drawn };
   const ctx = { canvas, globalAlpha: 1, save() {}, restore() {}, clearRect() { drawn.length = 0; }, setTransform() {}, translate() {}, scale() {}, rotate() {}, beginPath() {}, arc() {}, ellipse() {}, fill() {},
     createRadialGradient: () => ({ addColorStop() {} }), drawImage: (...args) => drawn.push(args) };
-  canvas.getContext = () => ctx;
+  canvas.getContext = () => ctx; canvas.on = {};
+  canvas.addEventListener = (name, fn) => { canvas.on[name] = fn; }; canvas.removeEventListener = (name) => { delete canvas.on[name]; };
   return canvas;
 }
 
@@ -32,7 +33,9 @@ function loadScripts(files, extraGlobal = {}, broken = new Set()) {
   const listeners = new Set();
   const document = { hidden: false, currentScript: { src: '/art/x.js' }, createElement: () => makeFakeCanvas(), querySelectorAll: () => [],
     addEventListener: (_name, fn) => listeners.add(fn), removeEventListener: (_name, fn) => listeners.delete(fn) };
-  const sandbox = { Image, document, performance: { now: () => nowMs }, setTimeout, clearTimeout,
+  // 줄인 그림은 그래픽 장치가 다시 시작돼도 남는 ImageBitmap이어야 한다. 캔버스를 만들면 여기서 드러난다.
+  const createImageBitmap = async (_image, { resizeWidth, resizeHeight }) => ({ bitmap: true, width: resizeWidth, height: resizeHeight, close() {} });
+  const sandbox = { Image, createImageBitmap, document, performance: { now: () => nowMs }, setTimeout, clearTimeout,
     requestAnimationFrame: (fn) => { raf.set(seq, fn); return seq++; }, cancelAnimationFrame: (id) => raf.delete(id), ...extraGlobal };
   sandbox.window = sandbox; sandbox.globalThis = sandbox; vm.createContext(sandbox);
   for (const rel of files) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'), sandbox, { filename: rel });
@@ -134,6 +137,13 @@ describe('인형 엔진(puppet.js)', () => {
     assert.equal(m.character, 'sprout');
     m.setState('mail'); await ready(); run(400); await ready(); run(100); assert.ok(canvas.drawn.length > 40);
     m.setCharacter('dragon'); assert.equal(m.character, 'sprout');
+  });
+
+  it('그래픽 장치가 다시 시작돼도 그림을 잃지 않고, 멈춰 있을 때는 캔버스가 돌아오면 다시 그린다', async () => {
+    const { m, canvas, ready, run } = await make(); const on = canvas.on;
+    run(300); assert.ok(canvas.drawn.length > 40); assert.ok(canvas.drawn.every(([image]) => image.bitmap), '캔버스에 담아 둔 그림은 절전에서 돌아오면 비어 있을 수 있다');
+    m.setPaused(true); m.setState('success'); await ready(); canvas.drawn.length = 0; on.contextrestored(); assert.ok(canvas.drawn.length > 40);
+    m.destroy(); assert.equal(on.contextrestored, undefined);
   });
 
   it('절전에서는 대표 자세 한 장만 그린다', async () => {

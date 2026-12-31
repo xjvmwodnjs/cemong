@@ -65,7 +65,7 @@ const commands = {
   update(args) {
     const [from, print] = args.filter((a) => a && !a.startsWith('--'));
     if (!from) return need('새 틀 꾸러미(ZIP이나 푼 폴더)를 알려 주세요. 예: core.cmd update CEmong_Core_v0.13.1.zip');
-    if (!update({ root: ROOT, from, print: print || null, say, keep: args.includes('--keep'), force: args.includes('--force') }).ok) process.exitCode = 1;
+    if (!update({ root: ROOT, from, print: print || null, say, keep: args.includes('--keep'), force: args.includes('--force'), replace: args.includes('--replace') }).ok) process.exitCode = 1;
   },
   undo() { const r = undo(ROOT); say(`전 틀${r.from ? ` ${r.from}` : ''}로 되돌렸어요(파일 ${r.count}개). 사내 것은 그대로예요.`); }
 };

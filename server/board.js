@@ -1,6 +1,6 @@
 'use strict';
 /* 팀 게시판: 이슈와 팀 지식을 팀 폴더 대신 서버에 둔다. 길은 POST /board 하나이고, 무엇을 할지는 do에 적는다(약속: specs/ledger-storage.json의 board).
-   디스크의 모양은 팀 공유 폴더와 같다: issues/<사람>/<번호>.json, knowledge/<사람>/<번호>.json, team.json, releases/latest.json. 뒤의 둘은 서버 담당이 손으로 둔다. */
+   디스크의 모양은 팀 공유 폴더와 같다: issues/<사람>/<번호>.json, knowledge/<사람>/<번호>.json, team.json, releases/. 뒤의 둘은 서버 담당이 둔다(releases는 release.cmd가 만든다). */
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -13,6 +13,7 @@ const MOST = 5000; // 한 사람이 한 선반에 올려 두는 수
 const PER_PAGE = 5000; // 이름과 지문만 주므로 한 번에 많이 준다
 const ASK = 500; // 한 번에 달라고 할 수 있는 글의 수
 const PAGE = 900000;
+const PART = 700000; // 새 판의 파일을 한 번에 주는 바이트. base64로 늘어나도 응답이 2MB를 넘지 않는다
 const RESCAN = 5 * 60000; // 서버 담당이 폴더에서 직접 지우거나 되돌린 것도 이 안에는 보인다
 const sha = (v, n) => createHash('sha256').update(v).digest('hex').slice(0, n);
 
@@ -108,6 +109,19 @@ function createBoard({ dir, clock = () => performance.now() }) {
     async about() {
       const read = async (...at) => { const text = await take(path.join(dir, ...at)); return text && Buffer.byteLength(text) <= ITEM_MAX ? text.replace(/^\uFEFF/, '') : ''; };
       return { team: await read('team.json'), release: await read('releases', 'latest.json') };
+    },
+    // 새 판의 파일을 text 바이트부터 한 조각. name은 지문이다. 없는 파일은 size 0으로 답한다. 누가 받았는지는 적지 않는다
+    async part({ name, text }) {
+      if (typeof name !== 'string' || !/^[0-9a-f]{64}$/.test(name)) throw fault(400, '파일 이름이 올바르지 않음');
+      if (typeof text !== 'string' || !/^\d{1,12}$/.test(text)) throw fault(400, '숫자가 올바르지 않음');
+      const file = await retry(() => fs.open(path.join(dir, 'releases', 'files', `${name}.gz`), 'r')).catch(missing);
+      if (!file) return { size: 0, data: '' };
+      try {
+        const [{ size }, at] = [await file.stat(), Number(text)];
+        const buf = Buffer.alloc(Math.min(PART, Math.max(0, size - at)));
+        const n = buf.length ? (await file.read(buf, 0, buf.length, at)).bytesRead : 0;
+        return { size, data: buf.toString('base64', 0, n) };
+      } finally { await file.close(); }
     }
   };
   return {
@@ -134,6 +148,7 @@ async function gather(from) {
   }
   for (const at of [['team.json'], ['releases', 'latest.json']]) {
     const bytes = await fs.readFile(path.join(from, ...at)).catch(missing);
+    if (at[0] === 'releases' && bytes?.includes('"sealed"')) continue; // release.cmd가 내보낸 것은 파일과 한 벌이다. 옮긴 뒤 새 자리로 다시 내보낸다
     if (bytes?.length && bytes.length <= ITEM_MAX) out.push({ at, bytes });
   }
   return out;

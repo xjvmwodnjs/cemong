@@ -1,14 +1,15 @@
 """팀 게시판: 이슈와 팀 지식을 팀 폴더 대신 서버에 둔다(POST /board). 약속은 specs/ledger-storage.json의 board.
 
-디스크의 모양은 팀 공유 폴더와 같다: issues/<사람>/<번호>.json, knowledge/<사람>/<번호>.json, team.json, releases/latest.json.
-뒤의 둘은 서버 담당이 손으로 둔다.
+디스크의 모양은 팀 공유 폴더와 같다: issues/<사람>/<번호>.json, knowledge/<사람>/<번호>.json, team.json, releases/.
+뒤의 둘은 서버 담당이 둔다(releases는 release.cmd가 만든다).
 """
+import base64
 import bisect
 import json
 import os
 import re
 
-from .disk import Fault, digest, each, folder_of, known, names_in, read_bytes, read_text, remove, stamp, swap, to_bytes
+from .disk import Fault, digest, each, folder_of, known, names_in, read_bytes, read_text, remove, retry, stamp, swap, to_bytes
 from .listing import Listing
 
 SHELVES = ('issues', 'knowledge')
@@ -18,6 +19,7 @@ MOST = 5000  # 한 사람이 한 선반에 올려 두는 수
 PER_PAGE = 5000  # 이름과 지문만 주므로 한 번에 많이 준다
 ASK = 500  # 한 번에 달라고 할 수 있는 글의 수
 PAGE = 900000
+PART = 700000  # 새 판의 파일을 한 번에 주는 바이트. base64로 늘어나도 응답이 2MB를 넘지 않는다
 RESCAN = 5 * 60  # 서버 담당이 폴더에서 직접 지우거나 되돌린 것도 이 안에는 보인다
 
 
@@ -39,7 +41,7 @@ class Board:
         self.dir = data_dir
         self.seen = {}  # 선반 → 이름 → (바뀌었는지 보는 값, 지문). 바뀌지 않은 글은 다시 읽지 않는다
         self.shelves = {s: Listing(locks, s, lambda s=s: self._scan(s), RESCAN) for s in SHELVES}
-        self.routes = {'list': self._list, 'read': self._read, 'put': self._put, 'drop': self._drop, 'about': self._about}
+        self.routes = {'list': self._list, 'read': self._read, 'put': self._put, 'drop': self._drop, 'about': self._about, 'part': self._part}
 
     def run(self, body, who):
         run = self.routes.get(body.get('do')) if isinstance(body.get('do'), str) else None
@@ -139,3 +141,19 @@ class Board:
             data = read_bytes(os.path.join(self.dir, *at)) or b''
             return data.decode('utf-8-sig', 'replace') if len(data) <= ITEM_MAX else ''
         return {'team': text('team.json'), 'release': text('releases', 'latest.json')}
+
+    def _part(self, body, _who):
+        """새 판의 파일을 text 바이트부터 한 조각. name은 지문이다. 없는 파일은 size 0으로 답한다. 누가 받았는지는 적지 않는다"""
+        name, text = body.get('name'), body.get('text')
+        if not isinstance(name, str) or not re.fullmatch(r'[0-9a-f]{64}', name):
+            raise Fault(400, '파일 이름이 올바르지 않음')
+        if not isinstance(text, str) or not re.fullmatch(r'[0-9]{1,12}', text):
+            raise Fault(400, '숫자가 올바르지 않음')
+        try:
+            f = retry(lambda: open(os.path.join(self.dir, 'releases', 'files', name + '.gz'), 'rb'))
+        except (FileNotFoundError, NotADirectoryError):
+            return {'size': 0, 'data': ''}
+        with f:
+            size = os.fstat(f.fileno()).st_size
+            f.seek(min(int(text), size))
+            return {'size': size, 'data': base64.b64encode(f.read(PART)).decode('ascii')}

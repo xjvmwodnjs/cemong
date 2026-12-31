@@ -113,6 +113,19 @@ test('허락이 자꾸 바뀌어 따라잡지 못하면, 거둔 허락이 담긴
   assert.equal(box.shelves.has(B), false);
 });
 
+test('맡겨 둘 묶음을 모으는 사이에 허락을 거두면, 모은 것을 내놓지 않는다', async (t) => {
+  const { box, b } = await two(t);
+  b.feed('알파 점검', '알파 수율 91%');
+  const { item } = alpha(b, { away: true });
+  const { shelf } = b.peers.share;
+  const { call } = box;
+  let [built, put] = [0, 0];
+  b.peers.share.shelf = async () => { const got = await shelf(); built += 1; if (built === 1) { assert.equal(got.length, 1); b.peers.share.dropTopic(item.id); } return got; };
+  box.call = (tool, args) => { if (args.do === 'shelf' && args.text) put += 1; return call(tool, args); };
+  await b.tick();
+  assert.deepEqual([built, put, box.shelves.has(B)], [1, 0, false]);
+});
+
 test('빠르게 끄고 켜고 또 끄면, 먼저 거두던 일이 끝나도 나중 것의 자국은 남는다', async () => {
   const kept = new Map();
   const leaving = createLeaving({ store: { kv: { get: (k, d) => structuredClone(kept.get(k) ?? d), set: (k, v) => kept.set(k, structuredClone(v)) } }, open: () => null });

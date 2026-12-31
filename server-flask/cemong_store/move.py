@@ -58,6 +58,8 @@ def _board(folder):
                         out.append(((shelf, folder_of(d), folder_of(f[:-5]) + '.json'), data))
     for at in EXTRA:
         data = read_bytes(os.path.join(folder, *at))
+        if at[0] == 'releases' and b'"sealed"' in (data or b''):
+            continue  # release.cmd가 내보낸 것은 파일과 한 벌이다. 옮긴 뒤 새 자리로 다시 내보낸다
         if data and len(data) <= ITEM_MAX:
             out.append((at, data))
     return out

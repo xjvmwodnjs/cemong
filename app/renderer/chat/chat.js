@@ -378,6 +378,8 @@
     api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });
     api.on('focus:changed', (focus) => todayCtrl.setFocus(focus));
     api.on('settings:changed', (next) => { if (next && next.care) todayCtrl.setCareEnabled(next.care.enabled !== false); });
+    // 접어 둔 지 오래됐다. 쓰던 것이 없으면 닫는다
+    api.on('chat:tidy', () => { if (document.hidden && !isStreaming && !chatInput.value.trim() && !attachCtrl.getAttached().length && !attachCtrl.hasQueued()) api.app.close(); });
     api.on('chat:prefill', async (p) => {
       if (!p || !p.text) return;
       await historyReady; // 지난 대화를 다 그린 뒤에 이어 붙인다

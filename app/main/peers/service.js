@@ -80,10 +80,9 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   }
   async function stock(post, keys) {
     if (stocked === turn) return;
-    const from = turn;
-    const old = kv.get('shelf', {});
-    const all = people.keysOf();
-    const groups = share.away() && getConfig().peers.reply === 'auto' ? share.shelf().map((g) => ({ cards: g.all ? all : all.filter((p) => g.to.includes(p.id)), docs: g.docs })).filter((g) => g.cards.length) : [];
+    const [from, old, all] = [turn, kv.get('shelf', {}), people.keysOf()];
+    const groups = share.away() && getConfig().peers.reply === 'auto' ? (await share.shelf()).map((g) => ({ cards: g.all ? all : all.filter((p) => g.to.includes(p.id)), docs: g.docs })).filter((g) => g.cards.length) : [];
+    if (turn !== from) return; // 모으는 사이에 허락이 바뀌었다. 처음부터 다시 모은다
     const plain = groups.length ? sha(groups.map((g) => [g.cards.map((c) => [c.id, c.seal]), g.docs])) : '';
     if ((old.plain || '') !== plain) {
       const count = Math.floor(+now() / 1000);
