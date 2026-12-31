@@ -176,6 +176,7 @@
   });
 
   const screenCtrl = window.CEmongChatScreen.createScreenController({ api: api, ui: ui, button: $('btnScreen'), slot: $('screenSlot'), onPicked: () => chatInput.focus(), onToast: toast });
+  window.CEmongChatFolder.createFolderController({ api: api, ui: ui, button: $('btnFolder'), slot: $('folderSlot'), onPicked: () => chatInput.focus(), onToast: toast });
   const postcards = window.CEmongPostcards.createPostcards({ api: api, ui: ui, onToast: toast, onScroll: scrollIfFollowing });
   const streamCtrl = window.CEmongChatStream.createStreamController({
     messageList: messageList, api: api, ui: ui, md: md,
@@ -315,7 +316,7 @@
     tabsCtrl.setIssueTerm(issueTerm);
     const policy = api.settings.policy ? await api.settings.policy() : null;
     const screen = window.CEmongChatStarters.screenAllowed(res.item, policy && policy.item && policy.item.locked);
-    helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(res.item && res.item.capabilities && res.item.capabilities.peers) });
+    const can = (res.item && res.item.capabilities) || {}; helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(can.peers), folder: can.folder !== false });
     startersCtrl.set({ starters: packs.starters, screen: screen });
   }
 

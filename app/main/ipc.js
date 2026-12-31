@@ -6,6 +6,7 @@ const { registerLedgerIpc } = require('./ledger/ipc');
 const { registerPeersIpc } = require('./peers/ipc');
 const { registerUpdateIpc } = require('./update/setup');
 const { registerCozyIpc } = require('./care/ipc');
+const { registerFolderIpc } = require('./folder');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
 const { sayStep } = require('./computer/learned');
@@ -21,7 +22,7 @@ const NO_TEAM = { ok: false, error: '팀 저장소가 아직 연결 안 됐어. 
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, updates, tasks, computer, learned, undo, cozy } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, updates, tasks, computer, learned, undo, cozy, folder } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -189,7 +190,7 @@ function registerIpc(d) {
 
   registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show: (at) => actions.showLedger(at) });
   registerPeersIpc(on, { peers, bus, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }), show: (at) => windows.openWith('team', 'peers:show', at) });
-  registerUpdateIpc(on, updates);
+  registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));

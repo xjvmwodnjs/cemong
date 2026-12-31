@@ -11,6 +11,8 @@ const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
 const { brief } = require('../scripts/core/read');
 const { shape, sample, textShape } = require('../scripts/core/shape');
 const { createTrace, clean } = require('../app/main/trace');
+const { loadPacks } = require('../app/main/packs');
+const { loadFeatures } = require('../app/main/features/load');
 const ROOT = path.join(__dirname, '..');
 
 const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-core-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
@@ -133,6 +135,23 @@ test('겹침을 모르던 옛 도구로 넣었어도 알아챈다', (t) => {
 const over = covered(ROOT);
 test(over.length ? `회사에서 만든 파일과 이름이 같아요: ${over.slice(0, 5).join(', ')} (회사 파일의 이름을 바꾸거나 지운 뒤 다시 넣어 주세요)` : '새 틀이 회사에서 만든 파일을 덮지 않았다', () => {
   assert.deepEqual(over, []);
+});
+
+// 새 틀에 같은 이름의 도구나 기능이 생기면 회사에서 만든 것이 말없이 꺼진다. 그럴 바에는 실패해서 전 틀로 돌아가고 이름을 알려 준다.
+function hiddenByCore(site = {}) {
+  const packs = loadPacks(site.packs ? { site: site.packs } : {});
+  const { errors } = loadFeatures({ ...(site.features ? { site: site.features } : {}), taken: (name) => packs.tools.has(name) });
+  return [...packs.status().issues, ...errors].filter((e) => /이미 있|겹쳐서/.test(e.reason)).map((e) => `${e.id} · ${e.reason}`);
+}
+const hidden = hiddenByCore();
+test(hidden.length ? `회사에서 만든 기능이 새 틀과 이름이 겹쳐요: ${hidden.slice(0, 5).join(', ')} (회사 것의 이름을 바꾼 뒤 다시 넣어 주세요)` : '새 틀이 회사에서 만든 기능과 묶음을 가리지 않았다', () => {
+  assert.deepEqual(hidden, []);
+});
+test('회사 기능이나 묶음의 도구 이름이 새 틀의 도구와 같으면 알아챈다', (t) => {
+  const dir = temp(t); const tool = (name) => `{ name: '${name}', label: '회사 것', description: '회사 것', risk: 'read', parameters: { type: 'object', properties: {} }, async run() { return { ok: true, verified: true, summary: '' }; } }`;
+  put(dir, { 'features/ours/feature.js': `module.exports = { id: 'ours', label: '우리 것', about: '우리 것', on: true, needs: [], tools: [${tool('folder_run')}] };`, 'features/fine/feature.js': `module.exports = { id: 'fine', label: '괜찮은 것', about: '괜찮은 것', on: true, needs: [], tools: [${tool('ours_fine')}] };`, 'packs/ourpack/pack.js': `module.exports = { id: 'ourpack', tools: [{ ...${tool('folder_find')}, capability: 'feed' }] };` });
+  const got = hiddenByCore({ features: path.join(dir, 'features'), packs: path.join(dir, 'packs') });
+  assert.deepEqual(got.map((x) => x.split(' · ')[0]).sort(), ['ourpack', 'ours']); assert.match(got.join(), /folder_find[\s\S]*folder_run/);
 });
 
 const SECRET = { host: 'mail.secretcorp.example.internal', person: '홍길동비밀', lot: 'ZX99-SECRET' };

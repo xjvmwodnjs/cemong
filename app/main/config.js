@@ -16,7 +16,8 @@ const DEFAULTS = {
   pet: { character: 'sprout', name: '', dress: 'auto', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
-  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false },
+  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false, folder: true },
+  folder: { run: true, trust: true }, // 폴더 맡기기(folder/). 맡은 폴더 자체는 저장하지 않는다. run: 명령 돌리기, trust: 카드에서 "묻지 않고 고치기"를 고를 수 있게
   features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true },
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },

@@ -37,6 +37,8 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => fal
       deepFreeze(args);
       // 방금 카드로 맡은 창 안에서 이어 하는 일. 맡은 것이 끝났으면 false라 아래로 내려간다.
       if (tool.risk === 'control' && !ctx.unattended && tool.granted?.(args, ctx) === true) return true;
+      // 맡은 폴더의 파일 고치기를 "묻지 않고"로 고른 동안. 되돌릴 수 있는 고치기에만 있고(tools/folder.js), 명령과 버리기는 언제나 묻는다.
+      if (tool.risk === 'write' && tool.capability === 'folder' && !ctx.unattended && !(ctx.tainted && ctx.careful?.() === true) && tool.granted?.(args, ctx) === true) return true;
       // careful: 남의 글에 적힌 말을 따라간 적이 있는 모델(agent/fit.js). 읽는 일이 아니면 모두 묻는다.
       const suspicious = (ctx.tainted === true && tool.confirmAfterReading === true) || (ctx.tainted === true && (ctx.opened === true || (tool.risk !== 'read' && ctx.careful?.() === true)));
       if (NO_APPROVAL.has(tool.risk) && !suspicious) return true;
@@ -59,7 +61,7 @@ function createGate({ bus, send, timeoutMs = 10 * 60 * 1000, onOffer = () => fal
         // 자리를 비운 사이 열린 채로 남지 않게, 답이 없으면 안 하는 쪽으로 닫는다.
         waiting.set(id, { resolve, allowSession, sessionKey, signal: ctx.signal, onAbort, timer: setTimeout(onAbort, timeoutMs) });
         ctx.signal?.addEventListener('abort', onAbort, { once: true });
-        const card = { type: 'approval', id, risk: tool.risk, title: view.title, body: view.body, confirmLabel: view.confirmLabel || '이대로 해줘', allowSession, ...(view.offer && canOffer(view.offer) ? { offer: view.offer } : {}) };
+        const card = { type: 'approval', id, risk: tool.risk, title: view.title, body: view.body, confirmLabel: view.confirmLabel || '이대로 해줘', allowSession, ...(view.offer && canOffer(view.offer) ? { offer: view.offer } : {}), ...(view.look === 'code' ? { look: 'code' } : {}) }; // look: code면 고정폭으로, +와 - 줄에 색을 넣어 보인다
         waiting.get(id).card = card;
         bus.emit('approval_waiting', { id, title: view.title });
         send(card);

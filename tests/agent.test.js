@@ -73,7 +73,7 @@ test('같은 도구를 끝없이 부르면 멈추고 답한다', async () => {
   const s = setup({ risk: 'personal', replies: Array.from({ length: 20 }, () => callIt()) });
   await s.agent.run({ text: 'x', send: s.send });
   assert.equal(s.ran.length, 2);
-  assert.equal(s.events.at(-1).type, 'final');
+  assert.equal(s.events.at(-1).type, 'final'); assert.match(s.events.at(-1).content, /이어서 해 줘/);
 });
 
 test('인자 검사: 모르는 칸은 버리고 빠진 값은 알려준다', () => {

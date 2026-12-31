@@ -3,8 +3,8 @@
   'use strict';
 
   // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
-  // peers: 동료 기능을 켠 사람에게만 보이는 예시
-  function getHelpGroups(issueTerm, screen, peers) {
+  // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder: 폴더 맡기기가 꺼져 있으면(false) 뺀다
+  function getHelpGroups(issueTerm, screen, peers, folder) {
     const issue = issueTerm || '이슈';
     const groups = [
       { title: '바로 답해 줘', instant: true, items: [
@@ -30,6 +30,10 @@
         { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' },
         { title: '동료에게 묻기', peers: true, prompt: '공정 담당한테 알파 수율 물어봐 줘' }
       ] },
+      { title: '폴더 맡길게', folder: true, desc: '입력칸 옆의 폴더 단추로 고른 폴더에서만. 명령은 돌리기 전에 늘 물어볼게.', items: [
+        { title: '스크립트 만들기', prompt: '이 폴더의 로그에서 실패한 줄만 모으는 파이썬 스크립트 만들고 돌려 줘' },
+        { title: '고치고 시험하기', prompt: '시험 돌려 보고 실패한 것 고쳐 줘' }
+      ] },
       { title: '쉬어 가자', instant: true, items: [
         { title: '마음 엽서', prompt: '고마워 엽서 만들어 줘' },
         { title: '옷장', prompt: '옷장 열어 줘' },
@@ -40,7 +44,7 @@
       ] }
     ];
     if (peers !== true) for (const g of groups) g.items = g.items.filter((i) => !i.peers);
-    return screen === false ? groups.filter((g) => !g.screen) : groups;
+    return groups.filter((g) => (screen !== false || !g.screen) && (folder !== false || !g.folder));
   }
 
   // 도움말 다이얼로그 열기/닫기와 카드 렌더링을 관리한다.
@@ -48,7 +52,7 @@
     const ui = opts.ui || root.CEmongUI;
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
-    let issueTerm = '이슈'; let screen = true; let peers = false;
+    let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true;
     let isOpen = false;
 
     // 예시 카드 목록을 다시 그린다.
@@ -75,7 +79,7 @@
         ui.el('span', { className: 'help-card-title', text: item.title }),
         ui.el('span', { className: 'help-card-prompt', text: item.prompt })
       );
-      const groups = getHelpGroups(issueTerm, screen, peers).map((g) => ui.el('section', { className: 'help-group' },
+      const groups = getHelpGroups(issueTerm, screen, peers, folder).map((g) => ui.el('section', { className: 'help-group' },
         ui.el('h3', { className: 'help-group-title', text: g.title }),
         g.desc ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
         ui.el('div', { className: 'help-grid' }, ...g.items.map(card))
@@ -142,9 +146,9 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
-      prompts: () => getHelpGroups(issueTerm, screen, peers).flatMap((g) => g.items.map((i) => i.prompt)),
+      prompts: () => getHelpGroups(issueTerm, screen, peers, folder).flatMap((g) => g.items.map((i) => i.prompt)),
       set: (next) => {
-        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true;
+        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false;
         if (isOpen) render();
       }
     };

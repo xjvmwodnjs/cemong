@@ -3,7 +3,7 @@
 // 못 쓰게 하는 것이 아니다. tool_use로 부른 도구도 그 도구의 승인과 검사를 똑같이 지난다(repair.js의 readCall).
 // 사내에서 만든 도구를 늘 보이게 하려면 도구에 core: true를, 짧은 설명이 따로 필요하면 brief를 적는다.
 const CORE = new Set(['todo_add', 'todo_list', 'todo_done', 'feed_search', 'feed_read', 'memory_save', 'files_find', 'files_read', 'draft_copy', 'window_read',
-  'project_search', 'project_read', 'project_log', 'team_knowledge_search', 'peer_ask', 'screen_start', 'screen_do']);
+  'project_search', 'project_read', 'project_log', 'team_knowledge_search', 'peer_ask', 'folder_open', 'screen_start', 'screen_do']);
 const CONNECTED = 12; // 사내 연결 도구는 앞에서 이만큼만 늘 보인다
 const FOUND = 5;
 
@@ -14,11 +14,12 @@ const brief = (t) => {
 };
 const words = (text) => String(text || '').toLowerCase().split(/[^0-9a-z가-힣]+/).filter((w) => w.length > 1);
 
-function createToolbox({ list }) {
+// hot(도구): 지금 하는 일에 필요해 잠깐 늘 보이게 할 도구(맡은 폴더가 있을 때의 폴더 도구)
+function createToolbox({ list, hot = () => false }) {
   let shownNames = new Set();
   const split = (all) => {
     let connected = 0;
-    const shown = all.filter((t) => t.core === true || CORE.has(t.name) || (t.source && (connected += 1) <= CONNECTED));
+    const shown = all.filter((t) => t.core === true || CORE.has(t.name) || hot(t) || (t.source && (connected += 1) <= CONNECTED));
     shownNames = new Set(shown.map((t) => t.name));
     return shown;
   };

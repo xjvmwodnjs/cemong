@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('cemong', {
     putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
     accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
   },
+  folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
   update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),

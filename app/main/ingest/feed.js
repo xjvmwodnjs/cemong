@@ -94,4 +94,4 @@ function createFeeder({ store, bus, getConfig, eyes }) {
   return { addText, addFile, addPicture };
 }
 
-module.exports = { createFeeder };
+module.exports = { createFeeder, aside };

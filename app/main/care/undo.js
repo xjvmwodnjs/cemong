@@ -60,13 +60,15 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
   }
   // 되돌릴 수 없는 일도 했다고 적어 둔다. 그래야 "방금 거 취소해 줘"에 엉뚱한 것을 되돌리지 않는다.
   const touched = (what) => { if (open) open.beyond ||= what; };
-  function saw(e) { if (e?.type === 'tool' && ['done', 'sent'].includes(e.status) && !['read', 'personal'].includes(riskOf(e.name) || 'read')) touched(/^screen_/.test(e.name) ? 'screen' : 'outside'); }
+  function saw(e) { if (/^folder_(?:edit|write|open)$/.test(e?.name || '')) return; // 고친 파일은 아래 back이 되돌린다
+    if (e?.type === 'tool' && ['done', 'sent'].includes(e.status) && !['read', 'personal'].includes(riskOf(e.name) || 'read')) touched(/^screen_/.test(e.name) ? 'screen' : /^folder_/.test(e.name) ? 'folder' : 'outside'); }
 
   // 외운 일처럼 도구를 거치지 않고 화면에서 한 것도 알아챈다.
   const watchScreen = (tasks) => ({ ...tasks, async run(steps) { const r = await tasks.run(steps); if (r.did?.some((d) => d.ok || d.hand)) touched('screen'); return r; } });
 
   // 한 단계를 되돌린다. 그 뒤에 또 바뀐 칸은 건드리지 않는다. 돌려주는 말은 한 일, 실패면 { skipped }.
   function back(step) {
+    if (step.kind === 'file') return step.back(); // 맡은 폴더의 파일(folder/files.js)
     const box = { todo: store.todos, feed: store.feeds, memory: store.memories }[step.kind]; const noun = { todo: '할 일', feed: '자료', memory: '기억' }[step.kind];
     const name = `${noun} "${short(step.title)}"`; const row = box.get(step.id);
     if (step.verb === 'add' && row && PARTS[step.kind].some((f) => (row[f] ?? '') !== (step.after[f] ?? ''))) return { skipped: `${name}${josa(step.title, '은', '는')} 그 뒤에 고쳐서 그대로 뒀어` };
@@ -109,22 +111,23 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
     return vague.test(clean) && fresh().at(-1)?.steps.length ? { kind: 'undo' } : null; // 무엇을 취소하라는지 모르면 AI가 되묻는다
   }
   function answer(intent, { say, polite }) {
-    const formal = (t) => (polite ? t.replace(/(뺐|넣었|돌렸|고쳤|없|있|지워졌|뒀|했)어/g, '$1어요') : t);
+    const formal = (t) => (polite ? t.replace(/(뺐|넣었|돌렸|고쳤|지웠|없|있|지워졌|뒀|했)어/g, '$1어요') : t);
     const r = run(undefined, { past: intent.past });
     const list = (items) => items.map(formal);
     if (r.ok) {
-      const rest = r.beyond ? say(r.beyond === 'screen' ? ' 창에 적은 글은 내가 되돌릴 수 없어. 그 창에서 Ctrl+Z를 눌러 줘.' : ' 다른 시스템에 보낸 것은 내가 되돌릴 수 없어.', r.beyond === 'screen' ? ' 창에 적은 글은 제가 되돌릴 수 없어요. 그 창에서 Ctrl+Z를 눌러 주세요.' : ' 다른 시스템에 보낸 것은 제가 되돌릴 수 없어요.') : '';
+      const rest = r.beyond === 'folder' ? say(' 명령으로 한 일과 옮긴 파일은 내가 되돌릴 수 없어.', ' 명령으로 한 일과 옮긴 파일은 제가 되돌릴 수 없어요.') : r.beyond ? say(r.beyond === 'screen' ? ' 창에 적은 글은 내가 되돌릴 수 없어. 그 창에서 Ctrl+Z를 눌러 줘.' : ' 다른 시스템에 보낸 것은 내가 되돌릴 수 없어.', r.beyond === 'screen' ? ' 창에 적은 글은 제가 되돌릴 수 없어요. 그 창에서 Ctrl+Z를 눌러 주세요.' : ' 다른 시스템에 보낸 것은 제가 되돌릴 수 없어요.') : '';
       const lines = [...list(r.did), ...list(r.skipped)];
-      return { ok: true, event: 'todo_added', content: `${lines.length === 1 ? `${lines[0]}.` : `${say('되돌렸어.', '되돌렸어요.')}\n${lines.map((l) => `- ${l}`).join('\n')}`}${rest}` };
+      return { ok: true, event: 'todo_added', content: `${lines.length === 1 ? `${lines[0]}.` : `${say('되돌렸어.', '되돌렸어요.')}\n${lines.map((l) => `- ${l}`).join('\n')}`}${rest && lines.length > 1 ? `\n\n${rest.trim()}` : rest}` };
     }
     const more = r.more ? { chips: [{ label: '그 전 것 되돌리기', say: '그 전에 한 거 되돌려 줘' }] } : undefined;
+    if (r.code === 'beyond' && r.beyond === 'folder') return { ok: false, more, content: say('방금은 명령을 돌리거나 파일을 옮긴 일이라 내가 되돌릴 수 없어. 버린 파일은 휴지통에 있어.', '방금은 명령을 돌리거나 파일을 옮긴 일이라 제가 되돌릴 수 없어요. 버린 파일은 휴지통에 있어요.') };
     if (r.code === 'beyond') return { ok: false, more, content: r.beyond === 'screen' ? say('방금은 창에서 한 일이라 내가 되돌릴 수 없어. 그 창을 누르고 Ctrl+Z를 눌러 봐.', '방금은 창에서 한 일이라 제가 되돌릴 수 없어요. 그 창을 누르고 Ctrl+Z를 눌러 보세요.')
       : say('방금은 다른 시스템에 보낸 일이라 내가 되돌릴 수 없어. 그 시스템에서 고쳐 줘.', '방금은 다른 시스템에 보낸 일이라 제가 되돌릴 수 없어요. 그 시스템에서 고쳐 주세요.') };
     if (r.code === 'none') return { ok: false, content: say('지금은 되돌릴 게 없어. 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어.', '지금은 되돌릴 게 없어요. 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어요.') };
     return { ok: false, content: formal(r.error) };
   }
 
-  return { watch, watchScreen, begin, during, touched, saw, run, clear, kinds: ['undo'], match, answer };
+  return { watch, watchScreen, begin, during, add: put, touched, saw, run, clear, kinds: ['undo'], match, answer };
 }
 
 module.exports = { createUndo };

@@ -46,6 +46,8 @@ function isToken(value) {
 }
 // 내 PC에만 남는 업무 글의 'key = 3' 같은 식은 비밀값이 아니다. 길고 글자와 숫자가 섞인 것만 가린다.
 const isLongKey = (value) => isToken(value) && (!/^key\s*=/i.test(value) || /^key\s*=\s*["']?(?=[^"']*\d)(?=[^"']*[a-z])[^"']{12,}/i.test(value));
+// 열쇠 칸의 값. 다른 변수의 이름(SECRET_KEY_V2, lot_id_2026)을 적은 것은 비밀값이 아니다.
+const isKeyValue = (v) => /\d/.test(v) && /[a-z]/i.test(v) && !/^[a-z]+(?:_[a-z0-9]+)+$/i.test(v);
 const digitsBetween = (min, max) => (value) => { const n = value.replace(/\D/g, '').length; return n >= min && n <= max; };
 
 const CITY = '수원|성남|의정부|안양|부천|광명|평택|동두천|안산|고양|과천|구리|남양주|오산|시흥|군포|의왕|하남|용인|파주|이천|안성|김포|화성|광주|양주|포천|여주|춘천|원주|강릉|동해|태백|속초|삼척|청주|충주|제천|천안|공주|보령|아산|서산|논산|계룡|당진|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|김천|안동|구미|영주|영천|상주|문경|경산|창원|진주|통영|사천|김해|밀양|거제|양산|제주|서귀포';
@@ -61,12 +63,17 @@ const NUM = '(?:번호|no\\.?|number|#)?\\s*(?:은|는|이|가)?\\s*[:：.]?\\s*
 // [종류, 모양, 확인, { where, tail }]. where가 team이면 팀에 나갈 때만 가린다(사내 주소는 내 PC에서는 업무 자료다).
 // tail이면 이름표("계좌번호:")는 남기고 첫 묶음, 곧 뒤쪽 값만 가린다. atHome은 내 PC에 저장할 때 대신 쓰는 확인이다.
 const RULES = [
+  // 개인 열쇠 묶음은 끝 표시가 잘려 나갔어도 거기서부터 모두 가린다
+  ['토큰', /-----BEGIN [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----[\s\S]{0,20000}?(?:-----END [A-Z0-9 ]{0,30}PRIVATE KEY(?: BLOCK)?-----|$)/g],
+  ['비밀번호', /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/"'<>]{0,64}:([^\s@/"'<>]{1,128})@/gi, null, { tail: true }], // 주소 속의 비밀번호(postgres://app:비밀번호@서버)
   ['비밀번호', /(?:비밀번호|패스워드|비번|암호|password|passwd|pwd)["']?\s*(?:는|은)?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;]+)/gi],
   // "비밀번호 초기값은 Pilot!427"처럼 풀어 적은 것. 영문과 숫자가 섞인 말만 본다.
   ['비밀번호', /(?:비밀번호|패스워드|비번)\s?(?:초기\s?값|초기|임시|기본\s?값)?\s*(?:는|은|이|가|를|을)?\s+([\x21-\x7e]{6,40})/g, (v) => /[A-Za-z]/.test(v) && /\d/.test(v) && !/^(?:AES|SHA|MD5|RSA|HMAC|v?\d+\.)/i.test(v), { tail: true }],
   ['토큰', /\b(?:[a-z]+[_-])?(?:token|secret)["']?\s*[:：=]\s*["']?([\w.\/+=-]{8,})/gi, (v) => /[a-z]/i.test(v) && /\d/.test(v), { tail: true }],
   ['토큰', /\bBearer[ \t]+[A-Z0-9_~+/=-]+(?:\.[A-Z0-9_~+/=-]+)*|\bsk-[A-Z0-9_-]+|\b(?:api[_-]?key|key)\s*=\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'[\],;&]+)/gi, isToken, { atHome: isLongKey }],
-  ['토큰', /\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}\b|\b(?:gh[pousr]_|github_pat_|glpat-|xox[baprs]-)[\w-]{16,}|\bAKIA[A-Z0-9]{16}\b/g],
+  ['토큰', /\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}\b|\b(?:gh[pousr]_|github_pat_|glpat-|xox[baprs]-)[\w-]{16,}|\bA[KS]IA[A-Z0-9]{16}\b|\bAIza[\w-]{35}|\b(?:npm|hf)_[A-Za-z0-9]{30,}/g],
+  ['토큰', /(?:api|access|secret|private|account|client|encryption|license)[ _-]?key["']?\s*[:=]\s*["']?([\w+/=-]{12,})(?![\w.(\[])/gi, isKeyValue, { tail: true }],
+  ['토큰', /\bBasic[ \t]+([A-Za-z0-9+/]{12,}={0,2})(?![\w+/=])/g, (v) => /[\d=]/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v), { tail: true }],
   ['내부 주소', /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"']+/gi, isInternalUrl, { where: 'team' }],
   ['이메일', /[A-Z0-9.!#$%&'*+/=?^_~-]{1,64}(?:@|%40)(?:[A-Z0-9-]{1,63}\.){1,8}[A-Z]{2,24}/gi],
   ['내부 주소', /(?<![a-z0-9.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:internal|local|corp)(?![a-z0-9-]|\.[a-z0-9])(?::\d+)?(?:\/[^\s<>"']*)?/gi, null, { where: 'team' }],

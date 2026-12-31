@@ -159,6 +159,7 @@
       if (!entry) return;
       entry.actionRow.classList.add('hidden'); // 끝난 단추를 남겨 두면 다시 누를 수 있는 것처럼 보인다
       const labels = { once: '하기로 했어.', session: '이번 대화에서는 바로 할게.', always: '이제부터 바로 할게. 설정에서 언제든 바꿀 수 있어.', deny: '안 하기로 했어.' };
+      if (entry.offer === 'folder') labels.always = '이 폴더 일이 끝날 때까지 고치기는 묻지 않을게. 명령은 계속 물어볼게.';
       entry.resultNote.textContent = labels[decision] || '처리가 끝났어.';
       entry.resultNote.classList.remove('hidden');
       if (currentTurn && currentTurn.phase === 'ask') setPhase(currentTurn, 'think');
@@ -200,9 +201,9 @@
           onClick: () => respondApproval(ev.id, 'session')
         }));
       }
-      if (ev.offer === 'direct') {
+      if (ev.offer === 'direct' || ev.offer === 'folder') {
         actionRow.appendChild(ui.el('button', {
-          type: 'button', className: 'btn btn-sm', text: '앞으로는 바로 해 줘',
+          type: 'button', className: 'btn btn-sm', text: ev.offer === 'folder' ? '이 폴더에서는 묻지 않고 고치기' : '앞으로는 바로 해 줘',
           onClick: () => respondApproval(ev.id, 'always')
         }));
       }
@@ -213,12 +214,14 @@
         ui.el('h2', { className: 'approval-title', text: ev.title || '이 작업을 진행할까?' }),
         ui.el('span', { className: highRisk ? 'badge badge-warn' : 'badge', text: highRisk ? '주의 확인' : '권한 확인' })
       ));
-      card.appendChild(ui.el('pre', { className: 'approval-body', text: ev.body || '' }));
+      const body = ui.el('pre', ev.look === 'code' ? { className: 'approval-body is-code', tabIndex: 0 } : { className: 'approval-body', text: ev.body || '' });
+      if (ev.look === 'code') for (const line of String(ev.body || '').split('\n')) body.appendChild(ui.el('span', { className: `code-line${line.startsWith('+ ') ? ' is-plus' : line.startsWith('- ') ? ' is-minus' : line.startsWith('⚠') ? ' is-warn' : ''}`, text: `${line}\n` }));
+      card.appendChild(body);
       card.appendChild(actionRow);
       card.appendChild(resultNote);
 
       turn.approvalSlot.appendChild(card);
-      approvalCards.set(ev.id, { actionRow: actionRow, resultNote: resultNote });
+      approvalCards.set(ev.id, { actionRow: actionRow, resultNote: resultNote, offer: ev.offer });
       // 이제 기다리는 것은 사용자의 답이다. "생각하는 중"이나 "조금만 더!"라고 하지 않는다.
       if (turn.slowTimer !== null) { clearTimeout(turn.slowTimer); turn.slowTimer = null; }
       turn.slowHint.classList.add('hidden');

@@ -6,4 +6,12 @@ function splitAsk(value) {
   const at = String(value).indexOf('|');
   return at < 0 ? [[], String(value)] : [value.slice(0, at).split(',').filter(Boolean), value.slice(at + 1)];
 }
-module.exports = { askFeeds, splitAsk };
+// 자료를 막 먹었을 때의 말풍선
+function fedNotice(results, lines) {
+  const title = String(results[0].feed.title).slice(0, 30);
+  const dup = results.length === 1 && results[0].duplicate;
+  return { event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: [lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)), lines.unseen(results)].filter(Boolean).join(' '),
+    actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
+      ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] };
+}
+module.exports = { askFeeds, splitAsk, fedNotice };

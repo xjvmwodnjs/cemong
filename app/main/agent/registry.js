@@ -16,7 +16,7 @@ function checkTool(t, file) {
   if (!t.capability) fail('capability 없음');
   if (typeof t.run !== 'function') fail('run 없음');
   if (!['read', 'personal'].includes(t.risk) && typeof t.preview !== 'function') fail('승인이 필요한 도구는 preview 필수');
-  if (t.granted !== undefined && (t.risk !== 'control' || typeof t.granted !== 'function')) fail('granted는 창을 맡아 이어 하는 control 도구만');
+  if (t.granted !== undefined && (!(t.risk === 'control' || (t.risk === 'write' && t.capability === 'folder')) || typeof t.granted !== 'function')) fail('granted는 창을 맡아 이어 하는 control 도구와 맡은 폴더의 고치기만');
 }
 
 function loadCommonTools(dir = path.join(__dirname, 'tools')) {
@@ -35,7 +35,7 @@ function loadTools(dir) {
   return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
 }
 
-function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full' }) {
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot }) {
   const enabled = (t) => getConfig().capabilities[t.capability] === true;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
@@ -43,7 +43,7 @@ function createRegistry({ getConfig, tools = require('../packs').loadPacks({ ena
     for (const t of [...(integrations?.tools() || []), ...(features()?.tools() || [])]) if (!all.has(t.name)) all.set(t.name, t);
     return [...all.values()];
   }
-  const box = createToolbox({ list: () => list().filter(enabled) });
+  const box = createToolbox({ list: () => list().filter(enabled), hot });
   const spec = (t, text) => ({ type: 'function', function: { name: t.name, description: `${text}${hint(t.name)}`, parameters: t.parameters } });
   return {
     level, // 모델에 맞춘 정도: full 그대로, simple 도구와 지시를 줄여서, text 글로 도구 부르기(agent/fit.js)

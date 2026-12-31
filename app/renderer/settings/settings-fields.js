@@ -9,6 +9,7 @@
     { key: 'memory', label: '개인 기억', desc: '내 선호나 자주 쓰는 맥락을 기억해 둬.' },
     { key: 'feed', label: '먹인 자료 검색', desc: '내가 끌어다 놓거나 붙여넣은 자료를 찾아봐.' },
     { key: 'files', label: '허용 폴더 읽기', desc: '아래에서 직접 고른 폴더 안의 파일만 읽어.' },
+    { key: 'folder', label: '폴더 맡기기', desc: '대화창에서 고른 폴더의 파일을 고치고 명령을 돌려. 명령은 늘 물어보고 해.' },
     { key: 'clipboard', label: '클립보드 읽기', desc: '복사해 둔 글자를 필요할 때 승인받고 읽어.' },
     { key: 'window', label: '지금 창 글자 읽기', desc: '열려 있는 창 내용을 승인받고 참고해.' },
     { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },

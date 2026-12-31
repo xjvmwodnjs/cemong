@@ -11,7 +11,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **관리자 권한**: 필요 없습니다. `%LOCALAPPDATA%\Programs\CEmong` 사용자 폴더에 설치합니다. 시스템 폴더와 시스템 레지스트리는 건드리지 않고, 사용자가 자동 시작을 켠 때만 내 계정의 로그인 항목 1개를 씁니다(`app/main/install.js`, `docs/DEPLOY.md` 6절).
 - **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 로그인 서버가 포트까지 등록하라고 할 때만 OAuth 콜백이 연결에 적은 포트를 씁니다. 개발용 가짜 서버와 연습 회사, 둘러보기 도구는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
 - **과제 저장 서버(고른 팀만)**: 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켭니다. 팀원에게 나눠주는 앱에는 들어가지 않습니다. 로그인 없이, 또는 암호화 없이 다른 PC에 여는 설정이면 켜지지 않고, 자기 파일에만 쓸 수 있으며, 요청 내용과 로그인 이름을 로그에 남기지 않습니다(`docs/SERVER.md`, `server/config.js`, `server/people.js`, `tests/server.test.js`, `tests/server-move.test.js`). 사내 Flask 서버에 끼우는 판도 같은 약속과 같은 시험을 지킵니다(`docs/FLASK.md`, `server-flask/cemong_store/web.py`, `tests/server-flask.test.js`).
-- **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작은 사람 승인 카드를 통과합니다. 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
+- **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작·명령 실행은 사람 승인 카드를 통과합니다. 예외는 사용자가 스스로 고른 둘뿐입니다: 맡은 폴더의 "묻지 않고 고치기"와 화면의 "바로 하기"(4절). 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
+- **폴더 맡기기(명령 실행 포함)**: 사용자가 폴더 하나를 고르면 그 안의 파일을 고치고 명령을 돌립니다. 사내 OpenCode에서 하던 일을 CE몽의 승인 카드와 개인정보 가림을 거쳐 하는 것입니다. **명령은 예외 없이 매번 묻습니다.** 원하지 않으면 정책 한 줄로 전부 또는 명령만 끕니다(`docs/FOLDER.md`, 6절).
 - **비밀값**: API 키·연결 비밀·로그인 토큰은 Windows 계정 암호화(DPAPI)로 저장합니다(`app/main/secrets.js`).
 
 ## 2. 데이터 흐름 표
@@ -25,6 +26,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 사용자가 준 그림·캡처·스캔 문서 | 사용자가 파일을 먹이거나 붙여넣을 때 | 글자는 이 PC의 Windows 글자 인식으로 읽음(밖으로 안 나감). 이미지 모델이 연결돼 있으면 그림을 사내 이미지 모델에 한 번 보냄. 개인정보가 보이는 줄은 까맣게 칠하고, 여러 쪽이면 모든 쪽을 먼저 읽어 한 쪽이라도 사적인 서류면 보내지 않음. 글자 인식을 쓸 수 없는 PC에서도 보내지 않음. 글자가 하나도 안 보이는 사진은 가릴 것을 알 수 없어 그대로 보내고, 돌아온 설명에서 개인정보를 뺌. 처음 한 번은 숫자가 든 시험 그림으로 그 모델이 그림을 보는지 확인 | 먹인 것이 곧 허락. 설정에서 끌 수 있고 정책 `locked.pictures.show: false`로 막을 수 있음. 파일 하나에 8장까지. 그림은 디스크에 쓰지 않음 | `app/main/ingest/eyes.js`, `app/main/ingest/eyes.ps1`, `app/main/llm/vision.js`, `tests/eyes.test.js`, `tests/vision.test.js` |
 | 암호·문서 보안(DRM)이 걸린 파일, 복사를 막은 PDF | 사용자가 먹일 때 | 어디로도 보내지 않음 | 풀거나 돌아가지 않고, 못 읽는 까닭과 할 일만 알려 줌 | `app/main/ingest/text.js`, `app/main/ingest/pdfText.js`, `tests/formats.test.js` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
+| 맡은 폴더의 파일(코드, 글, 문서) | 사용자가 대화창에서 폴더를 고르고 직접 일을 시켰을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음 | 폴더를 고른 것이 허락. 그 폴더 안만. 열쇠·비밀번호 파일은 열지 않음. 예약한 일과 남의 말로 시작한 일에서는 읽지 못함 | `app/main/folder/place.js`, `app/main/folder/seal.js`, `tests/folder.test.js` |
+| 맡은 폴더에서 돌린 명령의 결과 | 사용자가 명령 카드를 승인했을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음. 명령 자체가 밖으로 보내는 것은 그 명령에 달림(카드에 ⚠) | **항상 매번** | `app/main/folder/run.js`, `tests/folder-run.test.js` |
 | 사내 LLM API(OpenCode 대신) | `engine.kind`가 `api`일 때. 보내는 글은 OpenCode로 갈 때와 같은 문(2-1절 4단계)을 지남 | 연결 파일의 `for: "llm"` 주소 하나, 없으면 설정의 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/integrations/llmCall.js`, `app/main/llm/client.js`, `tests/llm-link.test.js` |
 | 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번. 조회 도구는 남이 쓴 글을 읽은 뒤에, 넘기는 값이 사용자의 말이나 그 서버가 준 글이 아닐 때만 | `app/main/integrations/index.js`, `specs/tools.json` |
 | 자동 가져오기(메일·일정·메신저) | 사용자가 항목을 하나씩 켰을 때 정해진 간격으로 | 연결에 적힌 사내 서버 → 내 PC | 켤 때 한 번. 메신저는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있음 | `app/main/sync/index.js`, `tests/sync.test.js` |
@@ -101,10 +104,13 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 |---|---|---|---|
 | 남이 보낸 메일·문서 속 지시문(프롬프트 주입) | 메일·창·팀 글을 읽은 요청은 오염(tainted)으로 표시되고, 기억·완료 같은 조용한 변경 도구도 승인을 받습니다 | 읽기 결과는 승인 없이 AI에 전달되므로 답변 내용은 영향을 받을 수 있습니다 | `app/main/agent/turn.js`, `app/main/agent/gate.js`, `tests/approval.test.js` |
 | 사람이 보지 않는 때의 AI 대화(비서 기능) | 도구가 읽기(read)로만 제한되고, 규칙과 카드는 할 일·기억·파일을 바꾸는 함수가 오류를 냅니다. 바꾸는 일은 사람이 누른 버튼에서만 됩니다. 하루 상한(`features.aiPerDay`)이 있고 사람의 대화가 먼저입니다 | 남이 쓴 글에 영향을 받은 요약이 소식으로 보일 수 있습니다 | `app/main/features/host.js`, `app/main/agent/turn.js`, `tests/features.test.js` |
-| AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인(맡은 창 안의 `screen_do`는 맡길 때 한 번). OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 한 대화의 도구 호출은 16회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
+| AI가 멋대로 파일·명령 실행 | write·external·control 도구는 매번 승인(맡은 창 안의 `screen_do`는 맡길 때 한 번, 맡은 폴더의 파일 고치기는 사용자가 "묻지 않고 고치기"를 고른 동안 생략). 명령 실행(`folder_run`)은 생략할 길이 없음. OpenCode 기본 도구(명령 실행·파일 수정·웹 접속)는 전부 거부로 끄고 CE몽 도구만 허용. 말 한 번의 도구 호출은 16회까지, 폴더를 맡은 동안은 60회까지(OpenCode 방식). `landing.cmd`가 이 PC의 실제 OpenCode에 명령 실행·파일 쓰기를 시켜 보고 막히는지 확인합니다 | 사용자가 승인 카드를 잘못 누르면 실행됩니다. 승인한 명령은 맡은 폴더 밖도 건드릴 수 있습니다 | `app/main/agent/gate.js`, `app/main/opencode/settings.js`, `app/main/opencode/engine.js`, `scripts/landing/conformance.js`, `tests/approval.test.js` |
+| 맡은 폴더 밖으로 나가기 | 모든 경로를 진짜 위치로 푼 뒤 폴더 안인지 봅니다. `..`, 바로가기, 이어진 폴더, 장치 이름, 숨은 흐름(`파일:이름`)을 거절합니다. 드라이브 전체, 관리용 주소(`\\PC\C$`), Windows·프로그램·앱 자료·열쇠 폴더와 그것을 품은 폴더는 맡지 않습니다 | 승인한 명령에는 이 경계가 없습니다. 밖을 건드리는 것 같으면 카드에 ⚠만 붙습니다 | `app/main/folder/place.js`, `tests/folder.test.js` |
+| 폴더 속 글의 숨은 지시(남이 준 코드, `AGENTS.md`) | 파일과 명령 결과는 남이 쓴 자료로 싸서 주고 그 요청을 오염으로 표시합니다. 저절로 실행되거나 AI가 지시로 읽는 파일은 "묻지 않고 고치기" 중에도 매번 묻습니다. 남의 지시를 따라간 적이 있는 모델은 자료를 읽은 뒤 묻지 않고 고치지 못합니다. 폴더 안의 OpenCode 설정은 켜지 않습니다 | 묻지 않고 고친 코드를 사용자가 승인한 명령이 돌릴 수 있습니다. 그런 파일의 이름을 명령 카드 맨 위에 적습니다 | `app/main/agent/tools/folder.js`, `app/main/folder/guide.js`, `tests/folder-tools.test.js` |
+| 명령 카드가 실제와 다르게 보임 | 명령을 글자 그대로 보이고, 눈에 안 보이는 글자·글 방향을 바꾸는 글자·긴 빈칸이 든 명령과 알아볼 수 없게 감싼 명령은 거절합니다. 승인한 글과 똑같은 것만 돌리고, 관리자 권한으로 올리지 않으며, CE몽의 열쇠와 도구 서버 암호는 물려주지 않습니다 | 명령이 부르는 스크립트의 속은 카드에 보이지 않습니다. 거절 목록은 실수를 줄이는 그물이고, 막는 것은 사람의 승인입니다 | `app/main/folder/run.js`, `tests/folder-run.test.js` |
 | 승인한 것과 다른 것이 실행됨 | 카드에 보인 인자를 얼려(freeze) 그대로 실행하고, 미리보기가 묶은 대상(창 번호·실제 경로·연결 지문)이 실행 순간과 다르면 멈춥니다 | 읽기(read) 도구는 이 묶음 검사 대상이 아닙니다 | `app/main/agent/gate.js`, `app/main/integrations/index.js`, `app/main/computer/index.js`, `tests/approval.test.js` |
 | 다른 웹 페이지·프로그램이 로컬 도구 서버 호출 | 서버는 127.0.0.1에만 열리고, 앱 실행 때마다 새로 만든 암호표(Bearer, 상수시간 비교)를 가진 상대만 통과. Origin 헤더가 있거나 Host가 다르면 403, 암호가 다르면 401 | 같은 PC에서 같은 계정으로 도는 악성 프로그램은 이 길을 쓰지 않고 개인 데이터 파일을 직접 읽을 수 있습니다(앱이 막을 수 있는 범위가 아닙니다) | `app/main/opencode/mcpServer.js`, `app/main/opencode/server.js`, `specs/network.json` |
-| 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 모양이 흔치 않은 키를 이름표 없이 적으면 알아보지 못할 수 있습니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `tests/log-mask.test.js` |
+| 비밀값 유출(로그·AI·설정 파일) | 키·비밀·토큰은 Windows 계정 암호화(DPAPI)로 저장하고 평문 저장을 거부하며 주소(origin)에 묶어 둡니다. 로그에는 대화·자료·프롬프트·도구 인자를 남기지 않고 비밀 키 모양·URL 쿼리·사용자 경로를 가립니다. AI로 가는 글에서는 개인 열쇠 묶음, 주소 속 비밀번호, 이름표가 붙은 열쇠와 흔한 토큰 모양을 가립니다. 연결 파일에는 `{secret}` 표기만 쓰고 실제 값은 암호화 저장소에 둡니다 | 모양이 흔치 않은 키를 이름표 없이 적으면 알아보지 못할 수 있습니다 | `app/main/secrets.js`, `app/main/log.js`, `app/main/integrations/schema.js`, `app/main/integrations/format.js`, `app/main/privacy/rules.js`, `tests/log-mask.test.js`, `tests/privacy-rules.test.js` |
 | 허용하지 않은 외부 AI 사용 | OpenCode는 정책 `opencode.allowedProviders`에 없는 제공자면 시작하지 않습니다. 정책 파일이 깨지면 AI를 끄는 안전 실패(fail-closed)로 동작합니다. 직접 API는 설정 주소와 출처(origin)가 같은 요청만 나갑니다 | 사내 OpenCode 계정으로 쓸 수 있는 제공자가 많으면 목록을 정책으로 미리 좁혀야 합니다 | `app/main/opencode/settings.js`, `app/main/main.js`, `app/main/netGuard.js`, `specs/policy.schema.json` |
 | 가짜 연결 주소·리다이렉트 | 나가는 요청은 redirect를 따라가지 않고(에러) 일반 연결에는 자격 증명을 붙이지 않습니다. Windows 자동 로그인은 서버 주소(포트까지)마다 따로 만든 비저장 세션에서, 켜지고 정책을 통과한 정확한 호스트 이름에만 허용하며(와일드카드 금지) 쿠키가 다른 서버로 가거나 다음 실행에 남지 않습니다. 연결·로그인 주소는 정책 `connections.allowedHosts`와 대조하고, 인증 서버가 연결과 다른 주소면 주소를 보여 동의를 받습니다. 토큰·Windows 인증 주소는 https만 허용합니다(내 PC 제외). `id_token`/`access_token`의 이름·메일은 읽거나 저장하지 않습니다 | 사내 DNS·프록시가 가로채는 경우는 앱이 확인하지 못합니다(https 인증서에 의존) | `app/main/netGuard.js`, `app/main/integrations/httpApi.js`, `app/main/integrations/oauth.js`, `app/main/integrations/windowsAuth.js`, `app/main/integrations/windowsSessions.js`, `app/main/integrations/format.js`, `app/main/integrations/login.js`, `app/main/integrations/oauthConfig.js`, `tests/integrations-oauth.test.js`, `tests/login-corp.test.js` |
 | 팀 폴더나 서버의 조작된 글 | 이슈·지식은 정해진 필드만 읽고 깨진 파일은 건너뛰고 개수만 표시합니다. 팀 글을 읽은 요청은 오염 표시가 붙고, 공유 직전에 정규화와 가림을 다시 합니다 | 팀 폴더에 쓸 수 있는 사람은 가짜 이슈·지식을 올릴 수 있습니다. 폴더 권한 통제가 필요합니다. 사내 서버에 두면 로그인한 사람이 자기 이름으로만 올립니다 | `app/main/team/schema.js`, `app/main/team/store.js`, `app/main/team/redact.js`, `app/main/agent/turn.js`, `tests/team-schema.test.js` |
@@ -115,16 +121,16 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 ## 4. 권한 표 (도구 위험 분류)
 
-도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 33개(공통 31 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
+도구는 `app/main/agent/registry.js`의 여섯 분류로 나뉩니다. 기본 묶음 기준 45개(공통 43 + ce 묶음 2, `specs/tools.json`)이고, 사내 연결에서 동적으로 최대 40개가 더 등록됩니다(`specs/tools.json` dynamic).
 
 | 분류 | 승인 시점 | 개수 | 예 |
 |---|---|---|---|
-| read | 없음 | 15 | 먹은 자료 찾기, 할 일 보기, 팀 이슈와 과제 보기 |
-| personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 5 | 할 일 추가, 기억 저장, 업무 절차 저장 |
+| read | 없음 | 19 | 먹은 자료 찾기, 할 일 보기, 팀 이슈와 과제 보기, 맡은 폴더의 파일 읽기 |
+| personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 6 | 할 일 추가, 기억 저장, 폴더 고르는 창 띄우기 |
 | sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
-| write | 항상 매번 | 2 | 파일 저장, 초안 복사 |
-| external | 항상 매번 | 5 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기 |
-| control | 항상 매번(사용자가 "바로 하기"를 켠 창 맡기는 아래 설명) | 1 | 화면 대신 하기(클릭·입력·앱 열기) |
+| write | 항상 매번. 맡은 폴더의 고치기는 아래 설명 | 5 | 파일 저장, 초안 복사, 맡은 폴더의 파일 고치기·만들기·옮기기 |
+| external | 항상 매번 | 6 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기, 동료에게 묻기 |
+| control | 항상 매번(사용자가 "바로 하기"를 켠 창 맡기는 아래 설명) | 4 | 화면 대신 하기(클릭·입력·앱 열기), 맡은 폴더에서 명령 돌리기 |
 
 동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
 
@@ -140,6 +146,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - 창을 맡은 동안에도 마지막 단추(보내기·결재·승인·제출·등록·삭제·결제·공유 등), 이름 없는 단추, 비밀번호·인증번호 칸, 정해 두지 않은 키, 바깥으로 연결하는 수식, 브라우저가 따로 띄운 창은 코드가 막습니다. AI의 판단에 기대지 않습니다(`app/main/computer/guard.js`). 맡은 창의 글에 숨은 지시가 있어도 할 수 있는 일은 그 창 안의 되돌릴 수 있는 조작까지입니다. Esc, 멈추기 단추, 화면 잠금, 5분, 사이트 이동, 설정 낮추기면 바로 끝납니다. 이미 그 프로그램에 전달된 한 단계까지는 되돌리지 못합니다. 한 동작마다 승인만 허락하려면 정책에 `locked.computer.tasks: false`를 적습니다.
 - **"바로 하기"**(`computer.direct`)는 기본 꺼짐이고 각자 켭니다. 켜면 사용자가 채팅으로 시킨 일은 카드 없이 시작합니다. 줄어드는 것은 시작할 때의 카드뿐이고, 바로 위의 막는 것들은 그대로입니다. 예약한 일과 다른 사람의 말로 시작한 일은 바로 하지 못합니다. 남이 쓴 글(메일, 웹 화면)을 읽은 뒤에는, 사용자가 그 창에 무엇을 해 달라고 말했거나 읽기 전에 정해 둔 창이 아니면 카드로 묻습니다. 창 이름이 말에 나오기만 한 것은 허락으로 보지 않습니다. 맡은 창에서 누른 것이 같은 프로그램의 새 창을 열면 그 창까지 따라가지만, 다른 프로그램이나 다른 사이트면 따라가지 않습니다. 메일에 "다른 창에 이렇게 적어라"라고 숨겨 두어도 저절로 옮겨 가지 않게 하려는 것입니다(`app/main/computer/direct.js`, `tests/screen-direct.test.js`). 팀 전체에서 막으려면 맞춤표의 "바로 하기"를 `아니오`로 하거나 정책에 `locked.computer.direct: false`를 적습니다. 그 창의 내용을 묻기만 한 말("뭐라고 적혀 있어?")은 보기만 허락한 것으로 다루어, 그 창에 적거나 누르지 못합니다. 창의 글을 읽을 때 로그인한 사람의 이름이 적힌 단추는 뺍니다.
 - **외운 일**은 사용자가 이름을 붙여 달라고 할 때만 저장합니다. 저장하는 것은 창 제목, 칸과 단추의 이름, 사용자가 직접 말한 값이고 모두 이 PC의 개인 저장소에 있습니다. 저장 직전에 개인정보 문을 한 번 더 지나며, 가려진 곳이 있으면 외우지 않습니다. 화면에서 옮겨 적은 값과 다른 날의 날짜는 할 때마다 묻습니다. 그 값은 물어보는 카드에 "지난번" 단추로 보이려고 이 PC에만 남기며, 사람이 누르지 않으면 적지 않습니다. 다시 할 때는 창 제목과 칸 이름이 똑같을 때만 하고, 하던 중에 다른 창이 열리면 원래 창을 다시 찾습니다. 누르지 않는 단추와 맡지 않는 창은 다시 할 때도 똑같이 막습니다. 사용자가 이름을 불러 시킨 것이므로 그 순서에 나온 창은 카드 없이 하지만, "물어보고 하기"이면 카드가 나옵니다. 팀에 나누는 글(`site/learned.json`)에는 지난번 값이 들어가지 않습니다(`app/main/computer/learned.js`, `app/main/computer/replay.js`, `tests/screen-learned.test.js`).
+- **"이 폴더에서는 묻지 않고 고치기"** 는 처음에 꺼져 있고, 파일 고치기 카드에서 사용자가 누를 때만 켜집니다. 화면의 다른 자리나 AI의 말로는 켤 수 없습니다. 그 폴더의 보통 글 파일을 고치고 만드는 것만 카드 없이 하고, 30분 안에는 되돌릴 수 있습니다. 명령, 옮기기, 버리기, 저절로 실행되거나 AI가 지시로 읽는 파일은 그대로 매번 묻습니다. 화면이 잠기거나, 한 시간 동안 쓰지 않거나, 폴더를 바꾸거나, 앱을 끄면 풀립니다. 팀 전체에서 막으려면 `locked.folder.trust: false`를 적습니다(`app/main/folder/index.js`, `tests/folder-tools.test.js`).
 
 ## 5. 저장과 삭제
 
@@ -187,6 +194,9 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `computer.tasks` | `false` | 창 맡기를 끄고 한 동작마다 승인(`app/main/computer/task.js`) |
 | `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
 | `capabilities.peers` | `false`(쓰지 않을 팀) | 동료의 CE몽과 묻고 답하기를 켤 수 없게(`app/main/peers/setup.js`) |
+| `capabilities.folder` | `false`(쓰지 않을 팀) | 폴더 맡기기를 없앰(`app/main/folder/index.js`) |
+| `folder.run` | `false`(명령은 막을 팀) | 맡은 폴더에서 파일만 고치고 명령은 못 돌리게(`app/main/agent/tools/folder.js`) |
+| `folder.trust` | `false`(고칠 때마다 물을 팀) | "묻지 않고 고치기"를 고를 수 없게(`app/main/folder/index.js`) |
 | `peers.reply` | `"ask"` | 연 주제의 질문에도 저절로 답하지 않고 늘 주인이 먼저 보게(`app/main/peers/service.js`) |
 | `connections.allowedHosts` | `["api.example.internal", "mcp.example.internal"]` | 연결·로그인 주소 고정(`app/main/integrations/format.js`) |
 | `files.allowedDirs` | 업무 폴더만 | 파일 도구 범위 한정(`specs/policy.schema.json`) |
@@ -226,6 +236,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
 - [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).
 - [ ] **동료 기능(쓸 때만)**: 두 PC로 묻고 답한 뒤 팀 폴더의 `peers/`에 읽을 수 있는 질문과 답이 없는지, 안 고른 사람에게는 나가지 않는지, 끄면 내 명함과 맡겨 둔 자료가 없어지는지(`docs/PEERS.md`)
+- [ ] **폴더 맡기기(쓸 때만)**: 연습 폴더를 맡기고 "시험 돌려 줘"라고 해서 명령마다 카드가 뜨는지, 가짜 비밀번호를 적은 파일을 읽혔을 때 답에 그 값이 안 나오는지, `C:\`나 내 사용자 폴더를 고르면 거절하는지. 쓰지 않을 팀은 정책으로 끈 뒤 대화창에 폴더 단추가 없는지(`docs/FOLDER.md`)
 - [ ] **자동 업데이트(쓸 때만)**: `releases/latest.json`이나 `files/` 안의 파일을 한 글자 고치면 아무도 받지 않는지, 갈아입을 때 도는 `CEmong.next\CEmong.exe`를 보안 프로그램이 어떻게 보는지, 비밀 열쇠(`%APPDATA%\CEmong-release`)가 담당자 PC에만 있는지(`docs/UPDATE.md`)
 - [ ] **전체 삭제**: 설정 → "내 데이터 전부 삭제" 뒤 `cemong.db` 행이 비고 `logs/`가 비었는지(`specs/storage.json`).
 - [ ] **설치·제거 권한**: 관리자 권한 없이 `install.cmd`가 설치되는지, 제거 후 시스템 폴더에 남는 것이 없고 로그인 항목이 사라졌는지(`app/main/install.js`, `docs/DEPLOY.md` 6절).

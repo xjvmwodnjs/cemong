@@ -4,7 +4,7 @@
 const { clean, cleanDeep, safeKey, addHits, listHits } = require('../privacy/clean');
 const { isPrivateDoc } = require('../privacy/intake');
 
-const VERSION = 2; // 규칙을 강하게 고치면 하나 올린다. 다음에 켤 때 이미 쌓인 자료를 새 규칙으로 다시 훑는다.
+const VERSION = 3; // 규칙을 강하게 고치면 하나 올린다. 다음에 켤 때 이미 쌓인 자료를 새 규칙으로 다시 훑는다.
 const KEY = 'privacy';
 const REMOVED = '(사적인 내용이라 남기지 않았어)';
 

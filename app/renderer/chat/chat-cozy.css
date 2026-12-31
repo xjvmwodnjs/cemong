@@ -38,3 +38,18 @@ body:has(#panelChat.is-active) .toast-slot { bottom: 84px; } /* 되돌리기 알
   .msg-chip { transition: none; }
   .msg-chip:hover { transform: none; }
 }
+
+/* 맡은 폴더 */
+.folder-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 14px 6px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--bg-subtle); font-size: 13px; }
+.folder-slot.hidden { display: none; }
+.folder-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 220px; font-weight: 600; }
+.folder-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-how { color: var(--ink-muted); }
+.folder-more { display: inline-flex; flex-wrap: wrap; margin-left: auto; }
+
+/* 바뀔 줄과 명령을 보이는 승인 카드 */
+.approval-body.is-code { max-height: 320px; font-family: var(--font-mono); font-size: 12.5px; }
+.code-line { display: block; padding: 0 8px; border-radius: 3px; }
+.code-line.is-plus { background: var(--mint-soft); box-shadow: inset 3px 0 0 var(--mint-deep); }
+.code-line.is-minus { background: var(--danger-bg); color: var(--danger-ink); box-shadow: inset 3px 0 0 var(--danger-border); }
+.code-line.is-warn { font-family: inherit; font-weight: 700; color: var(--warn-ink); }

@@ -258,9 +258,11 @@ test('도우미는 화면 배율과 상관없는 진짜 좌표를 쓴다', () =>
   assert.match(source, /function Start-Task \{\s+\[CemongTask\]::UsePhysicalPixels\(\)/); // 빠지면 배율 200% PC에서 표시와 마우스가 엉뚱한 곳에 간다
 });
 
-test('승인을 건너뛰는 granted는 control 도구에만 둘 수 있다', () => {
+test('승인을 건너뛰는 granted는 맡은 창의 control 도구와 맡은 폴더의 고치기에만 둘 수 있다', () => {
   const tool = { name: 'sample_tool', description: '견본', parameters: { type: 'object' }, capability: 'computer', run() {}, preview() {}, granted: () => true };
   assert.doesNotThrow(() => checkTool({ ...tool, risk: 'control' }, 'x.js'));
   for (const risk of ['write', 'external', 'sensitive', 'read']) assert.throws(() => checkTool({ ...tool, risk }, 'x.js'), /granted/);
-  assert.deepEqual([...loadTools().values()].filter((t) => t.granted).map((t) => t.name), ['screen_do']);
+  assert.deepEqual([...loadTools().values()].filter((t) => t.granted).map((t) => t.name), ['folder_edit', 'folder_write', 'screen_do']);
+  assert.doesNotThrow(() => checkTool({ ...tool, capability: 'folder', risk: 'write' }, 'x.js'));
+  for (const risk of ['external', 'sensitive', 'read']) assert.throws(() => checkTool({ ...tool, capability: 'folder', risk }, 'x.js'), /granted/);
 });

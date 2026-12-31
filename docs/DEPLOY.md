@@ -49,14 +49,14 @@ build.cmd
      ledger\                    # 팀 보관함: 과제 기록(자동 생성, docs/LEDGER.md)
      peers\                     # 동료 우편함: 명함, 잠근 쪽지, 맡겨 둔 자료(자동 생성, docs/PEERS.md)
      releases\
-       CEmong-0.18.0\           # dist\CEmong\ 전체 복사
-       latest.json              # {"version":"0.18.0","notes":"시범 배포","path":"CEmong-0.18.0"}
+       CEmong-0.19.0\           # dist\CEmong\ 전체 복사
+       latest.json              # {"version":"0.19.0","notes":"시범 배포","path":"CEmong-0.19.0"}
    ```
    `releases`는 `release.cmd go`가 만들어 주기도 합니다(`docs/UPDATE.md`). 그때는 폴더 이름 뒤에 번호가 붙습니다.
 2. 시범 참여자 3~5명에게 안내할 순서:
    - `PRIVACY.md`(무엇을 보고 안 보는지) 먼저 공유
    - `OPENCODE_SETUP.md`에 따라 OpenCode 설치 및 사내 계정 로그인
-   - `releases\CEmong-0.18.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
+   - `releases\CEmong-0.19.0\install.cmd` 실행(관리자 권한 불필요, `%LOCALAPPDATA%\Programs\CEmong`에 설치됨)
    - `doctor.cmd` 실행해 빨간 실패 항목이 없는지 확인
 3. 시범 기간에 확인할 것:
    - 사내 OpenCode 호출 한도(`maxCallsPerMinute`)가 적절한지

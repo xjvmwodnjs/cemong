@@ -36,6 +36,7 @@
 - npm 패키지, 프레임워크, 빌드 도구, 외부 URL 추가
 - OpenCode 로그인 파일(`auth.json` 등)이나 키를 읽거나 옮기기, 사용자의 OpenCode 설정 파일 고치기
 - `opencode/settings.js`에서 OpenCode 기본 도구(명령 실행, 파일 수정, 웹) 켜기, `allowedProviders` 검사 건너뛰기
+- `app/main/folder/`의 거절 목록과 경로 검사 줄이기, `folder_run`의 승인을 건너뛰거나 여러 명령을 한 번에 승인받게 하기
 - `agent/gate.js`와 `agent/known.js`(조회 도구에 넘기는 값의 출처 판단)의 승인 조건 완화, `netGuard.js`의 허용 주소 확대, preload에 범용 통로(임의 채널, 임의 파일 읽기) 추가
 - `app/main/privacy/`와 `store/guard.js`를 느슨하게 고치거나 돌아가는 길 만들기. 시험이나 기능이 `[이름]` 때문에 안 되면 규칙이 아니라 기능을 고친다(사람 대신 소속·자료 id를 쓴다)
 - 이름, 메일 주소, 번호, 원본 파일, 그림을 저장하는 기능. 저장은 업무 내용을 글자로만 한다
@@ -69,6 +70,7 @@
 | 기억할 것의 종류 | `memory/index.js`. 화면이나 도구에서 `store.memories`를 직접 쓰지 않는다 |
 | OpenCode 버전 차이 | 먼저 `landing.cmd --only=opencode`로 어느 항목이 다른지 본다. 고칠 곳은 `opencode/cli.js`의 `parseLine`, `opencode/server.js`의 `event`. `tests/opencode.test.js`에 먼저 재현한다 |
 | AI 없이 바로 답하기 | `agent/instant.js`. 뜻이 하나로 정해지는 말만 받고, 애매하면 `null`을 돌려 AI에게 넘긴다. `tests/instant.test.js`에 받는 말과 받지 않는 말을 둘 다 넣는다 |
+| 폴더의 파일 고치기, 명령 돌리기 | 틀에 다 되어 있다(`docs/FOLDER.md`). 새 기능이나 묶음의 도구 이름은 `folder_`로 시작하지 않게 짓는다. 틀의 도구와 이름이 같으면 시험이 알려 준다 |
 | 먼저 말 걸기 | 기능 폴더의 `rules`. 방해 금지·조용한 시간·시간당 횟수는 틀이 지킨다 |
 | 화면에서 부를 기능 | `ipc.js` → `preload.js` → `ARCHITECTURE.md` 9절. 셋을 같이 고친다 |
 | 캐릭터 동작, 새 친구 | `docs/CHARACTER.md` 6·7절. 동작은 `motion.js`에 한 줄 더하고 `petState.js`에 사건을 잇고, 일이 일어나는 곳에서 그 사건을 보낸다 |

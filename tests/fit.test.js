@@ -59,7 +59,7 @@ test('도구가 많으면 헷갈리는 모델에게는 자주 쓰는 것만 보�
   const full = w.registry.specs().length;
   assert.equal((await w.fit.measure()).level, 'simple');
   const names = w.registry.specs().map((s) => s.function.name);
-  assert.ok(names.length < full && names.length <= 18, String(names.length));
+  assert.ok(names.length < full && names.length <= 19, String(names.length));
   for (const n of ['todo_add', 'screen_start', 'screen_do', 'tool_find', 'tool_use']) assert.ok(names.includes(n), n);
   assert.ok(!names.includes('todo_snooze'));
   const short = buildPersona(w.config, undefined, '', 'simple');

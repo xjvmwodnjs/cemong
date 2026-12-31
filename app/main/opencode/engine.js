@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { trackRetired, KEEP } = require('./retired');
 const path = require('node:path');
-const { createTurn } = require('../agent/turn');
+const { createTurn, emptyAnswer } = require('../agent/turn');
 const { prefetch } = require('../agent/prefetch');
 const { pickHistory, carriesTaint, clip, recallFor } = require('../agent/loop');
 const { createVault } = require('../privacy/vault');
@@ -21,6 +21,8 @@ const { createModelTools } = require('./models');
 const { canonicalTools, hash } = require('../integrations/schema');
 
 const MAX_TOOL_CALLS = 16;
+const MAX_FOLDER_CALLS = 60; // 폴더를 맡았을 때. 찾고, 읽고, 고치고, 시험하는 일은 단계가 많다
+const TOO_MANY = 4;          // 다 썼다고 알려 준 뒤에도 이만큼 더 부르면 멈춘다. AI만 헛되이 부르게 된다
 const RESULT_LIMIT = 12000;
 const TURNS_PER_SESSION = 20; // 이보다 길어지면 새 세션에 최근 대화만 옮긴다. 길수록 느리고 한도를 많이 쓴다.
 const COOL_MS = 60000;
@@ -63,6 +65,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     c.ctx.signal = AbortSignal.any([outer, signal]);
     c.waiting += 1;
     try {
+      if (c.turn.spent?.() >= c.most() + TOO_MANY) { c.halt?.(new EngineError(emptyAnswer(true), 'steps')); return { ok: false, verified: false, summary: '끝낼 것.' }; }
       const result = await c.turn.call({ id: `oc_${c.calls += 1}`, name, arguments: JSON.stringify(args) });
       // 결과를 돌려주면 곧바로 다음 호출이 나간다. 한도에 가까우면 여기서 숨을 고른다.
       await pacer.slot(c.ctx.signal, (ms) => c.send({ type: 'waiting', message: waitText(ms) }));
@@ -213,6 +216,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const quietMs = Math.round(getConfig().opencode.timeoutSec * 1000);
     const inner = new AbortController();
     const signal = AbortSignal.any([controller.signal, inner.signal]);
+    slot.halt = (e) => inner.abort(e);
     const watch = setInterval(() => { if (!slot.waiting && Date.now() - slot.active > quietMs) inner.abort(new EngineError('답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?', 'timeout')); }, 1000);
     try {
       return await t.prompt({
@@ -247,12 +251,13 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     running = controller;
     const config = getConfig();
     const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
-    const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS });
+    const most = () => (ctx.folder?.active() ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
+    const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: most });
     let known = null;
     const started = performance.now();
     const measured = { readyMs: 0, firstTextMs: 0, totalMs: 0, toolCalls: 0 };
     let firstText = false;
-    const slot = { agent: AGENT, turn, ctx, send, sessionId: null, waiting: 0, calls: 0, active: Date.now(), started, timing: measured };
+    const slot = { agent: AGENT, turn, most, ctx, send, sessionId: null, waiting: 0, calls: 0, active: Date.now(), started, timing: measured };
     slot.onEvent = (e) => {
       if (e.type === 'reasoning') { bus.emit('reasoning_started'); send({ type: 'reasoning' }); }
       else if (e.type === 'delta') {
@@ -275,7 +280,8 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       // OpenCode에 아직 전하지 못한 말(바로 답한 것)은 몇 개든 마지막으로 전한 곳 뒤부터 모두 살핀다.
       const lastSent = sessions.get(session)?.lastMessageId;
       const missed = lastSent ? store.chat.list({ session, after: lastSent, limit: 400 }) : [];
-      let attached = await prefetch({ store, config, text: clean, feedIds, clip: copied, ctx });
+      const [got, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
+      let attached = got;
       controller.signal.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
@@ -292,10 +298,11 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
         slot.sessionId = known?.id || null;
         const unsent = known ? missed : rows;
         const history = pickHistory(unsent, historyBudget);
-        ctx.tainted ||= attached.context.length > 0 || known?.tainted === true || carriesTaint(unsent, historyBudget);
+        ctx.tainted ||= attached.context.length > 0 || known?.tainted === true || carriesTaint(unsent, historyBudget) || folder?.outside === true;
         const text = [
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
+          folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '',
           attached.context,
           clip(clean, Math.floor((budget - attached.context.length) * 0.5))
         ].filter(Boolean).join('\n\n');
@@ -304,11 +311,11 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       const reply = await ask({ agent: AGENT, compose, controller, slot });
       controller.signal.throwIfAborted();
       const turns = (known?.turns || 0) + 1;
-      const content = reply.text.trim() || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
+      const content = reply.text.trim() || emptyAnswer(turn.spent?.() >= most() - 1);
       const details = attached.sources.length ? { sources: attached.sources } : {};
       const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
       if (turns >= TURNS_PER_SESSION) { sessions.delete(session); retire(reply.sessionId); sweep(); }
-      else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted });
+      else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted, folder: folder?.root });
       saveState();
       send({ type: 'final', content, ...details });
       bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
@@ -335,7 +342,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
 
   // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다. turn을 주면 도구 부르기를 그쪽이 받는다(모델 맞추기).
   async function chat({ messages, signal, turn, files, model }) {
-    const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
+    const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, most: () => MAX_TOOL_CALLS, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
     if (turn) current = slot;
     const text = messages.map((m) => m.content).join('\n\n');
     const reply = await ask({ agent: slot.agent, compose: () => ({ text, ...(files ? { files, model } : {}) }), controller: { signal: slot.ctx.signal }, slot })

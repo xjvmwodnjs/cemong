@@ -47,6 +47,8 @@ function wantedPolicy(v, todo) {
     set['locked.computer.mode'] = { 끔: 'off', 보여주기: 'guide', '대신 누르기': ok['대신 누르기'] ? 'drive' : 'guide' }[screen['화면 대신 하기']];
   }
   if (screen['바로 하기'] === false) set['locked.computer.direct'] = false; // "예"는 막지 않는다는 뜻이고, 켜는 것은 각자 고른다
+  if (screen['폴더 맡기기'] === '끔') set['locked.capabilities.folder'] = false;
+  if (screen['폴더 맡기기'] === '파일만') set['locked.folder.run'] = false;
   if (screen['도와줄 주소']) add['locked.computer.urlHosts'] = screen['도와줄 주소'];
   if (screen['도와줄 프로그램']) add['locked.computer.apps'] = screen['도와줄 프로그램'];
   if (v['연결 공통']?.['더 허용할 주소']) add['locked.connections.allowedHosts'] = v['연결 공통']['더 허용할 주소'];

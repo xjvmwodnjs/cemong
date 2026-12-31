@@ -21,14 +21,15 @@ test('도움말: 하는 일이 다른 묶음을 보여주고 클릭 시 입력�
   const ctrl = chatHelp.createHelpController({ ui, overlay, triggerBtn, onPick: (p) => { picked = p; } });
   ctrl.open();
   const cards = overlay.querySelectorAll('.help-card');
-  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '화면에서 대신 해 줘', '읽고 써 줘', '쉬어 가자']);
-  assert.equal(cards.length, 22);
+  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '화면에서 대신 해 줘', '읽고 써 줘', '폴더 맡길게', '쉬어 가자']);
+  assert.equal(cards.length, 24);
   cards[0].click();
   assert.equal(picked, '오늘 할 일 보여줘');
   assert.equal(ctrl.isOpen(), false);
   ctrl.set({ issueTerm: '안건', screen: false }); ctrl.open();
   assert.equal(overlay.textContent.includes('화면에서'), false);
-  assert.ok(overlay.textContent.includes('팀 공유 안건'));
+  assert.ok(overlay.textContent.includes('팀 공유 안건') && overlay.textContent.includes('폴더 맡길게'));
+  ctrl.set({ folder: false }); assert.equal(overlay.textContent.includes('폴더 맡길게'), false);
 });
 
 test('추천 말: 먹인 자료나 할 일이 있어야 쓸 수 있는 말은 생긴 뒤에 보여주고, 화면 대신 하기가 막혔으면 권하지 않는다', () => {

@@ -36,6 +36,7 @@ const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createScreenTasks } = require('./computer/task');
 const { offerOf } = require('./computer/direct');
+const { createFolderWork } = require('./folder');
 const { createLearned } = require('./computer/learned');
 const { createReplay } = require('./computer/replay');
 const { createSelection } = require('./computer/selection');
@@ -48,7 +49,7 @@ const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
 const { createLimiter } = require('./proactive/limiter');
 const { createFeatures } = require('./features');
-const { askFeeds } = require('./proactive/askFeeds');
+const { fedNotice } = require('./proactive/askFeeds');
 const { createBubble } = require('./bubble');
 const { createBubblePress } = require('./bubblePress');
 const { createWindows } = require('./windows');
@@ -210,7 +211,10 @@ function start() {
   const computer = createComputer({ getConfig, tasks, adapters: { windows: desktop, opendive: createOpenDiveAdapter() } });
   const isLocked = (at) => { const [group, key] = at.split('.'); return config.policy().locked?.[group]?.[key] !== undefined; };
   const selection = createSelection({ adapter: desktop, getConfig, store, locked: () => ['window', 'clipboard'].some((k) => isLocked(`capabilities.${k}`) && !getConfig().capabilities[k]) });
-  const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, apply: (p) => actions.applySettings(p) }) });
+  const folder = createFolderWork({ getConfig, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], trash: (file) => shell.trashItem(file),
+    async pickDir(owner) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기' }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
+    async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
+  const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
   const windowsSessions = createWindowsSessions({ session, allowed: (url) => integrations.allowedWindows(url) });
@@ -237,8 +241,8 @@ function start() {
     power: { block: () => powerSaveBlocker.start('prevent-app-suspension'), release: (id) => powerSaveBlocker.stop(id), onBattery: () => powerMonitor.isOnBatteryPower() } });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level });
-  const baseCtx = { store, vault, careful: fit.careful, memory, knowledge, ledger, peers, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level, hot: (t) => t.capability === 'folder' && folder.active() });
+  const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
@@ -293,7 +297,7 @@ function start() {
       if (next.computer.mode === 'off') computer.stop();
       if (before.shortcut.enabled !== next.shortcut.enabled || before.shortcut.quick !== next.shortcut.quick) shortcuts.apply(next.shortcut);
       if (before.care.enabled !== next.care.enabled) pushPet();
-      cozy.settingsChanged(before, next);
+      cozy.settingsChanged(before, next); folder.settingsChanged();
       if (['peers', 'team', 'ledger', 'capabilities', 'user'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]))) peers.settingsChanged();
       if (JSON.stringify(before.update) !== JSON.stringify(next.update)) updates.settingsChanged();
       if (!before.app.firstRunDone && next.app.firstRunDone) say({ event: 'greeting', text: lines.welcome(), ttlMs: 9000, actions: [{ id: 'open_chat', label: '대화 열기' }] }); // 첫 안내를 마친 순간. "시작할래"가 남아 있지 않게
@@ -302,13 +306,7 @@ function start() {
       windows.send('settings:changed', next);
       return next;
     },
-    fed(results) {
-      const title = String(results[0].feed.title).slice(0, 30);
-      const dup = results.length === 1 && results[0].duplicate;
-      notify({ event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: [lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)), lines.unseen(results)].filter(Boolean).join(' '),
-        actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
-          ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] });
-    },
+    fed: (results) => notify(fedNotice(results, lines)),
     bubble(id) { hush(); pressBubble(id); },
     openCode,
     diagnose: () => diagnose.run(),
@@ -317,7 +315,7 @@ function start() {
       return { ok: false, error: '로그 폴더를 열지 못했어.' };
     },
     wipeData() {
-      agent.stop(); gate.clearSession();
+      agent.stop(); gate.clearSession(); folder.close();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
       store.wipe(); peers.wipe().catch((e) => console.error('[peers]', e.message)); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset();
@@ -339,7 +337,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, updates, tasks, computer, learned, undo, cozy, nativeImage });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, updates, tasks, computer, learned, undo, cozy, folder, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
@@ -369,7 +367,7 @@ function start() {
   powerMonitor.on('resume', focus.resume); powerMonitor.on('resume', peers.resumed);
   for (const name of ['on-ac', 'on-battery']) powerMonitor.on(name, peers.powerChanged);
   let away = 0;
-  const leave = () => { away = Date.now(); computer.stop(); peers.locked(); }; // 보는 사람이 없으면 화면을 만지지 않는다
+  const leave = () => { away = Date.now(); computer.stop(); peers.locked(); folder.locked(); }; // 보는 사람이 없으면 화면을 만지지 않는다
   const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; peers.unlocked(); };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
   let [warmTimer, prepareTimer] = [null, null];

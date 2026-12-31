@@ -160,7 +160,8 @@
             "computer": false,
             "connections": true,
             "features": true,
-            "peers": false
+            "peers": false,
+            "folder": true
           },
           "type": "object",
           "properties": {
@@ -175,7 +176,17 @@
             "computer": {"description": "PC 안내 및 제어 도구를 켭니다.", "default": false, "type": "boolean"},
             "connections": {"description": "사내 REST 및 MCP 도구를 켭니다.", "default": true, "type": "boolean"},
             "features": {"description": "app/features의 기능(예약, 고객 기억장 등)을 켭니다. 끄면 기능 전체가 멈춥니다.", "default": true, "type": "boolean"},
-            "peers": {"description": "동료의 CE몽과 묻고 답하는 기능을 켭니다. 처음에는 꺼져 있고, 켜도 허락한 주제가 없으면 아무 자료도 나가지 않습니다.", "default": false, "type": "boolean"}
+            "peers": {"description": "동료의 CE몽과 묻고 답하는 기능을 켭니다. 처음에는 꺼져 있고, 켜도 허락한 주제가 없으면 아무 자료도 나가지 않습니다.", "default": false, "type": "boolean"},
+            "folder": {"description": "사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).", "default": true, "type": "boolean"}
+          }
+        },
+        "folder": {
+          "description": "폴더 맡기기. 맡은 폴더의 이름은 저장하지 않습니다.",
+          "default": {"run": true, "trust": true},
+          "type": "object",
+          "properties": {
+            "run": {"description": "맡은 폴더에서 명령 돌리기. 끄면 파일 읽기와 고치기만 됩니다.", "default": true, "type": "boolean"},
+            "trust": {"description": "승인 카드에서 \"이 폴더에서는 묻지 않고 고치기\"를 고를 수 있게 합니다. 끄면 고칠 때마다 묻습니다. 명령에는 처음부터 없습니다.", "default": true, "type": "boolean"}
           }
         },
         "features": {
@@ -302,5 +313,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "ad85c218497da4fabbd6e7b2241015f8bc074a28eea56f9792896ce3a987a8d8", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "e2ff45f8b1055fe29b77b6674ba36ac9aed1c16d28789c0f5eb8e052015d416b", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

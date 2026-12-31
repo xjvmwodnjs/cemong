@@ -6,6 +6,8 @@ const { createVault } = require('../privacy/vault');
 const { withoutPrivate } = require('../privacy/intake');
 const { localTimes } = require('../localTime');
 const { note } = require('../trace');
+const REPEATS = 12; // 고치고 다시 시험하기처럼 같은 일을 여러 번 하는 도구(repeat)
+const HERE = new Set(['window', 'clipboard', 'computer', 'folder']); // 이 PC에서 막 읽어 온 글. 사적인 서류면 AI에게 주지 않는다
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
@@ -22,7 +24,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.${call.unknown ? ' tool_find로 먼저 찾을 것.' : ''}` };
     // 예약한 일처럼 사람이 보고 있지 않을 때는 읽기만 한다. 승인 카드도 띄우지 않는다.
     if (ctx.unattended && tool.risk !== 'read') return { ok: false, verified: false, summary: '지금은 사용자가 보고 있지 않아 읽기만 할 수 있다. 바꾸는 일은 하지 말고, 찾은 내용만 정리해 답할 것.' };
-    if ((count += 1) > maxCalls) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
+    if ((count += 1) > (typeof maxCalls === 'function' ? maxCalls() : maxCalls)) return { ok: false, verified: false, summary: '한 번에 할 수 있는 일을 다 썼다. 지금까지의 결과로 답할 것.' };
     const checked = validateArgs(tool.parameters, call.arguments);
     if (!checked.ok) { report('failed', checked.error); return { ok: false, verified: false, invalid: true, summary: checked.error }; }
     // 사내 서버·클립보드로 나가는 값과, 이 PC에서 창이나 파일을 찾는 값(inPc)만 원래대로 되돌린다. 승인 카드에도 실제로 쓸 값이 보인다.
@@ -36,7 +38,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     // 같은 도구를 같은 값으로 세 번 부르면 헛돌고 있는 것이다. 맡은 창에서는 "다음"을 여러 번 누를 수 있고, 단계 수로 따로 막는다.
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
-    if (seen.get(key) > 2 && !tool.granted) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
+    if (seen.get(key) > (tool.repeat === true ? REPEATS : 2) && !(tool.granted && tool.risk === 'control')) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
     ctx.approved = null;
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {
@@ -48,7 +50,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       bus.emit(STARTED[tool.pose] || 'tool_started', { name: tool.name });
       report('running');
       const r = await tool.run(checked.args, ctx);
-      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || ['window', 'clipboard', 'computer'].includes(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
+      const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || HERE.has(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
       if (r.outside === true || (result.data && (['team', 'window', 'computer'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
@@ -77,7 +79,9 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       }
       return result;
     },
-    succeeded: () => didWork && !unresolved.size
+    spent: () => count, succeeded: () => didWork && !unresolved.size
   };
 }
-module.exports = { createTurn };
+// 모델이 말없이 끝냈을 때의 답. 횟수를 다 써서 끝났으면 이어서 시키면 된다고 알려 준다
+const emptyAnswer = (spent) => (spent ? '한 번에 할 수 있는 만큼 했어. 여기까지 한 것을 보고, 더 할 게 있으면 "이어서 해 줘"라고 말해 줘.' : '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?');
+module.exports = { emptyAnswer, createTurn };

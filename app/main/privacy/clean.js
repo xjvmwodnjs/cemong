@@ -44,7 +44,7 @@ const nextLetter = (used) => { for (let i = 0; ; i += 1) { const v = i < 26 ? St
 
 /* text에서 개인정보를 뺀 글과 무엇을 몇 곳 뺐는지를 준다.
    team: 팀에 나갈 글(사내 주소도 뺀다)  patterns: 팀 정책의 추가 모양  own: 사용자가 정한 자기 호칭(빼지 않는다)  me: 사용자의 이름([나]로 적는다)
-   known: 이미 아는 이름(메일 머리글)  label: 글 전체가 "담당자" 칸의 값  token(종류, 값): 번호표를 붙일 때만(vault.js) */
+   known: 이미 아는 이름(메일 머리글)  label: 글 전체가 "담당자" 칸의 값  token(종류, 값, 그 자리의 글자): 번호표를 붙일 때만(vault.js, folder/seal.js) */
 function clean(value, { team = false, patterns = [], own = [], me = '', known = [], label = false, token = null } = {}) {
   if (typeof value !== 'string' || !value) return { text: '', hits: [], names: [] };
   const text = onlyText(value);
@@ -73,6 +73,7 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
       const ok = (!team && rule.atHome) || rule.accepts;
       for (const m of view.matchAll(rule.pattern)) {
         const raw = rule.tail ? m[1] : m[0];
+        if (rule.type === '이메일' && taken[m.index] && spans.some((s) => s.type === '비밀번호' && s.start <= m.index && s.end > m.index && view[s.end] === '@')) continue; // 주소 속 비밀번호 뒤의 @서버는 메일이 아니다
         if (raw && (!ok || ok(raw))) mark(rule.type, rule.tail ? m.index + m[0].lastIndexOf(m[1]) : m.index, raw);
       }
     }
@@ -115,7 +116,7 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
   const keep = (part) => (token ? part : part.replace(TOKEN, (_, type, n) => { counts.set(type, (counts.get(type) || 0) + 1); return type === '이름' ? `[이름${letter(`#${n}`)}]` : `[${type}]`; }));
   for (const s of spans) {
     out += keep(text.slice(at, s.start));
-    out += s.type === '이름' && isMe(s.value) ? '[나]' : token?.(s.type, s.value) || (s.type === '이름' ? `[이름${letter(whole(s.value))}]` : `[${s.type}]`);
+    out += s.type === '이름' && isMe(s.value) ? '[나]' : token?.(s.type, s.value, text.slice(s.start, s.end)) || (s.type === '이름' ? `[이름${letter(whole(s.value))}]` : `[${s.type}]`);
     at = s.end;
   }
   out += keep(text.slice(at));

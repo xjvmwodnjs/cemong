@@ -61,9 +61,9 @@ function mayStart(ctx, config, bound, name) {
 // 고쳐 달라는 말은 없어도, 사용자가 이번 말에서 부른 창은 보기만 할 수 있다. 적고 누르는 것은 task.js가 막고, 그때는 카드로 묻는다.
 const mayLook = (ctx, config, bound, name) => isDirect(config) && !ctx.unattended && Boolean(ctx.asked) && !ctx.looked?.has(bound.handle) && (mentions(ctx.asked, bound) || (!name && HERE.test(ctx.asked)));
 // 카드의 "앞으로는 바로 하기"를 눌렀을 때. 팀 정책이 막아 두었으면 설정이 바뀌지 않으므로 묻지 않고 넘어가지 않는다.
-const offerOf = ({ config, apply }) => ({
-  canOffer: (what) => what === 'direct' && usable(config.get()) && config.get().computer.direct !== true && config.policy?.locked?.computer?.direct === undefined,
-  onOffer: (what) => what === 'direct' && apply({ computer: { direct: true } })?.computer?.direct === true
+const offerOf = ({ config, apply, folder }) => ({
+  canOffer: (what) => (what === 'folder' ? folder?.canTrust() === true : what === 'direct' && usable(config.get()) && config.get().computer.direct !== true && (typeof config.policy === 'function' ? config.policy() : config.policy)?.locked?.computer?.direct === undefined),
+  onOffer: (what) => (what === 'folder' ? folder?.setTrust(true) === true : what === 'direct' && apply({ computer: { direct: true } })?.computer?.direct === true)
 });
 // 입력창의 "화면에서 하기"가 보여 줄 맨 앞 업무 창
 async function frontWindow(tasks, config) {

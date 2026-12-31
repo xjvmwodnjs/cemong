@@ -7,7 +7,7 @@
 1. **런타임 npm 패키지 0개.** Electron 내장 기능과 Node 기본 모듈만 씁니다. 빌드 단계도 없습니다(순수 JavaScript, CommonJS). 파일을 고치고 다시 켜면 반영됩니다.
 2. **외부 인터넷 0.** CDN, 웹폰트, 추적 없음. AI는 각자 PC에 로그인된 **사내 OpenCode**로만 부르고, 정책이 허용한 제공자(`opencode.allowedProviders`)가 아니면 시작하지 않습니다. OpenCode를 못 쓰는 팀이 고르는 사내 LLM API는 연결 파일에 적고 허용한 주소(또는 `netGuard`를 통과한 설정 주소) 하나만 씁니다. 렌더러는 네트워크를 전혀 못 씁니다. 로컬 LLM과 외부 AI API는 쓰지 않습니다.
 3. **먹였거나 켠 것만 본다.** CE몽은 사용자가 끌어다 놓거나, 붙여넣거나, 직접 지정한 폴더와 직접 켠 자동 가져오기만 읽습니다. 메신저는 팀 정책이 허용해야 켤 수 있습니다. 화면 녹화, 키 입력 기록, 활동 시간 측정은 만들지 않습니다.
-4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
+4. **나가는 일은 승인 후에.** 파일 쓰기, 팀 공유, PC 조작, 명령 실행은 실제 실행될 내용을 그대로 보여주고 승인받습니다. 승인 판단은 코드가 하며, LLM이나 자료 안의 문장으로 건너뛸 수 없습니다.
 5. **확인된 것만 완료.** `success` 애니메이션과 "다 했어"는 도구가 `ok && verified`를 돌려줬을 때만 나옵니다. LLM의 말은 근거가 아닙니다.
 6. 캐릭터는 `app/assets/characters/`의 자세 그림과 동작표로 움직입니다. `poses.js`는 도구가 만드는 파일이라 손으로 고치지 않습니다. 성격과 만드는 법은 [캐릭터 안내서](CHARACTER.md)에 있습니다.
 7. **OpenCode의 로그인 정보를 읽거나, 복사하거나, 서버에 모으지 않습니다.** 사용자의 OpenCode 설정 파일도 고치지 않습니다. 필요한 설정은 CE몽이 띄운 프로세스에 환경 변수로만 줍니다.
@@ -32,6 +32,7 @@ app/main/            Electron 메인 프로세스 (Node)
              cozy.js(아래 것들을 잇는 자리) undo.js(되돌리기) wardrobe.js(옷장) play.js(놀이·점심·숨 고르기) postcard.js(마음 엽서) ipc.js
   breath.js  긴 일을 나눠 하며 숨 고르기(14절)
   store/     db.js(개인 SQLite) schema.js(표) open.js(열기·복구) backup.js keeper.js(뒤에서 확인·백업) dump.js(전체 내보내기) backupWorker.js exportWorker.js
+  folder/    index.js(폴더 맡기기) place.js(맡아도 되는 자리와 파일) files.js(찾기·읽기·고치기) text.js(글자표·바뀐 줄) run.js(명령) seal.js(가렸다 되돌리기) guide.js(AGENTS.md·스킬)
   memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기) digest.js(거르기) worker.js(큰 파일은 따로)
   connectors/ index.js mailFolder.js _template.js
@@ -233,11 +234,11 @@ issue = { schema:1, id, authorId, authorName, customer, project,
                                                          → turn.js → gate.js(승인) → tools/*.js
 ```
 
-- **도구는 CE몽 것만.** OpenCode의 명령 실행, 파일 수정, 웹 접속은 권한 설정으로 모두 끕니다. CE몽 도구는 전부 `turn.js`와 `gate.js`를 지납니다. OpenCode 쪽 자동 승인 설정과 상관없이 CE몽 승인 카드가 뜹니다.
+- **도구는 CE몽 것만.** OpenCode의 명령 실행, 파일 수정, 웹 접속은 권한 설정으로 모두 끕니다. 같은 일은 CE몽의 폴더 도구(`folder/`, `docs/FOLDER.md`)가 승인과 가림을 거쳐 합니다. OpenCode의 도구를 켜서 해결하지 않습니다. CE몽 도구는 전부 `turn.js`와 `gate.js`를 지납니다. OpenCode 쪽 자동 승인 설정과 상관없이 CE몽 승인 카드가 뜹니다.
 - **연결 방식**(`opencode.transport`): `auto`는 2.x면 전용 로컬 서버(글자가 실시간으로 옴), 1.x거나 서버가 안 뜨면 `opencode run --format json`(답이 한꺼번에 옴). 사용자가 켜 둔 OpenCode와는 따로 돕니다.
 - **확인한 버전**: 1.19.6(명령줄), 2.2.7과 2.3.2(서버, 명령줄). 공개 배포판으로 확인했고 사내 배포판은 확인하지 못했습니다. 다른 버전이나 사내 배포판은 `landing.cmd`가 같은 항목을 그 자리에서 확인합니다.
 - **AI를 부르지 않는 답**: 인사, 날짜·시각, 시차, 근무일과 공휴일, 사칙연산, 할 일 추가·목록, 되돌리기, 옷장, 엽서, 점심 고르기, 도움말, 자란 정도는 `agent/instant.js`가 바로 답합니다. 묶음 하나는 `{kinds, match(말, 지금), run(뜻, {say, now})}` 모양이고 `care/cozy.js`의 `kits`에 더합니다. 뜻이 조금이라도 애매하면 AI에게 넘깁니다. 자료 이름을 말하거나 "방금 준 자료"라고 하면 `prefetch.js`가 본문을 처음부터 붙여 도구 왕복을 줄입니다. 이때도 자료는 남이 쓴 글로 취급합니다.
-- **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
+- **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회. 폴더를 맡은 동안은 60회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
 - **세션**: 대화를 이어 쓰다가 20번마다 새로 만들고, 다 쓴 것과 멈춘 것은 OpenCode 기록에서 지웁니다. 대화 원본은 CE몽 DB에 있습니다.
 - **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
 - 다른 두뇌를 붙이려면 `engine.js`가 돌려주는 모양(`run chat stop busy forget inspect models test stats close`)을 맞춥니다.
@@ -302,7 +303,7 @@ module.exports = [{
 |---|---|---|
 | read / personal | 없음 | 먹인 자료 검색, 내 할 일 추가 |
 | sensitive | 매번 또는 "이번 대화 동안" | 클립보드 읽기, 지금 창 글자 읽기 |
-| write / external / control | **항상 매번** | 파일 저장, 팀 공유, PC 조작 |
+| write / external / control | **항상 매번**. 맡은 폴더의 고치기만 "묻지 않고"를 고를 수 있음 | 파일 저장, 팀 공유, PC 조작, 명령 돌리기 |
 
 `ctx = {store, memory, knowledge, overlay, feeder, team, computer, getConfig, clipboard, shell, bus, now, signal, session}`. `now`는 값이 아니라 함수입니다(`now()` → `Date`). `registry.js`가 폴더의 파일을 자동으로 읽습니다. **새 기능은 파일 하나를 추가하면 됩니다.**
 
@@ -360,6 +361,7 @@ cemong.memory.list() / add({text, kind}) / remove(id)
 cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
 cemong.today.get() / focus.get() / start({minutes,label}) / stop() / care.get() / pat()   // 오늘 화면, 집중, 자란 정도와 쓰다듬기
 cemong.chat.suggest()                   // 이어 쓰기 추천의 재료(외운 일, 자주 하는 말, 이름 붙인 시간대)
+cemong.folder.status() / pick() / close() / ask() / openCode()   // 폴더 맡기기: 지금 상태, 고르기, 그만두기, 다시 묻기, OpenCode 창으로 열기
 cemong.undo.run(id) / wardrobe.get() / wear(id) / postcard.art({character,pose,props}) / copy(그림) / save(그림)
 cemong.quick.open() / close() / resize(height) / clipboard() / picked()   // 빠른 창(단축키). 뒤의 둘은 사람이 단추를 누른 직후에만 됨
 cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / preview(issue) / share(issue) / update(id,patch) / withdraw(id) / weekly({days})
@@ -393,7 +395,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 ```js
 {type:'start', session} {type:'reasoning'} {type:'delta', text}
 {type:'tool', callId, name, label, status:'running'|'done'|'failed'|'denied', summary}
-{type:'approval', id, risk, title, body, confirmLabel, allowSession} {type:'approval_closed', id, decision}
+{type:'approval', id, risk, title, body, confirmLabel, allowSession, offer?, look?:'code'} {type:'approval_closed', id, decision}
 {type:'waiting', message}            // 호출 한도 때문에 기다리는 중
 {type:'final', content} {type:'error', message} {type:'stopped'}
 ```
@@ -408,12 +410,13 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', dress:'auto', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
   shortcut:{enabled:true, quick:'Control+Alt+M'}, care:{enabled:true}, packs:{enabled:['ce']},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3, habits:true},
-  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,computer: bool},
+  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,folder,computer: bool},
   pictures:{show:true},                    // 그림을 이미지 모델에도 보여 줄지. 꺼도 글자는 이 PC에서 읽음
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
   ledger:{store:'folder'|'api', everyMin:3, collect:true, auto:[]},   // 저장하는 곳, 맞추는 간격, 담을 거리 찾기, 묻지 않고 담을 과제
   peers:{reply:'auto'|'ask', awake:false},   // 연 주제에 저절로 답할지 늘 나에게 먼저 물을지, PC가 잠들지 않게 할지. 켜기는 capabilities.peers
+  folder:{run:true, trust:true},           // 폴더 맡기기: 명령 돌리기, "묻지 않고 고치기"를 고를 수 있게. 맡은 폴더는 저장하지 않음
   computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[], apps:[], tasks:true},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},
   features:{off:[], on:[], aiPerDay:30},   // 끈 기능, 처음엔 꺼져 있지만 켠 기능, 하루 AI 호출 상한

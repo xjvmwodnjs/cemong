@@ -1,11 +1,12 @@
 'use strict';
 // 대화 한 번 = 생각 → 도구 → 결과 확인을 답이 나올 때까지 반복. 단계 수와 글자 수에 상한이 있다.
-const { createTurn } = require('./turn');
+const { createTurn, emptyAnswer } = require('./turn');
 const { prefetch } = require('./prefetch');
 const { buildSystemPrompt } = require('../llm/persona');
 const { readJson } = require('./repair');
 
 const MAX_STEPS = 10;
+const MAX_FOLDER_STEPS = 40; // 맡은 폴더에서 찾고, 읽고, 고치고, 시험하기
 const MAX_SCREEN_STEPS = 24; // 화면 일은 보고, 하고, 다시 보기를 되풀이한다
 const MAX_CALLS_PER_STEP = 4;
 const RESULT_LIMIT = 12000;
@@ -64,13 +65,14 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       const local = copied ? null : await instant?.run({ text, session, send, feedIds, signal: controller.signal });
       if (local) return local;
       send({ type: 'start', session, text: clean });
-      const { context, sources } = await prefetch({ store, config, text: clean, feedIds, clip: copied, ctx });
+      const [{ context: got, sources }, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
+      const context = [folder?.full, got].filter(Boolean).join('\n\n');
       controller.signal.throwIfAborted();
       const budget = config.llm.maxContextChars;
       const rows = store.chat.list({ session, limit: 40 });
       const historyBudget = Math.floor((budget - context.length) * 0.4);
       const history = pickHistory(rows, historyBudget);
-      ctx.tainted ||= context.length > 0 || carriesTaint(rows, historyBudget);
+      ctx.tainted ||= got.length > 0 || folder?.outside === true || carriesTaint(rows, historyBudget);
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
@@ -81,7 +83,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: [context, clip(clean, Math.floor((budget - context.length) * 0.5))].filter(Boolean).join('\n\n') }];
       let most = MAX_STEPS;
       for (let step = 0; step < most; step += 1) {
-        if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS;
+        if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS; else if (ctx.folder?.active()) most = MAX_FOLDER_STEPS;
         bus.emit('reasoning_started');
         const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
         const reply = await getClient().chat({
@@ -94,7 +96,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
           throw Object.assign(new Error('답이 길어서 중간에 잘렸어. 일을 조금 나눠서 부탁해 줄래?'), { name: 'LlmError' });
         }
         if (!reply.toolCalls.length || lastChance) {
-          const content = reply.content || '음, 답을 못 만들었어. 조금 다르게 물어봐 줄래?';
+          const content = reply.content || emptyAnswer(lastChance);
           const details = sources.length ? { sources } : {};
           store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
           send({ type: 'final', content, ...details });
