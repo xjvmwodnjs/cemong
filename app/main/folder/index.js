@@ -17,6 +17,8 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
   let trusted = 0;   // "고치기는 묻지 않기"를 마지막으로 쓴 때. 0이면 묻는다
   let picking = null;
   const quiet = [];  // 묻지 않고 고친 파일을 고친 차례대로. 다음 명령이 그 파일을 돌릴 수 있어서 명령 카드에 적는다
+  const told = new Set(); // 그 가운데 이미 한 번 알린 것
+  let halt = new AbortController(); // 폴더를 그만 맡기면 돌던 명령도 멈춘다
   const seal = createSeal({ getOptions: privacy, vault });
   const files = createFiles({ root: () => open.root, seal, privacy, trash });
   const allowed = () => getConfig().capabilities.folder === true;
@@ -25,7 +27,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
   const changed = () => bus?.emit('data', { kind: 'folder' });
   const trust = () => Boolean(open) && trusted > 0 && mayTrust() && now() - trusted < TRUST_MS;
 
-  function close() { const was = Boolean(open); open = null; trusted = 0; quiet.length = 0; seal.clear(); files.clear(); if (was) changed(); return { ok: true }; }
+  function close() { const was = Boolean(open); open = null; trusted = 0; quiet.length = 0; told.clear(); halt.abort(); halt = new AbortController(); seal.clear(); files.clear(); if (was) changed(); return { ok: true }; }
   async function openAt(dir) {
     if (!allowed()) return { ok: false, error: '팀 설정이나 내 설정에서 폴더 맡기기가 꺼져 있어.' };
     const r = await checkRoot(dir, protectedBy(process.env, guarded));
@@ -53,7 +55,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     NONE, status, pick, openAt, close, context, files, seal,
     active: () => Boolean(open) && allowed(),
     root: () => (allowed() ? open?.root || '' : ''),
-    mayRun, trust, quiet,
+    mayRun, trust, quiet, told,
     // 카드의 "이 폴더에서는 묻지 않고 고치기"
     canTrust: () => Boolean(open) && mayTrust() && !trust(),
     setTrust(on) { if (on && (!open || !mayTrust())) return false; trusted = on ? now() : 0; changed(); return trust() === on; },
@@ -65,7 +67,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     async run(p) {
       const { root, at } = open;
       if ((await fs.realpath(at).catch(() => '')) !== root || (p.shell !== 'powershell' && at.startsWith('\\\\'))) return { started: false };
-      return exec({ ...p, cwd: at });
+      return exec({ ...p, cwd: at, signal: AbortSignal.any([p.signal, halt.signal].filter(Boolean)) });
     },
     async openCode() {
       if (!open || !allowed()) return { ok: false, error: '먼저 폴더를 골라 줘.' };

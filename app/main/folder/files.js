@@ -14,6 +14,9 @@ const LOOK = 20000;      // 한 번에 훑을 파일 수
 const [NAMES, LINES] = [80, 60];
 const HIDE_ALL = 300000; // 찾을 때 통째로 가려 볼 글의 길이
 const UNDO_BYTES = 40 * 1024 * 1024;
+// 눈에 안 보이거나 글의 방향을 바꾸는 글자. 카드에 보인 것과 파일에 든 것이 달라 보이게 한다. 그림 글자를 잇는 \u200d는 뺀다.
+const UNSEEN = /[\u00ad\u034f\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/g;
+const unseen = (text) => (text || '').match(UNSEEN)?.length || 0;
 const PICTURE = /\.(?:png|jpe?g|gif|bmp|tiff?|webp|heic|ico)$/i;
 const DOCUMENT = /\.(?:docx?|xlsx?|xlsm|xlsb|pptx?|hwpx?|pdf|rtf|msg|eml)$/i;
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -68,7 +71,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
       if (!got.ok || !got.text.toLowerCase().includes(want)) continue;
       files += 1;
       // 글 전체를 가린 뒤에 줄을 고른다. 여러 줄짜리 열쇠의 가운데 줄은 그 줄만 봐서는 열쇠인지 알 수 없다. 줄 번호도 folder_read와 같아진다.
-      const whole = got.text.length <= HIDE_ALL; const near = (line) => { const i = Math.max(0, line.toLowerCase().indexOf(want) - 120); return line.slice(i, i + 240).trim(); };
+      const whole = got.text.length <= HIDE_ALL || got.text.includes('PRIVATE KEY'); const near = (line) => { const i = Math.max(0, line.toLowerCase().indexOf(want) - 120); return line.slice(i, i + 240).trim(); };
       (whole ? seal.hide(got.text) : got.text).split('\n').forEach((line, i) => { if (line.toLowerCase().includes(want)) { if (hits.length < LINES) hits.push(`${rel}:${i + 1}: ${near(whole ? line : seal.hide(line.slice(0, 20000)))}`); else more = true; } });
       if (more) break;
     }
@@ -123,8 +126,8 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     const made = encode(text, now.how);
     if (!made.ok) return made;
     if (now.buf?.equals(made.buf)) return { ok: false, error: '바뀌는 것이 없어.' };
-    const d = diff(now.text, text);
-    return { ok: true, file: p.file, rel: p.rel, guarded: p.guarded, fresh: !p.exists, buf: made.buf, was: now.buf, wasHash: now.buf ? sha(now.buf) : '', hash: sha(made.buf), body: show(p, d, p.exists ? ` · ${d.added}줄 더하고 ${d.removed}줄 뺌` : ` · 새 파일 ${d.added}줄`), more: d.more };
+    const d = diff(now.text, text); const hidden = unseen(text) > unseen(now.text);
+    return { ok: true, file: p.file, rel: p.rel, hidden, guarded: p.guarded || hidden, fresh: !p.exists, buf: made.buf, was: now.buf, wasHash: now.buf ? sha(now.buf) : '', hash: sha(made.buf), body: show(p, d, p.exists ? ` · ${d.added}줄 더하고 ${d.removed}줄 뺌` : ` · 새 파일 ${d.added}줄`), more: d.more };
   }
 
   async function planEdit({ path: given, edits }) {

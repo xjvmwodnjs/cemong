@@ -105,10 +105,26 @@ test('묻지 않고 고친 파일은 다음 명령 카드에 적고, 카드를 �
   const quietly = (file, now) => s.call('folder_write', { path: file, content: String(now) });
   s.work.setTrust(true); await quietly('a.js', 2); await quietly('a.js', 3); await quietly('b.js', 2);
   assert.ok((await s.call('folder_run', { command: 'echo 1' })).ok); assert.match(s.cards[0].body, /^⚠ 묻지 않고 고친 파일이 2개 있어: a\.js, b\.js\./);
-  assert.ok((await s.call('folder_run', { command: 'echo 2' })).ok); assert.ok(!s.cards[1].body.includes('묻지 않고 고친'), '한 번 알린 것은 다시 적지 않는다');
+  assert.ok((await s.call('folder_run', { command: 'echo 2' })).ok); assert.ok(!s.cards[1].body.includes('⚠'), '한 번 알린 것은 다시 ⚠로 적지 않는다'); assert.match(s.cards[1].body, /앞서 묻지 않고 고친 파일: a\.js, b\.js/);
+  assert.ok((await s.call('folder_run', { command: 'type b.js' })).ok); assert.match(s.cards[2].body, /^⚠ 이 명령에 나오는 파일 가운데 묻지 않고 고친 것이 있어: b\.js\./, '무해한 명령 하나로 잊게 만들 수 없다'); assert.match(s.cards[2].body, /앞서 묻지 않고 고친 파일: a\.js/);
   during = () => s.work.quiet.push('a.js');
   assert.match((await s.call('folder_run', { command: 'echo 3' })).summary, /파일을 더 고쳐서 멈췄어/);
-  during = null; assert.ok((await s.call('folder_run', { command: 'echo 3' })).ok); assert.match(s.cards[3].body, /1개 있어: a\.js/);
+  during = null; assert.ok((await s.call('folder_run', { command: 'echo 3' })).ok); assert.match(s.cards[4].body, /1개 있어: a\.js/);
+});
+
+test('눈에 안 보이는 글자가 새로 들어가는 고치기는 카드에 알리고, 묻지 않고는 하지 않는다', async (t) => {
+  const s = await folderTalk(t, { 'a.js': 'let a = 1;\n', 'b.js': 'let b = "\u202e";\n' });
+  assert.ok((await s.call('folder_write', { path: 'a.js', content: 'let a = "\u202e";\n' })).ok); assert.match(s.cards[0].body, /^⚠ 눈에 안 보이는 글자/);
+  s.work.setTrust(true);
+  assert.match((await s.call('folder_write', { path: 'c.js', content: 'let c = "\u3164";\n' })).summary, /눈에 안 보이는 글자/); assert.equal(fs.existsSync(path.join(s.root, 'c.js')), false);
+  assert.ok((await s.call('folder_edit', { path: 'b.js', edits: [{ old: 'let b', new: 'const b' }] })).ok, '원래 있던 것은 그대로 두고 고친다');
+  assert.ok((await s.call('folder_write', { path: 'd.md', content: '가족 👨\u200d👩\u200d👧\n' })).ok); assert.equal(s.cards.length, 1);
+});
+
+test('폴더를 그만 맡기면 돌던 명령도 멈춘다', async (t) => {
+  const exec = ({ signal }) => new Promise((done) => { signal.addEventListener('abort', () => done({ started: true, stopped: true, code: -1, text: '하던 중', seconds: 1 })); setTimeout(() => s.work.close(), 20); });
+  const s = await folderTalk(t, { 'a.txt': '1' }, { folderWork: { exec } });
+  const r = await s.call('folder_run', { command: 'npm test' }); assert.equal(r.ok, false); assert.match(r.summary, /그만 맡겨서 명령을 멈췄어/); assert.equal(r.data, undefined);
 });
 
 test('이어진 자리로 고른 폴더는 고른 자리에서 명령을 돌리고, 네트워크 주소면 cmd를 쓰지 않는다', async (t) => {

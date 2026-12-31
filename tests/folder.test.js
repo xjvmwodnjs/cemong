@@ -44,11 +44,11 @@ test('맡은 폴더 밖으로 나가는 경로는 모두 막는다', async (t) =
 });
 
 test('열쇠와 비밀번호를 적어 두는 파일은 읽지도 고치지도 않고, 찾을 때도 이름이 나오지 않는다', async (t) => {
-  const names = ['.env', '.env.prod', 'config/.npmrc', '.git-credentials', 'id_rsa', 'server.pem', 'app.key', 'credentials.json', 'secrets.yaml', 'token.json', 'auth.json', '.ssh/config', '.aws/credentials'];
+  const names = ['.env', '.env.prod', 'config/.npmrc', '.git-credentials', 'id_rsa', 'server.pem', 'app.key', 'credentials.json', 'secrets.yaml', 'token.json', 'auth.json', '.ssh/config', '.aws/credentials', 'config/prod.env', '.envrc', 'client_secret_1.json', 'service-account.json', 'kubeconfig'];
   const p = place(t, Object.fromEntries(names.map((n) => [n, 'password=hunter2hunter2'])));
   fs.writeFileSync(p.at('.env.example'), 'KEY='); fs.writeFileSync(p.at('id_rsa.pub'), 'ssh-rsa'); fs.writeFileSync(p.at('keys.md'), 'hunter2hunter2는 어디에');
   for (const n of names) assert.equal(isSecret(n), true, n);
-  for (const n of ['.env.example', 'id_rsa.pub', 'keyboard.js', 'secretary.md', 'src/token.js', 'monkey.txt']) assert.equal(isSecret(n), false, n);
+  for (const n of ['.env.example', 'example.env', 'id_rsa.pub', 'environment.js', 'keyboard.js', 'secretary.md', 'src/token.js', 'monkey.txt']) assert.equal(isSecret(n), false, n);
   const files = filesOf(p);
   for (const n of names) {
     assert.match((await files.read({ path: n })).summary, /비밀번호나 열쇠/, n);
@@ -62,7 +62,7 @@ test('열쇠와 비밀번호를 적어 두는 파일은 읽지도 고치지도 �
 });
 
 test('저절로 실행되거나 다른 AI가 지시로 읽는 파일은 묻지 않고 고치지 않는다', () => {
-  for (const n of ['AGENTS.md', 'docs/CLAUDE.md', '.opencode/config.json', '.vscode/tasks.json', '.github/workflows/a.yml', 'package.json', 'run.cmd', 'a.bat', 'x.ps1', 'conftest.py', 'Makefile', 'opencode.jsonc', 'my.csproj', '.git/hooks/pre-commit', '표.xlsm']) assert.equal(isGuarded(n), true, n);
+  for (const n of ['AGENTS.md', 'docs/CLAUDE.md', '.opencode/config.json', '.vscode/tasks.json', '.github/workflows/a.yml', 'package.json', 'run.cmd', 'a.bat', '아이콘.scf', 'x.library-ms', 'Jenkinsfile', 'x.ps1', 'conftest.py', 'Makefile', 'opencode.jsonc', 'my.csproj', '.git/hooks/pre-commit', '표.xlsm']) assert.equal(isGuarded(n), true, n);
   for (const n of ['src/a.js', 'main.py', 'README.md', 'data.json', '보고서.md', 'report.csv', 'index.html']) assert.equal(isGuarded(n), false, n);
 });
 

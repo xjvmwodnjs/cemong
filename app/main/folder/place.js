@@ -5,10 +5,10 @@ const path = require('node:path');
 
 const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(?:\.|$)/i;
 // 열쇠나 비밀번호를 적어 두는 파일. 읽지도 고치지도 않는다.
-const SECRET = /^(?:\.env(?:\.(?!example$|sample$|template$).+)?|\.npmrc|\.netrc|_netrc|\.pypirc|\.pgpass|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)(?!\.pub$).*|auth\.json|credentials?(?:\.\w+)?|secrets?\.\w+|tokens?\.json|release-key\.json|.+\.(?:pem|key|pfx|p12|jks|keystore|kdbx|ppk|asc|gpg))$/i;
+const SECRET = /^(?:\.env(?:\.(?!example$|sample$|template$).+)?|(?!(?:example|sample|template)\.).+\.env|\.envrc|\.htpasswd|kubeconfig|(?:client[-_]?secret|service[-_]?account)[\w.-]*\.json|\.npmrc|\.netrc|_netrc|\.pypirc|\.pgpass|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)(?!\.pub$).*|auth\.json|credentials?(?:\.\w+)?|secrets?\.\w+|tokens?\.json|release-key\.json|.+\.(?:pem|key|pfx|p12|jks|keystore|kdbx?|ovpn|ppk|asc|gpg))$/i;
 const SECRET_DIR = /^\.(?:ssh|aws|azure|kube|gnupg|docker)$/i;
 // 사람이 따로 돌리지 않아도 저절로 실행되거나, 다른 AI가 지시로 읽는 파일. 고칠 때마다 묻는다.
-const GUARDED = /^(?:agents|claude|gemini|copilot-instructions|skill)\.md$|^(?:package|opencode|settings|tasks|launch|policy|connections|kit-manifest)\.jsonc?$|^(?:desktop\.ini|autorun\.inf|makefile|conftest\.py|setup\.py|sitecustomize\.py|usercustomize\.py)$|\.(?:exe|dll|com|scr|msi|bat|cmd|ps1|psm1|psd1|vbs|vbe|wsf|hta|reg|lnk|url|jar|pth|xlsm|xlsb|xlam|docm|pptm|node|pyd|sln|\w*proj|props|targets)$/i;
+const GUARDED = /^(?:agents|claude|gemini|copilot-instructions|skill)\.md$|^(?:package|opencode|settings|tasks|launch|policy|connections|kit-manifest)\.jsonc?$|^(?:desktop\.ini|autorun\.inf|makefile|jenkinsfile|azure-pipelines\.ya?ml|conftest\.py|setup\.py|sitecustomize\.py|usercustomize\.py)$|\.(?:exe|dll|com|scr|cpl|msc|msi|bat|cmd|ps1|psm1|psd1|vbs|vbe|jse|wsf|wsh|sct|hta|chm|reg|inf|lnk|url|scf|library-ms|searchconnector-ms|appref-ms|application|xll|iqy|slk|jar|pth|xlsm|xlsb|xlam|docm|pptm|node|pyd|sln|\w*proj|props|targets)$/i;
 const SKIP = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', '.mypy_cache', '.pytest_cache', '.idea', '.vs']);
 
 const inside = (root, file) => { const rel = path.relative(root, file); return !rel || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)); };

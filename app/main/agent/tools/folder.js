@@ -1,5 +1,6 @@
 'use strict';
 // 맡은 폴더에서 일하는 도구. 사내 OpenCode의 읽기·찾기·고치기·명령 실행과 같은 일을, CE몽의 승인 카드와 가림 장치를 지나 한다. 경계는 folder/place.js, 약속은 docs/FOLDER.md.
+const path = require('node:path');
 const { isGuarded } = require('../../folder/place');
 const refuse = (summary) => ({ ok: false, verified: false, summary });
 const stop = (error) => { throw Object.assign(new Error(error), { friendly: true }); };
@@ -19,11 +20,11 @@ function changing({ name, label, description, parameters, plan, title }) {
     granted: (args, ctx) => ready(ctx) && ctx.folder.trust() && !isGuarded(String(args.path)),
     async preview(args, ctx) {
       const p = await make(args, ctx);
-      return { title: title(p), look: 'code', body: `${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder' }) };
+      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder' }) };
     },
     async run(args, ctx) {
       const { folder, approved } = ctx; const p = await make(args, ctx);
-      if (approved ? approved.file !== p.file || approved.hash !== p.hash || approved.wasHash !== p.wasHash : p.guarded || !folder.trust()) return refuse(approved ? '승인한 뒤에 파일이 바뀌어서 멈췄어. 다시 할 것.' : '이 파일은 저절로 실행되거나 다른 AI가 지시로 읽는 것이라 묻지 않고는 고치지 않아. 사용자에게 카드의 "다시 묻기"를 눌러 달라고 할 것.');
+      if (approved ? approved.file !== p.file || approved.hash !== p.hash || approved.wasHash !== p.wasHash : p.guarded || !folder.trust()) return refuse(approved ? '승인한 뒤에 파일이 바뀌어서 멈췄어. 다시 할 것.' : p.hidden ? '눈에 안 보이는 글자가 새로 들어가는 고치기라 묻지 않고는 하지 않아. 그 글자를 빼고 다시 할 것.' : '이 파일은 저절로 실행되거나 다른 AI가 지시로 읽는 것이라 묻지 않고는 고치지 않아. 사용자에게 카드의 "다시 묻기"를 눌러 달라고 할 것.');
       const step = folder.files.stepOf(p); const r = await folder.files.apply(p);
       if (r.ok) { folder.used(); folder.remember(step); if (!approved) folder.quiet.push(p.rel); }
       return r;
@@ -101,7 +102,11 @@ module.exports = [
       if (r.refuse) stop(r.refuse);
       const quiet = [...new Set(folder.quiet)];
       if (quiet.length) r.warns.unshift(`묻지 않고 고친 파일이 ${quiet.length}개 있어: ${quiet.slice(-6).join(', ')}${quiet.length > 6 ? ' 등' : ''}. 이 명령이 그 파일을 돌릴 수 있어.`);
-      return { title: '이 명령을 돌려도 될까?', look: 'code', confirmLabel: '돌려 줘', body: `${r.warns.length ? `${r.warns.map((w) => `⚠ ${w}`).join('\n')}\n\n` : ''}${command}\n\n폴더: ${folder.root()}\n프로그램: ${shell === 'powershell' ? 'PowerShell' : '명령 프롬프트(cmd)'}${args.why ? `\nCE몽의 설명: ${args.why.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`, bind: { command, shell, root: folder.root(), quiet: folder.quiet.length } };
+      // 한 번 알린 파일도 잊지 않는다. 이 명령에 이름이 나오면 다시 ⚠로, 아니면 맨 아래에 적는다.
+      const old = [...folder.told].filter((f) => !quiet.includes(f)); const named = old.filter((f) => command.toLowerCase().includes(path.posix.basename(f).toLowerCase()));
+      if (named.length) r.warns.unshift(`이 명령에 나오는 파일 가운데 묻지 않고 고친 것이 있어: ${named.slice(-6).join(', ')}.`);
+      const past = old.length > named.length ? `\n앞서 묻지 않고 고친 파일: ${old.filter((f) => !named.includes(f)).slice(-6).join(', ')}${old.length - named.length > 6 ? ' 등' : ''}` : '';
+      return { title: '이 명령을 돌려도 될까?', look: 'code', confirmLabel: '돌려 줘', body: `${r.warns.length ? `${r.warns.map((w) => `⚠ ${w}`).join('\n')}\n\n` : ''}${command}\n\n폴더: ${folder.root()}\n프로그램: ${shell === 'powershell' ? 'PowerShell' : '명령 프롬프트(cmd)'}${past}${args.why ? `\nCE몽의 설명: ${args.why.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`, bind: { command, shell, root: folder.root(), quiet: folder.quiet.length } };
     },
     async run(args, ctx) {
       const { folder, approved, signal } = ctx;
@@ -110,7 +115,8 @@ module.exports = [
       const r = await folder.run({ command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
       signal.throwIfAborted();
       folder.used();
-      if (r.started) folder.quiet.length = 0;
+      if (r.stopped) return refuse('사용자가 폴더를 그만 맡겨서 명령을 멈췄어.');
+      if (r.started) { folder.quiet.forEach((f) => folder.told.add(f)); folder.quiet.length = 0; }
       if (!r.started) return refuse('명령을 시작하지 못했어. 폴더가 옮겨졌거나, 회사 보안 프로그램이 막았을 수 있어.');
       const good = r.code === 0 && !r.late;
       return { ok: good, verified: good, outside: true, summary: r.late ? `시간이 다 돼서 멈췄어(${r.seconds}초).` : `끝났어. 결과 번호 ${r.code}, ${r.seconds}초.${r.code ? ' 0이 아니면 보통 실패한 것이다.' : ''}`, data: { output: quote('명령 결과', folder.seal.hide(r.text) || '(나온 글 없음)') } };

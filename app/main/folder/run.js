@@ -5,12 +5,13 @@ const { spawn: nodeSpawn } = require('node:child_process');
 const { killTree } = require('../opencode/process');
 const { EXE, args: powershellArgs } = require('../powershell');
 const { outputText } = require('./text');
+const { isSecret } = require('./place');
 
 const CMD = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 const KEEP = 400000;       // 들고 있는 양. 넘으면 가운데를 버린다
 const [HEAD, TAIL] = [2500, 6000]; // AI에게 주는 글자 수
 // 카드에 보이는 것과 실제가 다르게 보이게 하는 글자, 읽을 수 없게 감싼 명령
-const HIDING = /[\u0000-\u0008\u000b-\u001f\u007f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]|[ \t\u00a0\u3000]{12,}/;
+const HIDING = /[\u0000-\u0008\u000b-\u001f\u007f\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|(?<=\S)[^\S\n]{12,}|[^\S\n]{40,}|\n(?:[^\S\n]*\n){4,}/;
 const NEVER = [
   [/\b(?:powershell|pwsh)(?:\.exe)?\b[^|&;\n]*\s[-/]e(?:c|nc?|nco[a-z]*)?\s+[A-Za-z0-9+/=]{8,}|FromBase64String|\bcertutil\b[^|&]*-(?:decode|urlcache)/i, '알아볼 수 없게 감싼 명령'],
   [/-MpPreference\b|-ExecutionPolicy\b(?!\s+(?:Bypass|RemoteSigned)\s+-File)|(?:^|[&|;(]\s*)format(?:\.com)?\s+[a-z]:/i, 'PC의 보안이나 디스크를 바꾸는 명령'],
@@ -38,6 +39,7 @@ function review(command, { roots = [], shell = 'cmd' } = {}) {
   const plain = shell === 'cmd' ? text.replace(/\^(?=.)/g, '').replace(/"/g, '') : text.replace(/`(?=.)/g, '').replace(/["']/g, ''); // "re^g ad^d"처럼 사이에 끼운 글자를 빼고 본다
   for (const [shape, what] of NEVER) if (shape.test(text) || shape.test(plain)) return { refuse: `${what}이라 돌리지 않아. 꼭 필요하면 직접 해 줘.`, warns: [] };
   const warns = WARN.filter(([shape]) => shape.test(plain) || shape.test(text)).map(([, say]) => say);
+  if (plain.split(/[\s=;|&<>()@,]+/).some((word) => isSecret(word))) warns.push('열쇠나 비밀번호를 적어 두는 파일을 여는 것 같아.');
   const homes = roots.map((r) => r.toLowerCase().replaceAll('/', '\\'));
   const away = [...text.matchAll(ABSOLUTE)].map((m) => m[1].toLowerCase().replaceAll('/', '\\')).some((p) => !homes.some((r) => p === r || p.startsWith(`${r}\\`)));
   if (away || /(?:^|[\s"'=\\/])\.\.(?:[\\/]|\s|$)|%USERPROFILE%|\$HOME\b|\$env:USERPROFILE|(?:^|\s)~[\\/]|\b(?:cd|pushd|chdir|Set-Location)\s+(?:\/d\s+)?["']?(?:[a-z]:|\\|\.\.)/i.test(text)) warns.push('맡은 폴더 밖을 건드리는 것 같아.');
