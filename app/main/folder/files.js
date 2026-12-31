@@ -12,7 +12,7 @@ const { aside } = require('../ingest/feed');
 const PAGE = 9000;       // 한 번에 보여 줄 글자 수
 const LOOK = 20000;      // 한 번에 훑을 파일 수
 const [NAMES, LINES] = [80, 60];
-const MANY = 5000;       // 옮기거나 버리기 전에 살필 폴더 속 개수
+const MANY = 50000;      // 옮기거나 버리기 전에 살필 폴더 속 개수
 const HIDE_ALL = 300000; // 찾을 때 통째로 가려 볼 글의 길이
 const UNDO_BYTES = 40 * 1024 * 1024;
 // 눈에 안 보이거나 글의 방향을 바꾸는 글자. 카드에 보인 것과 파일에 든 것이 달라 보이게 한다. 그림 글자를 잇는 \u200d는 뺀다.
@@ -36,7 +36,7 @@ async function readAsText(file, { signal, privacy = {} } = {}) {
   return text ? { ok: true, text: `${text}\n(그림 속 글자는 빠졌음)` } : { ok: false, error: '글자가 그림으로만 들어 있는 문서야. 대화창에 끌어다 놓아 달라고 할 것.' };
 }
 
-function createFiles({ root, seal, privacy = () => ({}), trash = async () => { throw new Error('no trash'); }, readDocument = readAsText }) {
+function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash = async () => { throw new Error('no trash'); }, readDocument = readAsText }) {
   let kept = 0; // 되돌리려고 메모리에 들고 있는 양
   const at = async (given) => { const r = await locate(root(), given); return r.ok && isSecret(r.rel) ? { ok: false, error: SECRET_NO } : r; };
 
@@ -74,7 +74,9 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
       files += 1;
       // 글 전체를 가린 뒤에 줄을 고른다. 여러 줄짜리 열쇠의 가운데 줄은 그 줄만 봐서는 열쇠인지 알 수 없다. 줄 번호도 folder_read와 같아진다.
       const whole = got.text.length <= HIDE_ALL || got.text.includes('PRIVATE KEY'); const near = (line) => { const i = Math.max(0, line.toLowerCase().indexOf(want) - 120); return line.slice(i, i + 240).trim(); };
-      (whole ? seal.hide(got.text) : got.text).split('\n').forEach((line, i) => { if (line.toLowerCase().includes(want)) { if (hits.length < LINES) hits.push(`${rel}:${i + 1}: ${near(whole ? line : seal.hide(line.slice(0, 20000)))}`); else more = true; } });
+      // 고르기는 이름이 보이는 글에서 한다(사람 이름으로도 찾게). 보여 주는 것은 이름까지 가린 줄이다.
+      const lines = (whole ? seal.hide(got.text) : got.text).split('\n'); const veiled = whole ? hide(got.text).split('\n') : [];
+      lines.forEach((line, i) => { if (line.toLowerCase().includes(want)) { if (hits.length < LINES) hits.push(`${rel}:${i + 1}: ${near(veiled.length === lines.length ? veiled[i] : hide(line.slice(0, 20000)))}`); else more = true; } });
       if (more) break;
     }
     const note = `${more ? ' 더 있어. 이름이나 자리를 좁혀 다시 찾을 것.' : ''}${state.over ? ' 파일이 많아 앞부분만 봤어.' : ''}`;
@@ -99,7 +101,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
       if (!got.ok) return no(got.error);
       text = got.text;
     }
-    const lines = seal.hide(text).split('\n'); const start = Math.max(1, Math.trunc(from));
+    const lines = hide(text).split('\n'); const start = Math.max(1, Math.trunc(from));
     if (start > lines.length) return no(`${lines.length}줄까지만 있어.`);
     let end = start - 1; let size = 0;
     while (end < lines.length && (end === start - 1 || size + lines[end].length + 1 <= PAGE)) { size += lines[end].length + 1; end += 1; }
@@ -214,7 +216,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
     if (!s.isDirectory()) return { stamp: own, count: '' };
     const hash = createHash('sha256'); let n = 0; let files = 0;
     const down = async (dir) => {
-      for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => { hash.update('못 읽음'); return []; })) {
         if ((n += 1) > MANY) return;
         const full = path.join(dir, e.name); const t = await fs.lstat(full).catch(() => null);
         hash.update(`${path.relative(file, full)}|${t?.size}|${t?.mtimeMs}\n`);
@@ -222,7 +224,7 @@ function createFiles({ root, seal, privacy = () => ({}), trash = async () => { t
       }
     };
     await down(file);
-    return { stamp: `${own}|${hash.digest('hex')}`, count: ` (파일 ${files}개${n > MANY ? ' 넘음' : ''})` };
+    return { stamp: `${own}|${hash.digest('hex')}`, count: ` (파일 ${files}개${n > MANY ? ' 넘음. 너무 많아서 이 카드를 보는 사이에 바뀐 것까지는 확인하지 못해' : ''})` };
   }
   async function planMove({ path: given, to }) {
     const p = await target(given);

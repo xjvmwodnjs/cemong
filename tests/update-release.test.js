@@ -121,7 +121,7 @@ test('도우미: 폴더가 잡혀 이름을 못 바꿔도 설치 폴더를 비�
   const s = change(t, { rename: held((from, to) => (from.startsWith('CEmong.new') && to === 'CEmong') || (from === 'CEmong.prev' && to === 'CEmong' && (n += 1) < 8)) });
   makeApp(`${s.to}.prev`, { version: '0.9.0', release: 50 });
   const r = await s.go(); assert.deepEqual([r.ok, r.stage, s.now(), s.started], [false, 'swap', 100, [['--update-failed', 100]]]);
-  assert.equal(fs.existsSync(path.join(s.to, 'CEmong.exe')), true);
+  assert.equal(fs.existsSync(path.join(s.to, 'CEmong.exe')), true); assert.equal(json(`${s.to}.prev`, 'manifest.json').release, 50, '더 옛 버전도 잃지 않는다'); assert.equal(fs.existsSync(path.join(s.stateDir, PENDING)), false);
   let m = 0; // 새 판이 죽었는데 남은 것이 폴더를 잡고 있다
   const b = change(t, { start: (child, _s, [a]) => { if (a === '--updated') child.emit('exit', 1); }, rename: held((from, to) => from === 'CEmong' && to.startsWith('CEmong.rollback-old') && (m += 1) < 7) });
   assert.equal((await b.go()).stage, 'start'); assert.deepEqual([b.now(), b.started], [100, [['--updated', 200], ['--update-failed', 100]]]);

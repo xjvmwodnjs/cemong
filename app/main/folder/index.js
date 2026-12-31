@@ -21,7 +21,9 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
   const told = new Set(); // 그 가운데 이미 한 번 알린 것
   let halt = new AbortController(); // 폴더를 그만 맡기면 돌던 명령도 멈춘다
   const seal = createSeal({ getOptions: privacy, vault });
-  const files = createFiles({ root: () => open.root, seal, privacy, trash });
+  // 이름·메일·전화까지 가린 뒤에 자르거나 줄인다. 반쯤 잘린 메일 주소는 나중에 봐서는 주소인지 알 수 없다.
+  const hide = (text) => (vault ? vault.hide(seal.hide(text)) : seal.hide(text));
+  const files = createFiles({ root: () => open.root, seal, hide, privacy, trash });
   const allowed = () => getConfig().capabilities.folder === true;
   const mayRun = () => getConfig().folder.run === true;
   const mayTrust = () => getConfig().folder.trust === true;
@@ -69,7 +71,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     async run(p) {
       const { root, at } = open;
       if ((await fs.realpath(at).catch(() => '')) !== root || (p.shell !== 'powershell' && at.startsWith('\\\\'))) return { started: false };
-      return exec({ ...p, cwd: at, signal: AbortSignal.any([p.signal, halt.signal].filter(Boolean)) });
+      return exec({ hide, ...p, cwd: at, signal: AbortSignal.any([p.signal, halt.signal].filter(Boolean)) });
     },
     async openCode() {
       if (!open || !allowed()) return { ok: false, error: '먼저 폴더를 골라 줘.' };

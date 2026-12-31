@@ -36,6 +36,8 @@ test('명령에는 CE몽과 OpenCode의 열쇠, 앱을 바꾸는 값을 물려�
 });
 
 const windows = { skip: process.platform !== 'win32' };
+// 회사 키트에서는 시험을 앱에 든 실행기로 돌린다. 이 값이 없으면 자식이 창 있는 앱으로 켜져서 끝나지 않는다.
+const env = { ...cleanEnv(), ELECTRON_RUN_AS_NODE: '1' };
 test('맡은 폴더에서 돌고, 한글과 실패 번호를 알려 준다', windows, async (t) => {
   const p = place(t, { 'a.txt': 'x', '한글 이름.txt': '' });
   const go = (command, more = {}) => run({ command, cwd: p.root, ...more });
@@ -51,8 +53,8 @@ test('맡은 폴더에서 돌고, 한글과 실패 번호를 알려 준다', win
 test('긴 결과는 가린 뒤에 줄이고, 뒤에 남은 프로그램이 있으면 알려 준다', windows, async (t) => {
   const p = place(t, { 'long.js': "console.log('가나다 '.repeat(1500) + '비밀 ' + '라마바 '.repeat(1500))", 'stay.js': 'setTimeout(() => {}, 5000)' });
   const node = `"${process.execPath}"`; let seen = 0;
-  const r = await run({ command: `${node} long.js`, cwd: p.root, hide: (x) => { seen = x.length; return x; } }); assert.ok(seen > 12000 && r.cut > 0 && !r.left);
-  const s = await run({ command: `start /b "" ${node} stay.js`, cwd: p.root }); assert.deepEqual([s.code, s.left, s.seconds < 4], [0, true, true]);
+  const r = await run({ command: `${node} long.js`, cwd: p.root, env, hide: (x) => { seen = x.length; return x; } }); assert.ok(seen > 12000 && r.cut > 0 && !r.left);
+  const s = await run({ command: `start /b "" ${node} stay.js`, cwd: p.root, env }); assert.deepEqual([s.code, s.left, s.seconds < 4], [0, true, true]);
 });
 
 test('오래 걸리는 명령과 입력을 기다리는 명령은 멈추고, 딸린 프로그램도 함께 끝낸다', windows, async (t) => {
@@ -60,10 +62,10 @@ test('오래 걸리는 명령과 입력을 기다리는 명령은 멈추고, 딸
   const alive = () => { try { process.kill(Number(fs.readFileSync(p.at('pid'), 'utf8')), 0); return true; } catch { return false; } };
   const gone = async () => { for (let i = 0; i < 60 && alive(); i += 1) await new Promise((r) => setTimeout(r, 50)); return !alive(); };
   const node = `"${process.execPath}"`;
-  const late = await run({ command: `${node} child.js`, cwd: p.root, timeoutMs: 1500 });
+  const late = await run({ command: `${node} child.js`, cwd: p.root, env, timeoutMs: 1500 });
   assert.deepEqual([late.late, late.stopped, await gone()], [true, false, true]);
   fs.rmSync(p.at('pid')); const ctl = new AbortController();
-  const job = run({ command: `${node} child.js`, cwd: p.root, signal: ctl.signal });
+  const job = run({ command: `${node} child.js`, cwd: p.root, env, signal: ctl.signal });
   for (let i = 0; i < 100 && !fs.existsSync(p.at('pid')); i += 1) await new Promise((r) => setTimeout(r, 50));
   ctl.abort(); assert.deepEqual([(await job).stopped, await gone()], [true, true]);
   const ask = await run({ command: 'set /p x=이름?', cwd: p.root, timeoutMs: 20000 }); // 입력은 바로 끝난 것으로 준다

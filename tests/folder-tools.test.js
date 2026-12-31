@@ -128,7 +128,18 @@ test('전에 띄운 카드로는 바꾼 폴더나 잠갔다 푼 뒤의 묻지 �
   before = () => s.work.openAt(other); assert.equal((await go('2')).ok, false); assert.deepEqual([s.work.root(), s.work.trust(), fs.readdirSync(other)], [other, false, []]);
   await s.work.openAt(s.root); before = async () => s.work.locked(); assert.ok((await go('3')).ok, '고치기 자체는 이번 한 번 된다'); assert.equal(s.work.trust(), false);
   before = async () => s.work.setTrust(false); await go('4'); assert.equal(s.work.trust(), false);
-  before = async () => {}; await go('5'); assert.equal(s.work.trust(), true);
+  const { planWrite } = s.work.files; s.work.files.planWrite = async (a) => { const p = await planWrite(a); await s.work.openAt(other); return p; }; // 파일을 읽는 사이에 바꿈
+  before = async () => {}; await go('5'); assert.deepEqual([s.work.root(), s.work.trust()], [other, false]); s.work.files.planWrite = planWrite; await s.work.openAt(s.root);
+  await go('6'); assert.equal(s.work.trust(), true);
+});
+
+test('긴 결과나 긴 줄의 잘린 끝에 메일 주소가 반쯤 남지 않는다', async (t) => {
+  const mail = 'gildong.sample@mail.example.internal'; const at = 2500 - 'gildong.sample@'.length;
+  const s = await folderTalk(t, { 'a.txt': `${'가 '.repeat(60)}needle ${'나 '.repeat(48)}${mail}\n` }, { folderWork: { exec: async ({ hide }) => ({ started: true, code: 0, seconds: 0, ...require('../app/main/folder/run').shorten(hide(`${'x '.repeat(at / 2)}${at % 2 ? ' ' : ''}${mail} ${'y '.repeat(6000)}`)) }) } });
+  const out = JSON.stringify(await s.call('folder_run', { command: 'npm test' })); assert.ok(out.includes('가운데') && !out.includes('gildong'), out.slice(2300, 2700));
+  fs.writeFileSync(path.join(s.root, 'b.txt'), '첫 줄\n담당: 홍길동 책임\n');
+  const who = await s.call('folder_find', { text: '홍길동' }); assert.match(who.data[0], /^b\.txt:2: 담당: \[이름/, '이름으로도 찾고, 보여 줄 때는 가린다');
+  const hit = JSON.stringify(await s.call('folder_find', { text: 'needle' })); assert.ok(hit.includes('needle') && !hit.includes('gildong'));
 });
 
 test('남의 말로 시작한 대화에서는 폴더 고르는 창도 띄우지 않는다', async (t) => {

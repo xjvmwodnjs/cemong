@@ -352,6 +352,7 @@ async function installAtomic({
       ok: false,
       stage: 'swap',
       restored,
+      parked: movedOldPrev && !restored ? oldPrev : null, // 비켜 둔 더 옛 버전. 쓰던 버전을 제자리에 돌려놓은 뒤에 .prev로 되돌린다
       error: `폴더를 바꾸다 막혔어. ${restored ? '기존 버전은 그대로 두었으니' : `쓰던 버전은 옆의 ${path.basename(prev)} 폴더에 있어. 그 안의 rollback.cmd를 누르면 돌아와.`} CE몽이 켜져 있지 않은지 확인하고 다시 시도해 줘. (${err?.code || err?.message || '오류'})`
     };
   }

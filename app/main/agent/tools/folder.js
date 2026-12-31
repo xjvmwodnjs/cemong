@@ -19,8 +19,9 @@ function changing({ name, label, description, parameters, plan, title }) {
     ...base, name, label, description, parameters, risk: 'write', brief: description.split('. ')[0],
     granted: (args, ctx) => ready(ctx) && ctx.folder.trust() && !isGuarded(String(args.path)),
     async preview(args, ctx) {
+      const offerFor = ctx.folder?.offerFor(); // 파일을 읽는 사이에 폴더를 바꾸면 이 카드로는 묻지 않기를 켤 수 없다
       const p = await make(args, ctx);
-      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder', offerFor: ctx.folder.offerFor() }) };
+      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder', offerFor }) };
     },
     async run(args, ctx) {
       const { folder, approved } = ctx; const p = await make(args, ctx);
@@ -113,7 +114,7 @@ module.exports = [
       const { folder, approved, signal } = ctx;
       if (!approved || !ready(ctx) || folder.root() !== approved.root || !folder.mayRun()) return refuse('승인한 뒤에 맡은 폴더가 바뀌어서 멈췄어.');
       if (folder.quiet.length !== approved.quiet) return refuse('카드를 보는 사이에 파일을 더 고쳐서 멈췄어. 고치기를 다 끝낸 뒤에 다시 할 것.');
-      const r = await folder.run({ hide: folder.seal.hide, command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
+      const r = await folder.run({ command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
       signal.throwIfAborted();
       folder.used();
       if (r.stopped) return refuse('사용자가 폴더를 그만 맡겨서 명령을 멈췄어.');

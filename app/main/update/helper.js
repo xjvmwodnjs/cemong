@@ -31,14 +31,15 @@ async function run(job, io) {
   const wait = { leave: LEAVE_MS, prove: PROVE_MS, mend: MEND_MS, again: 5000, step: 500, ...io.wait };
   const renameDir = io.rename || patient;
   const proof = path.join(stateDir, PROOF);
+  const pending = path.join(stateDir, PENDING);
   let left = false;
   const note = (r) => { const out = { release, version, at: new Date().toISOString(), ...r }; try { fs.writeFileSync(path.join(stateDir, RESULT), JSON.stringify(out)); } catch { /* 적지 못해도 앱은 켜야 한다 */ } return out; };
   const gone = async () => { for (const until = Date.now() + wait.leave; alive(job.pid); await delay(wait.step)) if (Date.now() > until) return false; return true; };
 
   // 이름을 바꾸다 막혀 설치 폴더가 비었으면, 옆에 둔 쓰던 버전을 제자리에 돌려놓을 때까지 해 본다. 켤 것이 없는 채로 물러나지 않는다.
-  async function mend() {
+  async function mend(parked) {
     for (const until = Date.now() + wait.mend; !fs.existsSync(path.join(to, 'CEmong.exe')); await delay(wait.again)) {
-      if (await renameDir(`${to}${PREV_SUFFIX}`, to).then(() => true, () => false)) return;
+      if (await renameDir(`${to}${PREV_SUFFIX}`, to).then(() => true, () => false)) { if (parked) await renameDir(parked, `${to}${PREV_SUFFIX}`).catch(() => {}); return; }
       if (Date.now() > until) return;
     }
   }
@@ -48,18 +49,19 @@ async function run(job, io) {
       if (!(await io.ask())) return '쓰고 있어서 미룸';
       if (!(await gone())) return '앱이 꺼지지 않아 미룸';
       left = true;
+      // 새 판이 제자리에 놓이기 전에 적는다. 놓이자마자 사람이 켠 것도 지켜보는 대상이 되게 한다
+      fs.rmSync(proof, { force: true });
+      try { fs.writeFileSync(pending, JSON.stringify({ release, at: Date.now() })); } catch { /* 없어도 갈아입기는 된다 */ }
       return '';
     } }).catch((e) => ({ ok: false, stage: 'error', error: e.code || e.message }));
   if (put.stage === 'postponed') return { ok: false, stage: put.stage };
   if (!put.ok) {
     const out = note({ ok: false, stage: put.stage, error: String(put.error || '').slice(0, 300) });
-    if (left) { await mend(); io.start(['--update-failed']); } // 껐으니 쓰던 판을 다시 켠다
+    fs.rmSync(pending, { force: true });
+    if (left) { await mend(put.parked); io.start(['--update-failed']); } // 껐으니 쓰던 판을 다시 켠다
     return out;
   }
 
-  fs.rmSync(proof, { force: true });
-  const pending = path.join(stateDir, PENDING); // 이 사이에 사람이 바탕화면에서 켠 것도 새 판을 지켜보는 대상이 되게 한다
-  try { fs.writeFileSync(pending, JSON.stringify({ release, at: Date.now() })); } catch { /* 없어도 갈아입기는 된다 */ }
   const child = io.start(['--updated']);
   let ended = null;
   child.once('exit', (code) => { if (code !== TAKEN) ended = { code }; }); // 사람이 먼저 켰으면 그쪽의 표시를 기다린다
