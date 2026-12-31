@@ -319,7 +319,7 @@
     leaveDropHover(false);
     if (!dt || !api || !api.feed) return;
     let res = null;
-    if (dt.files && dt.files.length > 0) res = await api.feed.addFiles(dt.files);
+    if (dt.files && dt.files.length > 0) res = await api.feed.addFiles(Array.from(dt.files)); // 목록 그대로 넘기면 비어 버린다
     else {
       const text = dt.getData('text/plain');
       if (text && text.trim()) res = await api.feed.addText({ text: text.trim(), title: '', source: 'drop' });

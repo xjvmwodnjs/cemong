@@ -23,7 +23,16 @@
   "transport": {"auto": "1.x는 명령줄, 2.x는 전용 서버를 먼저 시도하고 실패하면 명령줄을 씁니다.", "server": "2.x 이상에서만 선택할 수 있습니다."},
   "server": {
     "address": "http://127.0.0.1:<자동 포트>",
-    "routes": ["/api/event", "/api/location", "/api/session", "/api/session/${id}/interrupt", "/api/session/${id}/prompt", "/api/session/${sessionId}", "/api/session/active"],
+    "routes": [
+      "/api/event",
+      "/api/fs/read/${name}",
+      "/api/location",
+      "/api/session",
+      "/api/session/${id}/interrupt",
+      "/api/session/${id}/prompt",
+      "/api/session/${sessionId}",
+      "/api/session/active"
+    ],
     "events": [
       "server.connected",
       "session.execution.failed",

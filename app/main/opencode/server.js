@@ -1,6 +1,7 @@
 'use strict';
 // CE몽 전용 로컬 서버 방식(2.x). 0.3초 만에 뜨고 답이 글자 단위로 온다. 사용자가 쓰는 OpenCode 서비스와는 따로 돈다.
 const crypto = require('node:crypto');
+const path = require('node:path');
 const { spawn: nodeSpawn } = require('node:child_process');
 const { killTree } = require('./process');
 const { parseModel } = require('./settings');
@@ -135,6 +136,15 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
     }
   }
 
+  // 파일 하나를 OpenCode가 읽은 그대로 받는다. AI는 부르지 않는다. 그 폴더에 있는 OpenCode 설정은 읽지 않는다(settings.js의 buildEnv와 OFF).
+  async function read(file, { signal, most }) {
+    const name = encodeURIComponent(path.basename(file)); const here = `?${new URLSearchParams({ 'location[directory]': path.dirname(file) })}`;
+    const res = await fetch(`${url}/api/fs/read/${name}` + here, { headers, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(120000)].filter(Boolean)) });
+    const parts = []; let size = 0;
+    if (res.ok) for await (const part of res.body) { size += part.length; if (size > most) break; parts.push(part); } else await res.body?.cancel();
+    return res.ok && size <= most ? Buffer.concat(parts) : null;
+  }
+
   async function remove(sessionId) {
     await settling.get(sessionId);
     const res = await fetch(`${url}/api/session/${sessionId}`, { method: 'DELETE', headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
@@ -143,7 +153,7 @@ function createServerTransport({ exe, env, cwd, model, spawn = nodeSpawn, fetch 
   }
 
   return {
-    kind: 'server', start, prompt,
+    kind: 'server', start, prompt, read,
     alive: () => ready && child?.exitCode === null,
     handle: () => ({ pid: child?.pid, url, password }),
     remove,

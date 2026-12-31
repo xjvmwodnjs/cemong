@@ -65,6 +65,8 @@ test('과제 이름이 나온 자료만 담을 거리로 제안하고, 고르기
   assert.equal((await app.feed(hit)).state, 'new');
   assert.equal(await app.feed(miss), null);
   assert.equal(await app.feed(hit), null, '같은 자료는 두 번 묻지 않는다');
+  const sealed = store.feeds.add({ ...mail('RE: 고객A 샘플 보안 문서', '대체 장비를 확인하고 있습니다. 12/30까지 늦어질 우려가 있습니다.'), meta: { sealed: true } });
+  assert.equal(await app.feed(sealed), null, '문서 보안이 걸려 있던 자료는 제안하지 않는다'); assert.match((await app.basket().distill({ feedId: sealed.id })).error, /이 PC 밖으로/);
   assert.deepEqual(events.map(([type]) => type), ['ledger_offer']);
   const [pick] = app.basket().list();
   assert.deepEqual([pick.project, pick.kind, pick.title, pick.projectName, app.status().basket], [project, 'risk', '고객A 샘플 일정', '고객A 샘플', 1]);

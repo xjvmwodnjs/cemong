@@ -11,6 +11,7 @@ const { kitGate, pcGate } = require('./landing/pc');
 const { filesGate, loadLanding, exportPolicy, writePolicy } = require('./landing/files');
 const { connectionsGate } = require('./landing/network');
 const { teamGate } = require('./landing/team');
+const { checkSealed } = require('./landing/sealed');
 const { readSheet } = require('./align/sheet');
 const { askLlm } = require('../work/lib/try');
 
@@ -23,6 +24,7 @@ const HELP = `사내 착륙 점검
   landing.cmd --ai             사내 AI까지 점검 (AI를 5~8번 부름)
   landing.cmd --quick          앱 자체 시험은 빼고 점검 (1분 안팎)
   landing.cmd --only=pc,files  고른 관문만: ${'kit pc files opencode ai team links tests quality'}
+  landing.cmd --sealed=파일    문서 보안(DRM)이 걸린 파일이 사내 OpenCode로 열리는지만 점검 (AI도 안 부르고 내용도 안 보여 줘요)
   landing.cmd --export-policy  지금 이 PC의 설정으로 팀용 policy.json 만들기
 결과는 landing-report.md와 landing-report.json에 저장돼요.`;
 
@@ -41,13 +43,13 @@ const MANUAL = [
 function readArgs(argv) {
   const known = ['--ai', '--quick', '--export-policy', '--help'];
   const value = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-  const wrong = argv.filter((a) => !known.includes(a) && !/^--(only|data|dir|report)=/.test(a));
+  const wrong = argv.filter((a) => !known.includes(a) && !/^--(only|data|dir|report|sealed)=./.test(a));
   if (wrong.length) throw new Error(`모르는 옵션이에요: ${wrong.join(' ')}\n\n${HELP}`);
   const only = value('only')?.split(',').filter(Boolean);
   const names = Object.keys(GATES);
   if (only?.some((id) => !names.includes(id))) throw new Error(`관문 이름은 ${names.join(', ')} 가운데 골라요.`);
   return {
-    ai: argv.includes('--ai') || Boolean(only?.includes('ai')), quick: argv.includes('--quick'), help: argv.includes('--help'), exportPolicy: argv.includes('--export-policy'), only,
+    ai: argv.includes('--ai') || Boolean(only?.includes('ai')), quick: argv.includes('--quick'), help: argv.includes('--help'), exportPolicy: argv.includes('--export-policy'), only, sealed: value('sealed'),
     dataDir: path.resolve(value('data') || path.join(process.env.APPDATA || '', 'CEmong')), dir: path.resolve(value('dir') || ROOT), reportDir: value('report') && path.resolve(value('report'))
   };
 }
@@ -206,11 +208,13 @@ async function main(argv) {
     console.log(`만들었어요: ${name}${name === 'policy.json' ? '' : ' (이미 있는 policy.json은 그대로 뒀어요. 비교해서 옮겨요)'}\n개인 설정(이름, 말투, 캐릭터, 내 폴더)은 넣지 않았어요.${notes.map((n) => `\n- ${n}`).join('')}\n나눠주기 전에 landing.cmd --only=files로 확인해요.`);
     return 0;
   }
+  const print = (i) => console.log(`  [${TAG[i.status]}] ${i.label}: ${i.detail}${i.fix ? `\n         → ${i.fix}` : ''}`);
+  if (options.sealed) { const seen = []; await checkSealed({ file: options.sealed, config: loadLanding(options).config.get(), add: (i) => { seen.push(i); print(i); } }); return seen.some((i) => i.status === 'fail') ? 1 : 0; }
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   console.log(`CE몽 v${version} 사내 착륙 점검${options.ai ? '' : ' (사내 AI는 부르지 않아요. 부르려면 --ai)'}`);
   const result = await runLanding(options, {
     onStage: (title) => console.log(`\n■ ${title}`),
-    onItem: (i) => console.log(`  [${TAG[i.status]}] ${i.label}: ${i.detail}${i.fix ? `\n         → ${i.fix}` : ''}`)
+    onItem: print
   });
   const at = new Date().toLocaleString('sv-SE').slice(0, 16);
   const file = save(report(result, { version, at, answers: confirmed(options.dir) }), [options.reportDir, options.dir, options.dataDir]);

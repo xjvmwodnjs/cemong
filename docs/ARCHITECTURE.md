@@ -138,7 +138,7 @@ memory.list / search / get / remove
 
 ## 3. 자료 넣기 `ingest/`
 
-- `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error, looks?}`. 확장자보다 안에 든 것을 먼저 봅니다. 100MB까지. 못 먹는 것은 무엇을 하면 되는지 알려 줍니다(암호·문서 보안(DRM)은 풀지 않습니다). `looks`가 있으면 글자가 그림 속에 있다는 뜻이고, 마저 읽는 일은 `feed.js`가 `eyes.js`에 맡깁니다.
+- `text.js`: `extractText(filePath) -> {ok, title, kind, text, meta, error, looks?}`. 확장자보다 안에 든 것을 먼저 봅니다. 100MB까지. 못 먹는 것은 무엇을 하면 되는지 알려 줍니다(암호와 문서 보안(DRM)은 풀지 않습니다). 문서 보안이 걸려 있으면 `sealed: true`를 붙이고, `feed.js`가 `sealed.js`를 거쳐 사내 OpenCode에게 읽어 달라고 합니다. 그렇게 읽은 자료에는 `meta.sealed`가 남습니다. `looks`가 있으면 글자가 그림 속에 있다는 뜻이고, 마저 읽는 일은 `feed.js`가 `eyes.js`에 맡깁니다.
 
   | 먹는 것 | 읽는 부품 |
   |---|---|

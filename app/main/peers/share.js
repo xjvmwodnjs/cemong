@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { redact, privateError } = require('../team/redact');
 const { localDay } = require('../localTime');
 const { createBreath } = require('../breath');
+const { staysHere } = require('../ingest/sealed');
 
 const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, hidden: 1000, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
 const PLAIN = new Set(('자료 문서 파일 메일 회의 보고 보고서 내용 정리 요약 최근 오늘 어제 관련 대한 대해 상황 현황 어때 어떻게 어떤 어디 언제 누가 누구 무엇 무슨 뭐야 있어 있나 있는 있으면 있을까 알려 알려줘 알려줄래 알고 아는 보내 보내줘 좀 혹시 지금 이거 저거 그거 우리 그리고 '
@@ -62,11 +63,12 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
   const wordsOf = (v) => [...new Set((Array.isArray(v) ? v.join(',') : String(v ?? '')).split(/[,\n]/).map((w) => w.trim().slice(0, 40)).filter(Boolean))].slice(0, MAX.words);
   const withWord = (f, words) => words.some((w) => f.title.toLowerCase().includes(w.toLowerCase()) || f.text.toLowerCase().includes(w.toLowerCase()));
 
-  const newest = (word) => store.feeds.list({ query: word, limit: MAX.scan, brief: true });
+  const recent = (word) => store.feeds.list({ query: word, limit: MAX.scan, brief: true });
+  const newest = (word) => recent(word).filter((f) => !staysHere(f, getConfig())); // 문서 보안이 걸려 있던 것은 보여 주지도 내보내지도 않는다
   /* 이 낱말이 든 자료(새것부터). 주인에게 보여 주는 목록과 나가는 것이 모두 여기서 나온다.
        hidden  주인이 뺀 것
        since   낱말마다, 많아서 다 보여 주지 못했을 때 그 앞은 자르는 때. 새것을 지워도 못 본 옛것이 딸려 나오지 않게 한다 */
-  const cutOf = (words) => words.map((w) => { const seen = newest(w); return seen.length < MAX.scan ? '' : seen.at(-1).createdAt; });
+  const cutOf = (words) => words.map((w) => { const seen = recent(w); return seen.length < MAX.scan ? '' : seen.at(-1).createdAt; });
   function matching({ words, hidden = [], since = [] }) {
     const found = new Map();
     words.forEach((w, i) => { for (const f of newest(w)) if (!hidden.includes(f.id) && f.createdAt > (since[i] || '')) found.set(f.id, f); });
@@ -79,7 +81,7 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
     const text = excerpt(all, wanted, size);
     return !text || privateError(title, all) ? null : { title, text, day: doc.day };
   }
-  const load = (list) => list.slice(0, MAX.read).map((f) => store.feeds.get(f.id)).filter(Boolean).map((f) => ({ id: f.id, title: f.title, text: f.text, day: dayOf(f) }));
+  const load = (list) => list.slice(0, MAX.read).map((f) => store.feeds.get(f.id)).filter((f) => f && !staysHere(f, getConfig())).map((f) => ({ id: f.id, title: f.title, text: f.text, day: dayOf(f) }));
   const serve = (docs, wanted, size) => docs.map((d) => ({ id: d.id, item: out(d, wanted, size) })).filter((x) => x.item);
   const open = (id) => topics.list().filter((t) => t.on !== false && (t.all || t.to.includes(id)));
 

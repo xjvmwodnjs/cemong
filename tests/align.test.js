@@ -162,6 +162,12 @@ test('허락이 필요한 것은 답을 적기 전까지 넣지 않는다', asyn
   assert.deepEqual([r.json('policy.json').locked.computer, r.json('policy.json').locked.sync.chat], [{ mode: 'drive' }, true]);
 });
 
+test('"보안 문서"는 고른 대로 잠그고, 비워 두면 정책에 적지 않는다', async (t) => {
+  const r = makeRoot(t);
+  for (const [answer, want] of [['', undefined], ['끔', { sealed: 'off' }], ['내 PC에만', { sealed: 'mine' }], ['팀까지', { sealed: 'team' }]]) {
+    r.fill({ '파일과 화면/화면 대신 하기': '보여주기', '파일과 화면/보안 문서': answer }); await r.run('apply'); assert.deepEqual(r.json('policy.json').locked?.documents, want, answer);
+  }
+});
 test('"바로 하기"는 아니오일 때만 잠그고, 옛 칸 이름으로 적은 맞춤표도 읽는다', async (t) => {
   const r = makeRoot(t);
   const sheet = (answer) => { r.fill({ '파일과 화면/화면 대신 하기': '대신 누르기', '파일과 화면/바로 하기': answer, '확인받은 것/대신 누르기': '보안 담당 2027-01-05' }); };

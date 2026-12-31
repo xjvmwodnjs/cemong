@@ -262,6 +262,7 @@ test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 
   const api = {
     feed: {
       addFiles: async (files) => {
+        assert.ok(Array.isArray(files), '화면이 받은 목록(FileList)을 그대로 넘기면 앱 안쪽에 빈 것이 닿는다'); // 진짜 드롭은 화면 점검(demo.js의 smokeDrop)이 본다
         if (failNext) return { ok: false, error: '지원하지 않는 파일이야' };
         return { ok: true, items: Array.from(files).map((f, i) => ({ id: 'f-' + f.name + i, title: f.name })) };
       }
@@ -274,7 +275,8 @@ test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 
     onToast: (m) => toasts.push(m)
   });
 
-  await ctrl.ingestFiles([{ name: 'a.txt' }, { name: 'b.txt' }, { name: 'c.txt' }, { name: 'd.txt' }]);
+  const four = [{ name: 'a.txt' }, { name: 'b.txt' }, { name: 'c.txt' }, { name: 'd.txt' }];
+  await ctrl.ingestFiles({ ...four, length: 4, item: (i) => four[i] }); // 창에 떨어뜨리면 배열이 아니라 이런 모양이 온다
   assert.equal(ctrl.getAttached().length, 3, '최대 3개까지만 붙는다');
   assert.ok(toasts.some((m) => m.includes('3개')));
   const quickBtns = actionsEl.querySelectorAll('.attach-quick-btn');

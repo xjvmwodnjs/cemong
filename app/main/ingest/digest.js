@@ -8,7 +8,7 @@ const KEEP = 200000; // 저장하는 본문의 길이. store/db.js도 여기서 
 
 /* 순서: 사적인 자료면 안 받는다 → 메일 머리글의 이름을 배운다 → 개인정보를 뺀다 → 글자만 남긴다.
    원본 파일, 첨부, 받는 사람, 메일 주소, 파일이 있던 자리는 남기지 않는다. */
-function digest({ text, title, source, kind, meta = {} }, privacy = {}) {
+function digest({ text, title, source, kind, meta = {}, sealed = false }, privacy = {}) {
   if (isPrivate({ title, text })) return { private: true };
   const options = { ...privacy, own: [] };
   const known = clean([meta.from, meta.to, meta.cc].filter(Boolean).join('\n'), { ...options, label: true }).names;
@@ -19,17 +19,18 @@ function digest({ text, title, source, kind, meta = {} }, privacy = {}) {
   const body = both.text.slice(cut + 1).trim();
   const about = cleanMeta(meta, { name: options.me, options });
   // 자동으로 가져온 것은 원본 번호까지 본다. "확인했습니다"처럼 본문이 같은 다른 메일을 하나로 여기지 않기 위해서다.
-  const hash = fingerprint(about, body, both.text.slice(0, cut));
+  // 문서 보안을 거쳐 읽은 것은 따로 센다. 나중에 보안을 푼 파일을 주면 표시 없는 자료로 담긴다.
+  const hash = fingerprint(about, body, both.text.slice(0, cut)) + (sealed ? '-sealed' : '');
   // 거르기는 글 전체로 끝냈으므로(뒤쪽에서 알아본 이름도 앞에서 가린다) 저장할 만큼만 넘긴다.
-  return { hits: both.hits, feed: { text: body.slice(0, KEEP), title: both.text.slice(0, cut), source: clean(sourceName(source), options).text, kind, meta: { ...about, hash } } };
+  return { hits: both.hits, feed: { text: body.slice(0, KEEP), title: both.text.slice(0, cut), source: clean(sourceName(source), options).text, kind, meta: { ...about, hash, ...(sealed ? { sealed: true } : {}) } } };
 }
 
-// work: { file, read, privacy } 또는 { input, privacy }
-function work({ file, read, input, privacy }) {
+// work: { file, read, privacy } 또는 { input, privacy }. bytes는 사내 OpenCode가 대신 읽어 준 파일(sealed.js)
+function work({ file, bytes, read, input, privacy }) {
   if (input) return digest(input, privacy);
-  const result = extractText(file, read);
-  if (!result.ok) return { error: result.error };
-  const found = { title: result.title, kind: result.kind, meta: result.meta, text: result.text.trim(), source: file };
+  const result = extractText(file, bytes ? { ...read, bytes } : read);
+  if (!result.ok) return { error: result.error, ...(result.sealed ? { sealed: true } : {}) };
+  const found = { title: result.title, kind: result.kind, meta: result.meta, text: result.text.trim(), source: file, ...(bytes ? { sealed: true } : {}) };
   // 그림을 마저 읽어야 하면 저장하지 않고 돌려준다. 사적인 자료는 그림을 보기 전에 거른다.
   if (!result.looks) return digest(found, privacy);
   return isPrivate(found) ? { private: true } : { looks: result.looks, raw: found };

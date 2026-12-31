@@ -76,7 +76,7 @@ function readPage(pdf, page, fonts) {
 }
 function pdfText(buffer) {
   const pdf = openPdf(buffer);
-  if (pdf.locked === 'other') throw Object.assign(new Error('문서 보안'), { say: '회사 문서 보안(DRM)이 걸린 PDF라 내가 못 열어. 보안을 푼 파일을 줘.' });
+  if (pdf.locked === 'other') throw Object.assign(new Error('문서 보안'), { sealed: true, say: '회사 문서 보안(DRM)이 걸린 PDF라 내가 바로는 못 열어. 이 파일만 따로 저장해서 주거나 보안을 푼 파일을 줘.' });
   if (pdf.locked === 'copy') throw Object.assign(new Error('복사 금지'), { say: '암호를 걸거나 내용 복사를 막아 둔 PDF라 읽지 않아. 만든 사람에게 막지 않은 파일을 받아서 줘.' });
   if (pdf.locked) return { text: '', count: 0, blind: 'all' }; // 인쇄나 고치기만 막은 것. 암호를 풀지 않고, Windows가 보여 주는 쪽을 그림으로 읽는다
   if (!pdf.pages.length) return { text: '', count: 0, blind: 'all' };

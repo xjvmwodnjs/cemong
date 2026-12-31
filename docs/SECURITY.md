@@ -24,7 +24,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 다른 창에서 골라 둔 글 | 사용자가 빠른 창의 "고른 글"을 누르거나 "고른 글 …"이라고 말한 그때 | 개인정보를 뺀 뒤 AI에게. 단추로 읽으면 화면에 먼저 보여 주고, 말로 시키면 그 말에 바로 붙임 | 누르거나 말한 것이 곧 허락. 바로 뒤의 창 하나, 골라 둔 글만(20,000자까지). 암호칸·명령창·시스템 설정·비밀번호 관리 프로그램은 거절 | `app/main/computer/selection.js`, `app/preload/preload.js`, `tests/selection.test.js` |
 | 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 사용자가 준 그림·캡처·스캔 문서 | 사용자가 파일을 먹이거나 붙여넣을 때 | 글자는 이 PC의 Windows 글자 인식으로 읽음(밖으로 안 나감). 이미지 모델이 연결돼 있으면 그림을 사내 이미지 모델에 한 번 보냄. 개인정보가 보이는 줄은 까맣게 칠하고, 여러 쪽이면 모든 쪽을 먼저 읽어 한 쪽이라도 사적인 서류면 보내지 않음. 글자 인식을 쓸 수 없는 PC에서도 보내지 않음. 글자가 하나도 안 보이는 사진은 가릴 것을 알 수 없어 그대로 보내고, 돌아온 설명에서 개인정보를 뺌. 처음 한 번은 숫자가 든 시험 그림으로 그 모델이 그림을 보는지 확인 | 먹인 것이 곧 허락. 설정에서 끌 수 있고 정책 `locked.pictures.show: false`로 막을 수 있음. 파일 하나에 8장까지. 그림은 디스크에 쓰지 않음 | `app/main/ingest/eyes.js`, `app/main/ingest/eyes.ps1`, `app/main/llm/vision.js`, `tests/eyes.test.js`, `tests/vision.test.js` |
-| 암호·문서 보안(DRM)이 걸린 파일, 복사를 막은 PDF | 사용자가 먹일 때 | 어디로도 보내지 않음 | 풀거나 돌아가지 않고, 못 읽는 까닭과 할 일만 알려 줌 | `app/main/ingest/text.js`, `app/main/ingest/pdfText.js`, `tests/formats.test.js` |
+| 암호가 걸린 파일, 복사를 막은 PDF | 사용자가 먹일 때 | 어디로도 보내지 않음 | 풀거나 돌아가지 않고, 못 읽는 까닭과 할 일만 알려 줌 | `app/main/ingest/text.js`, `app/main/ingest/pdfText.js`, `tests/formats.test.js` |
+| 문서 보안(DRM)이 걸린 파일 | 사용자가 그 파일을 먹이거나, 맡은 폴더에서 읽게 했을 때 | CE몽은 보안을 풀지 않음. 이 PC의 사내 OpenCode에게 그 파일을 읽어 달라고 하고(AI는 부르지 않음), OpenCode도 못 열면 거기서 끝남. 읽은 글은 개인정보를 가린 뒤 보통 자료처럼 이 PC에 저장하고 사내 AI에게 보냄. **원본에 걸려 있던 보안은 이 글에는 없음** | 먹인 것이 곧 허락. 표시를 남겨 동료·과제 기록·팀 이슈로는 나가지 않게 막음(맞춤표 "보안 문서"를 `팀까지`로 풀기 전까지). 맡은 폴더에서 읽은 뒤로는 파일을 고칠 때마다 물음. 정책 `locked.documents.sealed: "off"`로 끌 수 있음 | `app/main/ingest/sealed.js`, `app/main/opencode/server.js`, `tests/sealed.test.js` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
 | 맡은 폴더의 파일(코드, 글, 문서) | 사용자가 대화창에서 폴더를 고르고 직접 일을 시켰을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음 | 폴더를 고른 것이 허락. 그 폴더 안만. 열쇠·비밀번호 파일은 열지 않음. 예약한 일과 남의 말로 시작한 일에서는 읽지 못함 | `app/main/folder/place.js`, `app/main/folder/seal.js`, `tests/folder.test.js` |
 | 맡은 폴더에서 돌린 명령의 결과 | 사용자가 명령 카드를 승인했을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음. 명령 자체가 밖으로 보내는 것은 그 명령에 달림(카드에 ⚠) | **항상 매번** | `app/main/folder/run.js`, `tests/folder-run.test.js` |
@@ -195,6 +196,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
 | `capabilities.peers` | `false`(쓰지 않을 팀) | 동료의 CE몽과 묻고 답하기를 켤 수 없게(`app/main/peers/setup.js`) |
 | `capabilities.folder` | `false`(쓰지 않을 팀) | 폴더 맡기기를 없앰(`app/main/folder/index.js`) |
+| `documents.sealed` | `"off"`(문서 보안이 걸린 파일을 읽지 않을 팀), `"mine"`(읽되 팀으로는 못 나가게) | `team`이면 고른 것은 과제 기록과 동료에게도 나갈 수 있음(`app/main/ingest/sealed.js`) |
 | `folder.run` | `false`(명령은 막을 팀) | 맡은 폴더에서 파일만 고치고 명령은 못 돌리게(`app/main/agent/tools/folder.js`) |
 | `folder.trust` | `false`(고칠 때마다 물을 팀) | "묻지 않고 고치기"를 고를 수 없게(`app/main/folder/index.js`) |
 | `peers.reply` | `"ask"` | 연 주제의 질문에도 저절로 답하지 않고 늘 주인이 먼저 보게(`app/main/peers/service.js`) |

@@ -10,7 +10,7 @@ function splitAsk(value) {
 function fedNotice(results, lines) {
   const title = String(results[0].feed.title).slice(0, 30);
   const dup = results.length === 1 && results[0].duplicate;
-  return { event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: [lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)), lines.unseen(results)].filter(Boolean).join(' '),
+  return { event: 'feed_added', ttlMs: 15000, text: dup ? lines.duplicate(title) : lines.feed(), note: [lines.removed(results.reduce((n, r) => n + (r.removed || 0), 0)), lines.sealed(results), lines.unseen(results)].filter(Boolean).join(' '),
     actions: [askFeeds(results.map((r) => r.feed), results.length > 1 ? '이 자료들을 각각 한 줄로 요약하고 내가 할 일을 뽑아줘' : '이 자료를 요약하고 내가 할 일을 뽑아줘', '요약해 줘'),
       ...(results.length > 1 ? [] : [{ id: 'open_chat', label: '물어볼래' }])] };
 }

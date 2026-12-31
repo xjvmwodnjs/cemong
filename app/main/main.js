@@ -31,6 +31,7 @@ const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
+const { createOpener } = require('./ingest/sealed');
 const { createConnectors } = require('./connectors');
 const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
@@ -195,7 +196,8 @@ function start() {
     else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
   }
   const sight = createSight({ getConfig, integrations: () => integrations, openCode: () => openCode, useOpenCode: brain.useOpenCode, blocked: () => DEMO || policyBroken(), kv: store.kv, say });
-  const rawFeeder = createFeeder({ store, bus, getConfig, eyes: sight.eyes });
+  const openSealed = createOpener({ getConfig, openCode: () => openCode, useOpenCode: () => !DEMO && !policyBroken() && brain.useOpenCode() });
+  const rawFeeder = createFeeder({ store, bus, getConfig, eyes: sight.eyes, openSealed });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
     void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); peers.fed(r.feed); } }).catch(() => {});
@@ -211,7 +213,7 @@ function start() {
   const computer = createComputer({ getConfig, tasks, adapters: { windows: desktop, opendive: createOpenDiveAdapter() } });
   const isLocked = (at) => { const [group, key] = at.split('.'); return config.policy().locked?.[group]?.[key] !== undefined; };
   const selection = createSelection({ adapter: desktop, getConfig, store, locked: () => ['window', 'clipboard'].some((k) => isLocked(`capabilities.${k}`) && !getConfig().capabilities[k]) });
-  const folder = createFolderWork({ getConfig, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], trash: (file) => shell.trashItem(file),
+  const folder = createFolderWork({ getConfig, openSealed, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], trash: (file) => shell.trashItem(file),
     async pickDir(owner) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기' }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
     async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
   const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });

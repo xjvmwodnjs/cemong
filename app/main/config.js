@@ -18,7 +18,7 @@ const DEFAULTS = {
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false, folder: true },
   folder: { run: true, trust: true }, // 폴더 맡기기(folder/). 맡은 폴더 자체는 저장하지 않는다. run: 명령 돌리기, trust: 카드에서 "묻지 않고 고치기"를 고를 수 있게
-  features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true },
+  features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true }, documents: { sealed: 'mine' }, // sealed: 문서 보안(DRM)이 걸린 파일을 사내 OpenCode로 읽기(ingest/sealed.js). off 안 읽음, mine 이 PC에만, team 보통 자료처럼
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
@@ -29,7 +29,7 @@ const DEFAULTS = {
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
-  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'],
+  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'], 'documents.sealed': ['off', 'mine', 'team'],
   'opencode.transport': ['auto', 'server', 'cli'],
   'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],

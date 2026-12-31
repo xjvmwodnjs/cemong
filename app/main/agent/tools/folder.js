@@ -61,6 +61,7 @@ module.exports = [
     async run(args, ctx) {
       if (!ready(ctx)) return refuse(why(ctx));
       const r = await ctx.folder.files.read(args, ctx.signal);
+      if (r.sealed) ctx.folder.sawSealed();
       return r.ok && r.data?.text !== undefined ? { ...r, data: { ...r.data, text: quote(r.data.path, r.data.text) } } : r;
     }
   },

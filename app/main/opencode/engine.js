@@ -352,8 +352,15 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     return { content: reply.text.trim(), reasoning: '', toolCalls: [], finishReason: reply.finish, usage: null };
   }
 
+  // 파일 하나를 OpenCode에게 읽어 달라고 한다(ingest/sealed.js). 답을 받는 중이면 지금 켜져 있는 것을 그대로 쓴다. 다시 켜면 그 답이 끊긴다.
+  async function openFile(file, options) {
+    const t = transport?.alive() ? transport : await orAbort(ensure(), options.signal);
+    if (!t.read) throw new EngineError('이 OpenCode에는 파일을 읽어 주는 기능이 없어. 2.x인지, 설정의 연결 방식이 "자동"인지 봐 줘.', 'server');
+    return t.read(file, options);
+  }
+
   return {
-    run, chat, inspect, prepare, ...createModelTools({ getConfig, inspect, run: runCommand, chat, ensure }),
+    run, chat, inspect, prepare, openFile, ...createModelTools({ getConfig, inspect, run: runCommand, chat, ensure }),
     lastTiming: () => ({ ...timing }),
     stop() { const was = Boolean(running); running?.abort(new Error('stopped')); return was; },
     busy: () => Boolean(running),

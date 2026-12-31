@@ -118,7 +118,7 @@
       attached.push({ key: loadKey, title: label, status: 'loading' });
       renderTray();
 
-      const res = await api.feed.addFiles(files);
+      const res = await api.feed.addFiles(list); // 떨어뜨린 목록(FileList)을 그대로 넘기면 건너가면서 비어 버린다. 꼭 배열로 넘긴다
       attached = attached.filter((x) => x.key !== loadKey);
       if (!res || res.ok === false) {
         const errMsg = (res && res.error) || '파일을 못 읽었어';

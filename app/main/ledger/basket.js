@@ -2,6 +2,7 @@
 // 담을 거리. 내가 먹인 자료를 읽고 "이건 저 과제의 기록 같아"라고 미리 적어 둔다. 사람이 고르기 전에는 팀 저장소로 나가지 않는다.
 // 과제별로 "묻지 않고 담기"를 켠 사람만, 과제 이름이 글에 그대로 나온 것에 한해 바로 담는다.
 const guess = require('./guess');
+const { staysHere, HERE } = require('../ingest/sealed');
 const { KINDS, SOURCES, newId, cut, oneLine } = require('./schema');
 
 const KEEP = 60; // 쌓아 두는 제안 수. 오래된 것부터 뺀다
@@ -51,7 +52,7 @@ function createBasket({ cache, ledger, store, getConfig, getClient = () => ({ mo
 
   // 새로 먹인 자료 하나를 본다. 이미 누가 같은 메일을 담았으면 다시 묻지 않는다.
   async function offer(feed) {
-    if (!feed?.id || getConfig().ledger.collect !== true || picks.hasFeed(feed.id)) return null;
+    if (!feed?.id || getConfig().ledger.collect !== true || staysHere(feed, getConfig()) || picks.hasFeed(feed.id)) return null;
     const data = readFeed(feed);
     if (!data || ledger.byMark(data.mark)) return null;
     const pick = { id: newId(), feedId: feed.id, state: 'new', data, createdAt: new Date().toISOString() };
@@ -100,6 +101,7 @@ function createBasket({ cache, ledger, store, getConfig, getClient = () => ({ mo
   // 회의록이나 긴 글을 여러 기록으로 나눈다. 저장은 하지 않고 고칠 수 있는 초안만 준다.
   async function distill({ text, feedId, signal } = {}) {
     const feed = feedId ? store.feeds.get(feedId) : null;
+    if (staysHere(feed, getConfig())) return { ok: false, error: HERE };
     const source = String(feed ? `${feed.title}\n${feed.text}` : text || '').trim().slice(0, 30000);
     if (!source) return { ok: false, error: '나눌 글을 붙여넣어 줘.' };
     const look = ledger.prepareRecord({ kind: 'note', title: '정리', text: source.slice(0, 4000) }, { partial: true });

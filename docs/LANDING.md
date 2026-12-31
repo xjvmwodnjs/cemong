@@ -44,6 +44,14 @@
 
 여기까지 되면 `build.cmd`로 배포본을 만들어 2~3명에게 먼저 나눠줍니다. 새 버전을 저절로 나눠 주려면 **이때 배포 열쇠부터** 만들고 `release.cmd go`로 만듭니다(`docs/UPDATE.md`). 나중에 만들면 모두 한 번 더 손으로 설치해야 합니다. 그다음은 `docs/DEPLOY.md`를 따라갑니다.
 
+문서 보안(DRM)이 걸린 문서를 쓰는 회사라면 `landing.cmd --sealed="(문서의 전체 위치)"`를 한 번 해 봅니다. 그 문서가 사내 OpenCode로 열리는지만 말하고, 내용은 보여 주지 않습니다.
+
+| 나온 말 | 할 일 |
+|---|---|
+| CE몽이 바로 읽기: 읽힘 | 없음 |
+| 사내 OpenCode로 읽기: 열림 | 없음. 그 문서를 CE몽에 떨어뜨리면 됨 |
+| OpenCode도 보안이 걸린 그대로 받음 | 보안 담당에게 `opencode.exe`가 문서 보안을 여는 프로그램으로 등록돼 있는지 물음. OpenCode가 파이썬 같은 다른 프로그램을 켜서 열고 있었다면 이 길로는 안 되니 `core.cmd report`로 밖에 알림 |
+
 맞춤표 대신 앱에서 고른 설정을 그대로 팀에 나눠주고 싶으면 `landing.cmd --export-policy`로 `policy.json`을 만들 수도 있습니다. 내 이름과 캐릭터 같은 개인 설정은 빠집니다.
 
 0.13.0부터는 새 틀 꾸러미를 받아 `core.cmd update (꾸러미.zip) (지문)` 하나로 바꿉니다(`docs/SITE.md`). 그보다 예전 키트를 쓰고 있었다면 새 폴더에 풀고 `align` 폴더(있으면), `policy.json`, `connections.json`, `work/answers/`를 옮긴 뒤 `align.cmd sheet`로 새로 생긴 칸을 더합니다. 대화, 할 일, 기억, 설정은 `%APPDATA%\CEmong`에 있어 그대로 이어집니다. 예전 키트에서 새로 만든 기능은 `site/features/`로 옮깁니다. 틀의 코드를 고쳤다면 그 부분은 옮기지 말고 `docs/SITE.md`의 "틀이 이상할 때"를 따릅니다.

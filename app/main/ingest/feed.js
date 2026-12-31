@@ -6,6 +6,7 @@ const { work } = require('./digest');
 const { weave } = require('./eyes');
 const { isPicture } = require('./text');
 const { choose } = require('../features/speak');
+const { STILL } = require('./sealed');
 
 const PRIVATE = '업무가 아닌 사적인 자료 같아서 담지 않았어. 급여·인사·건강·가족 일은 저장하지 않아.|업무가 아닌 사적인 자료 같아서 담지 않았어요. 급여·인사·건강·가족 일은 저장하지 않아요.';
 const STOPPED = '파일 읽기를 멈췄어. 필요하면 다시 읽어 줘.';
@@ -34,9 +35,18 @@ function aside(job, signal) {
   });
 }
 
+// 문서 보안이 걸려 못 읽은 파일을 사내 OpenCode에게 읽어 달라고 해서 다시 한다. again: 받은 것으로 다시 읽는 일. 먹이기와 맡은 폴더의 읽기가 함께 쓴다.
+async function unseal({ made, file, open, signal, again }) {
+  if (!open || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return made;
+  const got = await open(file, { signal });
+  if (!got.ok) return { error: got.error };
+  const next = await again(got.bytes);
+  return next.sealed && next.error ? { error: STILL } : next;
+}
+
 // 파일과 붙여넣기 모두 같은 길로 저장한다. 자료를 넣는 문은 여기 하나다(tests/rules.test.js가 지킨다).
-// eyes: 그림을 읽는 눈(eyes.js). 없으면 그림은 건너뛰고 글만 담는다.
-function createFeeder({ store, bus, getConfig, eyes }) {
+// eyes: 그림을 읽는 눈(eyes.js). 없으면 그림은 건너뛰고 글만 담는다. openSealed: 문서 보안이 걸린 파일을 여는 길(sealed.js)
+function createFeeder({ store, bus, getConfig, eyes, openSealed }) {
   function keep(made) {
     if (made.error) return { ok: false, error: made.error };
     if (made.private) { store.privacy?.refuse(); return { ok: false, private: true, error: choose(getConfig?.() || {}, PRIVATE) }; }
@@ -49,7 +59,8 @@ function createFeeder({ store, bus, getConfig, eyes }) {
   }
   const run = (job, big, signal) => {
     const full = { ...job, privacy: store.privacy?.options() || {} };
-    const next = (made) => (made.looks ? look(made, signal) : keep(made));
+    const end = (made) => (made.looks ? look(made, signal) : keep(made));
+    const next = (made) => (made.sealed && made.error && !job.read?.root ? unseal({ made, file: job.file, open: openSealed, signal, again: (bytes) => aside({ ...full, bytes }, signal) }).then(end, () => ({ ok: false, error: STOPPED })) : end(made));
     return big ? aside(full, signal).then(next) : next(work(full));
   };
   // 글자가 그림 속에 있는 자료. 그림을 읽어 글로 이은 뒤 똑같은 문을 지난다. 그림 자체는 담지 않는다.
@@ -94,4 +105,4 @@ function createFeeder({ store, bus, getConfig, eyes }) {
   return { addText, addFile, addPicture };
 }
 
-module.exports = { createFeeder, aside };
+module.exports = { createFeeder, aside, unseal };

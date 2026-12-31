@@ -111,10 +111,11 @@ function registerIpc(d) {
   on('feed:addFiles', async (paths) => {
     const results = [];
     for (const p of Array.isArray(paths) ? paths : []) results.push(await feeder.addFile(String(p)));
+    if (!results.length) results.push({ ok: false, error: '이 PC에 저장된 파일이 아니라서 못 읽었어. 폴더나 바탕화면에 저장한 뒤 그 파일을 놓아 줘.' });
     const good = results.filter((r) => r.ok);
     const errors = results.filter((r) => !r.ok).map((r) => r.error);
     if (good.length) actions.fed(good); else { bus.emit('feed_leave'); if (errors[0]) say({ event: 'task_failed', text: errors[0], ttlMs: 8000 }); }
-    return { ok: good.length > 0, items: good.map((r) => r.feed), errors, error: good.length ? undefined : errors[0] || '읽을 파일이 없어.' };
+    return { ok: good.length > 0, items: good.map((r) => r.feed), errors, error: good.length ? undefined : errors[0] };
   });
   // 캡처해서 붙여넣은 그림. 파일로 남기지 않고 글자만 읽는다.
   on('feed:addPicture', async (p) => {

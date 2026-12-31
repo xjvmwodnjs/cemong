@@ -30,7 +30,11 @@ const REFUSE = [
   [/^\.(?:dwg|dxf|gds|gdsii|oas|one|mpp|pub|key|numbers|pages|et|wps|jtd)$/, '이 형식은 못 읽어. 그 프로그램에서 PDF로 저장해서 줘.']
 ];
 const DOCUMENT = /^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|png|jpe?g|tiff?|bmp|rtf|csv|txt|vsdx?|od[tsp])$/;
-const DRM = '회사 문서 보안(DRM)이 걸린 파일이라 내가 못 열어. 보안을 푼 파일을 주거나, 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
+const DRM = '회사 문서 보안(DRM)이 걸린 파일이라 내가 바로는 못 열어. 이 파일만 따로 저장해서 주거나, 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
+const BROKEN = '파일이 깨졌거나 회사 문서 보안(DRM)이 걸려 있어서 못 읽어. 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
+// 여기서는 못 읽지만 사내 OpenCode는 열 수 있을지도 모르는 파일(sealed.js)
+const sealed = (text) => Object.assign(say(text), { sealed: true });
+const hasSeal = (b) => /DRM|SCDSA\d|Document\s*Safer/i.test(b.toString('latin1', 0, 256));
 
 // 대소문자와 점 유무가 다른 설정값도 같은 확장자로 비교한다.
 function mailExtensions(extensions) {
@@ -171,8 +175,8 @@ function readAny(b, name, options) {
   if (isTar(b)) return packed(openTar(b).map((f) => ({ name: f.name, get: () => f.bytes })), options);
   if (b.toString('latin1', 0, 5) === '{\\rtf') return only(rtfText(b));
   const text = plainText(b);
-  if (DOCUMENT.test(extension) && (text === null || extension !== '.txt' && extension !== '.csv') && /DRM|SCDSA\d|Document\s*Safer/i.test(b.toString('latin1', 0, 256))) throw say(DRM);
-  if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw say(DOCUMENT.test(extension) && b.length ? '파일이 깨졌거나 회사 문서 보안(DRM)이 걸려 있어서 못 읽어. 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.' : '이 파일 형식은 읽을 수 없어. PDF나 글로 저장해서 다시 넣어 줘.');
+  if ((text === null || (DOCUMENT.test(extension) && extension !== '.txt' && extension !== '.csv')) && hasSeal(b)) throw sealed(DRM);
+  if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw DOCUMENT.test(extension) && b.length ? sealed(BROKEN) : say('이 파일 형식은 읽을 수 없어. PDF나 글로 저장해서 다시 넣어 줘.');
   if (/^\.(?:x?html?|svg|docx?|xlsx?)$/.test(extension)) return only(extension === '.svg' ? Array.from(text.matchAll(/<(?:text|title|desc)\b[^>]*>([\s\S]*?)<\/(?:text|title|desc)>/g), ([, t]) => decodeEntities(t.replace(/<[^>]*>/g, ' ')).trim()).join('\n') : htmlToText(text)); // 사내 시스템이 내려 주는 "엑셀"은 속이 HTML일 때가 많다
   if (extension === '.ipynb') { try { return only(JSON.parse(text).cells.map((c) => [c.source].flat().join('')).join('\n\n')); } catch { /* 그대로 글로 읽는다 */ } }
   return only(text);
@@ -180,14 +184,15 @@ function readAny(b, name, options) {
 
 // 파일 대신 뽑은 글과 정보만 넘긴다. looks가 있으면 그림을 마저 읽어야 끝난다.
 function extractText(filePath, options = {}) {
-  const title = path.basename(filePath); const mail = mailExtensions(options.extensions); const kind = mail.has(path.extname(title).toLowerCase()) ? 'mail' : 'file';
+  const title = path.basename(filePath); const mail = mailExtensions(options.extensions); const given = options.bytes; const kind = mail.has(path.extname(title).toLowerCase()) ? 'mail' : 'file';
   try {
-    const buffer = readFile(filePath, options); if (!buffer) return failure(title, kind, '파일이 100MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
+    const buffer = given ? Buffer.from(given.buffer, given.byteOffset, given.byteLength) : readFile(filePath, options); if (!buffer) return failure(title, kind, '파일이 100MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
     const r = readAny(buffer, title, { mail, deep: !options.root, depth: 0 });
     return { ok: true, title: r.title || title, kind: r.kind || kind, text: r.text.slice(0, MOST_READ), meta: r.meta || {}, error: null, ...(r.looks.length ? { looks: r.looks } : {}) };
   } catch (e) {
-    return failure(title, kind, e?.say || '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.');
+    const shut = !given && (e?.code === 'EACCES' || e?.code === 'EPERM'); // 보안 프로그램이 허락한 프로그램에게만 여는 파일일 수 있다
+    return { ...failure(title, kind, e?.say || '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.'), ...(e?.sealed || shut ? { sealed: true } : {}) };
   }
 }
 
-module.exports = { extractText, mailExtensions, readAny, isPicture, PICTURE };
+module.exports = { extractText, mailExtensions, readAny, isPicture, hasSeal, PICTURE };

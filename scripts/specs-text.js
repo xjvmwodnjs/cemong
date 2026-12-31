@@ -83,6 +83,8 @@ module.exports = {
   files: 'AI에 허용할 파일 접근 범위.',
   'files.allowedDirs': '파일 도구가 접근할 수 있는 폴더 목록.',
   mail: '사용자가 고른 메일 폴더에서 자료를 읽는 설정.',
+  documents: '먹이는 문서에 관한 설정.',
+  'documents.sealed': '문서 보안(DRM)이 걸린 파일을 사내 OpenCode에게 읽어 달라고 할지. off는 읽지 않고, mine은 읽되 그 글을 팀과 동료에게 내보내지 않으며, team은 보통 자료처럼 다룹니다.',
   'mail.folder': '메일 파일을 읽을 폴더.',
   'mail.extensions': '메일로 읽을 파일 확장자 목록.',
   'mail.everyMin': '메일 폴더를 다시 확인하는 간격(분).',

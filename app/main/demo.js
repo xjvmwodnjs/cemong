@@ -36,6 +36,29 @@ async function seed({ store, feeder, config, teamService, ledger, dir }) {
   await require('./ledger/demo').seedLedger({ dir: teamDir, ledger, feeder });
 }
 
+/* 진짜 파일을 창에 떨어뜨리고, 파일 고르기 단추에도 넣어 본다.
+   화면이 넘긴 파일 목록이 앱 안쪽까지 그대로 닿는지는 이렇게 해야만 알 수 있다. 0.19.0까지는 가짜 목록으로만 시험해서, 파일이 하나도 안 읽히는 것을 놓쳤다. */
+async function smokeDrop({ windows, store, wait }) {
+  const problems = []; const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cemong-drop-'));
+  const at = { '대화창': ['chat', 200, 300], '캐릭터': ['pet', 130, 200], '파일 고르기': ['chat'] };
+  for (const [name, [page, x, y]] of Object.entries(at)) {
+    const file = path.join(dir, `${name} 연습.txt`); fs.writeFileSync(file, `고객A 알파 과제의 ${name} 점검 메모. 다음 주까지 로그를 정리한다.`);
+    const tool = (page === 'pet' ? windows.pet() : windows.get(page)).webContents.debugger; const ask = (method, params) => tool.sendCommand(method, params);
+    tool.attach('1.3');
+    try {
+      const data = { items: [], files: [file], dragOperationsMask: 1 };
+      if (x) for (const type of ['dragEnter', 'dragOver', 'drop']) await ask('Input.dispatchDragEvent', { type, x, y, data });
+      else { const { root } = await ask('DOM.getDocument'); await ask('DOM.setFileInputFiles', { files: [file], nodeId: (await ask('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' })).nodeId }); }
+      const read = () => store.feeds.list({ limit: 20, brief: true }).some((f) => f.title.includes(`${name} 연습`));
+      for (let i = 0; i < 50 && !read(); i += 1) await wait(100);
+      if (!read()) problems.push(`${name}에 넣은 파일을 읽지 못함`);
+    } finally { tool.detach(); }
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  await wait(1200); // 자료가 늘어 화면이 다시 읽는 것까지 끝나야, 끄는 사이에 엉킨 글이 남지 않는다
+  return problems;
+}
+
 // 화면과 IPC가 실제로 이어져야 실행 점검을 통과한다.
 async function smoke({ app, windows, store, agent, teamService, ledger, canShare = true }) {
   const problems = [];
@@ -130,6 +153,7 @@ async function smoke({ app, windows, store, agent, teamService, ledger, canShare
     await wait(400);
     await shoot('settings-team', windows.get('settings'));
     problems.push(...await require('./ledger/demo').smokeLedger({ win: windows.get('team'), ledger, wait, shoot }));
+    problems.push(...await smokeDrop({ windows, store, wait }));
     await shoot('pet2', windows.pet());
   } catch (e) { problems.push(e.stack); }
   const real = problems.filter((p) => !/example\.com|ERR_BLOCKED|Failed to fetch/.test(p));
