@@ -192,6 +192,7 @@
         ui.el('p', { className: 'field-help', text: '이름, 연락처, 주소, 각종 번호는 빼고 업무 내용만 글자로 담아. 급여·인사·건강·가족 일 같은 사적인 자료는 아예 받지 않아. 이 보호는 끌 수 없어.' }),
         ui.el('p', { className: 'field-help', id: 'privacy-count', text: '지금까지 뺀 곳 ' + removed + ' · 받지 않은 자료 ' + (p.refused || 0) })
       ),
+      f.toggleField(ctx, { path: 'chat.keepPast', defaultValue: true, label: '지난 대화 남기기', desc: '새 대화를 시작하면 하던 대화를 이 PC에만 남겨 둬. 대화창의 돋보기에서 다시 열거나 지울 수 있어. 끄면 새 대화를 시작할 때 하던 대화를 지워.' }),
       root.CEmongSettingsTeam.keepDaysRow(ctx),
       ui.el('div', { className: 'field-row' },
         ui.el('span', { className: 'field-label', text: '백업 내보내기' }),

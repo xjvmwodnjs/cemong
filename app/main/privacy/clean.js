@@ -154,7 +154,7 @@ function cleanDeep(value, options = {}, hits = new Map(), key = '', depth = 0) {
 }
 // 번호나 칸 이름은 가려 버리면 서로 겹친다. 개인정보가 들었으면 되돌릴 수 없는 짧은 번호로 바꾼다.
 function safeKey(key, options) {
-  if (SAFE.test(key)) return key;
+  if (SAFE.test(key) || /^past:[a-p]{32}$/.test(key)) return key;
   return clean(key, options).hits.length ? `x${tag(key)}` : key;
 }
 const listHits = (map) => Array.from(map, ([type, count]) => ({ type, count }));

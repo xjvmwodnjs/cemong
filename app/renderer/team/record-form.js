@@ -13,7 +13,7 @@
     let turn = 0;
     let timer = 0;
     const input = el('textarea', { className: 'textarea form-text', rows: 2, maxlength: 5000, 'data-first': true, placeholder: placeholder || '이 과제에 남길 일을 적어 줘. 첫 줄이 제목이 돼.', 'aria-label': '남길 기록' });
-    const due = el('input', { type: 'date', className: 'input form-due', 'aria-label': '기한' });
+    const due = el('input', { type: 'date', max: '9999-12-31', className: 'input form-due', 'aria-label': '기한' });
     const dueBox = el('label', { className: 'form-due-box' }, el('span', { text: '기한' }), due);
     const chips = Object.entries(L.KINDS).map(([id, k]) => el('button', { type: 'button', className: `kind-chip kind-${id}`, 'aria-pressed': 'false', title: k.hint, dataset: { kind: id }, onClick: () => { kind = kind === id ? '' : id; paint(); void look(); } }, k.label));
     const note = el('div', { className: 'form-note', 'aria-live': 'polite' });
@@ -78,8 +78,8 @@
     const title = el('input', { className: 'input', value: record.title, maxlength: 100, 'data-first': true });
     const text = el('textarea', { className: 'textarea', rows: 6, maxlength: 4000, value: record.text });
     const kind = L.pick(Object.fromEntries(Object.entries(L.KINDS).map(([k, v]) => [k, v.label])), record.kind);
-    const day = el('input', { type: 'date', className: 'input', value: record.day });
-    const due = el('input', { type: 'date', className: 'input', value: record.due || '' });
+    const day = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: record.day });
+    const due = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: record.due || '' });
     const wipe = el('input', { type: 'checkbox', checked: record.hidden === 'privacy' });
     const msg = el('p', { className: 'form-bad', 'aria-live': 'polite' });
     const save = L.button('고치기', async () => {

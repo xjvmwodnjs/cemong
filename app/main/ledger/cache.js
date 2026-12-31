@@ -176,7 +176,7 @@ function openCache(file) {
   }
 
   const visible = "hidden = ''";
-  function records({ project, projects, kind, kinds, status, author, query, from, to, hidden = false, hiddenAs, limit = 100, offset = 0, sort = 'day', after, period, count = true } = {}) {
+  function records({ project, projects, kind, kinds, status, author, query, anyWords, from, to, hidden = false, hiddenAs, limit = 100, offset = 0, sort = 'day', after, period, count = true } = {}) {
     const where = [];
     const args = [];
     const put = (text, ...values) => { where.push(text); args.push(...values); };
@@ -194,6 +194,7 @@ function openCache(file) {
     else if (!hidden) put("+hidden = ''"); // +는 이 칸의 색인을 쓰지 말라는 표시. 쓰면 줄마다 따로 찾아가 몇 배 느리다
     // 한 해치를 다 훑어도 0.1초쯤이라 따로 색인을 두지 않는다. 색인을 두면 처음 받는 시간이 몇 배로 길어진다.
     for (const word of flat(query || '').trim().split(/\s+/).filter(Boolean).slice(0, 6)) put('instr(find, ?) > 0', word);
+    if (anyWords?.length) put('EXISTS (SELECT 1 FROM json_each(?) WHERE instr(find, value) > 0)', JSON.stringify(anyWords));
     const tail = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const by = { day: 'day DESC, updatedAt DESC, id', news: 'news DESC', due: 'due IS NULL, due, day, id', updated: 'updatedAt DESC, id' }[sort] || 'day DESC, updatedAt DESC, id';
     const items = sql(`SELECT data FROM (SELECT id AS rid, ROW_NUMBER() OVER () AS n FROM (SELECT id FROM record ${tail} ORDER BY ${by} LIMIT ? OFFSET ?)) JOIN doc ON doc.id = rid ORDER BY n`).all(...args, limit, offset).map((r) => JSON.parse(r.data));

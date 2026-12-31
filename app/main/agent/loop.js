@@ -64,6 +64,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
     try {
       const local = copied ? null : await instant?.run({ text, session, send, feedIds, signal: controller.signal });
       if (local) return local;
+      controller.signal.throwIfAborted();
       send({ type: 'start', session, text: clean });
       const [{ context: got, sources }, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
       const context = [folder?.full, got].filter(Boolean).join('\n\n');
@@ -83,6 +84,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       const messages = [{ role: 'system', content: system }, ...history, { role: 'user', content: [context, clip(clean, Math.floor((budget - context.length) * 0.5))].filter(Boolean).join('\n\n') }];
       let most = MAX_STEPS;
       for (let step = 0; step < most; step += 1) {
+        controller.signal.throwIfAborted();
         if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS; else if (ctx.folder?.active()) most = MAX_FOLDER_STEPS;
         bus.emit('reasoning_started');
         const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
@@ -97,9 +99,9 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         }
         if (!reply.toolCalls.length || lastChance) {
           const content = reply.content || emptyAnswer(lastChance);
-          const details = sources.length ? { sources } : {};
-          store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
-          send({ type: 'final', content, ...details });
+          const details = turn.details(sources);
+          const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
+          send({ type: 'final', content, ...details, ...(saved?.extra?.views && { views: saved.extra.views }) });
           bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
         }

@@ -23,8 +23,9 @@
     <div id="fullView" class="full-shell hidden">
       <header class="settings-header">
         <div class="header-left">
+          <button id="btnSettingsHome" type="button" class="btn btn-sm btn-ghost hidden"><span data-icon="back"></span><span>설정 목록</span></button>
           <canvas id="settingsPet" class="header-pet" width="44" height="44" aria-hidden="true"></canvas>
-          <div>
+          <div id="settingsTitle">
             <h1 class="header-title">CE몽 설정</h1>
             <p id="appVersionText" class="header-sub">바꾸면 바로 저장돼.</p>
           </div>
@@ -36,7 +37,6 @@
       </header>
 
       <div class="settings-body">
-        <nav id="sectionNav" class="section-nav" aria-label="설정 묶음"></nav>
         <main id="sectionContent" class="section-content"></main>
       </div>
     </div>
@@ -58,7 +58,9 @@
   <script src="../team/mock-ledger.js"></script>
   <script src="../team/mock-peers.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/seek.js"></script>
   <script src="../shared/mascot.js"></script>
+  <script src="../shared/places.js"></script>
   <script src="settings-fields.js"></script>
   <script src="settings-opencode.js"></script>
   <script src="settings-connections.js"></script>

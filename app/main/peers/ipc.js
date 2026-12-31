@@ -1,5 +1,6 @@
 'use strict';
 // 동료 화면 ↔ 메인. 밖으로 나가는 글은 모두 service.js가 개인정보를 뺀 뒤에 보낸다.
+const { isRole, roleOf } = require('./people');
 const text = (v, n = 200) => String(v ?? '').slice(0, n);
 const ids = (v, n = 300) => (Array.isArray(v) ? v : []).slice(0, n).map((x) => text(x, 64));
 
@@ -14,7 +15,7 @@ function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
   };
   const cheer = (r) => { if (r.ok) bus.emit('action_completed_verified'); return r; };
   // 화면에는 자료 번호 같은 속 값 없이 보일 것만 준다.
-  const view = (s) => ({ ok: true, status: peers.status(), people: s.people.list().map(({ shelf, ...p }) => ({ ...p, away: Boolean(shelf) })), sent: s.sent(), got: s.got().map(({ out, ...g }) => ({ ...g, sending: Boolean(out) })), notes: s.share.notes(), topics: s.share.topics() });
+  const view = (s) => ({ ok: true, status: peers.status(), people: s.people.list().map(({ shelf, ...p }) => ({ ...p, notes: p.notes.filter((n) => !isRole(n)), away: Boolean(shelf) })), sent: s.sent(), got: s.got().map(({ out, ...g }) => ({ ...g, sending: Boolean(out) })), notes: s.share.notes().filter((n) => !isRole(n)), role: roleOf(s.share.notes()), topics: s.share.topics() });
 
   on('peers:status', () => ({ ok: true, ...peers.status() }));
   on('peers:all', async (p) => {
@@ -36,6 +37,7 @@ function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
   on('peers:answer', need(async (s, p) => { const r = await s.answer(text(p.id, 64), { said: text(p.said, 3000), feeds: ids(p.feeds, 5), peek: p.peek === true }); return p.peek ? r : cheer(r); }));
   on('peers:decline', need((s, p) => s.decline(text(p.id, 64))));
   on('peers:putNote', need((s, p) => s.share.putNote({ id: text(p.id, 64), title: text(p.title), text: text(p.text, 2000) })));
+  on('peers:setRole', need((s, p) => s.share.setRole(text(p.text))));
   on('peers:dropNote', need((s, p) => s.share.dropNote(text(p.id, 64))));
   on('peers:preview', need((s, p) => s.share.preview({ words: text(p.words, 300), hidden: ids(p.hidden, 2000) })));
   on('peers:putTopic', need((s, p) => s.share.putTopic({ id: text(p.id, 64), words: text(p.words, 300), all: p.all === true, to: ids(p.to), away: p.away === true, on: p.on !== false, hidden: ids(p.hidden, 2000), ...(Array.isArray(p.since) ? { since: ids(p.since, 5) } : {}) })));
@@ -46,6 +48,6 @@ function registerPeersIpc(on, { peers, bus, ask = () => {}, show = () => {} }) {
   // 온 답을 대화창에서 정리한다. AI는 답을 자료로만 읽는다(agent/tools/peers.js).
   on('peers:digest', need((s, p) => { const x = s.find(text(p.id, 64)); if (!x) return { ok: false, error: '그 질문을 못 찾았어.' }; ask(`동료에게 물어본 "${x.q.slice(0, 120)}"에 온 답을 읽고 핵심만 정리해 줘`); return { ok: true }; }));
   on('peers:letGo', () => { peers.leaving.letGo(); return { ok: true }; });
-  on('peers:open', () => { show({ what: '', id: '' }); return { ok: true }; });
+  on('peers:open', (p) => { show({ what: ['peer', 'sent', 'got'].includes(p?.what) ? p.what : '', id: text(p?.id, 64) }); return { ok: true }; }); // 대화창의 모두 찾기에서 그 사람이나 그 질문으로 바로 간다
 }
 module.exports = { registerPeersIpc };

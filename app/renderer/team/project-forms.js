@@ -10,7 +10,7 @@
     const name = el('input', { className: 'input', value: p.name, maxlength: 60, 'data-first': true, placeholder: '예: 고객A 신규 샘플' });
     const customer = el('input', { className: 'input', value: p.customer, maxlength: 60 });
     const goal = el('textarea', { className: 'textarea', rows: 3, maxlength: 300, value: p.goal, placeholder: '무엇이 되면 끝난 걸까?' });
-    const due = el('input', { type: 'date', className: 'input', value: p.due || '' });
+    const due = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: p.due || '' });
     const stage = L.pick(L.STAGES, p.stage);
     const aliases = el('input', { className: 'input', value: p.aliases.join(', '), placeholder: '예: A사 샘플, 에이샘플' });
     const msg = el('p', { className: 'form-bad', 'aria-live': 'polite' });

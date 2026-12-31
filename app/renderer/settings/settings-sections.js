@@ -19,23 +19,6 @@
   // 단축키 등록 실패 안내를 다시 그릴 때도 유지한다.
   let shortcutFailNotice = '';
 
-  const SECTION_LIST = [
-    { id: 'profile', label: '나와 말투' },
-    { id: 'llm', label: '사내 AI' },
-    { id: 'connections', label: '사내 연결' },
-    { id: 'packs', label: '업무 묶음' },
-    { id: 'features', label: '비서 기능' },
-    { id: 'pet', label: '캐릭터' },
-    { id: 'proactive', label: '먼저 말 걸기' },
-    { id: 'capabilities', label: '볼 수 있는 것' },
-    { id: 'mail', label: '메일 폴더' },
-    { id: 'team', label: '팀 보관함' },
-    { id: 'computer', label: '화면 대신 하기' },
-    { id: 'update', label: '새 버전' },
-    { id: 'diagnose', label: '진단' },
-    { id: 'data', label: '내 데이터' }
-  ];
-
   // 공통 설정 섹션 카드 틀을 만든다.
   function makeCard(id, title, desc, ...children) {
     const u = ui || root.CEmongUI;
@@ -355,7 +338,7 @@
       ...issues.map(({ id, reason }) => ui.el('p', { className: 'field-help', text: [id, reason].filter(Boolean).join(' · ') })));
   }
 
-  // 고른 묶음 하나만 그린다. 모르는 이름이면 첫 화면을 보여 준다.
+  // 고른 자리 하나만 그린다. 모르는 이름이면 첫 화면을 보여 준다. 자리를 늘리면 shared/places.js에도 한 줄 적는다.
   function renderSection(container, ctx, id, goTo) {
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
@@ -379,7 +362,6 @@
   }
 
   const exported = {
-    SECTION_LIST: SECTION_LIST,
     SHORTCUT_OPTIONS: SHORTCUT_OPTIONS,
     buildShortcutBlock: buildShortcutBlock,
     buildPet: buildPet,

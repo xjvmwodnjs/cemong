@@ -290,7 +290,7 @@ test('설정 비서 기능: aiLeft, aiPerDay, 스위치 전환, 팀 정책 잠�
   assert.deepEqual(toggled, [{ id: 'routines', val: false }]);
 });
 
-test('mock-features: 카드 4장, 소식 2개, 기능 6개, 읽지 못한 기능 1개와 press/seen/setEnabled를 제공한다', async () => {
+test('mock-features: 카드 5장, 소식 2개, 기능 7개, 읽지 못한 기능 1개와 press/seen/setEnabled를 제공한다', async () => {
   const apiSrc = fs.readFileSync(path.join(ROOT, 'app/renderer/shared/mock-api.js'), 'utf8');
   const featSrc = fs.readFileSync(path.join(ROOT, 'app/renderer/shared/mock-features.js'), 'utf8');
   const timers = [];
@@ -304,10 +304,10 @@ test('mock-features: 카드 4장, 소식 2개, 기능 6개, 읽지 못한 기능
   vm.runInNewContext(featSrc, sandbox);
 
   const api = sandbox.cemong;
-  assert.equal((await api.features.cards()).items.length, 4);
+  assert.equal((await api.features.cards()).items.length, 5);
   assert.equal((await api.features.news()).items.length, 2);
   const list = await api.features.list();
-  assert.equal(list.items.length, 6);
+  assert.equal(list.items.length, 7);
   assert.equal(list.errors.length, 1);
 
   const toggled = await api.features.setEnabled(list.items[0].id, false);

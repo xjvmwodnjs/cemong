@@ -1,0 +1,23 @@
+/* 모두 찾기와 지난 대화 */
+.find-overlay { position: absolute; inset: 0; z-index: 70; display: flex; align-items: flex-start; justify-content: center; padding: 12px; background: rgba(18, 31, 30, 0.4); }
+.find-box { display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: calc(100vh - 24px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); box-shadow: var(--shadow-md); overflow: hidden; }
+.find-head { display: flex; align-items: center; gap: 9px; padding: 9px 9px 9px 15px; border-bottom: 1px solid var(--border); }
+.find-head > svg { flex-shrink: 0; color: var(--ink-soft); }
+.find-input { flex: 1 1 auto; min-width: 0; padding: 4px 0; border: 0; background: transparent; font-size: 15px; }
+.find-input:focus { outline: none; }
+.find-input::placeholder { color: var(--ink-soft); }
+.find-list { min-height: 0; padding: 6px; overflow-y: auto; }
+.find-group { padding: 2px 0 6px; }
+.find-group-title { margin: 0; padding: 4px 9px; font-size: 11.5px; font-weight: 800; color: var(--ink-soft); }
+.find-row { display: flex; align-items: center; border-radius: 10px; }
+.find-row:hover, .find-row.is-at { background: var(--mint-soft); }
+.find-go { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; padding: 7px 9px; border: 0; border-radius: inherit; background: transparent; color: var(--ink); text-align: left; }
+.find-icon { display: inline-flex; flex-shrink: 0; color: var(--mint-deep); }
+.find-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.find-title, .find-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-title { font-size: 13px; font-weight: 700; }
+.find-sub { font-size: 11.5px; color: var(--ink-muted); }
+.find-when { flex-shrink: 0; font-size: 11.5px; color: var(--ink-soft); }
+.find-del { width: 28px; height: 28px; min-height: 28px; margin-right: 3px; opacity: 0; }
+.find-row:hover .find-del, .find-row:focus-within .find-del { opacity: 1; }
+.find-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 9px 6px; font-size: 11.5px; color: var(--ink-soft); }

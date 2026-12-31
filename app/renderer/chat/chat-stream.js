@@ -267,8 +267,6 @@
         ui.clear(turn.contentEl);
         turn.contentEl.appendChild(md.render(finalText || '응답이 비어 있어.'));
 
-        clearChips(); chipsEl = actions.buildChips(ev.chips, opts);
-        if (chipsEl) turn.row.appendChild(chipsEl);
         decorate(turn.row, finalText, ev, { isLast: true, at: new Date().toISOString() });
         if (ev.card && opts.onCard) opts.onCard(turn.row, ev.card);
         if (ev.offer === 'screen' && opts.onOffer) opts.onOffer(turn.row);
@@ -304,6 +302,16 @@
 
     // 답 아래에 참고한 자료, (마지막 답이면) 동작 버튼, 시각을 붙인다. 지난 대화를 다시 그릴 때도 같은 모양을 쓴다.
     function decorate(row, text, ev, how) {
+      const answer = root.CEmongChatAnswer; const copy = api && api.app ? (t) => api.app.copy(t) : null;
+      if (root.CEmongBlocks) root.CEmongBlocks.dressTables(row, { ui: ui, copy: copy });
+      if (how.isLast) {
+        clearChips();
+        // 물음과 함께 늘어놓은 것은 그대로 눌러서 답할 수 있게 한다.
+        const choices = !ev.chips && !ev.instant && answer ? answer.choicesIn(text).map((c) => ({ label: c, say: c })) : [];
+        chipsEl = actions.buildChips(ev.chips || choices, opts);
+        if (chipsEl) row.appendChild(chipsEl);
+      }
+      if (answer) for (const view of answer.viewsOf(ev.views, { ui: ui, copy: copy })) row.appendChild(view);
       const srcBar = actions.buildSourcesBar(ev.sources, opts);
       if (srcBar) row.appendChild(srcBar);
       if (how.isLast) {

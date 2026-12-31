@@ -13,11 +13,13 @@
   let routineOn = { r1: true, r2: true, r3: false };
 
   const features = [
-    { id: 'routines', label: '예약 비서', about: '정해 둔 시각에 스스로 찾아보고 정리해서 알려줘.', enabled: true, needs: [], usesAi: true, tools: ['예약 만들기', '예약 보기', '예약 바꾸기'] },
+    { id: 'routines', label: '예약 비서', about: '정해 둔 시각에 스스로 찾아보고 정리해서 알려줘.', enabled: true, needs: [], usesAi: true, tools: ['예약 만들기', '예약 보기', '예약 바꾸기'], asks: ['평일 아침 9시마다 급한 일을 정리해 줘', '어떤 일을 예약해 뒀어?'], menu: true },
     { id: 'weekly-note', label: '주간 보고 정리', about: '이번 주 할 일과 팀 이슈를 보고용 문장으로 깔끔하게 묶어 줘.', enabled: true, needs: ['todo', 'team'], usesAi: true, tools: ['주간 요약'] },
     { id: 'focus-tip', label: '집중 리듬 도우미', about: '방해가 적은 시간대를 골라 가볍게 집중 제안을 띄워 줘.', enabled: true, needs: [], usesAi: false, tools: [] },
     { id: 'customer-watch', label: '고객 회신 챙기기', about: '하루 넘게 답장 초안이 없는 고객 문의를 한눈에 보여 줘.', enabled: true, needs: ['feed'], usesAi: false, tools: [] },
     { id: 'clip-tidy', label: '복사한 글 정리', about: '복사한 긴 메모를 항목별로 깔끔하게 정리할 수 있게 준비해 줘.', enabled: true, needs: ['clipboard'], usesAi: true, tools: [] },
+    // 회사에서 만들어 넣은 기능의 보기. 내용만 돌려주면 모양은 화면이 고른다(shared/blocks.js).
+    { id: 'supply', label: '비품 신청', about: '필요한 비품을 신청하고 어디까지 왔는지 보여 줘.', enabled: true, needs: [], usesAi: false, tools: ['신청 현황 보기'], asks: ['내가 신청한 비품 어디까지 왔어?', '복사용지 신청해 줘'], menu: true, site: true },
     { id: 'window-brief', label: '열린 창 한눈에', about: '열어 둔 문서나 메일 창 핵심을 짧게 짚어 줘.', enabled: false, needs: ['window'], usesAi: true, tools: [] }
   ];
 
@@ -120,8 +122,15 @@
         note: '버튼을 누를 때만 움직여.', copy: ''
       });
     }
+    if (active('supply')) out.push({ feature: 'supply', id: 'supply', order: 50, title: '비품 신청', text: '', items: [], buttons: [], note: '', copy: '', blocks: supplyBlocks() });
     return out;
   }
+
+  const orders = [['복사용지', 5, '접수'], ['봉투', 20, '확인 중'], ['라벨지', 2, '완료'], ['건전지', 12, '확인 중'], ['멀티탭', 1, '완료'], ['장갑', 30, '접수'], ['청소포', 3, '완료']].map(([title, count, status], i) => ({ id: 'o' + i, title, count, status, date: new Date(Date.now() - i * 86400000).toISOString().slice(0, 10) }));
+  const supplyBlocks = () => [
+    { type: 'rows', title: '신청 현황', rows: clone(orders), columns: [{ key: 'title', label: '품목' }, { key: 'count', label: '수량' }, { key: 'status', label: '상태' }, { key: 'date', label: '신청한 날' }], group: '', as: '', rowButtons: [{ id: 'cancel', label: '거두기', value: 'id' }], total: orders.length },
+    { type: 'form', ask: '새로 신청하기', fields: [{ id: 'title', label: '품목', kind: 'text', value: '', options: [], required: true, hint: '예: 복사용지' }, { id: 'count', label: '수량', kind: 'number', value: 1, options: [], required: true, hint: '' }, { id: 'urgent', label: '급한 신청', kind: 'yesno', value: false, options: [], required: false, hint: '' }], button: { id: 'order', label: '신청' } }
+  ];
 
   function listResult() {
     const cap = Number((getSettings().features && getSettings().features.aiPerDay) ?? 30);
@@ -129,7 +138,8 @@
       ok: true,
       items: features.map((f) => ({
         id: f.id, label: f.label, about: f.about, enabled: f.enabled,
-        working: isWorking(f), needs: missingCaps(f), usesAi: f.usesAi, tools: clone(f.tools)
+        working: isWorking(f), needs: missingCaps(f), usesAi: f.usesAi, tools: clone(f.tools),
+        asks: f.asks || [], menu: f.menu === true, hasCards: ['routines', 'weekly-note', 'focus-tip', 'customer-watch', 'supply'].includes(f.id), site: f.site === true
       })),
       errors: clone(errors),
       aiLeft: Math.max(0, cap - aiUsed)
@@ -169,6 +179,13 @@
         routineOn[value] = !routineOn[value];
         emit('data:changed', { kind: 'features' });
         return { ok: true, text: routineOn[value] ? '다시 챙길게!' : '쉬게 해뒀어.', card: null };
+      }
+      if (button === 'cancel' || button === 'order') {
+        const at = orders.findIndex((o) => o.id === value);
+        if (button === 'cancel' && at >= 0) orders.splice(at, 1);
+        if (button === 'order') orders.unshift({ id: 'o' + Date.now(), title: String(value.title), count: Number(value.count), status: '접수', date: new Date().toISOString().slice(0, 10) });
+        emit('data:changed', { kind: 'features' });
+        return { ok: true, text: button === 'order' ? '신청해 뒀어!' : '거뒀어.', card: null };
       }
       if (button === 'snooze') {
         return { ok: true, text: '내일 오전에 다시 챙겨 줄게.', card: null };

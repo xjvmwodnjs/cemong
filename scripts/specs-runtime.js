@@ -39,7 +39,7 @@ function toolsSpec() {
       capability: 'capabilities.' + tool.capability,
       confirmAfterReading: tool.confirmAfterReading === true,
       askEveryTime: approval === 'everyTime', approval,
-      preview: typeof tool.preview === 'function', parameters: tool.parameters
+      preview: typeof tool.preview === 'function', parameters: tool.parameters, ...(tool.view !== undefined ? { view: tool.view } : {})
     };
   };
   const dynamic = 'app/main/integrations/index.js';
@@ -69,7 +69,8 @@ function featuresSpec() {
     events: EVENTS, cardLimit: LIMIT,
     features: features.map((f) => ({
       id: f.id, label: f.label, about: f.about, on: f.on, needs: f.needs,
-      tools: (f.tools || []).map((t) => ({ name: t.name, label: t.label, risk: t.risk, confirmAfterReading: t.confirmAfterReading === true, description: t.description, parameters: t.parameters })),
+      ...(f.asks !== undefined ? { asks: f.asks } : {}), ...(f.menu !== undefined ? { menu: f.menu } : {}),
+      tools: (f.tools || []).map((t) => ({ name: t.name, label: t.label, risk: t.risk, confirmAfterReading: t.confirmAfterReading === true, description: t.description, parameters: t.parameters, ...(t.view !== undefined ? { view: t.view } : {}) })),
       rules: (f.rules || []).map((r) => ({ id: r.id, when: r.when, ai: r.ai === true })),
       cards: (f.cards || []).map((c) => ({ id: c.id, order: c.order })), actions: Object.keys(f.actions || {})
     }))

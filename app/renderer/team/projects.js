@@ -23,9 +23,8 @@
     return b;
   }
   function paintList() {
-    const words = query.replace(/\s+/g, '').toLowerCase();
-    const hit = (p) => !words || [p.name, ...p.aliases, p.customer, ...p.tags].some((v) => v.replace(/\s+/g, '').toLowerCase().includes(words));
-    const rows = projects.filter((p) => (words ? true : FILTERS[filter][1](p)) && hit(p));
+    const words = query;
+    const rows = projects.filter((p) => (words ? root.CEmongSeek.hits([p.name, ...p.aliases, p.customer, ...p.tags], words) : FILTERS[filter][1](p)));
     for (const b of $('pj-filters').children) { const [label, test] = FILTERS[b.dataset.filter]; const n = projects.filter(test).length; b.textContent = n ? `${label} ${n}` : label; const on = b.dataset.filter === filter && !words; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
     const none = { all: '진행 중인 과제가 없어.', follow: '별을 누르면 관심 과제로 모아 볼 수 있어.', care: '지금은 챙길 게 없어!', done: '아직 끝난 과제가 없어.' }[filter];
     L.fill($('pj-list'), rows.length ? rows.map(card) : el('p', { className: 'pj-none', text: words ? '그런 이름의 과제가 없어.' : none }));

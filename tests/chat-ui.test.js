@@ -180,7 +180,7 @@ test('markdown: 메일용 평문 변환, 영어 판별, 할 일 제목 추출이
   assert.equal(md.extractTodoTitle('요청한 내용 정리해 봤어!\n- **고객A** 로그 회신하기\n- 고객B 점검'), '고객A 로그 회신하기');
 });
 
-test('오늘 카드: 밀린 것·오늘 최대 3개·새싹 단계를 보여주고 체크 시 5초 되돌리기를 유지한다', async () => {
+test('오늘 보기: 빈 화면은 밀린 것부터 3개만, 서랍은 더 많이. 체크하면 5초 동안 되돌릴 수 있다', async () => {
   const { ui, doc } = createMiniDom();
   const emptySlot = doc.createElement('div');
   const drawerSlot = doc.createElement('div');
@@ -219,14 +219,16 @@ test('오늘 카드: 밀린 것·오늘 최대 3개·새싹 단계를 보여주�
 
   const text = emptySlot.textContent;
   assert.ok(text.includes('좋은 아침이야!'));
-  assert.ok(text.includes('밀린 것'));
-  assert.ok(text.includes('오늘 할 일 3'));
-  assert.ok(!text.includes('오늘 할 일 4(접힘)'), '오늘 할 일은 최대 3개만 보여준다');
-  assert.ok(text.includes('튼튼 새싹'));
+  assert.deepEqual(emptySlot.querySelectorAll('.today-todo-title').map((n) => n.textContent), ['밀린 로그 회신', '오늘 할 일 1', '오늘 할 일 2'], '밀린 것이 먼저, 모두 합쳐 3개');
+  assert.equal(emptySlot.querySelectorAll('.is-late').length, 1);
+  assert.ok(text.includes('할 일 2개 더 보기'));
+  assert.ok(!text.includes('튼튼 새싹'), '꽃 키우기는 서랍에서만 보인다');
+  drawerSlot.classList.remove('hidden'); ctrl.render();
+  assert.ok(drawerSlot.textContent.includes('오늘 할 일 4(접힘)') && drawerSlot.textContent.includes('튼튼 새싹'));
 
   // 첫 번째 오늘 할 일 체크 → 즉시 완료 + 되돌리기 버튼 표시 (중간 refresh에도 유지!)
   const checks = emptySlot.querySelectorAll('.today-todo-check');
-  assert.equal(checks.length, 4); // 밀린 것 1 + 오늘 3
+  assert.equal(checks.length, 3);
   checks[1].checked = true;
   checks[1].dispatch('change');
   await new Promise((r) => setTimeout(r, 10));
@@ -241,7 +243,7 @@ test('오늘 카드: 밀린 것·오늘 최대 3개·새싹 단계를 보여주�
 
   // care.enabled=false이면 새싹 한 줄을 숨긴다
   ctrl.setCareEnabled(false);
-  assert.ok(!emptySlot.textContent.includes('튼튼 새싹'));
+  assert.ok(!drawerSlot.textContent.includes('튼튼 새싹'));
 
   // 할 일이 없으면 끌어놓기 안내를 보여준다
   todosData.overdue = [];
@@ -252,7 +254,7 @@ test('오늘 카드: 밀린 것·오늘 최대 3개·새싹 단계를 보여주�
   ctrl.destroy();
 });
 
-test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 빠른 버튼 4개, 1개 줄 세우기/취소', async () => {
+test('자료 붙이기와 대기 줄: 최대 10개 제한, 읽기/실패 상태, 빠른 버튼 4개, 1개 줄 세우기/취소', async () => {
   const { ui, doc } = createMiniDom();
   const trayEl = doc.createElement('div'), chipsEl = doc.createElement('div'), actionsEl = doc.createElement('div');
   const queueBarEl = doc.createElement('div'), queueTextEl = doc.createElement('span');
@@ -275,10 +277,10 @@ test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 
     onToast: (m) => toasts.push(m)
   });
 
-  const four = [{ name: 'a.txt' }, { name: 'b.txt' }, { name: 'c.txt' }, { name: 'd.txt' }];
-  await ctrl.ingestFiles({ ...four, length: 4, item: (i) => four[i] }); // 창에 떨어뜨리면 배열이 아니라 이런 모양이 온다
-  assert.equal(ctrl.getAttached().length, 3, '최대 3개까지만 붙는다');
-  assert.ok(toasts.some((m) => m.includes('3개')));
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: i + '.txt' }));
+  await ctrl.ingestFiles({ ...many, length: 12, item: (i) => many[i] }); // 창에 떨어뜨리면 배열이 아니라 이런 모양이 온다
+  assert.equal(ctrl.getAttached().length, 10, '한 번에 10개까지만 붙는다');
+  assert.ok(toasts.some((m) => m.includes('10개')));
   const quickBtns = actionsEl.querySelectorAll('.attach-quick-btn');
   assert.deepEqual(quickBtns.map((b) => b.textContent), ['3줄 요약', '할 일 뽑기', '답장 초안', '영어로']);
   quickBtns[0].click();
@@ -289,12 +291,12 @@ test('자료 붙이기와 대기 줄: 최대 3개 제한, 읽기/실패 상태, 
   assert.ok(chipsEl.querySelectorAll('.is-error').length === 1, '실패 칩이 분명히 표시된다');
 
   const feeds = ctrl.takeReadyFeeds();
-  assert.equal(feeds.length, 3);
+  assert.equal(feeds.length, 10);
   assert.equal(ctrl.enqueue('다음 질문', feeds), true);
   assert.equal(ctrl.enqueue('두 번째 질문', []), false, '줄 서기는 1개만 허용한다');
   const restored = ctrl.cancelQueued();
   assert.equal(restored.text, '다음 질문');
-  assert.equal(ctrl.getAttached().filter((x) => x.status === 'ready').length, 3, '취소 시 붙였던 자료를 복원한다');
+  assert.equal(ctrl.getAttached().filter((x) => x.status === 'ready').length, 10, '취소 시 붙였던 자료를 복원한다');
 });
 
 test('스트리밍: 즉시 점 말풍선, 상태 전환, 10초 안내 1회, rAF 묶음 렌더, 마지막 답변 버튼·instant·sources·재시도', async () => {

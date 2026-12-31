@@ -1,4 +1,4 @@
-/* 대화창 소식·기능 카드 컨트롤러: 빈 오늘 화면과 제목줄 서랍에 기능 카드와 소식을 함께 놓는다 */
+/* 소식과 기능 카드. 빈 화면에는 "새 소식 2개" 한 줄만 두고(누르면 펼침), "오늘 보기" 서랍에는 모두 펼쳐 놓는다 */
 (function (root) {
   'use strict';
 
@@ -55,6 +55,8 @@
     let collapsedMap = readCollapsed(storage);
     // 사용자가 직접 펼치거나 접은 소식 id를 세션 동안 기억한다.
     const newsExpanded = new Map();
+    let folded = o.fold === true; // 빈 화면에서 한 줄로 접어 둘지
+    let wanted = ''; // 메뉴나 찾기에서 고른 기능. 몇 번째든 펼쳐서 보여 준다
     // 버튼을 누르는 중이거나 결과를 보여주는 카드. 새로고침해도 다시 그리지 않고 그대로 둔다.
     const held = new Map();
     let debounceTimer = null;
@@ -66,21 +68,23 @@
     const isDrawerVis = () => (typeof o.isDrawerOpen === 'function' ? Boolean(o.isDrawerOpen()) : Boolean(drawerSlot && !drawerSlot.classList.contains('hidden')));
     const isVisible = () => isEmptyVis() || isDrawerVis();
 
-    // 제목줄 오늘 버튼에 안 본 소식 점(숫자 없음)과 aria-label 개수를 맞춘다.
+    // "오늘 보기"에 안 본 소식 점(숫자 없음)과 aria-label 개수를 맞춘다.
     function syncUnreadDot() {
-      if (!todayBtn) return;
       const unread = news.filter((n) => n && !n.seen).length;
+      if (o.onUnread) o.onUnread(unread);
+      if (!todayBtn) return;
       if (!unreadDot) {
         unreadDot = ui.el('span', { className: 'today-unread-dot hidden', 'aria-hidden': 'true' });
         todayBtn.appendChild(unreadDot);
       }
       unreadDot.classList.toggle('hidden', unread <= 0);
       todayBtn.classList.toggle('has-unread', unread > 0);
-      todayBtn.setAttribute('aria-label', unread > 0 ? '오늘 카드 보기 (안 본 소식 ' + unread + '개)' : '오늘 카드 보기');
+      todayBtn.setAttribute('aria-label', unread > 0 ? '오늘 보기 (안 본 소식 ' + unread + '개)' : '오늘 보기');
     }
 
     function isCardExpanded(item, index) {
       const key = item.feature || item.id;
+      if (key === wanted) return true;
       if (Object.prototype.hasOwnProperty.call(collapsedMap, key)) {
         return !collapsedMap[key];
       }
@@ -106,7 +110,7 @@
       if (!api || !api.features || typeof api.features.press !== 'function') {
         return { ok: false, error: '지금은 버튼을 누를 수 없어.' };
       }
-      const payload = { feature: feature, button: button.id, value: button.value || '' };
+      const payload = { feature: feature, button: button.id, value: button.value ?? '' };
       if (newsId) payload.news = newsId;
       const res = await api.features.press(payload);
       if (res && res.ok !== false) {
@@ -210,9 +214,25 @@
       return parts;
     }
 
+    // 접어 둔 빈 화면에 놓는 한 줄. 새 소식이 있으면 그것부터, 없으면 카드가 있다고만 알린다.
+    function foldLine() {
+      const unread = news.filter((n) => !n.seen);
+      if (!unread.length && !cards.length) return null;
+      const text = unread.length ? '새 소식 ' + unread.length + '개' : '비서가 챙긴 것 ' + cards.length + '개';
+      const sub = unread.length ? unread[0].text || unread[0].label : cards.slice(0, 3).map((c) => c.title).join(', ');
+      return ui.el('button', { type: 'button', className: 'feat-fold', onClick: () => { folded = false; render(); } },
+        ui.icon(unread.length ? 'bell' : 'sparkles', 15), ui.el('span', { className: 'feat-fold-main' }, ui.el('span', { className: 'feat-fold-title', text: text }), ui.el('span', { className: 'feat-fold-sub', text: sub })), ui.icon('next', 14));
+    }
+
     function renderInto(slot) {
       if (!slot) return;
       ui.clear(slot);
+      if (folded && slot === emptySlot && !held.size) {
+        const line = foldLine();
+        slot.classList.toggle('hidden', !line);
+        if (line) slot.appendChild(line);
+        return;
+      }
       const nodes = buildSectionContent();
       slot.classList.toggle('hidden', nodes.length === 0);
       for (const n of nodes) slot.appendChild(n);
@@ -260,6 +280,7 @@
     async function showNews(id) {
       if (destroyed) return;
       if (id) newsExpanded.set(id, true);
+      folded = false;
       if (typeof o.onOpenDrawer === 'function') o.onOpenDrawer();
       await refresh();
       if (destroyed) return;
@@ -271,6 +292,18 @@
         }
       }
       if (id) await markSeen(id);
+    }
+
+    // 메뉴나 찾기에서 고른 기능의 카드로 간다. 지금 보여 줄 것이 없으면 false.
+    async function showCard(feature) {
+      wanted = feature; folded = false;
+      if (typeof o.onOpenDrawer === 'function') o.onOpenDrawer();
+      await refresh();
+      if (destroyed || !cards.some((c) => (c.feature || c.id) === feature)) return false;
+      const slot = isDrawerVis() ? drawerSlot : emptySlot;
+      const node = Array.from(slot.querySelectorAll('.fcard')).find((n) => n.dataset.featureId === feature);
+      if (node && node.scrollIntoView) node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return Boolean(node);
     }
 
     function findNewsNode(rootNode, id) {
@@ -305,6 +338,9 @@
       refresh: refresh,
       render: render,
       showNews: showNews,
+      showCard: showCard,
+      unfold: () => { folded = false; },
+      fold: () => { folded = o.fold === true; wanted = ''; },
       destroy: destroy
     };
   }

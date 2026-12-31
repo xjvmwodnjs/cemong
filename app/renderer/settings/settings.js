@@ -1,4 +1,4 @@
-/* CE몽 설정 화면 메인: 첫 실행 분기, 즉시 저장, 정책 반영, 좌측 탐색 */
+/* CE몽 설정 화면 메인: 첫 실행 분기, 즉시 저장, 정책 반영, 목록과 자리 오가기 */
 (function () {
   'use strict';
 
@@ -14,7 +14,8 @@
   const appVersionText = document.getElementById('appVersionText');
   const saveStateBadge = document.getElementById('saveStateBadge');
   const btnBackToChat = document.getElementById('btnBackToChat');
-  const sectionNav = document.getElementById('sectionNav');
+  const btnHome = document.getElementById('btnSettingsHome');
+  const headerTitle = document.getElementById('settingsTitle');
   const sectionContent = document.getElementById('sectionContent');
   const toastSlot = document.getElementById('toastSlot');
 
@@ -22,14 +23,16 @@
     settings: {},
     policy: { defaults: {}, locked: {} },
     hasApiKey: false,
-    activeNav: 'home',
-    detail: false // 왼쪽 "자세한 설정"을 펼쳤는지
+    place: 'home' // 지금 보고 있는 자리(shared/places.js의 id). home은 목록
   };
   let fitListeners = []; // 모델 맞추기가 끝났을 때 지금 화면의 카드에 알린다
+  let changeListeners = []; // 설정이 바뀌었을 때 첫 화면의 상태 글에 알린다
+  let homeScroll = 0;
   let headerMascot = null;
   let wizardCtrl = null;
   let saveFeedbackTimer = null;
   let settingsSaveResult = null;
+  let booted = null; // 처음 읽기가 끝나는 때
 
   // 응답 래퍼({ok, item})와 순수 객체 모두에서 안전하게 본문을 꺼낸다.
   function unwrap(res) {
@@ -122,8 +125,8 @@
       : { ok: false, error: '이 실행에서는 사내 연결 기능이 아직 준비 안 됐어. 최신 배포본에서 쓸 수 있어!' });
 
     return {
-      settings: state.settings,
-      packs: state.packs,
+      get settings() { return state.settings; }, // 저장하고 나면 바뀐 값이 보이게
+      get packs() { return state.packs; },
       policy: state.policy,
       privacy: state.privacy,
       hasApiKey: state.hasApiKey,
@@ -146,6 +149,7 @@
           const res = await api.opencode.connect(model);
           const fresh = await api.settings.get(); // 고른 모델이 저장됐으니 화면이 가진 값도 새로 맞춘다
           Object.assign(state.settings, unwrap(fresh));
+          for (const cb of changeListeners) cb();
           if (fresh?.saveResult) showSaveResult(fresh.saveResult);
           return res;
         },
@@ -160,6 +164,7 @@
         measure: async () => (api && api.fit ? api.fit.measure() : { ok: false, error: '이 실행에서는 잴 수 없어.' })
       },
       onFit: (cb) => { fitListeners.push(cb); },
+      onChange: (cb) => { changeListeners.push(cb); },
       connections: {
         list: connFn('list'),
         setEnabled: connFn('setEnabled'),
@@ -214,27 +219,42 @@
     };
   }
 
-  // 고른 묶음 하나만 보여 준다. 첫 화면은 꼭 필요한 것만 있다.
-  function goTo(id) {
-    state.activeNav = id;
-    if (id !== 'home') state.detail = true;
-    renderNav();
+  // 자리 하나만 보여 준다. word: 찾기에서 왔으면 그 말이 있는 칸까지 데려간다.
+  function goTo(id, word) {
+    if (state.place === 'home') homeScroll = window.scrollY;
+    const from = state.place;
+    state.place = id;
     renderContent();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, id === 'home' ? homeScroll : 0);
+    if (id === 'home') sectionContent.querySelector('[data-place="' + from + '"]')?.focus({ preventScroll: true });
+    else { btnHome.focus({ preventScroll: true }); if (word) reveal(word); }
   }
 
   function renderContent() {
+    const same = sectionContent.dataset.place === state.place;
+    const opened = same ? [...sectionContent.querySelectorAll('details')].map((d) => d.open) : [];
     fitListeners = [];
-    sections.renderSection(sectionContent, makeContext(), state.activeNav, goTo);
+    changeListeners = [];
+    sections.renderSection(sectionContent, makeContext(), state.place, goTo);
+    sectionContent.dataset.place = state.place;
+    // 값을 바꿔 다시 그려도 펼쳐 둔 칸은 펼친 채로 둔다
+    const now = [...sectionContent.querySelectorAll('details')];
+    if (now.length === opened.length) now.forEach((d, i) => { if (opened[i]) d.open = true; });
+    const home = state.place === 'home';
+    btnHome.classList.toggle('hidden', home);
+    headerTitle.classList.toggle('hidden', !home);
   }
 
-  // 왼쪽 목록: 기본 설정, 그리고 접어 둔 자세한 설정.
-  function renderNav() {
-    ui.clear(sectionNav);
-    const item = (id, label, more) => ui.el('button', { type: 'button', className: 'nav-item' + (more || '') + (state.activeNav === id ? ' is-active' : ''), 'aria-current': state.activeNav === id ? 'page' : 'false', text: label, onClick: () => goTo(id) });
-    sectionNav.appendChild(item('home', '기본 설정'));
-    sectionNav.appendChild(ui.el('button', { type: 'button', className: 'nav-more', 'aria-expanded': String(state.detail), text: (state.detail ? '▾ ' : '▸ ') + '자세한 설정', onClick: () => { state.detail = !state.detail; renderNav(); } }));
-    if (state.detail) for (const sec of sections.SECTION_LIST) sectionNav.appendChild(item(sec.id, sec.label, ' is-sub'));
+  // 찾은 말이 적힌 칸을 펼쳐서 보여 주고 잠깐 물들인다.
+  function reveal(word) {
+    const parts = word.toLowerCase().split(/\s+/).filter(Boolean);
+    const at = [...sectionContent.querySelectorAll('.field-label, .radio-title, .adv-summary span, .home-title')].find((n) => parts.every((w) => n.textContent.toLowerCase().includes(w)));
+    if (!at) return;
+    for (let d = at.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    const box = at.closest('.field-row-inline, .field-row, .radio-card') || at;
+    box.scrollIntoView({ block: 'center' });
+    box.classList.add('is-found');
+    setTimeout(() => box.classList.remove('is-found'), 2000);
   }
 
   // 전체 설정 화면을 표시한다.
@@ -254,7 +274,6 @@
         lowPower: Boolean(f.getPath(state.settings, 'pet.lowPower', false))
       });
     }
-    renderNav();
     renderContent();
   }
 
@@ -301,6 +320,15 @@
     if (api && api.app && api.app.open) api.app.open('chat');
   });
 
+  if (ui.fillIcons) ui.fillIcons(document);
+  btnHome.addEventListener('click', () => goTo('home'));
+  // Esc: 한 자리에서 목록으로. 글을 적는 중이거나 고르는 중이면 두고 본다.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || state.place === 'home' || fullView.classList.contains('hidden')) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !/^(checkbox|radio|range)$/.test(e.target.type)) return;
+    goTo('home');
+  });
+
   if (api && api.on) {
     api.on('settings:changed', (next) => {
       if (next && typeof next === 'object') {
@@ -308,6 +336,12 @@
         state.settings = unwrap(next);
         if (kept && state.settings.shortcut) state.settings.shortcut = { ...state.settings.shortcut, registered: kept.registered };
       }
+      for (const cb of changeListeners) cb();
+    });
+    // 대화창의 찾기에서 고른 자리를 바로 연다
+    api.on('settings:show', async (p) => {
+      await booted;
+      if (p && !fullView.classList.contains('hidden') && window.CEmongPlaces.ALL.some((x) => x.id === p.id)) goTo(p.id, p.word);
     });
     api.on('data:changed', (p) => { if (p && p.kind === 'fit') for (const cb of fitListeners) cb(); });
     api.on('pet:state', (payload) => {
@@ -317,5 +351,5 @@
     });
   }
 
-  boot();
+  booted = boot();
 })();

@@ -12,10 +12,12 @@ function createTray({ icon, actions, getConfig }) {
       { label: '팀 보관함', click: actions.team },
       { type: 'separator' },
       { label: '바탕화면에 보이기', type: 'checkbox', checked: c.pet.visible, click: (i) => actions.setPet({ visible: i.checked }) },
-      { label: '항상 위에', type: 'checkbox', checked: c.pet.alwaysOnTop, click: (i) => actions.setPet({ alwaysOnTop: i.checked }) },
       { label: '방해 금지 (쿨쿨)', type: 'checkbox', checked: c.pet.dnd, click: (i) => actions.setPet({ dnd: i.checked }) },
-      { label: '절전 (움직임 줄이기)', type: 'checkbox', checked: c.pet.lowPower, click: (i) => actions.setPet({ lowPower: i.checked }) },
-      { label: '원래 자리로', click: actions.resetPet },
+      { label: '캐릭터', submenu: [
+        { label: '원래 자리로', click: actions.resetPet },
+        { label: '항상 위에', type: 'checkbox', checked: c.pet.alwaysOnTop, click: (i) => actions.setPet({ alwaysOnTop: i.checked }) },
+        { label: '움직임 줄이기 (절전)', type: 'checkbox', checked: c.pet.lowPower, click: (i) => actions.setPet({ lowPower: i.checked }) }
+      ] },
       { type: 'separator' },
       { label: '설정', click: actions.settings },
       { label: 'CE몽 끄기', click: actions.quit }

@@ -7,6 +7,7 @@ const { createGuard, KEY: PRIVACY_KEY } = require('./guard');
 const { scrub, compact } = require('./scrub');
 const { migrations, addIndexes } = require('./schema');
 const { dump, dumpTo, unpackMemory } = require('./dump');
+const { createChatSessions } = require('./chat-sessions');
 
 const newest = 'ORDER BY createdAt DESC, rowid DESC';
 const newestMemory = 'ORDER BY updatedAt DESC, createdAt DESC, rowid DESC';
@@ -56,6 +57,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
   const identity = () => identify(now);
   const guard = createGuard({ getOptions: privacy });
   const db = new DatabaseSync(filePath);
+  db.function('fold_case', { deterministic: true }, (value) => value.toLowerCase());
   let scrubbed = false; // 예전 자료를 새 규칙으로 다시 훑었나
   let moved = false; // 표 모양을 새로 바꿨나
   try {
@@ -118,6 +120,10 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
         where = 'WHERE rowid IN (SELECT rowid FROM feed_search WHERE feed_search MATCH ?)';
         walk = 'INDEXED BY feeds_created';
         args.push('"' + query.replace(/"/g, '""') + '"');
+      } else if ([...query].some((c) => c.codePointAt(0) > 127 && c.toLowerCase() !== c.toUpperCase())) {
+        // SQLite LIKE는 영문 이외의 대소문자를 구분한다.
+        where = 'WHERE instr(fold_case(title), ?) OR instr(fold_case(text), ?)';
+        args.push(query.toLowerCase(), query.toLowerCase());
       } else if (query) {
         where = "WHERE title LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\'";
         args.push(likePattern(query), likePattern(query));
@@ -292,6 +298,7 @@ function openStore(filePath, { onTodoDone, now = () => new Date(), privacy, onCl
   };
 
   const chat = {
+    archive: createChatSessions({ all, get, run, guard, tally }),
     // 추가 정보는 JSON으로 같이 보관한다.
     append({ session, role, content, extra = {} }) {
       const message = { ...identity(), session: guard.key(session), role, content: guard.text(content), extra: guard.deep(extra) };

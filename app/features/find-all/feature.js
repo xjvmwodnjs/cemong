@@ -69,6 +69,7 @@ function rankAndPick(rows, wordCount) {
 
 module.exports = {
   id: 'find-all', label: '한 번에 찾기', on: true, needs: [],
+  asks: ['고객A 관련 자료를 한 번에 찾아 줘', '지난번에 넣은 자료나 관련 이슈 찾아 줘'], menu: true,
   about: '어디에 있는지 몰라도 자료, 할 일, 이슈, 기억에서 한 번에 찾아 줘.',
   tools: [
     {

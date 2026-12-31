@@ -288,7 +288,8 @@ function createIntegrations({
           }
           if (ctx.raw) { if (r.isError) throw new ConnectionError('사내 도구가 오류를 돌려줬어.'); return mcpText(r); }
           setStatus(state, 'ok');
-          return toolResult(e, tool, mcpText(r), tool.risk === 'read', [...prevKeys, ...keysFor(e), ...client(state).sensitive()], !r.isError);
+          const value = mcpText(r);
+          return toolResult(e, tool, value, tool.risk === 'read', [...prevKeys, ...keysFor(e), ...client(state).sensitive()], !r.isError, r.structuredContent ?? value);
         } catch (err) {
           if (ctx.raw) throw err;
           const summary = friendly(err);

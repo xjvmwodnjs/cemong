@@ -1,4 +1,5 @@
 'use strict';
+const { checkBlocks } = require('./blocks');
 // 카드: 기능이 화면에 보여 줄 내용을 담는 단 하나의 모양. 기능은 HTML을 만들지 않고 이 모양만 돌려준다.
 // 길이와 개수를 여기서 자르므로, 어떤 기능이 만들든 화면이 넘치거나 깨지지 않는다.
 const LIMIT = { title: 40, text: 1200, item: 160, note: 160, label: 14, items: 8, buttons: 3, copy: 200000, value: 2000 };
@@ -36,7 +37,7 @@ const buttons = (raw, actions, where) => {
 
 function checkCard(raw, actions = []) {
   if (!isObject(raw)) throw new Error('카드는 객체여야 해.');
-  const unknown = Object.keys(raw).filter((k) => !['title', 'text', 'items', 'buttons', 'note', 'copy'].includes(k));
+  const unknown = Object.keys(raw).filter((k) => !['title', 'text', 'items', 'buttons', 'note', 'copy', 'blocks'].includes(k));
   if (unknown.length) throw new Error(`카드에 없는 칸이야: ${unknown.join(', ')}`);
   if (raw.items !== undefined && !Array.isArray(raw.items)) throw new Error('items는 목록이어야 해.');
   const all = raw.items || [];
@@ -51,7 +52,8 @@ function checkCard(raw, actions = []) {
     title: text(raw.title, LIMIT.title, '카드 title', true), text: text(raw.text, LIMIT.text, '카드 text'), items,
     buttons: buttons(raw.buttons, actions, '카드 buttons'),
     note: text(raw.note, LIMIT.note, '카드 note') || (more > 0 ? `이 밖에 ${more}개 더 있어.` : ''),
-    copy: raw.copy === undefined ? '' : String(raw.copy).slice(0, LIMIT.copy)
+    copy: raw.copy === undefined ? '' : String(raw.copy).slice(0, LIMIT.copy),
+    blocks: checkBlocks(raw.blocks, actions)
   };
 }
 module.exports = { checkCard, LIMIT };

@@ -12,7 +12,7 @@ const notesOf = (p) => p.notes.map((n) => wrap(`${p.alias} 님이 알려 둔 것
 function pick(s, name) {
   if (/^(?:모두|전원|팀원\s*모두|다들|all)$/i.test(String(name).trim())) return { all: true, label: '동료 모두' };
   const found = s.people.match(name);
-  if (found.length === 1) return { id: found[0].id, label: nameOf(found[0]) };
+  if (found.length === 1) return { id: found[0].id, label: nameOf(found[0]), role: found[0].role };
   const names = (found.length ? found : s.people.list()).slice(0, 12).map(nameOf).join(', ');
   return { error: found.length ? `맞는 동료가 여럿이다: ${names}. 누구인지 사용자에게 물어볼 것.` : `'${name}' 별명을 쓰는 동료가 없다.${names ? ` 지금 물어볼 수 있는 동료: ${names}.` : ' 아직 동료 기능을 켠 사람이 없다.'} 비슷한 사람에게 대신 보내지 말고 사용자에게 물어볼 것.` };
 }
@@ -33,7 +33,7 @@ function told(s, rec) { // 물은 것 하나의 지금까지
 module.exports = [
   {
     name: 'peer_people', label: '동료 CE몽 보기', risk: 'read', pose: 'search', capability: 'peers',
-    description: '물어볼 수 있는 동료(별명)와 저마다 미리 알려 둔 것(휴가, 담당, 진행 상황)을 본다. 누가 자리에 있는지, 켜져 있는지는 알 수 없다.',
+    description: '물어볼 수 있는 동료(별명)와 저마다 미리 알려 둔 것(맡은 일, 휴가, 진행 상황)을 본다. 누가 자리에 있는지, 켜져 있는지는 알 수 없다.',
     parameters: { type: 'object', properties: {} },
     async run(args, ctx) {
       const s = need(ctx);
@@ -47,7 +47,7 @@ module.exports = [
     name: 'peer_ask', label: '동료 CE몽에게 묻기', risk: 'external', pose: 'team', capability: 'peers',
     description: '동료의 PC에 있는 CE몽에게 물어본다. 사용자가 "○○한테 물어봐", "○○ 자료에서 찾아봐"라고 했거나, 내 자료에 없고 그 동료가 알 만한 업무일 때만 쓴다. 그 동료가 허락해 둔 자료에서 찾아 답이 오고, 없으면 본인에게 전해진다. 한 번에 하나만 물을 것.',
     parameters: { type: 'object', required: ['to', 'question'], properties: {
-      to: { type: 'string', description: '사용자가 부른 동료의 별명 그대로. 누가 아는지 모르면 "모두"' },
+      to: { type: 'string', description: '사용자가 부른 동료의 별명 그대로. "알파 담당"처럼 맡은 일로 불렀으면 그 말 그대로. 누가 아는지 모르면 "모두"' },
       question: { type: 'string', description: '과제 이름과 찾는 것이 드러나는 짧은 질문 한 문장. 사용자의 다른 자료 내용을 넣지 않는다' },
       person: { type: 'boolean', description: 'CE몽이 대신 답하지 않고 본인이 직접 답해야 하는 질문이면 true' }
     } },
@@ -59,7 +59,7 @@ module.exports = [
       if (who.all && args.person === true) throw Object.assign(new Error('본인이 직접 답하게 하는 것(person)은 한 사람에게만 된다. 모두에게 물으면 허락해 둔 자료에서 CE몽이 답한다. 누구에게 물을지 사용자에게 물어볼 것.'), { friendly: true });
       const ready = s.prepare(args.question);
       if (!ready.ok) throw Object.assign(new Error(ready.error), { friendly: true });
-      return { title: `${who.label}에게 이렇게 물어볼까?`, body: `받는 사람: ${who.label}${args.person === true ? ' (본인이 직접 답함)' : ''}\n묻는 말: ${ready.q}`, confirmLabel: '물어봐 줘', bind: { to: who.all ? 'all' : who.id, q: ready.q } };
+      return { title: `${who.label}에게 이렇게 물어볼까?`, body: `받는 사람: ${who.label}${who.role ? ` · ${who.role}` : ''}${args.person === true ? ' (본인이 직접 답함)' : ''}\n묻는 말: ${ready.q}`, confirmLabel: '물어봐 줘', bind: { to: who.all ? 'all' : who.id, q: ready.q } };
     },
     async run(args, ctx) {
       const s = need(ctx);

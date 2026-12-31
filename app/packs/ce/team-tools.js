@@ -8,7 +8,7 @@ const describe = (i) => [`제목: ${i.title}`, `고객: ${i.customer || '-'}   �
 
 module.exports = [
   {
-    name: 'team_issues', label: '팀 이슈 보기', risk: 'read', capability: 'team',
+    name: 'team_issues', label: '팀 이슈 보기', risk: 'read', capability: 'team', view: true,
     description: '팀에 공유된 이슈를 찾는다. 지금 챙겨야 할 것도 함께 준다.',
     parameters: { type: 'object', properties: { query: FIELD, customer: FIELD, status: { type: 'string', enum: ['open', 'waiting', 'closed'] } } },
     async run(args, { team, now }) {

@@ -2,6 +2,7 @@
 // 기능 진행자. app/features의 기능을 때맞춰 부르고, 말할 때를 지키고, 한 기능의 고장이 앱이나 다른 기능에 번지지 않게 막는다.
 const crypto = require('node:crypto');
 const { checkCard } = require('./card');
+const { pressValue } = require('./blocks');
 const { createBox } = require('./box');
 const { createAi, quote } = require('./ai');
 const { createDays, key: dayKey } = require('./days');
@@ -198,7 +199,7 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
       const fn = f && Object.hasOwn(f.actions || {}, button) && enabled(f) ? f.actions[button] : null;
       if (!fn) return { ok: false, error: choose(getConfig(), NO_BUTTON) };
       try {
-        const out = clean(await timed(f, 'press', timers.ruleMs, { ai: true, write: true }, (ctx) => fn(ctx, String(value))), f);
+        const out = clean(await timed(f, 'press', timers.ruleMs, { ai: true, write: true }, (ctx) => fn(ctx, pressValue(value))), f);
         const n = news && inbox.get(news);
         if (n && out.card) inbox.put({ ...n, card: out.card, seen: true });
         changed();
@@ -217,7 +218,9 @@ function createFeatureHost({ features = [], errors = [], store, memory, calendar
     },
     open(id) { host.seen(id); show(id); },
     list: () => ({
-      items: features.map((f) => ({ id: f.id, label: f.label, about: f.about, enabled: chosen(f), working: enabled(f), needs: missing(f), usesAi: (f.rules || []).some((r) => r.ai), tools: (f.tools || []).map((t) => t.label || t.name) })),
+      items: features.map((f) => ({ id: f.id, label: f.label, about: f.about, enabled: chosen(f), working: enabled(f), needs: missing(f),
+        usesAi: (f.rules || []).some((r) => r.ai), tools: (f.tools || []).map((t) => t.label || t.name),
+        asks: f.asks || [], menu: f.menu === true, hasCards: Boolean(f.cards?.length), site: f.site === true })),
       errors, aiLeft: createAi({ store, getConfig, now, allowed: () => false }).left()
     }),
     // 켜고 끄기는 설정 두 목록(on, off)으로만 남긴다. 기본값이 바뀌어도 사용자가 고른 것은 그대로다.

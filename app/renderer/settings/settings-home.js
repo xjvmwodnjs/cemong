@@ -1,4 +1,4 @@
-/* 설정 첫 화면: 꼭 필요한 것만 큰 카드로. 나머지는 왼쪽 "자세한 설정"에 있다. */
+/* 설정 첫 화면: 자리마다 한 줄과 찾기. 그리고 화면 대신 하기를 고르는 세 칸 */
 (function (root) {
   'use strict';
 
@@ -67,39 +67,102 @@
       patches.includes(null) ? ui.el('p', { className: 'field-help' }, f.lockBadge(), ui.el('span', { text: ' 팀이 정해 둔 것이라 고를 수 없는 칸이 있어.' })) : null);
   }
 
-  // 로그인이나 키가 필요한 회사 시스템만 보여 준다. 할 일이 없으면 없다고 말한다.
-  function buildLinks(ctx) {
-    const box = ui.el('div', null, ui.el('p', { className: 'field-help', text: '살펴보는 중...' }));
-    const { linkBox, waits } = root.CEmongSettingsWizard;
-    Promise.resolve(ctx.connections.list()).then((res) => {
-      const items = ((res && res.items) || []).filter((x) => x.purpose !== 'llm' && x.enabled);
-      const need = items.filter(waits).map((x) => x.id);
-      ui.clear(box);
-      if (need.length) { box.appendChild(ui.el('p', { className: 'field-help', text: '아래 ' + need.length + '곳은 로그인이나 키가 필요해. 쓰고 싶은 것만 하면 돼.' })); box.appendChild(linkBox(ctx, need)); return; }
-      box.appendChild(ui.el('p', { className: 'ai-text', text: items.length ? items.map((x) => x.label).join(', ') + '까지 모두 이어져 있어. 할 일이 없어!' : '아직 이어진 회사 시스템이 없어. 팀에서 정해 주면 여기에 나타나.' }));
-    }).catch(() => { ui.clear(box); });
-    return box;
-  }
+  // ---- 첫 화면: 자리마다 한 줄. 이름과 지금 상태가 보이고, 누르면 그 자리가 열린다. 자리는 shared/places.js에 한 줄 적으면 늘어난다 ----
+  const short = (model) => String(model || '').slice(String(model || '').indexOf('/') + 1);
+  const count = (n, unit, word) => (n ? n + unit + ' ' + word : '');
+  const hasAi = (settings) => f.getPath(settings, 'engine.kind', 'opencode') === 'api' ? Boolean(f.getPath(settings, 'llm.baseUrl', '')) : Boolean(f.getPath(settings, 'opencode.model', ''));
 
-  function card(icon, title, ...children) {
-    return ui.el('section', { className: 'home-card' },
-      ui.el('h2', { className: 'home-title' }, ui.icon(icon, 18), ui.el('span', { text: title })), ...children);
-  }
+  // 줄 끝에 보일 지금 상태. 글이 없으면 그 자리의 설명이 보인다. need는 사람이 할 일이 있다는 뜻이다.
+  const NOW = {
+    profile: (ctx, get) => [get('persona.speech') === 'jondaemal' ? '존댓말' : '반말', { dark: '어둡게', system: 'Windows처럼' }[get('app.theme')] || '밝게'].join(' · '),
+    pet: (ctx, get) => (get('pet.visible') === false ? '숨겨 둠' : get('pet.dnd') ? '쉬는 중' : ui.petText('{이름}')),
+    proactive: (ctx, get) => (get('proactive.enabled') === false ? '꺼 둠' : [get('proactive.morning'), get('proactive.evening')].filter(Boolean).join(' · ')),
+    llm: (ctx, get) => (hasAi(ctx.settings) ? { text: get('engine.kind') === 'api' ? '사내 API' : short(get('opencode.model')) } : { text: '아직 안 이어짐', need: true }),
+    connections: async (ctx) => {
+      const items = ((await ctx.connections.list()) || {}).items || [];
+      const mine = items.filter((x) => x.purpose !== 'llm' && x.enabled);
+      const wait = mine.filter(root.CEmongSettingsWizard.waits).length;
+      return wait ? { text: wait + '곳 로그인 필요', need: true } : count(mine.length, '곳', '이어짐') || '아직 없음';
+    },
+    mail: (ctx, get) => (get('mail.folder') ? '읽는 중' : '안 씀'),
+    computer: (ctx) => ({ guide: '말로 안내만', background: '앱 열기까지' })[screenNow(ctx.settings)] || SCREEN.find((o) => o.id === screenNow(ctx.settings))?.label,
+    capabilities: (ctx) => count(f.CAPABILITY_ITEMS.filter((c) => f.getPath(ctx.settings, 'capabilities.' + c.key, false) === true).length, '가지', '허용'),
+    features: async (ctx) => { const r = await ctx.features.list(); return count(((r && r.items) || []).filter((x) => x.enabled).length, '개', '켜짐'); },
+    packs: (ctx) => ((ctx.packs && ctx.packs.active) || []).join(', '),
+    team: (ctx, get) => (get('ledger.store') === 'api' ? '사내 서버' : get('team.dir') ? '공유 폴더' : '아직 안 정함'),
+    data: (ctx, get) => (get('chat.keepPast') === false ? '지난 대화 안 남김' : '지난 대화 남김'),
+    update: async () => {
+      const s = root.cemong && root.cemong.update ? await root.cemong.update.status() : null;
+      if (!s || !s.version) return '';
+      return s.phase === 'ready' ? { text: '새 버전 준비됨', need: true } : s.problem || s.phase === 'gaveUp' ? { text: '봐 줄 것이 있어', need: true } : s.version;
+    }
+  };
 
   function buildHome(ctx, goTo) {
-    const link = (text, id) => ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: text, onClick: () => goTo(id) });
-    return ui.el('div', { className: 'home' },
-      card('sparkles', '사내 AI', root.CEmongSettingsAi.buildEasyAi(ctx)),
-      card('screen', '화면 대신 하기', buildScreenChoice(ctx), root.CEmongSettingsLearned.buildLearned(ctx.toast)),
-      card('heart', '나와 친구',
-        ui.el('div', { className: 'field-grid-2' },
-          f.textField(ctx, { path: 'user.nickname', label: ui.petText('{이름}{이/가} 나를 부를 이름'), placeholder: '예: 동료A' }),
-          f.radioCardsField(ctx, { path: 'persona.speech', label: '말투', options: [{ value: 'banmal', label: '반말', desc: '친근하게' }, { value: 'jondaemal', label: '존댓말', desc: '부드럽게' }] })),
-        ui.el('div', { className: 'home-links' }, link('친구 바꾸기', 'pet'))),
-      card('bell', '먼저 말 걸기',
-        f.toggleField(ctx, { path: 'proactive.enabled', defaultValue: true, label: '할 일과 일정을 먼저 알려 줘', desc: '아침과 퇴근 전에 챙기고, 기한이 오면 알려 줘.' }),
-        ui.el('div', { className: 'home-links' }, link('시간과 횟수 정하기', 'proactive'))),
-      card('link', '사내 연결', buildLinks(ctx)));
+    const places = root.CEmongPlaces;
+    const get = (key) => f.getPath(ctx.settings, key, undefined);
+    const states = new Map();
+    let turn = 0;
+
+    async function drawState(place) {
+      const mine = turn;
+      const slot = states.get(place.id);
+      let now = null;
+      try { now = NOW[place.id] ? await NOW[place.id](ctx, get) : null; } catch { /* 상태를 못 읽어도 줄은 눌러서 열 수 있다 */ }
+      if (mine !== turn) return;
+      const s = now && typeof now === 'object' ? now : { text: now || '' };
+      slot.textContent = s.text || place.desc;
+      slot.classList.toggle('is-need', s.need === true);
+    }
+    const drawStates = () => { turn += 1; for (const p of places.ALL) drawState(p); };
+
+    function row(place, sub, onClick) {
+      const state = ui.el('span', { className: 'place-now', text: sub || '' });
+      const at = ui.el('button', { type: 'button', className: 'place-row', dataset: { place: place.id }, onClick: onClick },
+        ui.el('span', { className: 'place-name', text: place.label }), state, ui.icon('next', 14));
+      return { at, state };
+    }
+
+    const groups = ui.el('div', { className: 'place-groups' });
+    for (const g of places.GROUPS) {
+      const box = ui.el('div', { className: 'place-box' });
+      for (const p of g.items) { const r = row(p, '', () => goTo(p.id)); states.set(p.id, r.state); box.appendChild(r.at); }
+      groups.appendChild(ui.el('section', { className: 'place-group' }, ui.el('h2', { className: 'place-title', text: g.label }), box));
+    }
+
+    // 찾기: 적는 대로 맞는 자리만 남는다. 엔터를 누르면 첫 자리로 간다.
+    const found = ui.el('div', { className: 'place-found hidden', 'aria-live': 'polite' });
+    const input = ui.el('input', { type: 'search', className: 'input search-input', placeholder: '설정 찾기 (예: 말투, 알림, 모델)', 'aria-label': '설정 찾기' });
+    let first = null;
+    function search() {
+      const word = input.value.trim();
+      groups.classList.toggle('hidden', Boolean(word));
+      found.classList.toggle('hidden', !word);
+      if (start) start.classList.toggle('hidden', Boolean(word));
+      ui.clear(found);
+      first = null;
+      if (!word) return;
+      const hits = places.find(word);
+      if (!hits.length) { found.appendChild(ui.el('p', { className: 'field-help', text: '"' + word + '"에 맞는 설정이 없어. 다른 말로 적어 볼래?' })); return; }
+      first = () => goTo(hits[0].id, word);
+      const box = ui.el('div', { className: 'place-box' });
+      for (const p of hits) box.appendChild(row(p, p.desc, () => goTo(p.id, word)).at);
+      found.appendChild(box);
+    }
+    input.addEventListener('input', search);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && first && !e.isComposing) { e.preventDefault(); first(); }
+      if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; search(); }
+    });
+
+    // 아직 AI가 없으면 그것부터. 이어져 있으면 줄 하나로만 보인다.
+    const start = hasAi(ctx.settings) ? null : ui.el('section', { className: 'home-card' },
+      ui.el('h2', { className: 'home-title' }, ui.icon('sparkles', 18), ui.el('span', { text: '먼저 AI부터 이어 줘' })), root.CEmongSettingsAi.buildEasyAi(ctx));
+
+    drawStates();
+    if (ctx.onChange) ctx.onChange(drawStates);
+    return ui.el('div', { className: 'home' }, start,
+      ui.el('label', { className: 'search-box' }, ui.el('span', { className: 'search-icon', 'aria-hidden': 'true' }, ui.icon('search', 15)), input), found, groups);
   }
 
   root.CEmongSettingsHome = { buildHome: buildHome, buildScreenChoice: buildScreenChoice, screenNow: screenNow, SCREEN: SCREEN };

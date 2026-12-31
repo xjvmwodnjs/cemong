@@ -45,6 +45,7 @@ const urlExceptions = {
   'tests/recovery.test.js': ['example.com', 'test.com'],
   'tests/team-redact.test.js': ['host.example.local', 'host.example.corp', '192.0.2.1', '[2001:db8::1]'],
   'tests/opencode.test.js': ['10.0.0.1'],
+  'specs/card.schema.json': ['json-schema.org'],
   'specs/connections.schema.json': ['json-schema.org'],
   'specs/eval-case.schema.json': ['json-schema.org'],
   'specs/ledger-event.schema.json': ['json-schema.org'],

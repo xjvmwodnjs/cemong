@@ -1,0 +1,8 @@
+/* 모양 견본 화면 */
+.gal-head { padding: 18px 20px 4px; }
+.gal-head h1 { margin: 0 0 4px; font-size: 18px; }
+.gal-head p { margin: 0; font-size: 13px; color: var(--ink-muted); }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; align-items: start; padding: 16px 20px 32px; }
+.gal-item { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gal-name { margin: 0; font-size: 13px; font-weight: 800; }
+.gal-why { margin: 0; font-size: 12px; color: var(--ink-muted); }

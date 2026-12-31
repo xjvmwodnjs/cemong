@@ -110,14 +110,15 @@
         )
       }));
 
+      const found = root.CEmongChatAnswer ? root.CEmongChatAnswer.todosIn(finalText) : [];
       const todoBtn = ui.el('button', {
         type: 'button',
-        className: 'btn btn-sm msg-action-btn',
-        text: '할 일로',
+        className: 'btn btn-sm msg-action-btn' + (found.length ? ' is-main' : ''),
+        text: found.length ? '할 일 ' + found.length + '개 넣기' : '할 일로',
         onClick: async () => {
           if (!opts.onAddTodoFromAnswer) return;
           todoBtn.disabled = true;
-          const ok = await opts.onAddTodoFromAnswer(finalText);
+          const ok = await opts.onAddTodoFromAnswer(finalText, found);
           if (ok) {
             todoBtn.textContent = '할 일에 넣었어';
             todoBtn.classList.add('is-done');
@@ -126,7 +127,7 @@
           }
         }
       });
-      bar.appendChild(todoBtn);
+      if (found.length) bar.insertBefore(todoBtn, bar.firstChild); else bar.appendChild(todoBtn);
     }
 
     return bar;

@@ -81,13 +81,22 @@ function mask(text, secrets) {
   return out;
 }
 
-function toolResult(entry, tool, value, verified, keys, ok = true) {
+function toolResult(entry, tool, value, verified, keys, ok = true, structured = value) {
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+  let viewData;
+  if (ok && tool.risk === 'read') {
+    // 목록은 잘린 자료 글을 다시 읽지 않고 별도로 가려 넘긴다.
+    try {
+      const json = typeof structured === 'string' ? structured : JSON.stringify(structured);
+      if (/^\s*[[{]/.test(json)) viewData = JSON.parse(mask(json, keys));
+    } catch { /* 글로 온 결과는 그대로 답에 쓴다 */ }
+  }
   return {
     ok,
     verified: ok && verified,
     summary: ok ? (verified ? '서버 응답을 확인했어.' : '서버 응답을 받았어.') : 'MCP 도구가 요청을 처리하지 못했어.',
-    data: quote(mask(entry.label + ' · ' + tool.name, keys), mask(text, keys))
+    data: quote(mask(entry.label + ' · ' + tool.name, keys), mask(text, keys)),
+    ...(viewData === undefined ? {} : { viewData })
   };
 }
 

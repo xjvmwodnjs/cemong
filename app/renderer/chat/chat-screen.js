@@ -1,4 +1,4 @@
-/* 화면 대신 하기: 입력창의 "이 화면에서" 단추, 고른 창 표시, 처음 켤 때 한 번 묻는 말 */
+/* 화면 대신 하기: "+" 메뉴의 "보고 있던 창에서 해 줘", 고른 창 표시, 처음 켤 때 한 번 묻는 말 */
 (function (root) {
   'use strict';
 
@@ -13,6 +13,7 @@
       for (const c of children) slot.appendChild(c);
       button.classList.toggle('is-on', Boolean(picked));
       button.setAttribute('aria-pressed', String(Boolean(picked)));
+      const label = button.querySelector('.menu-label'); if (label) label.textContent = picked ? '고른 창 빼기' : '보고 있던 창에서 해 줘';
     }
     function clear() { picked = null; draw(); }
 
@@ -48,8 +49,6 @@
         ui.el('button', { type: 'button', className: 'attach-chip-remove', 'aria-label': '창 고르기 취소', title: '빼기', onClick: clear }, ui.icon('close', 12))));
       opts.onPicked();
     }
-    ui.clear(button);
-    button.appendChild(ui.icon('screen', 18));
     button.addEventListener('click', toggle);
 
     return {

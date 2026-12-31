@@ -68,7 +68,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
 
   // 한 단계를 되돌린다. 그 뒤에 또 바뀐 칸은 건드리지 않는다. 돌려주는 말은 한 일, 실패면 { skipped }.
   function back(step) {
-    if (step.kind === 'file') return step.back(); // 맡은 폴더의 파일(folder/files.js)
+    if (step.kind === 'file' || step.kind === 'chat') return step.back();
     const box = { todo: store.todos, feed: store.feeds, memory: store.memories }[step.kind]; const noun = { todo: '할 일', feed: '자료', memory: '기억' }[step.kind];
     const name = `${noun} "${short(step.title)}"`; const row = box.get(step.id);
     if (step.verb === 'add' && row && PARTS[step.kind].some((f) => (row[f] ?? '') !== (step.after[f] ?? ''))) return { skipped: `${name}${josa(step.title, '은', '는')} 그 뒤에 고쳐서 그대로 뒀어` };

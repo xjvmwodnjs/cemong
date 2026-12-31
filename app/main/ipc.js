@@ -10,6 +10,9 @@ const { registerFolderIpc } = require('./folder');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
 const { sayStep } = require('./computer/learned');
+const { createChats } = require('./chats');
+const { createFind } = require('./find');
+const { readTodoLine } = require('./care/todoLine');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -33,6 +36,8 @@ function registerIpc(d) {
     }
   });
   const changed = (kind) => bus.emit('data', { kind });
+  const chats = () => createChats({ store, agent, gate, getConfig: () => config.get(), undo, onChange: changed });
+  const finder = createFind({ store, ledger, peers });
   const item = (x, missing) => (x ? { ok: true, item: x } : { ok: false, error: missing });
 
   // 캐릭터
@@ -58,7 +63,7 @@ function registerIpc(d) {
   on('learned:copy', async (name) => { const text = learned.copy(String(name)); if (text) await clipboard.writeText(text); return text ? { ok: true } : { ok: false, error: '그런 이름은 외운 적이 없어.' }; });
   on('chat:send', ({ text, session = 'main', feedIds, clip, screen, typed }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
-    if (typeof session !== 'string' || !session.trim() || session.length > 120 || session.startsWith('feature:')) return { ok: false, error: '대화 이름을 확인해 줘.' };
+    if (typeof session !== 'string' || !session.trim() || session.length > 120 || /^(?:feature|past):/.test(session)) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
       Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
       return { ok: false, error: '자료는 열 개까지 붙일 수 있어. 골라서 다시 보내줘.' };
@@ -71,8 +76,22 @@ function registerIpc(d) {
   on('chat:prepare', () => { void agent.prepare(); });
   on('chat:resume', () => ({ ok: true, busy: agent.busy(), cards: gate.cards(), postcard: cozy.card() }));
   on('chat:stop', () => ({ ok: true, stopped: agent.stop() }));
-  on('chat:history', (session) => ({ ok: true, items: store.chat.list({ session: typeof session === 'string' ? session : 'main', limit: 200 }) }));
-  on('chat:clear', (session) => { const s = typeof session === 'string' ? session : 'main'; agent.stop(); store.chat.clear(s); gate.clearSession(s); agent.forget(s); });
+  // word: 모두 찾기에서 고른 말. 오래된 말이면 거기까지 더 읽어 준다
+  on('chat:history', (p) => {
+    const session = typeof p === 'string' ? p : typeof p.session === 'string' ? p.session : 'main';
+    const spot = typeof p.word === 'string' ? finder.locate(session, p.word.slice(0, 80)) : null;
+    return { ok: true, items: store.chat.list({ session, limit: Math.min(2000, Math.max(200, (spot?.back || 0) + 20)) }), ...(spot ? { found: spot.id } : {}) };
+  });
+  on('chat:clear', (session) => {
+    const s = typeof session === 'string' ? session : 'main';
+    if (s === 'main') return chats().putAway();
+    agent.stop(); store.chat.clear(s); gate.clearSession(s); agent.forget(s);
+  });
+  on('past:list', (p) => chats().list(p));
+  on('past:open', (id) => chats().open(id));
+  on('past:remove', (id) => chats().remove(id));
+  on('past:removeAll', () => chats().removeAll());
+  on('find:all', ({ query, limit }) => finder.find(query, { limit }));
   on('chat:typing', (typing) => { if (!agent.busy()) bus.emit(typing === true ? 'listening' : 'listening_end'); });
   on('approval:respond', ({ id, decision }) => ({ ok: gate.respond(id, decision) }));
 
@@ -130,7 +149,11 @@ function registerIpc(d) {
 
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
-  on('todo:add', (p) => {
+  // 한 줄로 적은 할 일. 날짜와 고객을 어떻게 읽었는지 적는 동안 보여 주고, 넣을 때도 같은 규칙으로 읽는다. plain: 날짜로 읽지 않는다
+  const readLine = (p) => readTodoLine(p.line, { plain: p.plain === true, customers: [...store.todos.list({}).map((t) => t.customer), ...(ledger?.get()?.projects({ all: true }) ?? []).map((x) => x.customer)] });
+  on('todo:read', (p) => ({ ok: true, item: readLine(p) }));
+  on('todo:add', (given) => {
+    const p = typeof given.line === 'string' ? { ...given, ...readLine(given) } : given;
     const title = String(p.title || '').trim().slice(0, 200);
     if (!title) return { ok: false, error: '할 일을 한마디로 적어줘!' };
     const t = store.todos.add({ title, due: p.due ? toDue(p.due) : null, note: String(p.note || ''), customer: String(p.customer || ''), feedId: p.feedId || null });
@@ -141,7 +164,7 @@ function registerIpc(d) {
   on('todo:update', ({ id, patch }) => {
     if (!store.todos.get(id)) return { ok: false, error: '그 할 일을 못 찾았어.' };
     const next = { ...patch };
-    if (next.due) { next.due = toDue(next.due); next.remindedAt = null; }
+    if (next.due) { next.due = toDue(next.due); next.remindedAt = null; if (!next.due) return { ok: false, error: '날짜를 못 알아들었어. 다시 골라 줘.' }; }
     const { undo: back } = undo.during(() => store.todos.update(id, next));
     changed('todo');
     if (patch.status === 'done') bus.emit('action_completed_verified');
@@ -204,7 +227,7 @@ function registerIpc(d) {
   });
   on('features:cards', async () => ({ ok: true, items: await features.cards() }));
   on('features:news', () => ({ ok: true, items: features.news() }));
-  on('features:press', (p) => features.press({ feature: String(p.feature || ''), button: String(p.button || ''), value: String(p.value ?? '').slice(0, 4000), news: p.news ? String(p.news) : undefined }));
+  on('features:press', (p) => features.press({ feature: String(p.feature || ''), button: String(p.button || ''), value: typeof p.value === 'string' ? p.value.slice(0, 4000) : p.value ?? '', news: p.news ? String(p.news) : undefined }));
   on('features:seen', (id) => features.seen(String(id)));
 
   // 연결 동의와 키, 회사 계정 로그인은 전용 통로에서만 처리한다.
@@ -269,6 +292,7 @@ function registerIpc(d) {
     return r.canceled ? { ok: false, canceled: true, error: '폴더를 고르지 않았어.' } : { ok: true, path: r.filePaths[0] };
   });
   on('app:open', (name) => (typeof name === 'string' && windows.openPage(name) ? { ok: true } : { ok: false, error: '그런 화면은 없어.' }));
+  on('app:openSettings', (p) => { windows.openWith('settings', 'settings:show', { id: String(p.id || '').slice(0, 40), word: String(p.word || '').slice(0, 60) }); return { ok: true }; });
   on('app:warm', (name) => { windows.warm(String(name)); });
   on('app:info', () => ({ ok: true, name: 'CE몽', version: app.getVersion(), mock: actions.isMock(), dataDir: app.getPath('userData'), privacy: store.privacy.state() }));
   on('app:close', (_p, event) => BrowserWindow.fromWebContents(event.sender)?.close());

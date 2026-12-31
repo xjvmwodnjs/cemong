@@ -160,7 +160,7 @@
         <label>제목<input id="i-title" maxlength="200"></label>
         <label><span data-pack-text>고객</span><input id="i-customer" list="customers-list"></label>
         <label>프로젝트<input id="i-project"></label>
-        <label>기한<input id="i-due" type="date"></label>
+        <label>기한<input id="i-due" type="date" max="9999-12-31"></label>
         <label>분류<select id="i-category"></select></label>
         <label>심각도<select id="i-severity">
           <option value="high">높음</option>
@@ -199,6 +199,7 @@
 <script src="mock-ledger.js"></script>
 <script src="mock-peers.js"></script>
 <script src="../shared/ui.js"></script>
+<script src="../shared/seek.js"></script>
 <script src="../shared/mascot.js"></script>
 <script src="../chat/markdown.js"></script>
 <script src="ledger-ui.js"></script>
@@ -210,8 +211,12 @@
 <script src="project-view.js"></script>
 <script src="projects.js"></script>
 <script src="weekly.js"></script>
+<script src="peers-rooms.js"></script>
 <script src="peers.js"></script>
-<script src="peers-share.js"></script>
+<script src="peers-list.js"></script>
+<script src="peers-write.js"></script>
+<script src="peers-room.js"></script>
+<script src="peers-me.js"></script>
 <script src="team.js"></script>
 </body>
 </html>

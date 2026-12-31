@@ -6,11 +6,15 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
   <title>CE몽 대화</title>
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/menu.css">
   <link rel="stylesheet" href="../shared/card.css">
+  <link rel="stylesheet" href="../shared/blocks.css">
   <link rel="stylesheet" href="chat.css">
   <link rel="stylesheet" href="chat-extras.css">
+  <link rel="stylesheet" href="chat-lists.css">
   <link rel="stylesheet" href="chat-learned.css">
   <link rel="stylesheet" href="chat-today.css">
+  <link rel="stylesheet" href="chat-find.css">
   <link rel="stylesheet" href="chat-features.css">
   <link rel="stylesheet" href="chat-panels.css">
   <link rel="stylesheet" href="chat-cozy.css">
@@ -18,7 +22,7 @@
 </head>
 <body>
   <div id="appShell" class="chat-shell">
-    <!-- 직접 그린 제목줄 (-webkit-app-region: drag) -->
+    <!-- 직접 그린 제목줄 (-webkit-app-region: drag). 자주 쓰는 것 하나만 밖에 두고 나머지는 "더 보기"에 말로 적어 둔다 -->
     <header class="titlebar">
       <div class="titlebar-brand">
         <canvas id="miniPetCanvas" class="mini-pet" width="42" height="42" aria-hidden="true"></canvas>
@@ -29,34 +33,26 @@
       </div>
 
       <div class="titlebar-actions">
-        <button id="btnToggleToday" type="button" class="btn btn-ghost btn-icon" aria-label="오늘 카드 보기" aria-pressed="false" title="오늘 카드"></button>
-        <button id="btnHelp" type="button" class="btn btn-ghost btn-icon titlebar-help-btn" aria-label="할 수 있는 일 도움말" aria-expanded="false" title="도움말">?</button>
-        <button id="btnOpenTeam" type="button" class="btn btn-ghost btn-icon" aria-label="팀 보관함 열기" title="팀 보관함"></button>
-        <button id="btnOpenSettings" type="button" class="btn btn-ghost btn-icon" aria-label="설정 열기" title="설정"></button>
-        <button id="btnNewChat" type="button" class="btn btn-ghost btn-icon" aria-label="새 대화 시작" title="새 대화"></button>
-        <button id="btnCloseWin" type="button" class="btn btn-ghost btn-icon" aria-label="창 닫기" title="닫기"></button>
+        <button id="btnNewChat" type="button" class="btn btn-ghost btn-sm titlebar-new" title="지금 대화를 넣어 두고 새로 시작해" data-icon="pencil" data-size="15"><span>새 대화</span></button>
+        <button id="btnMore" type="button" class="btn btn-ghost btn-icon" aria-label="더 보기" title="더 보기" data-icon="more" data-size="18"></button>
+        <button id="btnCloseWin" type="button" class="btn btn-ghost btn-icon" aria-label="창 닫기" title="닫기" data-icon="close"></button>
       </div>
     </header>
 
-    <!-- 상단 탭: 대화 / 할 일 / 먹인 자료 -->
-    <nav class="tabbar" role="tablist" aria-label="CE몽 메뉴">
-      <button id="tabChat" type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panelChat" data-tab="chat">
-        <span>대화</span>
-      </button>
-      <button id="tabTodos" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelTodos" data-tab="todos">
-        <span>할 일</span>
-        <span id="badgeTodos" class="tab-count hidden">0</span>
-      </button>
-      <button id="tabFeeds" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelFeeds" data-tab="feeds">
-        <span>먹인 자료</span>
-        <span id="badgeFeeds" class="tab-count hidden">0</span>
-      </button>
+    <!-- 탭: 대화 / 할 일 / 자료, 오른쪽 끝은 모두 찾기 -->
+    <nav class="tabbar" aria-label="메뉴">
+      <div class="tabs" role="tablist" aria-label="화면 고르기">
+        <button id="tabChat" type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panelChat" data-tab="chat"><span>대화</span></button>
+        <button id="tabTodos" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelTodos" data-tab="todos"><span>할 일</span><span id="badgeTodos" class="tab-count hidden">0</span></button>
+        <button id="tabFeeds" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelFeeds" data-tab="feeds"><span>자료</span></button>
+      </div>
+      <button id="btnFind" type="button" class="btn btn-ghost btn-icon" aria-label="모두 찾기" title="모두 찾기 (Ctrl+K)" data-icon="search" data-size="17"></button>
     </nav>
 
     <!-- 탭 1: 대화 -->
     <section id="panelChat" class="tab-panel is-active" role="tabpanel" aria-labelledby="tabChat">
-      <!-- 대화가 있을 때 제목줄 버튼으로 다시 여는 오늘 카드 서랍 -->
-      <div id="todayDrawer" class="today-drawer hidden" aria-label="오늘 카드 서랍">
+      <!-- 대화가 있을 때 "오늘 보기"로 여는 서랍 -->
+      <div id="todayDrawer" class="today-drawer hidden" aria-label="오늘 보기">
         <div id="drawerTodaySlot"></div>
         <div id="drawerFeaturesSlot" class="feat-slot hidden"></div>
       </div>
@@ -66,7 +62,6 @@
           <div id="emptyState" class="empty-state">
             <div id="emptyTodaySlot"></div>
             <div id="emptyFeaturesSlot" class="feat-slot hidden"></div>
-            <div id="starterList" class="starter-list" aria-label="추천 말"></div>
           </div>
 
           <div id="messageList" class="message-list" role="log" aria-live="polite" aria-relevant="additions text"></div>
@@ -105,19 +100,20 @@
       <!-- 화면 대신 하기: 고른 창, 처음 켤 때 묻는 말 -->
       <div id="screenSlot" class="screen-slot hidden" role="status"></div>
 
-      <!-- 입력 영역 -->
+      <!-- 입력 영역. 빈 대화에서는 바로 위에 추천 말이 선다 -->
+      <div id="starterList" class="starter-list hidden" aria-label="추천 말"></div>
       <div class="composer-wrap">
       <div id="suggestSlot"></div>
       <form id="composerForm" class="composer">
-        <input id="fileInput" type="file" class="sr-only" multiple>
-        <button id="btnAttach" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="파일 자료 붙이기" title="파일 붙이기"></button>
-        <button id="btnScreen" type="button" class="btn btn-ghost btn-icon composer-attach" aria-label="지금 보고 있는 창에서 대신 하기" aria-pressed="false" title="이 화면에서 해 줘"></button>
-        <button id="btnFolder" type="button" class="btn btn-ghost btn-icon composer-attach hidden" aria-label="폴더 맡기기" aria-pressed="false" title="폴더 맡기기: 그 안의 파일을 고치고 명령을 돌려"></button>
-        <label for="chatInput" class="sr-only" data-pet-name="{이름}에게 보낼 말">CE몽에게 보낼 말</label>
-        <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..." data-pet-name="{이름}에게 말 걸기..." data-pet-attr="placeholder"></textarea>
-        <button id="btnSend" type="submit" class="btn btn-primary composer-send" aria-label="보내기"></button>
-        <button id="btnQueueSend" type="submit" class="btn btn-primary composer-queue hidden" aria-label="줄 세우기" title="답변 끝나면 바로 보내기">예약</button>
-        <button id="btnStop" type="button" class="btn btn-warn composer-stop hidden" aria-label="답변 멈추기"></button>
+        <input id="fileInput" type="file" class="sr-only" multiple tabindex="-1" aria-label="붙일 파일 고르기">
+        <div class="composer-box">
+          <button id="btnAdd" type="button" class="btn btn-ghost btn-icon composer-add" aria-label="붙이기와 맡기기" title="파일 붙이기, 창·폴더 맡기기" data-icon="plus" data-size="19"></button>
+          <label for="chatInput" class="sr-only" data-pet-name="{이름}에게 보낼 말">CE몽에게 보낼 말</label>
+          <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..." data-pet-name="{이름}에게 말 걸기..." data-pet-attr="placeholder"></textarea>
+          <button id="btnQueueSend" type="submit" class="btn btn-sm composer-queue hidden" title="답이 끝나면 바로 보낼게">다음에 보내기</button>
+          <button id="btnSend" type="submit" class="btn btn-primary btn-icon composer-send" aria-label="보내기" title="보내기 (Enter)" data-icon="send"></button>
+          <button id="btnStop" type="button" class="btn btn-warn btn-sm composer-stop hidden" title="멈추기 (Esc)" data-icon="stop" data-size="13"><span>멈추기</span></button>
+        </div>
       </form>
       </div>
     </section>
@@ -125,42 +121,35 @@
     <!-- 탭 2: 할 일 -->
     <section id="panelTodos" class="tab-panel" role="tabpanel" aria-labelledby="tabTodos" hidden>
       <form id="todoAddForm" class="sub-toolbar todo-form">
-        <label for="todoTitleInput" class="sr-only">새 할 일</label>
-        <input id="todoTitleInput" type="text" class="input todo-title-input" placeholder="할 일을 적어봐..." maxlength="120" required>
-        <div class="todo-form-row">
-          <label for="todoDueInput" class="sr-only">마감일</label>
-          <input id="todoDueInput" type="date" class="input todo-due-input" title="마감일">
-          <label for="todoCustomerInput" class="sr-only">고객</label>
-          <input id="todoCustomerInput" type="text" class="input todo-customer-input" placeholder="고객 (선택)" maxlength="40">
-          <button type="submit" class="btn btn-primary btn-sm">추가</button>
+        <div class="todo-line">
+          <label for="todoInput" class="sr-only">새 할 일</label>
+          <input id="todoInput" type="text" class="input" placeholder="할 일 적기 (예: 금요일까지 고객A 회신)" maxlength="200" autocomplete="off">
+          <button type="submit" class="btn btn-primary">추가</button>
         </div>
+        <div id="todoHint" class="todo-hint hidden" aria-live="polite"></div>
       </form>
-
-      <div class="filter-row" role="group" aria-label="할 일 필터">
-        <button type="button" class="chip-btn is-active" data-todo-filter="open">할 일</button>
-        <button type="button" class="chip-btn" data-todo-filter="done">완료</button>
-        <button type="button" class="chip-btn" data-todo-filter="all">전체</button>
-      </div>
-
-      <div id="todoList" class="sub-scroll todo-list" aria-live="polite"></div>
+      <div id="todoList" class="sub-scroll" aria-live="polite"></div>
+      <div class="todo-foot"><button id="btnTodoDone" type="button" class="link-btn">끝낸 것 보기</button></div>
     </section>
 
-    <!-- 탭 3: 먹인 자료 -->
+    <!-- 탭 3: 자료 -->
     <section id="panelFeeds" class="tab-panel" role="tabpanel" aria-labelledby="tabFeeds" hidden>
-      <div class="sub-toolbar feed-toolbar">
-        <div class="search-box">
-          <span id="feedSearchIcon" class="search-icon" aria-hidden="true"></span>
-          <label for="feedSearchInput" class="sr-only">먹인 자료 검색</label>
-          <input id="feedSearchInput" type="search" class="input search-input" placeholder="먹인 자료 찾기...">
+      <div id="feedBrowse" class="feed-browse">
+        <div class="sub-toolbar feed-toolbar">
+          <div id="feedSearchBox" class="search-box hidden">
+            <span class="search-icon" aria-hidden="true" data-icon="search" data-size="15"></span>
+            <label for="feedSearchInput" class="sr-only">자료 찾기</label>
+            <input id="feedSearchInput" type="search" class="input search-input" placeholder="자료 찾기">
+          </div>
+          <button id="btnFeedAddFile" type="button" class="btn">파일 넣기</button>
         </div>
-        <button id="btnFeedAddFile" type="button" class="btn btn-sm">파일 추가</button>
+        <div id="feedList" class="sub-scroll" aria-live="polite"></div>
       </div>
-
-      <div id="feedPreview" class="feed-preview hidden" aria-live="polite"></div>
-      <div id="feedList" class="sub-scroll feed-list" aria-live="polite"></div>
+      <div id="feedPreview" class="feed-view hidden"></div>
     </section>
 
-    <!-- 도움말("?") 다이얼로그 -->
+    <!-- 모두 찾기와 지난 대화, 할 수 있는 일 -->
+    <div id="findOverlay" class="find-overlay hidden" aria-hidden="true"></div>
     <div id="helpOverlay" class="help-overlay hidden" aria-hidden="true"></div>
 
     <!-- 파일 끌어놓기 오버레이 -->
@@ -174,6 +163,21 @@
     <div id="toastSlot" class="toast-slot" aria-live="polite"></div>
   </div>
 
+  <!-- "더 보기"와 "+"를 누르면 열리는 메뉴 -->
+  <div id="moreMenu" class="menu hidden" aria-label="더 보기">
+    <button id="btnToggleToday" type="button" class="menu-item" aria-pressed="false"><span class="menu-icon" data-icon="calendar"></span><span class="menu-text"><span class="menu-label">오늘 보기</span><span class="menu-desc">오늘 할 일과 새 소식</span></span></button>
+    <button id="btnPast" type="button" class="menu-item"><span class="menu-icon" data-icon="history"></span><span class="menu-text"><span class="menu-label">지난 대화</span><span class="menu-desc">다시 열어서 이어 말하기</span></span></button>
+    <button id="btnHelp" type="button" class="menu-item"><span class="menu-icon" data-icon="help"></span><span class="menu-text"><span class="menu-label">할 수 있는 일</span><span class="menu-desc">누르면 바로 시킬 수 있는 말</span></span></button>
+    <div id="menuLineApps" class="menu-line" aria-hidden="true"></div>
+    <button id="btnOpenTeam" type="button" class="menu-item"><span class="menu-icon" data-icon="team"></span><span class="menu-text"><span class="menu-label">팀 보관함</span><span class="menu-desc">과제 기록과 동료에게 묻기</span></span></button>
+    <button id="btnOpenSettings" type="button" class="menu-item"><span class="menu-icon" data-icon="settings"></span><span class="menu-text"><span class="menu-label">설정</span></span></button>
+  </div>
+  <div id="addMenu" class="menu hidden" aria-label="붙이기와 맡기기">
+    <button id="btnAttach" type="button" class="menu-item"><span class="menu-icon" data-icon="paperclip"></span><span class="menu-text"><span class="menu-label">파일 붙이기</span><span class="menu-desc">창에 끌어다 놓거나 Ctrl+V로 붙여도 돼</span></span></button>
+    <button id="btnScreen" type="button" class="menu-item" aria-pressed="false"><span class="menu-icon" data-icon="screen"></span><span class="menu-text"><span class="menu-label">보고 있던 창에서 해 줘</span><span class="menu-desc">그 창에 대신 적고 눌러 줄게</span></span></button>
+    <button id="btnFolder" type="button" class="menu-item hidden" aria-pressed="false"><span class="menu-icon" data-icon="folder"></span><span class="menu-text"><span class="menu-label">폴더 맡기기</span><span class="menu-desc">그 안의 파일을 고치고 명령을 돌려 줄게</span></span></button>
+  </div>
+
   <script src="../../assets/characters/catalog.js"></script>
   <script src="../../assets/characters/poses.js"></script>
   <script src="../../assets/characters/motion.js"></script>
@@ -184,16 +188,26 @@
   <script src="../shared/mock-learned.js"></script>
   <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/mock-folder.js"></script>
+  <script src="../shared/mock-find.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/seek.js"></script>
+  <script src="../shared/menu.js"></script>
+  <script src="../shared/places.js"></script>
+  <script src="../shared/shape.js"></script>
+  <script src="../shared/pile.js"></script>
+  <script src="../shared/blocks.js"></script>
   <script src="../shared/stop-word.js"></script>
   <script src="../shared/suggest.js"></script>
   <script src="../shared/card.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="markdown.js"></script>
+  <script src="chat-view.js"></script>
   <script src="chat-today.js"></script>
   <script src="chat-features.js"></script>
   <script src="chat-help.js"></script>
   <script src="chat-starters.js"></script>
+  <script src="chat-own.js"></script>
+  <script src="chat-answer.js"></script>
   <script src="chat-actions.js"></script>
   <script src="chat-attach.js"></script>
   <script src="chat-input.js"></script>
@@ -202,7 +216,9 @@
   <script src="chat-learned.js"></script>
   <script src="chat-postcard.js"></script>
   <script src="chat-stream.js"></script>
-  <script src="chat-tabs.js"></script>
+  <script src="chat-todos.js"></script>
+  <script src="chat-feeds.js"></script>
+  <script src="chat-find.js"></script>
   <script src="chat.js"></script>
 </body>
 </html>

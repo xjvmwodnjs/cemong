@@ -1,4 +1,4 @@
-/* 폴더 맡기기: 입력창의 폴더 단추와, 맡은 동안 입력창 위에 떠 있는 줄 */
+/* 폴더 맡기기: "+" 메뉴의 "폴더 맡기기"와, 맡은 동안 입력창 위에 떠 있는 줄 */
 (function (root) {
   'use strict';
 
@@ -13,6 +13,7 @@
       button.classList.toggle('hidden', !state || !state.on);
       button.classList.toggle('is-on', open);
       button.setAttribute('aria-pressed', String(open));
+      const label = button.querySelector('.menu-label'); if (label) label.textContent = open ? '폴더 그만 맡기기' : '폴더 맡기기';
       ui.clear(slot);
       slot.classList.toggle('hidden', !open);
       if (!open) return;
@@ -48,8 +49,6 @@
     }
 
     if (!api || !api.folder) return { refresh: () => {} };
-    ui.clear(button);
-    button.appendChild(ui.icon('folder', 18));
     button.addEventListener('click', toggle);
     if (api.on) api.on('data:changed', (p) => { if (p && (p.kind === 'folder' || p.kind === 'all')) refresh(); });
     if (api.on) api.on('settings:changed', refresh);

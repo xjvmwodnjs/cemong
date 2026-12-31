@@ -67,7 +67,7 @@
   };
 
   function moveDay(r, p, done) {
-    const input = el('input', { type: 'date', className: 'input', value: p.due, 'data-first': true });
+    const input = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: p.due, 'data-first': true });
     const msg = el('p', { className: 'form-bad', 'aria-live': 'polite' });
     const s = L.sheet({ title: '날짜 바꾸기', body: [L.field(p.title, input, p.moved ? `지금까지 ${p.moved}번 미뤄졌어. 처음에는 ${p.first}이었어.` : '바꾼 내역은 남아서 나중에 볼 수 있어.'), msg], foot: [L.button('그만', () => s.close(), { cls: 'btn' }), L.button('바꾸기', async () => {
       const x = await L.api.set(r.id, { due: input.value || null });

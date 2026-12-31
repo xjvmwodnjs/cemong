@@ -29,26 +29,13 @@
   letter-spacing: 0.01em;
 }
 
-/* 제목줄 오늘 버튼 위 안 본 소식 점(숫자 없이 작은 점만) */
-#btnToggleToday {
-  position: relative;
-}
+/* 접어 둔 한 줄. 누르면 소식과 카드가 펼쳐진다 */
+.feat-fold { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 11px; border: 1px solid var(--cream-border); border-radius: var(--radius-md); background: var(--cream-soft); color: var(--ink); text-align: left; }
+.feat-fold:hover { background: var(--cream); }
+.feat-fold svg { flex-shrink: 0; color: var(--ink-soft); }
+.feat-fold-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.feat-fold-title { font-size: 12.5px; font-weight: 800; line-height: 1.4; }
+.feat-fold-sub { font-size: 12px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.today-unread-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--warn-border);
-  border: 1.5px solid var(--bg-surface);
-  pointer-events: none;
-}
-
-@media (max-width: 390px) {
-  .today-unread-dot {
-    top: 3px;
-    right: 3px;
-  }
-}
+/* "오늘 보기" 메뉴 줄의 안 본 소식 점(숫자 없이) */
+.today-unread-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--warn-border); flex-shrink: 0; }

@@ -6,7 +6,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -14,10 +14,15 @@ contextBridge.exposeInMainWorld('cemong', {
     chat: () => call('pet:chat'), menu: () => call('pet:menu'), bubbleAction: (id) => call('pet:bubbleAction', id), dragHover: (on) => call('pet:dragHover', on)
   },
   chat: {
-    send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s) => call('chat:history', s), resume: () => call('chat:resume'),
+    send: (p) => call('chat:send', p), stop: () => call('chat:stop'), history: (s, word) => call('chat:history', word ? { session: s, word } : s), resume: () => call('chat:resume'),
     clear: (s) => call('chat:clear', s), typing: (on) => call('chat:typing', on), prepare: () => call('chat:prepare'), suggest: () => call('chat:suggest')
   },
   today: { get: () => call('today:get') },
+  past: {
+    list: (p) => call('past:list', p), open: (id) => call('past:open', id),
+    remove: (id) => call('past:remove', id), removeAll: () => call('past:removeAll')
+  },
+  find: { all: (p) => call('find:all', p) },
   focus: { start: (p) => call('focus:start', p), stop: () => call('focus:stop'), get: () => call('focus:get') },
   care: { get: () => call('care:get'), pat: () => call('care:pat') },
   quick: {
@@ -38,7 +43,7 @@ contextBridge.exposeInMainWorld('cemong', {
     addPicture: (file, bytes) => (webUtils.getPathForFile(file) ? Promise.resolve({ ok: false, onDisk: true }) : call('feed:addPicture', { bytes: bytes instanceof ArrayBuffer && bytes.byteLength <= 30 * 1024 * 1024 ? new Uint8Array(bytes) : null })),
     list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), remove: (id) => call('feed:remove', id)
   },
-  todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
+  todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), read: (p) => call('todo:read', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
   memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), remove: (id) => call('memory:remove', id) },
   team: {
     status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
@@ -60,8 +65,8 @@ contextBridge.exposeInMainWorld('cemong', {
   peers: {
     status: () => call('peers:status'), all: (p) => call('peers:all', p), prepare: (p) => call('peers:prepare', p), ask: (p) => call('peers:ask', p), seen: (id) => call('peers:seen', { id }), forget: (id) => call('peers:forget', id),
     suggest: (id) => call('peers:suggest', id), answer: (p) => call('peers:answer', p), decline: (id) => call('peers:decline', id),
-    putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
-    accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: () => call('peers:open')
+    setRole: (p) => call('peers:setRole', p), putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
+    accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: (at) => call('peers:open', at)
   },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
   update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
@@ -88,7 +93,7 @@ contextBridge.exposeInMainWorld('cemong', {
     logout: (id) => call('connections:logout', id)
   },
   app: {
-    open: (n) => call('app:open', n), warm: (n) => call('app:warm', n), info: () => call('app:info'), exportData: () => call('app:exportData'),
+    open: (n) => call('app:open', n), openSettings: (id, word) => call('app:openSettings', { id, word }), warm: (n) => call('app:warm', n), info: () => call('app:info'), exportData: () => call('app:exportData'),
     wipeData: () => call('app:wipeData'), close: () => call('app:close'), copy: (t) => call('app:copy', t),
     diagnose: () => call('app:diagnose'), openLogs: () => call('app:openLogs')
   },

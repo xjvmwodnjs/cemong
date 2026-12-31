@@ -141,7 +141,7 @@ test('화면 창구: 속 값은 빼고 주고, 이상한 값을 보내도 던지
   const call = async (name, p) => on.get(`peers:${name}`)(p);
   const all = await call('all', {});
   assert.equal(all.ok, true);
-  assert.deepEqual(Object.keys(all.people[0]).sort(), ['alias', 'away', 'changed', 'id', 'notes', 'number', 'twin']);
+  assert.deepEqual(Object.keys(all.people[0]).sort(), ['alias', 'away', 'changed', 'id', 'look', 'notes', 'number', 'role', 'twin']);
   assert.equal((await call('prepare', { text: '김하늘 책임 010-1234-5678 알파 수율' })).ok, true);
   const r = await call('ask', { to: ['ub00000002'], text: '알파 수율' });
   assert.equal(r.ok, true);

@@ -55,7 +55,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
 
   async function publish(post, keys, force = false) {
     const c = getConfig();
-    const card = { alias: aliasOf(c), notes: share.notes().map((n) => ({ id: n.id, title: n.title, text: n.text, day: localDay(n.updatedAt) })), shelf: kv.get('shelf', {}).mark || '' };
+    const card = { alias: aliasOf(c), notes: share.notes().map((n) => ({ id: n.id, title: n.title, text: n.text, day: localDay(n.updatedAt) })), shelf: kv.get('shelf', {}).mark || '', look: c.pet?.character || '' };
     const mark = sha({ card, sign: keys.sign.open });
     const old = kv.get('mine', null);
     const day = localDay(now().toISOString());
@@ -280,7 +280,7 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
   const tick = (options) => { busy ||= run(options).finally(() => { busy = null; }); return busy; };
   const again = async (options) => { if (busy) await busy; return tick(options); }; // 방금 바뀐 것까지 담아 새로 돈다
   async function reply(id, patch) { // 주인이 정한 답을 적어 두고 보낸다. 지금 못 전했으면 까닭을 돌려준다
-    change('got', id, { ...patch, stuck: '' });
+    change('got', id, { ...patch, done: now().toISOString(), stuck: '' });
     const r = await again();
     const left = seek('got', id);
     return { ok: true, ...(left?.out ? { waiting: r.ok ? STUCK[left.stuck] || '' : `${r.error} 이어지면 전할게.` } : {}) };

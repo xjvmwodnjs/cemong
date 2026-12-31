@@ -83,6 +83,7 @@
 - `docs/SERVER.md` 과제 저장 서버 올리기 (서버 담당자용)
 - `docs/FLASK.md` 같은 서버를 사내 Flask 서버와 공유 스토리지에 두기 (서버 담당자용)
 - `docs/FEATURES.md` 비서 기능 만드는 법 (사내 AI가 읽는 설명서)
+- `docs/SCREEN.md` 화면이 내용에 맞춰지는 규칙: 목록, 표, 고르기, 접기, 찾기가 저절로 정해지는 법
 - `docs/IDEAS.md` 다음에 만들어 볼 것
 - `docs/SECURITY.md` 보안 검토 자료 (보안 담당자용)
 - `specs/README.md` 기계가 읽는 규격: 정책, 연결, 도구, 사건, 저장, 통신, 구성품 목록

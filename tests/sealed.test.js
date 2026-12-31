@@ -123,13 +123,16 @@ test('OpenCode에게는 그 파일의 폴더와 이름만 말하고, 너무 크�
   body = Buffer.alloc(200000); assert.equal(await transport.read(file, { most: 100 }), null); status = 404; assert.equal(await transport.read(file, { most: 1e6 }), null);
 });
 
-test('답을 받는 중에 파일을 열어도 켜져 있는 OpenCode를 다시 켜지 않는다', async (t) => {
+test('답을 받는 중에는 파일을 열어도 OpenCode를 다시 켜지 않고, 답이 끝나면 바뀐 설정에 맞춘다', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-seal-')); t.after(() => tidy(dir));
-  const config = structuredClone(DEFAULTS); Object.assign(config.opencode, { model: 'a/b', allowedProviders: ['a'] }); let started = 0;
-  const server = () => ({ kind: 'server', async start() { started += 1; }, alive: () => true, read: async (f) => Buffer.from(f), remove: async () => {}, close: async () => {} });
+  const config = structuredClone(DEFAULTS); Object.assign(config.opencode, { model: 'a/b', allowedProviders: ['a'] }); let started = 0; let finish = null;
+  const prompt = (p) => new Promise((r) => { finish = () => r({ sessionId: 's', text: '응', finish: 'stop' }); p.onEvent({ type: 'session', sessionId: 's' }); });
+  const server = () => ({ kind: 'server', async start() { started += 1; }, alive: () => true, prompt, read: async (f) => Buffer.from(f), remove: async () => {}, close: async () => {} });
   const make = (transports) => createOpenCodeEngine({ getConfig: () => config, registry: { specs: () => [] }, gate: {}, store: {}, bus: { emit() {} }, baseCtx: {}, dir, locate: () => 'x.exe', run: async () => ({ out: '2.3.2' }), reap: async () => false, transports });
   const engine = make({ server, cli: server }); t.after(() => engine.close());
-  assert.equal(String(await engine.openFile('가', {})), '가'); config.opencode.timeoutSec = 99; config.opencode.model = 'a/c'; assert.equal(String(await engine.openFile('나', {})), '나'); assert.equal(started, 1);
+  const talk = engine.chat({ messages: [{ content: '정리해 줘' }] }); for (let i = 0; !finish && i < 200; i += 1) await new Promise((r) => setTimeout(r, 5));
+  config.opencode.model = 'a/c'; assert.equal(String(await engine.openFile('가', {})), '가'); assert.equal(started, 1, '받던 답이 끊기지 않는다');
+  finish(); assert.equal((await talk).content, '응'); assert.equal(String(await engine.openFile('나', {})), '나'); assert.equal(started, 2, '옛 설정으로 켠 것을 계속 쓰지 않는다');
   const old = make({ server: () => ({ ...server(), read: undefined }), cli: server }); t.after(() => old.close());
   await assert.rejects(old.openFile('가', {}), /읽어 주는 기능이 없어/);
 });

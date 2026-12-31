@@ -80,7 +80,7 @@ module.exports = [
     }
   },
   {
-    name: 'project_search', label: '과제 기록 찾기', risk: 'read', pose: 'search', capability: 'team',
+    name: 'project_search', label: '과제 기록 찾기', risk: 'read', pose: 'search', capability: 'team', view: true,
     description: '팀 보관함의 기록을 찾는다. "그때 왜 그렇게 정했지", "열린 요청 보여줘"에 쓴다. query는 짧은 낱말 하나나 둘. [ ] 안의 번호는 project_update에만 쓰고 답에는 적지 않는다.',
     parameters: { type: 'object', properties: { query: TEXT, project: PROJECT, kind: KIND, status: { type: 'string', enum: ['open', 'done'] }, from: DAY, to: DAY, limit: { type: 'integer', description: '기본 20, 최대 50' } } },
     async run(args, ctx) {
@@ -91,7 +91,9 @@ module.exports = [
       if (p.error) return bad(p.error);
       const r = ledger.search({ query: args.query || '', ...(p.project ? { project: p.project.id } : {}), ...(args.kind ? { kinds: [args.kind] } : {}), ...(args.status ? { status: args.status } : {}), ...(args.from ? { from: args.from } : {}), ...(args.to ? { to: args.to } : {}), limit: Math.min(50, Math.max(1, args.limit || 20)) });
       if (!r.total) return { ok: true, verified: true, summary: '맞는 기록이 없어.' };
-      return { ok: true, verified: true, summary: `기록 ${r.total}개를 찾았어.`, data: wrap('찾은 기록', r.items.map((x) => `${lineOf(x)} (과제: ${x.projectName})`).join('\n')) };
+      return { ok: true, verified: true, summary: `기록 ${r.total}개를 찾았어.`,
+        data: wrap('찾은 기록', r.items.map((x) => `${lineOf(x)} (과제: ${x.projectName})`).join('\n')),
+        viewData: r.items.map((x) => ({ title: x.title, project: x.projectName, date: x.day, kind: KINDS[x.kind].label, status: x.status, due: x.due })) };
     }
   },
   {

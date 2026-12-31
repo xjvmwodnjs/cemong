@@ -1,5 +1,5 @@
 'use strict';
-// 자가 진단의 "동료 우편함" 한 줄. 켜져 있는 앱에서만 본다. 쪽지를 보내 보지는 않는다(그 시험은 동료 화면의 "우편함 시험").
+// 자가 진단의 "동료 우편함" 한 줄. 켜져 있는 앱에서만 본다. 쪽지를 보내 보지는 않는다(그 시험은 동료 화면 내 프로필의 "시험해 보기").
 const row = (status, detail, fix) => ({ status, detail, ...(fix ? { fix } : {}) });
 
 function checkPeers({ cfg, state }) {

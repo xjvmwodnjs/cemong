@@ -15,7 +15,17 @@
     file: ['M6 3H14L19 8V21H6V3Z', 'M14 3V8H19'],
     screen: ['M3 5H21V16H3V5Z', 'M9 20H15', 'M12 16V20'],
     lock: ['M7 11V7A5 5 0 0 1 17 7V11', 'M5 11H19V20H5V11Z'],
-    settings: ['M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z', 'M12 2V4', 'M12 20V22', 'M4.9 4.9L6.3 6.3', 'M17.7 17.7L19.1 19.1', 'M2 12H4', 'M20 12H22', 'M4.9 19.1L6.3 17.7', 'M17.7 6.3L19.1 4.9'],
+    settings: ['M4 7H13', 'M19 7H20', 'M16 4.5A2.5 2.5 0 1 0 16 9.5A2.5 2.5 0 1 0 16 4.5Z', 'M4 17H5', 'M11 17H20', 'M8 14.5A2.5 2.5 0 1 0 8 19.5A2.5 2.5 0 1 0 8 14.5Z'],
+    more: ['M5 11A1 1 0 1 0 5 13A1 1 0 1 0 5 11Z', 'M12 11A1 1 0 1 0 12 13A1 1 0 1 0 12 11Z', 'M19 11A1 1 0 1 0 19 13A1 1 0 1 0 19 11Z'],
+    pencil: ['M4 20H8L19 9L15 5L4 16V20Z', 'M13 7L17 11'],
+    calendar: ['M4 6H20V20H4Z', 'M8 3V7', 'M16 3V7', 'M4 11H20'],
+    history: ['M4 5V9H8', 'M4.6 9A8 8 0 1 1 4 13', 'M12 8V12L15 14'],
+    help: ['M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3Z', 'M9.5 9.5A2.5 2.5 0 1 1 13.3 11.6C12.4 12.1 12 12.6 12 13.6', 'M12 16.6V17'],
+    back: ['M19 12H5', 'M11 6L5 12L11 18'],
+    down: ['M6 9L12 15L18 9'],
+    next: ['M9 6L15 12L9 18'],
+    chat: ['M4 5H20V16H11L7 20V16H4Z'],
+    mail: ['M3 6H21V19H3Z', 'M3 7L12 13.5L21 7'],
     close: ['M6 6L18 18', 'M18 6L6 18'],
     alert: ['M12 3L22 20H2L12 3Z', 'M12 9V13', 'M12 16.5V17'],
     folder: ['M3 6H10L12 8H21V19H3V6Z'],
@@ -92,6 +102,11 @@
       svg.appendChild(p);
     }
     return svg;
+  }
+
+  // HTML에 data-icon으로 적어 둔 자리에 아이콘을 넣는다.
+  function fillIcons(scope) {
+    for (const node of scope.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon, Number(node.dataset.size) || 16));
   }
 
   // ISO 시각을 짧은 한국어 시각으로 바꾼다.
@@ -185,6 +200,7 @@
     el: el,
     clear: clear,
     icon: icon,
+    fillIcons: fillIcons,
     SVG_NS: SVG_NS,
     formatTime: formatTime,
     formatShortDate: formatShortDate,

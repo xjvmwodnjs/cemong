@@ -40,7 +40,8 @@ function createVault({ getOptions = () => ({}) } = {}) {
     // 답은 토막으로 오므로 번호표가 두 토막에 걸치면("[이름" + " 1]") 닫힐 때까지 붙들어 둔다.
     reveal(e) {
       if (e.type === 'approval') return e; // 카드에는 실제로 나가거나 저장될 글이 이미 들어 있다
-      if (e.type !== 'delta') { tail = ''; return walk(e, restore); }
+      // 펼쳐 보는 목록은 저장된 모습 그대로 화면에 보인다.
+      if (e.type !== 'delta') { tail = ''; return e.views ? { ...walk({ ...e, views: undefined }, restore), views: e.views } : walk(e, restore); }
       const text = tail + (e.text || '');
       const cut = /\[[^\]\n]{0,14}$/.exec(text)?.index ?? text.length;
       tail = text.slice(cut);

@@ -168,6 +168,14 @@ test('"보안 문서"는 고른 대로 잠그고, 비워 두면 정책에 적지
     r.fill({ '파일과 화면/화면 대신 하기': '보여주기', '파일과 화면/보안 문서': answer }); await r.run('apply'); assert.deepEqual(r.json('policy.json').locked?.documents, want, answer);
   }
 });
+test('"지난 대화"는 고른 대로 잠그고, 비워 두면 기본값을 쓴다', async (t) => {
+  const r = makeRoot(t);
+  for (const [answer, want] of [['남김', { keepPast: true }], ['안 남김', { keepPast: false }], ['', undefined]]) {
+    r.fill({ '파일과 화면/화면 대신 하기': '보여주기', '파일과 화면/지난 대화': answer });
+    await r.run('apply');
+    assert.deepEqual(r.json('policy.json').locked?.chat, want, answer);
+  }
+});
 test('"바로 하기"는 아니오일 때만 잠그고, 옛 칸 이름으로 적은 맞춤표도 읽는다', async (t) => {
   const r = makeRoot(t);
   const sheet = (answer) => { r.fill({ '파일과 화면/화면 대신 하기': '대신 누르기', '파일과 화면/바로 하기': answer, '확인받은 것/대신 누르기': '보안 담당 2027-01-05' }); };

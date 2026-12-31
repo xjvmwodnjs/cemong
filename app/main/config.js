@@ -8,6 +8,7 @@ const { ACCELERATORS } = require('./shortcuts');
 const { IDS: CHARACTERS, DRESSES, cleanName } = require('../assets/characters/catalog');
 const { isPlainObject, sleepBriefly, readJsonDetailed, keepBrokenCopy, cleanConfigArtifacts, writeSettings } = require('./config-file');
 const DEFAULTS = {
+  chat: { keepPast: true },
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode', level: 'auto' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비). level은 모델에 맞춘 정도(agent/fit.js)

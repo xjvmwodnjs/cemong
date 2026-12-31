@@ -178,6 +178,13 @@
         body.appendChild(listEl);
       }
 
+      // 표, 고르기, 적는 칸 같은 내용 조각. 어떤 모양으로 보일지는 blocks.js가 정한다.
+      const blocks = root.CEmongBlocks || (typeof require === 'function' ? require('./blocks') : null);
+      for (const block of Array.isArray(card.blocks) && blocks ? card.blocks : []) {
+        const node = blocks.render(block, { ui: ui, copy: copyFn, press: (b, el) => handlePress(b, el, statusEl), action: (b, small) => makeActionBtn(b, small, statusEl) });
+        if (node) body.appendChild(node);
+      }
+
       const cardBtns = Array.isArray(card.buttons) ? card.buttons : [];
       const hasCopy = Boolean(card.copy);
       const hasBack = replaced && typeof o.onBack === 'function';

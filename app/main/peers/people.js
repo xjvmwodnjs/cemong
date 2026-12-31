@@ -4,6 +4,13 @@
 const { readCard, checkNumber } = require('./seal');
 
 const OLD_DAYS = 90; // 이만큼 명함이 그대로면 더 쓰지 않는 사람으로 본다(명함은 30일마다 새로 쓴다)
+/* 별명 밑에 보이는 맡은 일 한 줄. 미리 알려 둔 것 가운데 제목이 이것인 글이다.
+   따로 칸을 만들지 않아서 옛 판을 쓰는 동료에게도 알려 둔 것으로 보인다.
+   옛 판에서 같은 제목으로 길게 적어 둔 글은 맡은 일로 보지 않는다. 고치다가 뒷줄이 사라지지 않게 알려 둔 것으로 남긴다. */
+const ROLE = '맡은 일';
+const ROLE_MAX = 80;
+const isRole = (n) => n.title.trim() === ROLE && !n.text.trim().includes('\n') && n.text.trim().length <= ROLE_MAX;
+const roleOf = (notes) => (notes.find(isRole)?.text || '').trim();
 const sameKeys = (a, b) => a.sign === b.sign && a.seal === b.seal;
 const pinOf = (c) => ({ id: c.id, alias: c.alias, sign: c.sign, seal: c.seal, turn: c.turn, day: c.day });
 
@@ -45,7 +52,7 @@ function createPeople({ getPost, kv, me, now = () => new Date() }) {
     const items = [...cards.values()].filter((c) => c.day >= from).map((c) => {
       const pin = known.get(c.id) || pinOf(c);
       const changed = Boolean(pin.next);
-      return { id: c.id, alias: c.alias, number: checkNumber(pin), changed, ...(changed ? { newNumber: checkNumber(pin.next) } : {}), notes: changed ? [] : c.notes, shelf: changed ? '' : c.shelf };
+      return { id: c.id, alias: c.alias, number: checkNumber(pin), changed, ...(changed ? { newNumber: checkNumber(pin.next) } : {}), notes: changed ? [] : c.notes, role: changed ? '' : roleOf(c.notes), look: c.look, shelf: changed ? '' : c.shelf };
     });
     const names = new Map();
     for (const p of items) names.set(p.alias, (names.get(p.alias) || 0) + 1);
@@ -59,12 +66,15 @@ function createPeople({ getPost, kv, me, now = () => new Date() }) {
     // 쪽지를 봉하고 열 때 쓰는 열쇠. 열쇠가 바뀐 사람이면 next가 있다.
     pin: (id) => pins().get(id) || null,
     keysOf: () => { const known = pins(); return list().filter((p) => !p.changed).map((p) => known.get(p.id)).filter(Boolean); },
-    // 말로 부른 이름으로 찾기. 똑같은 별명이 먼저, 없으면 그 말이 든 별명
+    // 말로 부른 이름으로 찾기. 똑같은 별명이 먼저, 없으면 그 말이 든 별명, 그것도 없으면 맡은 일("알파 담당" → 맡은 일에 알파가 있는 사람)
     match(name) {
       const want = String(name || '').trim().replace(/\s*님$/, '').toLowerCase();
       const all = list();
       const exact = all.filter((p) => p.id === name || p.number === want || p.alias.toLowerCase() === want);
-      return exact.length || !want ? exact : all.filter((p) => p.alias.toLowerCase().includes(want));
+      if (exact.length || !want) return exact;
+      const near = all.filter((p) => p.alias.toLowerCase().includes(want));
+      const job = want.replace(/\s*(?:담당자?|맡은\s*(?:사람|분)|하는\s*(?:사람|분))$/, '');
+      return near.length || [...job].length < 2 ? near : all.filter((p) => p.role.toLowerCase().includes(job));
     },
     accept(id, number) {
       const known = pins();
@@ -76,4 +86,4 @@ function createPeople({ getPost, kv, me, now = () => new Date() }) {
     }
   };
 }
-module.exports = { createPeople, OLD_DAYS };
+module.exports = { createPeople, OLD_DAYS, ROLE, ROLE_MAX, isRole, roleOf };

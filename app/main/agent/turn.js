@@ -6,12 +6,16 @@ const { createVault } = require('../privacy/vault');
 const { withoutPrivate } = require('../privacy/intake');
 const { localTimes } = require('../localTime');
 const { note } = require('../trace');
+const { words } = require('../site');
+const { viewOf, limitViews } = require('./view');
 const REPEATS = 12; // 고치고 다시 시험하기처럼 같은 일을 여러 번 하는 도구(repeat)
 const HERE = new Set(['window', 'clipboard', 'computer', 'folder']); // 이 PC에서 막 읽어 온 글. 사적인 서류면 AI에게 주지 않는다
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
   const seen = new Map();
+  const foundViews = new Map();
+  const views = () => limitViews(foundViews.values());
   const unresolved = new Set(); // 아직 제대로 끝나지 않은 도구. 하나라도 남으면 기뻐하지 않는다.
   let didWork = false;
   let count = 0;
@@ -52,6 +56,15 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const r = await tool.run(checked.args, ctx);
       const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || HERE.has(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
+      if (raw.ok && !ctx.unattended && tool.risk === 'read' && tool.view !== false &&
+          !['screen', 'window', 'clipboard', 'computer'].includes(tool.capability) &&
+          (tool.view === true || tool.source || tool.capability === 'features')) {
+        foundViews.delete(tool.name);
+        const clean = (rows) => vault.plainDeep(vault.hideDeep(localTimes(withoutPrivate(rows))));
+        const view = viewOf(tool, r.viewData === undefined ? r.data : r.viewData, { names: words().columns, clean });
+        if (view) foundViews.set(tool.name, vault.plainDeep(view));
+        if (foundViews.size > 3) foundViews.delete(foundViews.keys().next().value);
+      }
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
       if (r.outside === true || (result.data && (['team', 'window', 'computer'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       if (tool.source && raw.data) gate.learn?.(ctx.session, tool.source, typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
@@ -79,6 +92,8 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       }
       return result;
     },
+    views,
+    details(sources) { const items = views(); return { ...(sources.length ? { sources } : {}), ...(items.length ? { views: items } : {}) }; },
     spent: () => count, succeeded: () => didWork && !unresolved.size
   };
 }

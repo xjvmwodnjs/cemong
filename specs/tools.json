@@ -82,7 +82,7 @@
     {"name": "skill_save", "label": "업무 절차 기억하기", "description": "반복 업무 순서(절차)를 이름과 단계 글로 기억한다. 같은 이름이면 내용을 갱신한다. 비밀번호나 토큰은 넣지 않는다.", "risk": "personal", "capability": "capabilities.memory", "confirmAfterReading": true, "askEveryTime": false, "approval": "afterReading", "preview": true, "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "업무 절차 이름 (80자 이내)"}, "steps": {"type": "string", "description": "반복 업무 순서 단계 글"}}, "required": ["title", "steps"]}},
     {"name": "skill_get", "label": "업무 절차 보기", "description": "기억해 둔 반복 업무 절차를 이름이나 키워드로 찾는다. 비우면 저장된 절차 목록을 준다.", "risk": "read", "capability": "capabilities.memory", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "정확한 절차 이름"}, "query": {"type": "string", "description": "검색어 (비우면 전체 목록)"}}}},
     {"name": "work_history", "label": "업무 이력 보기", "description": "최근 완료한 할 일이나 팀에 공유한 이슈 같은 업무 이력을 기간별로 본다.", "risk": "read", "capability": "capabilities.memory", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"days": {"type": "integer", "description": "며칠 치를 볼지 (기본 7, 최대 365)"}, "query": {"type": "string", "description": "특정 단어로 걸러 볼 때"}, "limit": {"type": "integer", "description": "최대 개수 (기본 30)"}}}},
-    {"name": "peer_people", "label": "동료 CE몽 보기", "description": "물어볼 수 있는 동료(별명)와 저마다 미리 알려 둔 것(휴가, 담당, 진행 상황)을 본다. 누가 자리에 있는지, 켜져 있는지는 알 수 없다.", "risk": "read", "capability": "capabilities.peers", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {}}},
+    {"name": "peer_people", "label": "동료 CE몽 보기", "description": "물어볼 수 있는 동료(별명)와 저마다 미리 알려 둔 것(맡은 일, 휴가, 진행 상황)을 본다. 누가 자리에 있는지, 켜져 있는지는 알 수 없다.", "risk": "read", "capability": "capabilities.peers", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {}}},
     {
       "name": "peer_ask",
       "label": "동료 CE몽에게 묻기",
@@ -93,7 +93,7 @@
       "askEveryTime": true,
       "approval": "everyTime",
       "preview": true,
-      "parameters": {"type": "object", "required": ["to", "question"], "properties": {"to": {"type": "string", "description": "사용자가 부른 동료의 별명 그대로. 누가 아는지 모르면 \"모두\""}, "question": {"type": "string", "description": "과제 이름과 찾는 것이 드러나는 짧은 질문 한 문장. 사용자의 다른 자료 내용을 넣지 않는다"}, "person": {"type": "boolean", "description": "CE몽이 대신 답하지 않고 본인이 직접 답해야 하는 질문이면 true"}}}
+      "parameters": {"type": "object", "required": ["to", "question"], "properties": {"to": {"type": "string", "description": "사용자가 부른 동료의 별명 그대로. \"알파 담당\"처럼 맡은 일로 불렀으면 그 말 그대로. 누가 아는지 모르면 \"모두\""}, "question": {"type": "string", "description": "과제 이름과 찾는 것이 드러나는 짧은 질문 한 문장. 사용자의 다른 자료 내용을 넣지 않는다"}, "person": {"type": "boolean", "description": "CE몽이 대신 답하지 않고 본인이 직접 답해야 하는 질문이면 true"}}}
     },
     {"name": "peer_replies", "label": "동료의 답 보기", "description": "전에 동료에게 물은 것과 그 뒤에 온 답을 본다.", "risk": "read", "capability": "capabilities.peers", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "물었던 말의 낱말. 비우면 최근 것"}}}},
     {"name": "project_list", "label": "과제 살펴보기", "description": "팀 보관함의 과제 목록과 지금 챙겨야 할 이유를 준다. \"과제 뭐 있어\", \"챙길 것 있어?\"에 쓴다.", "risk": "read", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "이름, 고객, 꼬리표로 거르기"}, "attention": {"type": "boolean", "description": "true면 챙겨야 하거나 살펴볼 과제만"}, "done": {"type": "boolean", "description": "true면 끝난 과제도"}}}},
@@ -111,7 +111,8 @@
       "parameters": {
         "type": "object",
         "properties": {"query": {"type": "string"}, "project": {"type": "string", "description": "사용자가 말한 과제 이름 그대로, 또는 id. 맞는 과제가 여럿이면 도구가 알려 주니 짐작해서 이름을 채우지 않는다"}, "kind": {"type": "string", "enum": ["progress", "decision", "result", "meeting", "note", "risk", "ask", "milestone"], "description": "decision 결정, risk 위험, ask 요청, milestone 날짜 있는 일정, result 결과, progress 진행, meeting 회의, note 메모"}, "status": {"type": "string", "enum": ["open", "done"]}, "from": {"type": "string", "description": "YYYY-MM-DD"}, "to": {"type": "string", "description": "YYYY-MM-DD"}, "limit": {"type": "integer", "description": "기본 20, 최대 50"}}
-      }
+      },
+      "view": true
     },
     {"name": "project_weekly", "label": "과제 보고 만들기", "description": "정한 기간에 과제마다 무엇이 달라졌는지 보고서를 만든다. 주간 보고를 부탁받으면 쓴다. 기간을 비우면 최근 7일.", "risk": "read", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"from": {"type": "string", "description": "YYYY-MM-DD"}, "to": {"type": "string", "description": "YYYY-MM-DD"}, "project": {"type": "string", "description": "비우면 모든 과제"}}}},
     {
@@ -209,7 +210,7 @@
       "id": "ce",
       "enabledByDefault": true,
       "tools": [
-        {"name": "team_issues", "label": "팀 이슈 보기", "description": "팀에 공유된 이슈를 찾는다. 지금 챙겨야 할 것도 함께 준다.", "risk": "read", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "customer": {"type": "string"}, "status": {"type": "string", "enum": ["open", "waiting", "closed"]}}}},
+        {"name": "team_issues", "label": "팀 이슈 보기", "description": "팀에 공유된 이슈를 찾는다. 지금 챙겨야 할 것도 함께 준다.", "risk": "read", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "customer": {"type": "string"}, "status": {"type": "string", "enum": ["open", "waiting", "closed"]}}}, "view": true},
         {
           "name": "team_share_issue",
           "label": "팀에 이슈 공유",

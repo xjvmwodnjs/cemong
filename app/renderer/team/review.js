@@ -11,7 +11,7 @@
     const text = el('textarea', { className: 'textarea', rows: Math.min(5, Math.max(2, (item.text || '').split('\n').length)), maxlength: 4000, value: item.text || '', 'aria-label': '내용' });
     const project = L.pick(projects, item.project || '', { 'aria-label': '과제' });
     const kind = L.pick(labels, item.kind, { 'aria-label': '종류' });
-    const due = el('input', { type: 'date', className: 'input', value: item.due || '', 'aria-label': '기한' });
+    const due = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: item.due || '', 'aria-label': '기한' });
     const dueBox = el('label', { className: 'form-due-box' }, el('span', { text: '기한' }), due);
     const paint = () => { dueBox.classList.toggle('hidden', !L.KINDS[kind.value].track); node.classList.toggle('is-off', !on.checked); };
     const node = el('li', { className: 'pick' }, el('div', { className: 'pick-top' }, on, title), item.text ? text : null, el('div', { className: 'pick-row' }, project, kind, dueBox, item.where ? el('span', { className: 'pick-where', text: item.where }) : null));

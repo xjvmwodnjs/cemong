@@ -1,6 +1,8 @@
 /* 대화창 도움말("?") 패널: 누르면 입력창에 들어가는 예시 말. 하는 일이 다른 묶음으로 나눈다. */
 (function (root) {
   'use strict';
+  const seek = (typeof require === 'function' && require('../shared/seek')) || root.CEmongSeek;
+  const MOST = 6;
 
   // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
   // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder: 폴더 맡기기가 꺼져 있으면(false) 뺀다
@@ -30,7 +32,7 @@
         { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' },
         { title: '동료에게 묻기', peers: true, prompt: '공정 담당한테 알파 수율 물어봐 줘' }
       ] },
-      { title: '폴더 맡길게', folder: true, desc: '입력칸 옆의 폴더 단추로 고른 폴더에서만. 명령은 돌리기 전에 늘 물어볼게.', items: [
+      { title: '폴더 맡길게', folder: true, desc: '입력칸 옆 +에서 고른 폴더에서만. 명령은 돌리기 전에 늘 물어볼게.', items: [
         { title: '스크립트 만들기', prompt: '이 폴더의 로그에서 실패한 줄만 모으는 파이썬 스크립트 만들고 돌려 줘' },
         { title: '고치고 시험하기', prompt: '시험 돌려 보고 실패한 것 고쳐 줘' }
       ] },
@@ -53,7 +55,10 @@
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
     let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true;
+    // 회사에서 붙인 기능이 앞에, 틀의 비서 기능이 뒤에 온다(chat-own.js).
+    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(getHelpGroups(issueTerm, screen, peers, folder), own.filter((g) => g.title !== '우리 팀 기능')); };
     let isOpen = false;
+    let word = ''; const wide = new Set(); // 찾는 말, 펼친 묶음
 
     // 예시 카드 목록을 다시 그린다.
     function render() {
@@ -76,14 +81,28 @@
           if (opts.onPick) opts.onPick(item.prompt);
         }
       },
-        ui.el('span', { className: 'help-card-title', text: item.title }),
+        ui.el('span', { className: 'help-card-title', text: item.from || item.title }),
         ui.el('span', { className: 'help-card-prompt', text: item.prompt })
       );
-      const groups = getHelpGroups(issueTerm, screen, peers, folder).map((g) => ui.el('section', { className: 'help-group' },
-        ui.el('h3', { className: 'help-group-title', text: g.title }),
-        g.desc ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
-        ui.el('div', { className: 'help-grid' }, ...g.items.map(card))
-      ));
+      // 묶음이 길면 앞의 몇 개만 보이고 눌러서 편다. 회사 기능이 수십 개로 늘어도 한눈에 훑을 수 있다.
+      const body = ui.el('div', { className: 'help-body' });
+      const group = (g) => {
+        const items = g.items.filter((i) => seek.hits([g.title, i.from, i.title, i.prompt], word));
+        if (!items.length) return null;
+        const all = word || wide.has(g.title) || items.length <= MOST + 1;
+        return ui.el('section', { className: 'help-group' },
+          ui.el('h3', { className: 'help-group-title', text: g.title }),
+          g.desc && !word ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
+          ui.el('div', { className: 'help-grid' }, ...(all ? items : items.slice(0, MOST)).map(card)),
+          all ? null : ui.el('button', { type: 'button', className: 'link-btn help-more', text: (items.length - MOST) + '개 더 보기', onClick: () => { wide.add(g.title); fill(); } }));
+      };
+      const fill = () => {
+        const groups = groupsNow().map(group).filter(Boolean);
+        ui.clear(body);
+        for (const node of groups.length ? groups : [ui.el('p', { className: 'sub-empty', text: '"' + word + '"에 맞는 예시가 없어. 그냥 말로 물어봐도 돼.' })]) body.appendChild(node);
+      };
+      fill();
+      const find = ui.el('input', { type: 'text', className: 'input help-find', placeholder: '하고 싶은 일로 찾기', 'aria-label': '할 수 있는 일 찾기', autocomplete: 'off', maxlength: '40', value: word, onInput: () => { word = find.value.trim(); fill(); } });
 
       const dialog = ui.el('div', {
         className: 'help-dialog',
@@ -99,7 +118,7 @@
           ),
           closeBtn
         ),
-        ui.el('div', { className: 'help-body' }, ...groups)
+        find, body
       );
 
       overlay.appendChild(dialog);
@@ -109,7 +128,7 @@
     // 도움말 패널을 연다.
     function open() {
       if (!overlay) return;
-      isOpen = true;
+      isOpen = true; word = ''; wide.clear();
       const closeBtn = render();
       overlay.classList.remove('hidden');
       overlay.setAttribute('aria-hidden', 'false');
@@ -146,7 +165,8 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
-      prompts: () => getHelpGroups(issueTerm, screen, peers, folder).flatMap((g) => g.items.map((i) => i.prompt)),
+      prompts: () => groupsNow().flatMap((g) => g.items.map((i) => i.prompt)),
+      examples: () => groupsNow().flatMap((g) => g.items),
       set: (next) => {
         issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false;
         if (isOpen) render();

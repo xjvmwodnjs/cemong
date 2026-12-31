@@ -10,6 +10,7 @@ const { createMiniDom } = require('./helpers/minidom');
 const read = (name) => fs.readFileSync(path.join(__dirname, '..', 'app', 'renderer', 'settings', name), 'utf8');
 const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise((done) => { setImmediate(done); }); };
 const GLM = 'corp/glm-5.3';
+const PLACES = require('../app/renderer/shared/places');
 const OUT = 'openai/gpt-x';
 
 function open(file, found, { connect = async () => ({ ok: true }), fit = { ok: true, measured: false }, settings = {}, policy = {}, save = async () => true, detail = false, check = { ok: true } } = {}) {
@@ -147,23 +148,82 @@ test('저장하지 못했으면 고르기 전으로 돌아가고, 팀이 막은 
   assert.match(guide.text(), /말로 안내만/);
 });
 
-test('첫 화면은 카드 다섯 장이고, 할 일이 있는 회사 시스템만 꺼내 놓는다', async () => {
-  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-home.js'], { state: 'demo' });
-  s.ctx.connections.list = async () => ({ items: [{ id: 'mail', label: '메일', enabled: true, wait: true }, { id: 'wiki', label: '위키', enabled: true }, { id: 'llm', purpose: 'llm', enabled: true, wait: true }, { id: 'old', enabled: false, wait: true }] });
+// 첫 화면은 자리마다 한 줄이다. 자리는 shared/places.js 하나에만 적는다.
+function home(settings = {}, links = [], extra = {}) {
+  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-home.js'], { state: 'choose', model: GLM, others: [] }, { settings });
+  s.window.CEmongPlaces = PLACES;
+  s.window.CEmongSettingsFields.CAPABILITY_ITEMS = [{ key: 'todo' }, { key: 'files' }];
+  Object.assign(s.ctx, { packs: { active: ['CE'] }, features: { list: async () => ({ items: [{ enabled: true }, { enabled: false }] }) } }, extra);
+  s.ctx.connections.list = async () => ({ items: links });
   const went = [];
-  const w = s.at(s.window.CEmongSettingsHome.buildHome(s.ctx, (id) => went.push(id)));
+  const w = s.at(s.window.CEmongSettingsHome.buildHome(s.ctx, (id, word) => went.push(word ? [id, word] : id)));
+  const row = (id) => w.box.querySelectorAll('.place-row').find((x) => x.dataset.place === id);
+  const now = (id) => row(id).querySelector('.place-now');
+  return { ...w, went, row, now, s };
+}
+
+test('첫 화면: 모든 자리가 지금 상태와 함께 한 줄씩 나오고, 할 일이 있는 줄만 도드라진다', async () => {
+  const w = home({ opencode: { model: GLM }, persona: { speech: 'jondaemal' }, app: { theme: 'dark' }, capabilities: { todo: true, files: true }, chat: { keepPast: false } },
+    [{ id: 'mail', enabled: true, wait: true }, { id: 'wiki', enabled: true }, { id: 'llm', purpose: 'llm', enabled: true, wait: true }, { id: 'old', enabled: false, wait: true }]);
   await settle();
-  assert.deepEqual(w.box.querySelectorAll('.home-title').map((x) => x.textContent), ['사내 AI', '화면 대신 하기', '나와 친구', '먼저 말 걸기', '사내 연결']);
-  assert.equal(w.box.querySelector('.links').textContent, 'mail');
-  await w.press('친구 바꾸기');
-  await w.press('시간과 횟수 정하기');
-  assert.deepEqual(went, ['pet', 'proactive']);
+  assert.deepEqual(w.box.querySelectorAll('.place-row').map((x) => x.dataset.place), PLACES.ALL.map((p) => p.id));
+  const text = Object.fromEntries(PLACES.ALL.map((p) => [p.id, w.now(p.id).textContent]));
+  assert.equal(text.profile, '존댓말 · 어둡게');
+  assert.equal(text.llm, 'glm-5.3');
+  assert.equal(text.connections, '1곳 로그인 필요'); // 이어 쓰는 회사 시스템만 센다
+  assert.equal(text.capabilities, '2가지 허용');
+  assert.equal(text.features, '1개 켜짐');
+  assert.equal(text.packs, 'CE');
+  assert.equal(text.data, '지난 대화 안 남김');
+  assert.equal(text.diagnose, PLACES.ALL.find((p) => p.id === 'diagnose').desc); // 상태가 없으면 설명
+  assert.deepEqual(PLACES.ALL.filter((p) => w.now(p.id).classList.contains('is-need')).map((p) => p.id), ['connections']);
+  assert.equal(w.box.querySelector('.ai-easy'), null); // AI가 이어져 있으면 큰 카드는 없다
+  w.row('pet').click();
+  assert.deepEqual(w.went, ['pet']);
+});
+
+test('첫 화면: AI가 아직 없으면 그것부터 보여 주고, 상태를 못 읽은 줄도 눌러서 열 수 있다', async () => {
+  let changed = null;
+  const w = home({}, [], { onChange: (cb) => { changed = cb; }, features: { list: async () => { throw new Error('x'); } } });
+  await settle();
+  assert.match(w.box.querySelector('.home-card').textContent, /먼저 AI부터 이어 줘/);
+  assert.equal(w.now('llm').textContent, '아직 안 이어짐');
+  assert.equal(w.now('features').textContent, PLACES.ALL.find((p) => p.id === 'features').desc);
+  w.s.ctx.settings.opencode = { model: GLM };
+  changed(); // 이어지고 나면 줄의 글도 바뀐다
+  await settle();
+  assert.equal(w.now('llm').textContent, 'glm-5.3');
+});
+
+test('첫 화면에서 찾기: 적는 대로 맞는 자리만 남고, 엔터로 첫 자리에 간다', async () => {
+  const w = home({ opencode: { model: GLM } });
+  const input = w.box.querySelector('input');
+  const type = (text) => { input.value = text; input.dispatch('input'); };
+  type('단축키');
+  assert.equal(w.box.querySelector('.place-groups').classList.contains('hidden'), true);
+  assert.deepEqual(w.box.querySelector('.place-found').querySelectorAll('.place-row').map((x) => x.dataset.place), ['profile']);
+  input.dispatch('keydown', { key: 'Enter', isComposing: true }); // 한글을 다 적기 전의 엔터는 넘긴다
+  assert.deepEqual(w.went, []);
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.deepEqual(w.went, [['profile', '단축키']]);
+  type('없는말');
+  assert.match(w.box.querySelector('.place-found').textContent, /맞는 설정이 없어/);
+  type('');
+  assert.equal(w.box.querySelector('.place-groups').classList.contains('hidden'), false);
+});
+
+test('설정 자리마다 그리는 곳이 있고, 이름이 겹치지 않는다', () => {
+  const code = read('settings-sections.js');
+  const built = [...code.slice(code.indexOf('const builders = {')).matchAll(/^ {6}(\w+): \[/gm)].map((m) => m[1]);
+  assert.deepEqual([...built].sort(), PLACES.ALL.map((p) => p.id).sort());
+  assert.equal(new Set(PLACES.ALL.map((p) => p.label)).size, PLACES.ALL.length);
+  for (const p of PLACES.ALL) assert.ok(p.desc && p.words, p.id);
 });
 
 test('설정 화면: 이번 실행에만 적용된 값과 저장 실패 까닭을 보여 준다', async () => {
   const { ui } = createMiniDom();
   const elements = new Map();
-  const document = { getElementById(id) {
+  const document = { addEventListener() {}, getElementById(id) {
     if (!elements.has(id)) elements.set(id, ui.el('div'));
     return elements.get(id);
   } };

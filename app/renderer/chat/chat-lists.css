@@ -1,0 +1,56 @@
+/* 할 일 탭과 자료 탭. 목록의 뼈대는 shared/blocks.css의 .pile이 맡고, 여기는 한 줄의 모양만 */
+.sub-toolbar { padding: 10px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.sub-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 14px; }
+
+/* 한 줄로 적기 */
+.todo-line { display: flex; gap: 6px; }
+.todo-line .input { flex: 1 1 auto; min-width: 0; }
+.todo-hint { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 7px; }
+.hint-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid var(--mint-border); border-radius: var(--radius-pill); background: var(--mint-soft); color: var(--ink); font-size: 12px; font-weight: 700; }
+button.hint-pill:hover { border-color: var(--mint-deep); }
+.hint-pill.is-still { border-color: var(--cream-border); background: var(--cream); }
+
+.todo-item { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 5px 6px 5px 11px; }
+.todo-item.is-found { background: var(--cream); }
+.msg-row.is-found .msg-bubble { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.todo-check { width: 17px; height: 17px; margin: 0; accent-color: var(--mint-btn); flex-shrink: 0; cursor: pointer; }
+.todo-body { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.todo-title { padding: 0; border: 0; background: transparent; font-size: 13.5px; font-weight: 600; line-height: 1.4; text-align: left; cursor: text; overflow-wrap: anywhere; }
+.todo-item.is-done .todo-title { text-decoration: line-through; color: var(--ink-soft); }
+.todo-who { font-size: 11.5px; color: var(--ink-soft); }
+.todo-edit { flex: 1 1 auto; padding: 3px 7px; }
+.todo-due { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 2px 9px; border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--ink-muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.todo-due:hover { border-color: var(--mint-deep); }
+.todo-due.is-late { background: var(--warn-bg); color: var(--warn-ink); }
+.todo-due.is-today { background: var(--mint-soft); color: var(--mint-deep); }
+.todo-due.is-empty { background: transparent; font-weight: 600; color: var(--ink-soft); }
+/* 날짜 정하기와 지우기는 그 줄에 손을 댔을 때만 나온다. 자리는 늘 비워 두어 글이 밀리지 않게 한다 */
+.todo-del, .todo-due.is-empty { opacity: 0; }
+.todo-del { width: 26px; height: 26px; min-height: 26px; flex-shrink: 0; }
+.todo-item:hover .todo-del, .todo-item:focus-within .todo-del, .todo-item:hover .todo-due.is-empty, .todo-item:focus-within .todo-due.is-empty { opacity: 1; }
+@media (hover: none) { .todo-del, .todo-due.is-empty { opacity: 1; } }
+.todo-foot { display: flex; justify-content: center; padding: 6px 12px 10px; flex-shrink: 0; }
+
+/* 자료 */
+.feed-browse { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.feed-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.search-box { position: relative; flex: 1 1 auto; }
+.search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); display: inline-flex; color: var(--ink-soft); pointer-events: none; }
+.search-input { padding-left: 32px; }
+.feed-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 11px; border: 0; background: transparent; color: var(--ink); text-align: left; }
+.feed-row:hover { background: var(--mint-soft); }
+.feed-icon { display: inline-flex; flex-shrink: 0; color: var(--mint-deep); }
+.feed-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.feed-title, .feed-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-title { font-size: 13.5px; font-weight: 700; }
+.feed-snippet { font-size: 12px; color: var(--ink-muted); }
+.feed-when { flex-shrink: 0; font-size: 11.5px; color: var(--ink-soft); }
+
+/* 하나를 열어 읽기 */
+.feed-view { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.feed-view-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
+.feed-view-name { flex: 1 1 auto; min-width: 0; }
+.feed-view-title { margin: 0; font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-view-meta { margin: 0; font-size: 11.5px; color: var(--ink-soft); }
+.feed-view-body { flex: 1 1 auto; min-height: 0; margin: 0; padding: 14px; overflow-y: auto; font-family: inherit; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-view-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg-surface); }

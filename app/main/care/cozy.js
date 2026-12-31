@@ -2,6 +2,7 @@
 // 사람을 챙기는 작은 일들을 한데 잇는다: 되돌리기, 옷장, 놀이와 쉬기, 시차, 습관 알아채기, 엽서, 입력 추천, 고른 글. main.js는 이 함수 하나만 부른다.
 const { createWardrobe } = require('./wardrobe');
 const { createPlay } = require('./play');
+const { createJump } = require('./jump');
 const { createZones } = require('../agent/instant/zones');
 const { createHabits } = require('../proactive/habits');
 const postcard = require('./postcard');
@@ -20,7 +21,7 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
   const play = createPlay({ store, breathe: startBreath });
   let card = null; // 방금 만든 엽서. 대화창을 나중에 열어도 이어서 꾸밀 수 있게, 다음 말을 하기 전까지만 들고 있는다
   const cards = { ...postcard, run(intent, how) { const r = postcard.run(intent, how); card = r.more?.card ?? null; return r; } };
-  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards];
+  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards, createJump({ windows })];
 
   // 1분 같이 쉬기. 캐릭터가 커졌다 작아졌다 하는 대로 따라 쉬면 된다. 캐릭터가 안 보이면 말로만 안내한다.
   function startBreath() {

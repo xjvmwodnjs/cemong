@@ -8,6 +8,7 @@ const { redact, privateError } = require('../team/redact');
 const { localDay } = require('../localTime');
 const { createBreath } = require('../breath');
 const { staysHere } = require('../ingest/sealed');
+const { ROLE, ROLE_MAX, isRole } = require('./people');
 
 const MAX = { notes: 10, title: 60, note: 600, topics: 30, words: 5, hidden: 1000, scan: 200, read: 60, items: 5, item: 1500, wide: 2, shelf: 40, shelfItem: 4000, shelfAll: 150000, look: 60000 };
 const PLAIN = new Set(('자료 문서 파일 메일 회의 보고 보고서 내용 정리 요약 최근 오늘 어제 관련 대한 대해 상황 현황 어때 어떻게 어떤 어디 언제 누가 누구 무엇 무슨 뭐야 있어 있나 있는 있으면 있을까 알려 알려줘 알려줄래 알고 아는 보내 보내줘 좀 혹시 지금 이거 저거 그거 우리 그리고 '
@@ -97,6 +98,13 @@ function createShare({ store, box, getConfig, policy = () => ({}), onChange = ()
       return saved(notes.put({ id: notes.get(id) ? id : randomUUID(), title: t || b.split('\n')[0].slice(0, 30), text: b }));
     },
     dropNote(id) { const ok = notes.remove(String(id)); onChange(); return { ok }; },
+    // 별명 밑에 보이는 맡은 일 한 줄. 비우면 지운다
+    setRole(value) {
+      const old = notes.list().find(isRole);
+      const text = safe(String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, ROLE_MAX)).text.slice(0, ROLE_MAX).trim();
+      if (text) return this.putNote({ id: old?.id, title: ROLE, text });
+      return old ? this.dropNote(old.id) : { ok: true };
+    },
 
     topics: () => topics.list(),
     // 켜기 전에 주인이 보는 목록. 무엇이 나갈 수 있게 되는지 그대로 보여 준다.

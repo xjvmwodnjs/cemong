@@ -130,8 +130,9 @@
       if (/^\s*[-*•]\s+/.test(line)) {
         const ul = ui.el('ul', { className: 'md-list' });
         while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
-          const itemText = lines[i].replace(/^\s*[-*•]\s+/, '');
-          ul.appendChild(ui.el('li', null, renderInline(itemText)));
+          const box = /^\s*[-*•]\s+\[([ xX])\]\s+(.*)$/.exec(lines[i]);
+          const itemText = box ? box[2] : lines[i].replace(/^\s*[-*•]\s+/, '');
+          ul.appendChild(ui.el('li', box ? { className: 'md-task' + (box[1] === ' ' ? '' : ' is-done') } : null, renderInline(itemText)));
           i += 1;
         }
         frag.appendChild(ul);

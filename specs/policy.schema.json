@@ -24,6 +24,12 @@
     "settings": {
       "type": "object",
       "properties": {
+        "chat": {
+          "description": "대화 보관 설정.",
+          "default": {"keepPast": true},
+          "type": "object",
+          "properties": {"keepPast": {"description": "새 대화를 시작할 때 지금 대화를 지난 대화로 남길지 정합니다.", "default": true, "type": "boolean"}}
+        },
         "user": {
           "description": "팀에서 쓸 사용자 정보.",
           "default": {"id": "", "name": "", "nickname": ""},
@@ -326,5 +332,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "588944d7019d574cbf9fb7b50e512c7d044e56727ac7d1464127db56114e7c45", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "c9c369f08358f808e10fd50b75e86d0bee472f01978cf9c447b2b350af172401", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

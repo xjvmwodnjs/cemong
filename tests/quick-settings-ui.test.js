@@ -349,7 +349,7 @@ test('저장소 규칙: 수정·추가한 렌더러 파일은 400줄 이하, inn
     'app/renderer/chat/chat-attach.js',
     'app/renderer/chat/chat-input.js',
     'app/renderer/chat/chat-stream.js',
-    'app/renderer/chat/chat-tabs.js',
+    'app/renderer/chat/chat-view.js',
     'app/renderer/chat/chat.js',
     'app/renderer/quick/index.html',
     'app/renderer/quick/quick.css',

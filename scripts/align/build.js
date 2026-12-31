@@ -50,6 +50,7 @@ function wantedPolicy(v, todo) {
   if (screen['폴더 맡기기'] === '끔') set['locked.capabilities.folder'] = false;
   if (screen['폴더 맡기기'] === '파일만') set['locked.folder.run'] = false;
   if (screen['보안 문서']) set['locked.documents.sealed'] = { 끔: 'off', '내 PC에만': 'mine', 팀까지: 'team' }[screen['보안 문서']];
+  if (screen['지난 대화']) set['locked.chat.keepPast'] = screen['지난 대화'] === '남김';
   if (screen['도와줄 주소']) add['locked.computer.urlHosts'] = screen['도와줄 주소'];
   if (screen['도와줄 프로그램']) add['locked.computer.apps'] = screen['도와줄 프로그램'];
   if (v['연결 공통']?.['더 허용할 주소']) add['locked.connections.allowedHosts'] = v['연결 공통']['더 허용할 주소'];

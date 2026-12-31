@@ -174,3 +174,12 @@ test('되돌리기: 중간에 쓰기가 막히면 전부 남고 같은 묶음을
   assert.equal(undo.run(id).ok, true);
   assert.equal(store.todos.list().length, 0);
 });
+
+test('자리 열기: 설정의 자리와 동료 화면을 말로 열고, 모르는 곳은 AI에게 넘긴다', async () => {
+  const { tell, instant, opened, config } = makeCozy();
+  assert.match((await tell('단축키 어디서 바꿔?')).content, /"나와 말투" 자리를 열었어/);
+  await tell('다크모드 설정 열어 줘'); await tell('설정 열어 줘'); await tell('동료 화면 열어 줘'); await tell('지난 대화는 어디서 꺼요?'); await tell('환경 설정 열어 줘');
+  assert.deepEqual(opened, [['settings', 'profile', '단축키'], ['settings', 'profile', '다크모드'], ['settings'], ['team', undefined, undefined], ['settings', 'data', '지난 대화'], ['settings']]);
+  config.persona.speech = 'jondaemal'; assert.match((await tell('조용한 시간 설정 좀 열어 주세요')).content, /열었어요\.$/);
+  for (const text of ['회의실 어디 있어?', '수율 레시피 설정 열어 줘', '고객A 자료 어디서 바꿔?', '설정을 바꿔 줘', '동료한테 물어봐 줘']) assert.equal(instant.match(text), null, text);
+});

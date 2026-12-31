@@ -9,6 +9,7 @@ const { createShare } = require('./share');
 const { createPeers } = require('./service');
 const { createLeaving } = require('./leave');
 const { createBox } = require('../features/box');
+const { aliasOf } = require('../team/alias');
 const { josa } = require('../josa');
 const { only } = require('../integrations/ledgerCall');
 
@@ -124,7 +125,7 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const peers = get();
     const want = place();
     const c = getConfig();
-    const base = { reply: c.peers.reply, awake: c.peers.awake, autostart: c.app.autostart, store: c.ledger.store };
+    const base = { alias: aliasOf(c), look: c.pet.character, reply: c.peers.reply, awake: c.peers.awake, autostart: c.app.autostart, store: c.ledger.store };
     const [left, stranded] = [leaving.left(), leaving.stranded()]; // 전에 쓰던 우편함에서 아직 못 거둔 것, 서버를 바꿔 이제 닿을 길이 없는 것
     return peers ? { ...base, left, stranded, place: current.scope, ...peers.status() } : { ...base, left, stranded, on: false, off: want.off === true, why: want.why, waiting: 0, fresh: 0 };
   }

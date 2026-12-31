@@ -24,6 +24,8 @@ module.exports = {
 };
 ```
 
+- `asks`: 사람이 대화창에서 할 법한 말 6개까지, 하나에 80자까지. 할 수 있는 일과 모두 찾기에 저절로 나온다. `menu: true`면 대화창의 "더 보기" 메뉴에도 나온다(`cards`나 `asks`가 하나 이상 있어야 한다). 둘 다 빼도 된다.
+
 ### rules: 때가 되면 스스로
 ```js
 { id: 'remind', when: { at: '10:00', days: 'weekday' }, ai: false, async run(ctx, payload) { return null; } }
@@ -54,6 +56,33 @@ module.exports = {
 - 버튼 `id`는 `actions`의 이름이거나 `'dismiss'`(그 소식 지우기). `ask`를 적으면 대화창에서 그 말을 묻는다. 메일 제목처럼 남이 쓴 글이 섞일 수 있어, 그 대화에서 무엇을 저장할 때는 사용자에게 한 번 더 확인받는다.
 - `value`는 글이나 숫자. 긴 내용은 상자에 넣고 id만 싣는다.
 
+`blocks`는 카드에 넣을 내용 조각이다. 빼도 되고 6개까지 넣는다. 모양과 접기, 거르기는 화면이 내용을 보고 정하므로(`docs/SCREEN.md`) 기능은 내용만 돌려준다.
+
+| `type` | 넣을 내용 |
+|---|---|
+| `text` | `text`에 1200자까지. 빈 줄로 문단을 나눈다. |
+| `rows` | `rows`에 객체 200줄, 줄마다 12칸까지. 칸 이름은 60자, 글 값은 300자까지. 숫자와 true/false, null도 된다. 글·숫자 목록은 쉼표로 이어진다. `columns`에 칸 이름 목록이나 `{ 칸: '보일 이름' }`을 주면 차례와 보일 칸을 고른다. `title`, `group`(묶을 칸), `as`(힌트가 필요할 때만 `list table time bars facts` 중 하나), `total`(전체 줄 수)은 빼도 된다. `rowButtons`는 2개까지. 각 단추의 `value`에 모든 줄에 있는 칸 이름을 적는다. |
+| `pick` | `options`에 `{ label, sub?, value? }` 2~12개. 값은 글이나 숫자고 빼면 label이다. `many: true`면 고른 값이 글 목록으로 간다. `ask`는 빼도 되고 `button: {id, label}`은 꼭 적는다. |
+| `form` | `fields`에 `{ id, label, kind?, value?, options?, required?, hint? }` 1~8개. id는 소문자로 시작하는 영문·숫자 31자 이내로 서로 달라야 한다. kind는 `text long number date choice yesno`, 기본은 `text`. `choice`에는 글 선택지 2~12개가 있어야 한다. hint는 80자까지. `ask`는 빼도 되고 `button: {id, label}`은 꼭 적는다. 액션에는 칸 id마다 글이나 true/false를 담은 객체가 간다. |
+
+단추 id는 기능의 `actions`에 있는 이름으로 적는다. 줄 단추는 그 줄의 값을 액션에 넘긴다.
+
+```js
+{ title: '신청 현황', blocks: [{
+  type: 'rows', rows: [{ id: 'a1', title: '복사용지', status: '접수' }, { id: 'a2', title: '봉투', status: '확인 중' }],
+  columns: ['title', 'status'], rowButtons: [{ id: 'open', label: '열기', value: 'id' }]
+}] }
+```
+
+```js
+{ title: '신청하기', blocks: [
+  { type: 'pick', ask: '어떤 품목이 필요해?', options: [{ label: '복사용지' }, { label: '봉투' }],
+    many: true, button: { id: 'choose', label: '고르기' } },
+  { type: 'form', fields: [{ id: 'count', label: '수량', kind: 'number', required: true },
+    { id: 'urgent', label: '급한 신청', kind: 'yesno', value: false }], button: { id: 'save', label: '신청' } }
+] }
+```
+
 ### actions: 버튼을 눌렀을 때
 ```js
 async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.speak('잘됐다!|잘됐네요!') }; }
@@ -61,6 +90,9 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 `{ text }`는 카드 아래 잠깐 보이고, `{ card }`를 돌려주면 카드가 그것으로 바뀐다. 사람이 눌렀으므로 바꾸는 일과 AI를 쓸 수 있다. 없어진 항목의 버튼을 누를 수 있으니 먼저 있는지 확인한다.
 
 ### tools: 대화 중 AI가 부르는 일
+
+읽기 도구가 `data`에 객체 목록을 돌려주면 답 아래에 "펼쳐 보기"가 저절로 붙는다. 붙이고 싶지 않으면 `view: false`를 적는다. 목록을 다른 객체에 담을 때는 두 단계까지만 넣는다.
+
 ```js
 { name: 'waiting_add', label: '기다리는 일 적기', risk: 'personal', confirmAfterReading: true,
   description: 'AI가 언제 이 도구를 써야 하는지. 사용자가 할 법한 말을 예로 든다.',
@@ -124,7 +156,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 | `{ "event": "came_back", "payload": {…} }` | 그 밖의 사건 |
 | `{ "wait": "30m" }` `{ "at": "2026-12-24T10:00" }` | 시계를 옮기고 규칙의 때를 한 번 확인 |
 | `{ "card": "list" }` | 오늘 화면의 카드를 그림 |
-| `{ "press": "왔어", "item": 0 }` | 보이는 카드의 버튼(이름이나 id)을 누름. `item`은 몇 번째 항목 또는 글 일부, `value`로 값 바꾸기 |
+| `{ "press": "왔어", "item": 0 }` | 보이는 카드의 단추를 이름이나 id로 누름. `item`은 항목 번호 또는 글 일부, `row`는 첫 rows의 줄 번호(0부터). `value`에는 여럿 고른 글 목록이나 입력한 값의 객체도 넣을 수 있어. |
 | `{ "tool": "waiting_add", "args": {…}, "afterReading": true, "approve": false }` | AI가 도구를 부름. 메일을 읽은 뒤인지, 승인 카드에서 무엇을 누르는지 |
 | `{ "set": {설정} }` | 설정 바꾸기 |
 
@@ -132,6 +164,7 @@ async came(ctx, value) { ctx.box('items').remove(value); return { text: ctx.spea
 |---|---|
 | `silent` `spoken` `cheer` | 알림도 소식도 없음 / 말풍선이 나옴 / 기뻐하는 몸짓과 함께 |
 | `text` `notText` `title` `first` `items` `buttons` `copy` `card` | 보이는 글에 있음/없음, 카드 제목, 첫 항목의 글, 항목 수, 버튼 이름, 복사 글, 카드가 나왔는지 |
+| `rows` | 첫 rows 조각의 표시 줄 수. `text`는 내용 조각의 글도 검사해. |
 | `ok` `todos {open, has, due, note}` `memories` `used` `chat` | 결과 성공 여부, 열린 할 일 수와 제목(`due: {"제목": "2026-12-24T14:00"}`로 기한을, `note: {"제목": "들어 있을 글"}`로 메모까지), 저장된 기억, 부른 도구, 대화창에 물은 말 |
 | `aiCalls` `aiAsk` `aiNotAsk` | 지금까지 AI를 부른 횟수, 마지막으로 AI에게 보낸 글 전체(`ask`, `materials`, 틀이 붙이는 말투 안내까지)에 있음/없음 |
 | `approvals` `approvalText` | 승인 카드가 뜬 횟수와 내용 |

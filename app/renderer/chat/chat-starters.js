@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const MAX = 4;
+  const MAX = 3;
   const SCREEN = { label: '메모장 열어 줘', text: '메모장 열어 줘' };
 
   // 화면 대신 하기를 회사 정책이 막았으면 권하지 않는다. 아직 안 켰을 뿐이면 권한다(누르면 켤지 물어본다).

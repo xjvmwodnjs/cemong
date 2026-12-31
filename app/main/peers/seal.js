@@ -20,8 +20,9 @@ const isSigned = (open, text, sig) => { try { return verify(null, Buffer.from(te
 
 // 명함: 별명, 공개 열쇠, 미리 알려 둔 것. 자기 열쇠로 서명해 두어 남이 고치면 알아본다.
 const cardText = (body) => `cemong-card-1\n${body}`;
-function writeCard(keys, { id, alias, turn, day, notes = [], shelf = '' }) { // shelf: 맡겨 둔 묶음의 표시. 바뀐 것만 다시 읽는 데 쓴다
-  const body = JSON.stringify({ v: 1, id, alias, turn, day, sign: keys.sign.open, seal: keys.seal.open, notes, shelf });
+// shelf: 맡겨 둔 묶음의 표시. 바뀐 것만 다시 읽는 데 쓴다   look: 고른 캐릭터. 동료 목록의 얼굴이 된다(옛 판은 모르는 칸이라 지나친다)
+function writeCard(keys, { id, alias, turn, day, notes = [], shelf = '', look = '' }) {
+  const body = JSON.stringify({ v: 1, id, alias, turn, day, sign: keys.sign.open, seal: keys.seal.open, notes, shelf, look });
   return JSON.stringify({ body, sig: signed(keys, cardText(body)) });
 }
 const words = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -31,7 +32,7 @@ function readCard(text, id) {
     const c = JSON.parse(body);
     if (c.v !== 1 || c.id !== id || !KEY.test(c.sign) || !KEY.test(c.seal) || !Number.isSafeInteger(c.turn) || !isSigned(c.sign, cardText(body), sig)) return null;
     const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, 20).filter((n) => n && typeof n === 'object').map((n) => ({ id: words(n.id, 40), title: words(n.title, 80), text: words(n.text, 1000), day: words(n.day, 10) }));
-    return { id: c.id, alias: words(c.alias, 20) || '팀원', turn: c.turn, day: words(c.day, 10), sign: c.sign, seal: c.seal, notes, shelf: words(c.shelf, 64) };
+    return { id: c.id, alias: words(c.alias, 20) || '팀원', turn: c.turn, day: words(c.day, 10), sign: c.sign, seal: c.seal, notes, shelf: words(c.shelf, 64), look: words(c.look, 20) };
   } catch { return null; }
 }
 // 두 사람이 말로 견주어 보는 번호

@@ -41,7 +41,7 @@ test('추천 말: 먹인 자료나 할 일이 있어야 쓸 수 있는 말은 �
   ctrl.set({ starters, screen: true });
   assert.deepEqual(labels(), ['메모장 열어 줘', '초안']);
   ctrl.count('feed', 1); ctrl.count('todo', 2);
-  assert.deepEqual(labels(), ['메모장 열어 줘', '할 일 정리', '요약', '초안']);
+  assert.deepEqual(labels(), ['메모장 열어 줘', '할 일 정리', '요약']);
   const kept = list.querySelectorAll('.starter-btn')[0]; ctrl.count('todo', 3);
   assert.equal(list.querySelectorAll('.starter-btn')[0], kept, '보이는 것이 그대로면 다시 그리지 않는다');
   list.querySelectorAll('.starter-btn')[2].click(); list.querySelectorAll('.starter-more')[0].click();

@@ -17,8 +17,14 @@ const { createTestLedger } = require('./ledger');
 
 const UNIT = { m: 60000, h: 3600000, d: 86400000 };
 const listOf = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
-const flat = (card) => (card ? [card.title, card.text, card.note, card.copy, ...card.items.flatMap((i) => [i.text, i.sub, ...i.buttons.map((b) => b.label)]), ...card.buttons.map((b) => b.label)].filter(Boolean).join('\n') : '');
-const buttonsOf = (card) => (card ? [...card.buttons, ...card.items.flatMap((i) => i.buttons)] : []);
+function blockText(b) {
+  if (b.type === 'text') return [b.text];
+  if (b.type === 'rows') return [b.title, ...b.columns.map((c) => c.label), ...b.rows.flatMap((r) => b.columns.map(({ key }) => r[key])), ...b.rowButtons.map((x) => x.label)];
+  if (b.type === 'pick') return [b.ask, b.button.label, ...b.options.flatMap((o) => [o.label, o.sub])];
+  return [b.ask, b.button.label, ...b.fields.flatMap((f) => [f.label, f.value, f.hint, ...f.options])];
+}
+const flat = (card) => (card ? [card.title, card.text, card.note, card.copy, ...card.items.flatMap((i) => [i.text, i.sub, ...i.buttons.map((b) => b.label)]), ...card.buttons.map((b) => b.label), ...(card.blocks || []).flatMap(blockText)].filter((v) => v != null).join('\n') : '');
+const buttonsOf = (card) => (card ? [...card.buttons, ...card.items.flatMap((i) => i.buttons), ...(card.blocks || []).flatMap((b) => b.rowButtons || (b.button ? [b.button] : []))] : []);
 
 function createWorld(features, given = {}) {
   let clock = new Date(given.now || '2026-12-24T10:00');
@@ -72,14 +78,21 @@ function createWorld(features, given = {}) {
     close: () => { host.close(); ledger?.close(); store.close(); } };
 }
 
-function pick(world, shown, step) {
-  const { press, item } = step;
+function pick(shown, step) {
+  const { press, item, row } = step;
   const card = shown.card;
+  if (row !== undefined) {
+    const block = card?.blocks?.find((b) => b.type === 'rows');
+    const button = block?.rowButtons.find((b) => b.id === press || b.label === press);
+    const entry = block?.rows[row];
+    if (!button || !entry) throw new Error(`'${press}' 버튼이나 rows[${row}] 줄이 없어.`);
+    return { ...button, value: step.value === undefined ? entry[button.value] : step.value };
+  }
   const pool = item === undefined ? buttonsOf(card).concat(shown.bubble || []) : (typeof item === 'number' ? card?.items[item] : card?.items.find((i) => `${i.text}\n${i.sub}`.includes(item)))?.buttons;
   if (!pool) throw new Error(`'${item}' 항목이 카드에 없어. 지금 보이는 글:\n${flat(card) || '(카드 없음)'}`);
   const b = pool.find((x) => x.id === press || x.label === press);
   if (!b) throw new Error(`'${press}' 버튼이 없어. 지금 보이는 버튼: ${pool.map((x) => `${x.label}(${x.id})`).join(', ') || '없음'}`);
-  return { ...b, value: step.value === undefined ? b.value : String(step.value) };
+  return { ...b, value: step.value === undefined ? b.value : step.value };
 }
 
 async function act(world, step, shown) {
@@ -106,7 +119,7 @@ async function act(world, step, shown) {
     const r = await createTurn({ registry: world.registry, gate: world.gate, bus: world.bus, send() {}, ctx }).call({ id: 't', name: step.tool, arguments: JSON.stringify(step.args || {}) });
     out = { ok: r.ok, text: [r.summary, r.data === undefined ? '' : typeof r.data === 'string' ? r.data : JSON.stringify(r.data)].join('\n'), card: null };
   } else if (step.press) {
-    const b = pick(world, shown, step);
+    const b = pick(shown, step);
     if (b.id.startsWith('feat:')) { const n = log.said.length; await host.bubble(b.id.slice(5)); out.text = log.said[n]?.text || ''; }
     const r = b.id.startsWith('feat:') ? { ok: true, text: out.text } : await host.press({ feature: step.feature || shown.feature || world.config.features.on[0], button: b.id, value: b.value });
     out = { ok: r.ok, text: r.ok ? r.text : r.error, card: r.card || null };
@@ -139,6 +152,7 @@ const TESTS = {
   card: (v, r) => (v === Boolean(r.fresh) ? null : v ? '카드가 나와야 하는데 없었어.' : `카드가 없어야 하는데 나왔어:\n${flat(r.fresh)}`),
   title: (v, r) => (r.card?.title.includes(v) ? null : `카드 제목에 '${v}'가 있어야 해. 지금: ${r.card?.title || '(없음)'}`),
   items: (v, r) => { const n = r.card?.items.length ?? 0; return n === v ? null : `카드 항목이 ${v}개여야 하는데 ${n}개야.\n${flat(r.card)}`; },
+  rows: (v, r) => { const n = r.card?.blocks?.find((b) => b.type === 'rows')?.rows.length ?? 0; return n === v ? null : `첫 rows에 ${v}줄이 있어야 하는데 ${n}줄이야.`; },
   first: (v, r) => { const i = r.card?.items[0]; return i && `${i.text}\n${i.sub}`.includes(v) ? null : `첫 항목에 '${v}'가 있어야 해. 지금: ${i ? i.text : '(없음)'}`; },
   buttons: (v, r) => { const have = buttonsOf(r.card).concat(r.bubble).flatMap((b) => [b.label, b.id]); const miss = listOf(v).filter((b) => !have.includes(b)); return miss.length ? `버튼이 있어야 해: ${miss.join(', ')}. 지금: ${[...new Set(have)].join(', ') || '없음'}` : null; },
   copy: (v, r) => listOf(v).filter((t) => !(r.card?.copy || '').includes(t)).map((t) => `카드의 copy에 '${t}'가 있어야 해.`)[0],

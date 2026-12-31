@@ -1,10 +1,11 @@
-/* 오늘 카드 컨트롤러: 인사, 밀린 것, 오늘 할 일 최대 3개(체크 + 5초 되돌리기), 집중, 새싹 단계 */
+/* 오늘 보기: 인사, 밀린 것과 오늘 할 일(체크 + 5초 되돌리기), 집중, 꽃 키우기. 빈 화면에는 3개까지만, 서랍에는 조금 더 */
 (function (root) {
   'use strict';
 
   const STAGE_LABELS = ['새싹', '튼튼 새싹', '꽃봉오리', '꽃', '활짝 핀 꽃'];
   const UNDO_MS = 5000;
-  const MAX_TODAY_SHOW = 3;
+  const MAX_TODAY_SHOW = 3; // 빈 화면
+  const MAX_DRAWER_SHOW = 8; // 서랍
 
   // 오늘 날짜를 현지 YYYY-MM-DD 문자열로 만든다.
   function localDateKey(date) {
@@ -142,7 +143,7 @@
     }
 
     // 체크박스를 누르면 바로 완료하고 5초 동안 되돌리기 버튼을 보여준다.
-    async function completeWithUndo(item, section) {
+    async function completeWithUndo(item, late) {
       if (!api || !api.todo || !api.todo.update) return;
       const prev = pendingUndos.get(item.id);
       if (prev) clearTimeout(prev.timer);
@@ -152,7 +153,7 @@
         refresh();
       }, undoMs);
 
-      pendingUndos.set(item.id, { item: item, section: section, timer: timer });
+      pendingUndos.set(item.id, { item: item, late: Boolean(late), timer: timer });
       render();
 
       const res = await api.todo.update(item.id, { status: 'done' });
@@ -185,144 +186,57 @@
       }
     }
 
-    // 섹션 목록에 아직 5초 되돌리기 중인 항목을 중복 없이 합친다.
-    function mergeWithUndos(items, section, limit) {
-      const base = Array.isArray(items) ? items : [];
-      const seen = new Set();
-      const merged = [];
-      for (const entry of pendingUndos.values()) {
-        if (entry.section === section) {
-          seen.add(entry.item.id);
-          merged.push({ item: entry.item, undoing: true });
-        }
+    // 방금 끝낸 것(되돌리기 단추)을 앞에 두고, 밀린 것 → 오늘 차례로 한 줄로 잇는다.
+    function rowsNow() {
+      const rows = Array.from(pendingUndos.values()).map((u) => ({ item: u.item, late: u.late, undoing: true }));
+      const seen = new Set(rows.map((r) => r.item.id));
+      for (const [list, late] of [[data.overdue, true], [data.today, false]]) {
+        for (const item of Array.isArray(list) ? list : []) if (item && !seen.has(item.id)) { seen.add(item.id); rows.push({ item: item, late: late, undoing: false }); }
       }
-      for (const item of base) {
-        if (!item || seen.has(item.id)) continue;
-        seen.add(item.id);
-        merged.push({ item: item, undoing: false });
-      }
-      return {
-        shown: merged.slice(0, limit),
-        total: merged.length
-      };
+      return rows;
     }
 
-    // 할 일 한 줄(체크박스 + 제목 + 마감/고객 배지 또는 되돌리기 버튼)을 만든다.
-    function renderTodoRow(entry, section) {
+    // 할 일 한 줄(체크박스 + 제목 + 밀림/고객 또는 되돌리기 버튼)을 만든다.
+    function renderTodoRow(entry) {
       const item = entry.item;
       if (entry.undoing) {
         return ui.el('div', { className: 'today-todo-row is-done-undo', role: 'status', 'aria-live': 'polite' },
           ui.el('span', { className: 'today-done-mark', 'aria-hidden': 'true' }, ui.icon('check', 13)),
           ui.el('span', { className: 'today-todo-title is-struck', text: item.title }),
-          ui.el('button', {
-            type: 'button',
-            className: 'btn btn-ghost btn-sm today-undo-btn',
-            text: '되돌리기',
-            onClick: () => undoComplete(item.id)
-          })
-        );
+          ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm today-undo-btn', text: '되돌리기', onClick: () => undoComplete(item.id) }));
       }
-
-      const checkbox = ui.el('input', {
-        type: 'checkbox',
-        className: 'today-todo-check',
-        'aria-label': item.title + ' 완료 표시',
-        onChange: () => completeWithUndo(item, section)
-      });
-
-      const meta = item.customer ? ui.el('span', { className: 'today-todo-tag', text: item.customer }) : null;
       return ui.el('label', { className: 'today-todo-row' },
-        checkbox,
+        ui.el('input', { type: 'checkbox', className: 'today-todo-check', 'aria-label': item.title + ' 완료 표시', onChange: () => completeWithUndo(item, entry.late) }),
         ui.el('span', { className: 'today-todo-title', text: item.title }),
-        meta
-      );
+        entry.late ? ui.el('span', { className: 'today-todo-tag is-late', text: '밀림' }) : null,
+        item.customer && !item.title.includes(item.customer) ? ui.el('span', { className: 'today-todo-tag', text: item.customer }) : null);
     }
 
-    // 오늘 카드 DOM을 조립한다.
+    // 빈 화면에는 지금 할 것 몇 개만, "오늘 보기" 서랍에는 조금 더 보여 준다. 나머지는 언제나 한 번 눌러 할 일 탭에서 본다.
     function buildCard(inDrawer) {
-      const overdueSet = mergeWithUndos(data.overdue, 'overdue', MAX_TODAY_SHOW);
-      const todaySet = mergeWithUndos(data.today, 'today', MAX_TODAY_SHOW);
-      const hasAnyActionable = overdueSet.shown.length > 0 || todaySet.shown.length > 0;
-      const totalShown = overdueSet.shown.length + todaySet.shown.length;
-      const extraCount = Math.max(0, (Number(data.openCount) || 0) - totalShown);
+      const rows = rowsNow();
+      const shown = rows.slice(0, inDrawer ? MAX_DRAWER_SHOW : MAX_TODAY_SHOW);
+      const more = Math.max(0, (Number(data.openCount) || 0) - shown.filter((r) => !r.undoing).length);
 
-      const header = ui.el('div', { className: 'today-head' },
-        ui.el('div', { className: 'today-head-main' },
-          ui.el('p', { className: 'today-greeting', text: data.greeting || '왔어?! 오늘 어떤 일부터 같이 해볼까?' }),
-          data.dateLabel ? ui.el('span', { className: 'today-date', text: data.dateLabel }) : null
-        ),
-        inDrawer ? ui.el('button', {
-          type: 'button',
-          className: 'btn btn-ghost btn-icon today-close-btn',
-          'aria-label': '오늘 카드 닫기',
-          title: '닫기',
-          onClick: () => opts.onCloseDrawer && opts.onCloseDrawer()
-        }, ui.icon('close', 14)) : null
-      );
-
-      const body = ui.el('div', { className: 'today-body' });
+      const card = ui.el('section', { className: 'today-card' + (inDrawer ? '' : ' is-plain'), 'aria-label': '오늘' },
+        ui.el('div', { className: 'today-head' },
+          ui.el('div', { className: 'today-head-main' },
+            data.dateLabel ? ui.el('span', { className: 'today-date', text: data.dateLabel }) : null,
+            ui.el('p', { className: 'today-greeting', text: data.greeting || '왔어?! 오늘 어떤 일부터 같이 해볼까?' })),
+          inDrawer ? ui.el('button', { type: 'button', className: 'btn btn-ghost btn-icon today-close-btn', 'aria-label': '오늘 보기 닫기', title: '닫기', onClick: () => opts.onCloseDrawer && opts.onCloseDrawer() }, ui.icon('close', 14)) : null));
 
       if (data.focus && data.focus.active) {
-        const stopFocusBtn = api && api.focus && typeof api.focus.stop === 'function'
-          ? ui.el('button', {
-              type: 'button',
-              className: 'btn btn-ghost btn-sm',
-              text: '끝내기',
-              onClick: async () => { await api.focus.stop(); refresh(); }
-            })
-          : null;
-        body.appendChild(ui.el('div', { className: 'today-focus-bar' },
-          ui.el('span', { className: 'today-focus-text', text: formatFocusRemaining(data.focus) }),
-          stopFocusBtn
-        ));
+        card.appendChild(ui.el('div', { className: 'today-focus-bar' }, ui.el('span', { className: 'today-focus-text', text: formatFocusRemaining(data.focus) }),
+          api && api.focus && typeof api.focus.stop === 'function' ? ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: '끝내기', onClick: async () => { await api.focus.stop(); refresh(); } }) : null));
       }
+      if (shown.length) card.appendChild(ui.el('div', { className: 'today-list' }, ...shown.map(renderTodoRow)));
+      else card.appendChild(ui.el('p', { className: 'today-drop-hint', text: '오늘 급한 할 일은 없어. 파일이나 메일을 여기 끌어다 놓으면 내가 읽고 정리해 줄게.' }));
 
-      if (overdueSet.shown.length > 0) {
-        const group = ui.el('div', { className: 'today-group is-overdue' },
-          ui.el('div', { className: 'today-group-head' },
-            ui.el('span', { className: 'today-group-label', text: '밀린 것' }),
-            ui.el('span', { className: 'badge badge-cream', text: String(overdueSet.total) })
-          )
-        );
-        for (const entry of overdueSet.shown) group.appendChild(renderTodoRow(entry, 'overdue'));
-        body.appendChild(group);
+      const careLine = inDrawer && careEnabled ? formatCareLine(data.care) : '';
+      if (careLine || more > 0) {
+        card.appendChild(ui.el('div', { className: 'today-foot' }, careLine ? ui.el('span', { className: 'today-care-line', text: careLine }) : null,
+          more > 0 ? ui.el('button', { type: 'button', className: 'link-btn today-more-link', text: shown.length ? '할 일 ' + more + '개 더 보기' : '남은 할 일 ' + more + '개 보기', onClick: () => opts.onOpenTodos && opts.onOpenTodos() }) : null));
       }
-
-      if (todaySet.shown.length > 0) {
-        const group = ui.el('div', { className: 'today-group' },
-          ui.el('div', { className: 'today-group-head' },
-            ui.el('span', { className: 'today-group-label', text: '오늘 할 일' }),
-            ui.el('span', { className: 'badge', text: String(todaySet.total) })
-          )
-        );
-        for (const entry of todaySet.shown) group.appendChild(renderTodoRow(entry, 'today'));
-        body.appendChild(group);
-      }
-
-      if (!hasAnyActionable) {
-        body.appendChild(ui.el('p', {
-          className: 'today-drop-hint',
-          text: '오늘 급한 할 일은 없어. 파일이나 메일을 여기 끌어다 놓으면 내가 읽고 정리해 줄게.'
-        }));
-      }
-
-      const footer = ui.el('div', { className: 'today-foot' });
-      const careLine = careEnabled ? formatCareLine(data.care) : '';
-      if (careLine) {
-        footer.appendChild(ui.el('span', { className: 'today-care-line', text: careLine }));
-      }
-      if (extraCount > 0 || (data.upcoming && data.upcoming.length > 0)) {
-        const openTodosBtn = ui.el('button', {
-          type: 'button',
-          className: 'today-more-link',
-          text: extraCount > 0 ? '할 일 ' + extraCount + '개 더 보기' : '할 일 보기',
-          onClick: () => opts.onOpenTodos && opts.onOpenTodos()
-        });
-        footer.appendChild(openTodosBtn);
-      }
-
-      const card = ui.el('section', { className: 'today-card', 'aria-label': '오늘 카드' }, header, body);
-      if (footer.childElementCount > 0) card.appendChild(footer);
       return card;
     }
 
@@ -356,23 +270,7 @@
     };
   }
 
-  // ui.js를 고치지 않고 제목줄 오늘 카드용 달력 아이콘을 안전하게 만든다.
-  function makeTodayIcon() {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = root.document.createElementNS(ns, 'svg');
-    for (const [k, v] of [['width', '15'], ['height', '15'], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) {
-      svg.setAttribute(k, v);
-    }
-    for (const d of ['M4 6H20V20H4Z', 'M8 3V7', 'M16 3V7', 'M4 11H20']) {
-      const p = root.document.createElementNS(ns, 'path');
-      p.setAttribute('d', d);
-      svg.appendChild(p);
-    }
-    return svg;
-  }
-
   const exported = {
-    makeTodayIcon: makeTodayIcon,
     STAGE_LABELS: STAGE_LABELS,
     UNDO_MS: UNDO_MS,
     MAX_TODAY_SHOW: MAX_TODAY_SHOW,

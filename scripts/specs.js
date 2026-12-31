@@ -6,6 +6,7 @@ const { root } = require('./specs-source');
 const { policySchema } = require('./specs-policy');
 const { connectionsSchema } = require('./specs-connections');
 const { issueSchema, packSchema, evalSchema } = require('./specs-records');
+const { cardSchema } = require('./specs-card');
 const { toolsSpec, featuresSpec, bridgeSpec, eventsSpec, sbom } = require('./specs-runtime');
 const { storageSpec } = require('./specs-storage');
 const { ledgerEventSchema, ledgerStorageSpec } = require('./specs-ledger');
@@ -22,6 +23,7 @@ const builders = {
   'ledger-storage.json': ledgerStorageSpec,
   'pack.schema.json': packSchema,
   'eval-case.schema.json': evalSchema,
+  'card.schema.json': cardSchema,
   'tools.json': toolsSpec,
   'features.json': featuresSpec,
   'bridge.json': bridgeSpec,

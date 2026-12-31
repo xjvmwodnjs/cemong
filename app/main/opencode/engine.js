@@ -272,6 +272,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
         send(event);
       } });
       if (local) return local;
+      controller.signal.throwIfAborted();
       current = slot;
       send({ type: 'start', session, text: clean });
       bus.emit('reasoning_started');
@@ -312,12 +313,12 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       controller.signal.throwIfAborted();
       const turns = (known?.turns || 0) + 1;
       const content = reply.text.trim() || emptyAnswer(turn.spent?.() >= most() - 1);
-      const details = attached.sources.length ? { sources: attached.sources } : {};
+      const details = turn.details(attached.sources);
       const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
       if (turns >= TURNS_PER_SESSION) { sessions.delete(session); retire(reply.sessionId); sweep(); }
       else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted, folder: folder?.root });
       saveState();
-      send({ type: 'final', content, ...details });
+      send({ type: 'final', content, ...details, ...(saved?.extra?.views && { views: saved.extra.views }) });
       bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
       return { ok: true, content };
     } catch (e) {
@@ -339,7 +340,6 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       running = null;
     }
   }
-
   // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다. turn을 주면 도구 부르기를 그쪽이 받는다(모델 맞추기).
   async function chat({ messages, signal, turn, files, model }) {
     const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, most: () => MAX_TOOL_CALLS, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
@@ -352,9 +352,9 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     return { content: reply.text.trim(), reasoning: '', toolCalls: [], finishReason: reply.finish, usage: null };
   }
 
-  // 파일 하나를 OpenCode에게 읽어 달라고 한다(ingest/sealed.js). 답을 받는 중이면 지금 켜져 있는 것을 그대로 쓴다. 다시 켜면 그 답이 끊긴다.
+  // 파일 하나를 OpenCode에게 읽어 달라고 한다(ingest/sealed.js). 답을 받는 중이면 지금 켜져 있는 것을 그대로 쓴다. 다시 켜면 그 답이 끊긴다. 아니면 지금 설정에 맞춘다.
   async function openFile(file, options) {
-    const t = transport?.alive() ? transport : await orAbort(ensure(), options.signal);
+    const t = active && transport?.alive() ? transport : await orAbort(ensure(), options.signal);
     if (!t.read) throw new EngineError('이 OpenCode에는 파일을 읽어 주는 기능이 없어. 2.x인지, 설정의 연결 방식이 "자동"인지 봐 줘.', 'server');
     return t.read(file, options);
   }

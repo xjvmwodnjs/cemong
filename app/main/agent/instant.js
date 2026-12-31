@@ -130,6 +130,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     let event; // 답한 뒤 캐릭터가 할 동작. null이면 이미 하고 있는 동작을 그대로 둔다
     const kit = kits.find((k) => k.kinds.includes(kind));
     try {
+      signal?.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });
       send({ type: 'start', session, text: clean });
       if (did) {
@@ -190,6 +191,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
         + (focus ? say(' 집중 시간도 시작할 수 있어.', ' 집중 시간도 시작할 수 있어요.') : '');
 
       const details = { instant: true, ...(undo ? { undo } : {}) };
+      signal?.throwIfAborted();
       store.chat.append({ session, role: 'assistant', content, extra: details });
       send({ type: 'final', content, ...details, ...more });
       // 할 일을 넣었을 때의 축하는 끄덕임이 대신한다. 도구에서 이미 끄덕이기 시작했으니 여기서는 조용히 돌아온다.

@@ -1,8 +1,8 @@
-/* 대화창 자료 붙이기 칩(최대 3개, 읽는 중·실패 상태, 빠른 버튼 4개)과 다음 말 줄 세우기(1개) */
+/* 대화창 자료 붙이기 칩(최대 10개, 읽는 중·실패 상태, 빠른 버튼 4개)과 다음 말 줄 세우기(1개) */
 (function (root) {
   'use strict';
 
-  const MAX_ATTACH_FEEDS = 3;
+  const MAX_ATTACH_FEEDS = 10; // agent/prefetch.js의 MAX_FEEDS와 같다
   const QUICK_ACTIONS = [
     { label: '3줄 요약', prompt: '붙인 자료 핵심만 3줄로 요약해 줘.' },
     { label: '할 일 뽑기', prompt: '붙인 자료에서 내가 해야 할 일을 뽑아줘.' },
@@ -79,7 +79,7 @@
       }
     }
 
-    // 준비된 자료 칩을 최대 3개 한도 안에서 붙인다.
+    // 준비된 자료 칩을 한도 안에서 붙인다.
     function attachReadyItems(items) {
       let overflow = false;
       for (const item of items || []) {
@@ -93,12 +93,12 @@
         attached.push({ key: 'f-' + (seq++), id: item.id, title: item.title || '자료', status: 'ready' });
       }
       if (overflow && opts.onToast) {
-        opts.onToast('자료는 한 번에 3개까지 붙일 수 있어. 나머지는 먹인 자료 탭에 저장해 뒀어.');
+        opts.onToast('자료는 한 번에 ' + MAX_ATTACH_FEEDS + '개까지 붙일 수 있어. 나머지는 자료 탭에 넣어 뒀어.');
       }
       renderTray();
     }
 
-    // 전송할 준비된 자료(최대 3개)를 꺼내고 트레이에서 비운다.
+    // 전송할 준비된 자료를 꺼내고 트레이에서 비운다.
     function takeReadyFeeds() {
       const ready = attached
         .filter((f) => f.status === 'ready')

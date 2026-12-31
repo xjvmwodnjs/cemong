@@ -1,10 +1,12 @@
-/* 동료 탭의 오른쪽: 알려 줘도 되는 주제, 미리 알려 둘 것, 대신 알려 준 기록, 우편함 */
+/* 동료 탭의 내 프로필: 별명과 맡은 일, 알려 줘도 되는 주제, 미리 알려 둘 것, 대신 알려 준 기록, 우편함 */
 (function (root) {
   'use strict';
   const { el, icon } = root.CEmongUI;
   const L = root.CEmongLedger;
   const P = root.CEmongPeers;
-  const help = (text) => el('p', { className: 'pr-help', text });
+  const { S, help } = P;
+  const R = root.CEmongRooms;
+  const MANY = 12; // 고를 동료가 이보다 많으면 찾는 칸을 함께 보인다
   const done = async (r, text) => { L.toast(r.ok ? text : L.failed(r), r.ok ? undefined : 'error'); if (r.ok) await P.reload(); return r.ok; };
   const day = (v) => el('span', { className: 'pr-day', text: v ? L.monthDay(v) : '' });
 
@@ -22,7 +24,7 @@
   // 주제: 낱말을 적으면 → 나갈 수 있는 자료를 보여 주고 → 누구에게 → 꺼져 있을 때도
   const ASK = '낱말을 적으면 어떤 자료가 나갈 수 있는지 보여 줄게.';
   const split = (v) => v.split(/[,\n]/).map((w) => w.trim()).filter(Boolean).slice(0, 5).join(',');
-  function topicForm(topic, people) {
+  function topicForm(topic, people, only = '') { // only: 이 동료를 골라 둔 채로 연다
     const here = place;
     const words = el('input', { className: 'input', maxlength: '200', placeholder: '예: 알파 (쉼표로 여러 개)', value: topic?.words.join(', ') || '', 'data-first': '' });
     const hidden = new Set(topic?.hidden || []);
@@ -52,16 +54,24 @@
     words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
     if (topic) void look();
 
-    const chosen = new Set(topic?.to || []);
-    let all = topic ? topic.all : null; // 처음에는 비워 두어 스스로 고르게 한다
+    const chosen = new Set(topic?.to || (only ? [only] : []));
+    let all = topic ? topic.all : only ? false : null; // 처음에는 비워 두어 스스로 고르게 한다
     const names = el('div', { className: 'pr-names' });
     const paintNames = () => names.classList.toggle('hidden', all !== false);
     const radio = (value, text) => { const c = el('input', { type: 'radio', name: 'pr-who', checked: all === value }); c.addEventListener('change', () => { all = value; paintNames(); }); return el('label', { className: 'check' }, c, el('span', { text })); };
-    names.replaceChildren(...(people.length ? people.map((p) => {
-      const c = el('input', { type: 'checkbox', checked: chosen.has(p.id) });
-      c.addEventListener('change', () => { if (c.checked) chosen.add(p.id); else chosen.delete(p.id); });
-      return el('label', { className: 'check' }, c, el('span', { text: P.nameOf(p) }));
-    }) : [help('아직 동료 기능을 켠 사람이 없어.')]));
+    const nameList = el('div', { className: 'pr-name-list' });
+    const find = people.length > MANY ? el('input', { type: 'search', className: 'input', placeholder: '별명이나 맡은 일로 찾기', 'aria-label': '알려 줄 동료 찾기' }) : null;
+    const paintList = () => { // 고른 사람이 늘 앞에 보인다
+      const shown = [...people].sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id))).filter((p) => !find?.value.trim() || R.findPeople([p], find.value).length);
+      nameList.replaceChildren(...(shown.length ? shown.map((p) => {
+        const c = el('input', { type: 'checkbox', checked: chosen.has(p.id) });
+        c.addEventListener('change', () => { if (c.checked) chosen.add(p.id); else chosen.delete(p.id); });
+        return el('label', { className: 'check' }, c, el('span', { text: P.nameOf(p) }));
+      }) : [help(people.length ? '맞는 동료가 없어.' : '아직 동료 기능을 켠 사람이 없어.')]));
+    };
+    find?.addEventListener('input', paintList);
+    paintList();
+    names.append(...[find, nameList].filter(Boolean));
     paintNames();
     const away = el('input', { type: 'checkbox', checked: topic?.away === true });
     const save = L.button(topic ? '바꾸기' : '이 주제 열기', async () => {
@@ -98,20 +108,49 @@
     return el('details', { className: 'pr-gave' }, el('summary', null, el('b', { text: g.alias }), el('span', { text: g.q })), el('p', { text: `${no || g.by === 'person' ? '내가 직접' : 'CE몽이 대신'} · ${what}${g.sending ? ' · 아직 못 전했어. 이어지면 전할게' : ''}` }));
   }
 
-  function aside({ status, people, notes, topics, got }) {
-    asking = status.reply === 'ask';
-    place = status.place;
+  // ── 별명과 맡은 일 ──
+  async function profileForm() {
+    const got = await root.cemong.settings.get();
+    if (!got.ok) { L.toast(L.failed(got), 'error'); return; }
+    const [was, role] = [got.item.team?.alias || '', S.data.role || ''];
+    const alias = el('input', { className: 'input', maxlength: '20', placeholder: '예: 공정 담당', value: was, 'data-first': '' });
+    const job = el('input', { className: 'input', maxlength: '60', placeholder: '예: 알파·베타 수율, 장비 조건', value: role });
+    const save = L.button('저장', async () => {
+      const [name, text] = [alias.value.trim(), job.value.trim()];
+      if (name !== was) {
+        const r = await root.cemong.settings.set({ team: { alias: name } });
+        if (!r.ok) { L.toast(L.failed(r), 'error'); alias.focus(); return; }
+        if ((r.item?.team?.alias ?? name) !== name) { L.toast('회사 정책으로 정해 둔 별명이라 바꿀 수 없어.', 'warn'); return; }
+      }
+      if (text === role || await done(await P.api().setRole({ place, text }), '적어 뒀어! 이제 동료가 맡은 일로도 너를 찾을 수 있어.')) { s.close(); if (text === role) await P.reload(); }
+    }, { cls: 'btn btn-primary' });
+    const enter = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save.click(); } };
+    alias.addEventListener('keydown', enter); job.addEventListener('keydown', enter);
+    const s = L.sheet({ title: '내 프로필 고치기', foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
+      body: el('div', { className: 'pr-form' }, L.field('별명', alias, '실명 대신 역할로 적어 줘. 비워 두면 번호로 보여.'), L.field('맡은 일 한 줄', job, '별명 밑에 보이고, 동료가 이 말로 너를 찾아. 사람 이름과 연락처는 빼 줘.')) });
+  }
+
+  function paint(view) {
+    const { status, people, notes, topics, got, role } = S.data;
+    sync();
     const gave = got.filter((g) => g.state !== 'waiting').slice(0, 30);
     const card = (title, add, rows) => el('section', { className: 'card' }, el('div', { className: 'pr-head' }, el('h2', { text: title }), add), rows);
     const trial = async () => { const r = await P.api().trial(); L.toast(r.ok ? `잘 돼! 나에게 보낸 쪽지가 ${(r.ms / 1000).toFixed(1)}초 만에 돌아왔어.` : L.failed(r), r.ok ? undefined : 'error'); };
-    return el('aside', { className: 'pr-side', 'aria-label': '알려 줘도 되는 것' },
-      card('알려 줘도 되는 주제', L.button('열기', () => topicForm(null, people), { name: 'plus' }), topics.length ? topics.map((t) => topicRow(t, people)) : help('아직 없어. 그래서 동료가 물으면 모두 너에게 먼저 물어봐. 과제 하나를 열어 두면 네가 없을 때 내가 대신 답할게.')),
-      card('미리 알려 둘 것', L.button('적기', () => noteForm(null), { name: 'plus' }), notes.length ? notes.map(noteRow) : help('휴가나 담당 바뀜처럼 모두가 알아도 되는 것을 적어 둬. 내 PC가 꺼져 있어도 보여.')),
-      card('대신 알려 준 것', null, gave.length ? gave.map(gaveRow) : help('누구에게 무엇을 알려 줬는지 여기에 남아. 내 PC에서만 보여.')),
-      el('div', { className: 'pr-foot' }, el('p', null, icon('lock', 14), `내 확인 번호 ${status.number || '-'}`),
-        help(asking ? '지금은 답하기 전에 늘 너에게 먼저 물어봐.' : status.awake ? '전원이 꽂혀 있으면 자리를 비워도 잠들지 않고 답해.' : 'PC가 절전에 들어가면 답하지 못하고, 깨어나면 바로 답해.'),
-        status.autostart ? null : help('PC를 켤 때 CE몽도 함께 켜지게 해 두면 동료 질문을 놓치지 않아. 설정에서 켤 수 있어.'),
-        el('div', { className: 'pr-acts' }, L.button('우편함 시험', trial), L.button('답하는 방법 바꾸기', () => root.cemong.app.open('settings')))));
+    const top = view.querySelector('.pk-me')?.scrollTop || 0;
+    const page = el('div', { className: 'pk-me' },
+      el('header', { className: 'pk-me-head' }, P.face({ id: 'me', alias: status.alias, look: status.look }, ' is-big'), el('div', { className: 'pk-head-main' }, el('h2', { text: status.alias || '나' }), el('p', { text: role || '맡은 일을 적어 두면 동료가 너를 찾기 쉬워.' })),
+        L.button('프로필 고치기', profileForm, { cls: `btn btn-sm${role ? '' : ' btn-primary'}`, name: 'pencil' })),
+      el('div', { className: 'pk-cards' },
+        card('알려 줘도 되는 주제', L.button('열기', () => topicForm(null, people), { name: 'plus' }), topics.length ? topics.map((t) => topicRow(t, people)) : help('아직 없어. 그래서 동료가 물으면 모두 너에게 먼저 물어봐. 과제 하나를 열어 두면 네가 없을 때 내가 대신 답할게.')),
+        card('미리 알려 둘 것', L.button('적기', () => noteForm(null), { name: 'plus' }), notes.length ? notes.map(noteRow) : help('휴가나 담당 바뀜처럼 모두가 알아도 되는 것을 적어 둬. 내 PC가 꺼져 있어도 보여.')),
+        card('알려 준 것', null, gave.length ? gave.map(gaveRow) : help('누구에게 무엇을 알려 줬는지 여기에 남아. 내 PC에서만 보여.')),
+        card('우편함', L.button('시험해 보기', trial), el('div', { className: 'pr-foot' }, el('p', null, icon('lock', 14), `내 확인 번호 ${status.number || '-'}`),
+          help(asking ? '지금은 답하기 전에 늘 너에게 먼저 물어봐.' : status.awake ? '전원이 꽂혀 있으면 자리를 비워도 잠들지 않고 답해.' : 'PC가 절전에 들어가면 답하지 못하고, 깨어나면 바로 답해.'),
+          status.autostart ? null : help('PC를 켤 때 CE몽도 함께 켜지게 해 두면 동료 질문을 놓치지 않아. 설정에서 켤 수 있어.'),
+          el('div', { className: 'pr-acts' }, L.button('답하는 방법 바꾸기', () => root.cemong.app.openSettings('team', '동료가 물었을 때')))))));
+    L.fill(view, page);
+    page.scrollTop = top;
   }
-  P.share = { aside };
+  function sync() { asking = S.data.status.reply === 'ask'; place = S.data.status.place; }
+  P.me = { paint, openTopic(id) { sync(); topicForm(null, S.data.people, id); } };
 })(window);

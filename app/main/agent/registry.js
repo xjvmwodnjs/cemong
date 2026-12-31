@@ -11,6 +11,7 @@ function checkTool(t, file) {
   const fail = (why) => { throw new Error(`도구 등록 실패 (${file}, ${t?.name}): ${why}`); };
   if (!/^[a-z][a-z0-9_]{1,40}$/.test(t?.name || '')) fail('name은 영문 소문자와 밑줄만');
   if (!t.description) fail('description 없음');
+  if (t.view !== undefined && typeof t.view !== 'boolean') fail('view에는 true나 false를 적어 줘.');
   if (t.parameters?.type !== 'object') fail("parameters.type은 'object'");
   if (!RISKS.includes(t.risk)) fail(`risk는 ${RISKS.join('|')} 중 하나`);
   if (!t.capability) fail('capability 없음');

@@ -55,7 +55,13 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     await preparing;
   }
   function busy() { return Boolean(running) || direct.busy() || openCode.busy(); }
-  function stop() { const stopped = direct.stop() || Boolean(quick); quick?.abort(new Error('stopped')); return openCode.stop() || stopped; }
+  function stop() {
+    const stopped = Boolean(running);
+    if (running) running.stopped = true;
+    quick?.abort(new Error('stopped'));
+    const directStopped = direct.stop();
+    return openCode.stop() || directStopped || stopped;
+  }
   function launch(given) {
     // 친 말 속의 개인정보는 여기서 번호표로 바꾼다. 뒤로는 저장도 AI도 번호표만 본다. 화면에 보일 때만 되돌린다(main.js의 chatEvent).
     const typed = String(given.text || '').trim();
@@ -74,12 +80,16 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       if (learned || undo) params.send = (e) => { undo?.saw(e); const keep = e.type === 'final' && !e.keep && !e.ask && learned?.fresh(); return given.send?.(keep ? { ...e, keep } : e); };
     }
     const settle = params.unattended ? null : undo?.begin(); // 이 말로 바뀐 것을 한 묶음으로 되돌릴 수 있게 한다
+    const stopped = () => { params.send?.({ type: 'stopped' }); return { ok: true, stopped: true }; };
     const done = (async () => {
       if (yielding) await yielding;
+      if (me.stopped) return stopped();
       if (aside) await aside.stop(); // 모델 맞추기를 하던 중이면 비켜 준다
+      if (me.stopped) return stopped();
       // "고른 글 영어로 바꿔 줘": 다른 창에서 끌어 둔 글을 그때 가져와, 복사한 글을 붙인 것과 똑같이 다룬다.
       if (selection && !params.clip && !params.unattended && !params.outside && selection.wants(typed)) {
         quick = new AbortController(); let got; try { got = await selection.read(quick.signal); } finally { quick = null; }
+        if (me.stopped) return stopped();
         const no = !got.ok ? got.error : isPrivateDoc(got.text) || isPrivate({ text: got.text }) ? PRIVATE_PASTE : '';
         if (no) { params.send?.({ type: 'error', message: no, private: true }); return { ok: false, error: no }; }
         params.clip = got.text;
@@ -93,8 +103,11 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
         quick = new AbortController();
         try { result = await instant.run({ text: params.text, session: params.session, send: params.send, feedIds, signal: quick.signal, restore: vault.restore }); } finally { quick = null; }
       }
-      return result || (useOpenCode() && !isMock() ? openCode : direct).run(params);
+      if (result) return result;
+      if (me.stopped) return stopped();
+      return (useOpenCode() && !isMock() ? openCode : direct).run(params);
     })().catch(() => {
+      if (me.stopped) return stopped();
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';
       params.send?.({ type: 'error', message: error });
       return { ok: false, error };
