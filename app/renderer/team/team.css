@@ -37,16 +37,23 @@ button { font: inherit; }
 
 /* ===== 위쪽 바 ===== */
 #topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
-#brand { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 190px; }
+#brand { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 130px; }
 #brand h1 { font-size: 16px; font-weight: 800; line-height: 1.2; margin: 0; white-space: nowrap; }
 #brand p { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--mint-deep); white-space: nowrap; }
-@media (max-width: 900px) { #brand { min-width: 0; } #brand > div { display: none; } .tab { padding: 5px 10px; } } /* 탭이 잘리지 않게 글자는 접는다 */
+@media (max-width: 900px) { #brand { min-width: 0; } #brand > div { display: none; } } /* 탭이 잘리지 않게 글자는 접는다 */
 .mini-pet { width: 44px; height: 44px; flex: none; }
+/* 탭이 다 안 보이면 더 있는 쪽 가장자리를 흐리게 한다. 다 보이면 아무것도 하지 않는다 */
+@property --tab-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --tab-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes tab-edges { 0% { --tab-l: 0px; --tab-r: 32px; } 10% { --tab-l: 32px; } 90% { --tab-r: 32px; } 100% { --tab-l: 32px; --tab-r: 0px; } }
+#tabs { mask-image: linear-gradient(90deg, transparent, black var(--tab-l), black calc(100% - var(--tab-r)), transparent); animation: tab-edges linear both; animation-timeline: scroll(self inline); }
 #tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: var(--radius-pill); background: var(--bg-subtle); }
 .tab { min-height: 32px; padding: 5px 13px; white-space: nowrap; border-radius: var(--radius-pill); background: none; border: 0; color: var(--ink-muted); font-size: 13px; font-weight: 700; }
+@media (max-width: 1180px) { .tab { padding: 5px 10px; } }
 .tab:hover { color: var(--ink); background: var(--hover); }
 .tab[aria-selected="true"] { background: var(--mint-btn); color: var(--mint-btn-ink); }
 .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.topbar-end > * { flex: none; white-space: nowrap; }
 .primary { background: var(--mint-btn); color: var(--mint-btn-ink); border: 1px solid var(--mint-btn); border-radius: 9px; padding: 8px 14px; font-weight: 700; cursor: pointer; }
 .primary:hover:not([disabled]) { background: var(--mint-btn-hover); }
 .primary[disabled] { opacity: 0.55; cursor: not-allowed; }

@@ -376,6 +376,7 @@ function ensureCategory(c) { // 팀이 정한 분류 밖의 값이면 선택 칸
 function wireEvents() {
   window.addEventListener("focus", readAgain); setInterval(readAgain, 60000);
   for (const [t] of VIEWS) on("tab-" + t, "click", () => setTab(t));
+  $("tabs").addEventListener("wheel", (e) => { if (!e.deltaX) $("tabs").scrollLeft += e.deltaY; }, { passive: true }); // 탭이 넘치면 휠로도 넘긴다
   on("btn-new", "click", openShare); on("state-action", "click", onStateAction);
   on("dlg-close", "click", closeShare);
   on("btn-cancel1", "click", closeShare); on("btn-draft", "click", doDraft);
