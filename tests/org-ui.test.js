@@ -44,7 +44,7 @@ test('조직을 켜지 않은 팀에는 탭도 띠도 보이지 않고, 과제�
   assert.equal(s.L.org.place('p1', { id: 'pa', can: true }), null);
   assert.equal(s.L.org.field(), null);
   const o = await screen('off');
-  assert.ok(!o.tab.classList.contains('hidden'), '중앙 담당자는 켜는 법을 본다');
+  assert.ok(!o.tab.classList.contains('hidden'), '관리자는 켜는 법을 본다');
   assert.match(o.text(), /python serve\.py org on/);
 });
 
@@ -55,13 +55,13 @@ test('자리가 없으면 띠에서 바로 신청하고, 누가 확인하는지�
   await s.press('자리 신청하기', { root: s.band });
   assert.deepEqual(s.tabs, ['org']);
   assert.match(s.sheet(), /우리 파트의 과제와, 그룹이나 팀 전체에 연 과제가 보여/);
-  assert.match(s.sheet(), /그 파트의 파트장, 위의 조직장, 중앙 담당자 가운데 한 분이 확인해/);
+  assert.match(s.sheet(), /그 파트의 파트장, 위의 조직장, 관리자 가운데 한 분이 확인해/);
   assert.match(s.sheet(), /로그인 이름이 함께 보여/);
   const radios = s.node().querySelectorAll('input').filter((x) => x.getAttribute('type') === 'radio');
   assert.deepEqual(s.node().querySelectorAll('.og-role').map((x) => x.textContent), ['과제담당자', '파트장', '그룹장', '팀장', '스태프']);
   await change(radios[2]); // 그룹장
   assert.match(s.sheet(), /1그룹과 그 아래 파트의 모든 과제가 보여/);
-  assert.match(s.sheet(), /조직장과 스태프 자리는 중앙 담당자가 확인해/);
+  assert.match(s.sheet(), /조직장과 스태프 자리는 관리자가 확인해/);
   await change(s.node().querySelector('select'), 'g2');
   assert.match(s.sheet(), /2그룹과 그 아래 파트의 모든 과제가 보여/);
   const sent = [];
@@ -89,7 +89,7 @@ test('조직장: 신청을 확인하고 거절하고, 자리를 거둘 때는 �
   const s = await screen('lead');
   assert.equal(s.doc.getElementById('org-count').textContent, '1');
   assert.match(s.text(), /답할 신청 1건.*식각 담당.*hong\.gd.*1그룹 A파트 담당자/);
-  assert.ok(!s.has('조직도 고치기'), '조직도는 중앙 담당자만 고친다');
+  assert.ok(!s.has('조직도 고치기'), '조직도는 관리자만 고친다');
   const lit = s.box.querySelectorAll('.is-lit').map((x) => x.querySelector('b').textContent);
   assert.deepEqual(lit, ['공정팀', '1그룹', 'A파트', 'B파트'], '보이는 곳에만 표시가 붙는다');
   await s.press('확인', { root: s.box });
@@ -109,7 +109,7 @@ test('조직장: 신청을 확인하고 거절하고, 자리를 거둘 때는 �
   assert.equal(removed.length, 1);
 });
 
-test('중앙 담당자: 막 켰으면 조직도부터 만들고, 엔터로 옆 조직을 이어 적고, 빈 이름은 저장되지 않는다', async () => {
+test('관리자: 막 켰으면 조직도부터 만들고, 엔터로 옆 조직을 이어 적고, 빈 이름은 저장되지 않는다', async () => {
   const s = await screen('bare');
   assert.match(s.text(), /먼저 그룹과 파트를 만들어 줘/);
   assert.ok(!s.has('자리 신청하기'), '그룹이 없으면 신청할 곳도 없다');

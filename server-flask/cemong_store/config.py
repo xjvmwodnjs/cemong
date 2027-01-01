@@ -4,7 +4,7 @@ import os
 import re
 
 LOCAL = ('127.0.0.1', '::1', 'localhost')
-DEFAULTS = {'dataDir': '', 'lockDir': '', 'auth': {'type': 'token'}, 'managers': [], 'accessLog': True,
+DEFAULTS = {'dataDir': '', 'lockDir': '', 'auth': {'type': 'token'}, 'managers': [], 'accessLog': True, 'backupDir': '',
             'host': '127.0.0.1', 'port': 43200, 'basePath': '/api/v1', 'plainHttp': False}
 
 
@@ -26,6 +26,8 @@ def check(raw, base='', standalone=False):
         bad.append('dataDir에 저장할 폴더를 적어요. 공유 스토리지를 붙인 경로도 돼요. 예: /mnt/share/cemong 또는 \\\\\\\\filer.example.internal\\\\cemong')
     if not isinstance(c['lockDir'], str):
         bad.append('lockDir에는 이 서버의 디스크에 있는 폴더를 적어요. 비워 두면 임시 폴더를 써요.')
+    if not isinstance(c['backupDir'], str):
+        bad.append('backupDir에는 날마다 전체 백업을 둘 폴더를 적어요. 저장 폴더와 다른 디스크가 좋아요. 비워 두면 전체 백업은 하지 않아요.')
     if auth.get('type') not in ('token', 'proxy', 'app', 'none'):
         bad.append('auth.type은 token, proxy, app, none 가운데 하나예요.')
     if 'header' in auth and not re.fullmatch(r'[A-Za-z0-9-]+', str(auth['header'])):
@@ -56,6 +58,7 @@ def check(raw, base='', standalone=False):
         c['managers'] = ['token:' + re.sub(r'^token:', '', m) for m in c['managers']]
     c['dataDir'] = os.path.abspath(os.path.join(base, c['dataDir']))
     c['lockDir'] = os.path.abspath(os.path.join(base, c['lockDir'])) if c['lockDir'].strip() else ''
+    c['backupDir'] = os.path.abspath(os.path.join(base, c['backupDir'])) if c['backupDir'].strip() else ''
     return c
 
 

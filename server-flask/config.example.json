@@ -1,6 +1,7 @@
 {
   "dataDir": "",
   "lockDir": "",
+  "backupDir": "",
   "auth": { "type": "token" },
   "managers": [],
   "host": "127.0.0.1",

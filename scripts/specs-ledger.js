@@ -113,16 +113,16 @@ function ledgerStorageSpec() {
     description: '조직별로 나눠 보기. 요청은 {do, id, name, text} 하나이고, 쓰지 않는 값은 빈 글로 온다. 규칙은 docs/ORG.md.',
     tool: 'org', reference: 'server-flask/cemong_store/org.py', source: base + 'org.js',
     do: {
-      me: way('내 자리와 조직도', { name: '지금 쓰는 별명' }, { properties: { on: { type: 'boolean', description: '조직 기능을 켰는지. false면 나머지가 없다' }, boss: { type: 'boolean', description: '중앙 담당자인지' }, units: list('조직도 [{id, name, up}]. up은 위 조직의 id이고 팀이면 빈 글'), seats: list('내 자리 [{id, unit, role}]. role은 member, lead, staff'), asks: list('내가 낸 신청. seats와 같은 모양'), leads: { type: 'array', items: person }, waiting: { type: 'integer', minimum: 0, description: '내가 답할 신청의 수' } }, required: ['on'] }, ['로그인한 누구나.']),
+      me: way('내 자리와 조직도', { name: '지금 쓰는 별명' }, { properties: { on: { type: 'boolean', description: '조직 기능을 켰는지. false면 나머지가 없다' }, boss: { type: 'boolean', description: '관리자인지' }, units: list('조직도 [{id, name, up}]. up은 위 조직의 id이고 팀이면 빈 글'), seats: list('내 자리 [{id, unit, role}]. role은 member, lead, staff'), asks: list('내가 낸 신청. seats와 같은 모양'), leads: { type: 'array', items: person }, waiting: { type: 'integer', minimum: 0, description: '내가 답할 신청의 수' } }, required: ['on'] }, ['로그인한 누구나.']),
       ask: way('자리 신청', { text: 'JSON {unit, role, alias, word, also}' }, {}, ['로그인 이름은 답할 때까지만 둔다.']),
       cancel: way('내 신청 거두기', { id: '신청 번호' }, {}, ['본인만.']),
-      asks: way('내가 답할 신청', {}, items({ type: 'object' }), ['담당자 자리는 그 위의 조직장과 중앙 담당자, 조직장과 스태프 자리는 중앙 담당자에게만.', '내 신청은 내가 답하지 못한다.']),
+      asks: way('내가 답할 신청', {}, items({ type: 'object' }), ['담당자 자리는 그 위의 조직장과 관리자, 조직장과 스태프 자리는 관리자에게만.', '내 신청은 내가 답하지 못한다.']),
       answer: way('확인하거나 거절하기', { id: '신청 번호', text: { enum: ['yes', 'no'] } }, {}, ['asks와 같은 사람만.']),
       people: way('내가 거둘 수 있는 자리', {}, items({ type: 'object' }), ['asks와 같은 범위만.']),
       remove: way('자리 거두기', { id: '자리 번호' }, {}, ['people에 보이는 것과 내 자리만.']),
-      units: way('조직도 고치기', { text: 'units의 JSON 전체' }, {}, ['중앙 담당자만.', '사람이나 과제가 남아 있는 조직은 지우지 못한다(409).', '팀 하나 아래로 세 층까지.']),
+      units: way('조직도 고치기', { text: 'units의 JSON 전체' }, {}, ['관리자만.', '사람이나 과제가 남아 있는 조직은 지우지 못한다(409).', '팀 하나 아래로 세 층까지.']),
       scopes: way('볼 수 있는 과제와 글이 어디까지 보이는지', { name: '앞쪽의 마지막 이름. 처음이면 빈 글' }, { properties: { items: { type: 'array', items: { type: 'array', description: '[과제 번호나 글 이름, 조직의 id, 내가 바꿀 수 있는지]', minItems: 3, maxItems: 3 } }, next: { type: 'string' } }, required: ['items'] }, ['볼 수 있는 것만.']),
-      scope: way('보이는 곳 바꾸기', { id: '과제 번호나 선반/사람/글 번호', name: '곧 만들 과제면 내 사람 번호', text: '조직의 id' }, {}, ['만든 사람, 그 위의 조직장, 중앙 담당자만.', '내 자리와 이어진 조직으로만.']),
+      scope: way('보이는 곳 바꾸기', { id: '과제 번호나 선반/사람/글 번호', name: '곧 만들 과제면 내 사람 번호', text: '조직의 id' }, {}, ['만든 사람, 그 위의 조직장, 관리자만.', '내 자리와 이어진 조직으로만.']),
       roster: way('사람 번호마다 어느 조직인지', {}, items({ type: 'array', minItems: 3, maxItems: 3 }), ['로그인한 누구나 읽는다. 별명과 로그인 이름은 없다.'])
     }
   };

@@ -1,5 +1,5 @@
 /* 진짜 preload가 없을 때(브라우저로 index.html만 열어 화면을 다듬을 때) 쓰는 가짜 조직. 주소에 ?org=를 붙여 본다:
-   none(자리 없음) wait(확인 기다림) member(담당자) lead(그룹장) boss(중앙 담당자) bare(막 켠 중앙 담당자) off(안 켠 중앙 담당자). 없으면 조직 기능이 없는 팀 */
+   none(자리 없음) wait(확인 기다림) member(담당자) lead(그룹장) boss(관리자) bare(막 켠 관리자) off(안 켠 관리자). 없으면 조직 기능이 없는 팀 */
 (function (root) {
   'use strict';
   if (!root.cemong || root.cemong.org) return;

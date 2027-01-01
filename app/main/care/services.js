@@ -41,7 +41,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null, invite = null }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -64,7 +64,8 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
   }
   function launch(given) {
     // 친 말 속의 개인정보는 여기서 번호표로 바꾼다. 뒤로는 저장도 AI도 번호표만 본다. 화면에 보일 때만 되돌린다(main.js의 chatEvent).
-    const typed = String(given.text || '').trim();
+    const raw = String(given.text || '').trim();
+    const typed = invite && !given.unattended && !written.has(raw) ? invite.take(raw) : raw; // 초대 코드와 들어오는 키는 여기서 뺀다. 뒤로는 아무도 보지 못한다
     const params = { ...given, text: vault.hide(typed), ...(written.has(typed) ? { outside: true } : {}) };
     if (policyBroken()) return { ok: false, error: policyError };
     if (isPrivateDoc(typed) || (params.clip && isPrivate({ text: params.clip }))) return { ok: false, private: true, error: PRIVATE_PASTE }; // 짧은 물음("급여 명세서 어디서 봐?")은 막지 않는다

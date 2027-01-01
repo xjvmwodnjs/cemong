@@ -55,6 +55,11 @@ contextBridge.exposeInMainWorld('cemong', {
     view: (fresh) => call('org:view', { fresh: fresh === true }), ask: (p) => call('org:ask', p), cancel: (id) => call('org:cancel', { id }), asks: () => call('org:asks'), answer: (id, yes) => call('org:answer', { id, yes: yes === true }),
     people: () => call('org:people'), remove: (id) => call('org:remove', { id }), units: (units) => call('org:units', { units }), move: (id, to) => call('org:move', { id, to }), place: (id) => call('org:place', { id })
   },
+  lead: { // 초대, 관리자, 넘기기(docs/ORG.md 5, 6절)
+    peek: (code) => call('lead:peek', { id: code }), join: (p) => call('lead:join', p), codes: () => call('lead:codes'), code: (p) => call('lead:code', p), uncode: (id) => call('lead:uncode', { id }),
+    place: (p) => call('lead:place', p), next: (p) => call('lead:next', p), admins: () => call('lead:admins'), admin: (p) => call('lead:admin', p), unadmin: (id) => call('lead:unadmin', { id }), handover: (p) => call('lead:handover', p),
+    state: () => call('lead:state'), check: (id, yes) => call('lead:check', { id, yes: yes === true }), log: () => call('lead:log'), keys: () => call('lead:keys'), key: (p) => call('lead:key', p), unkey: (id) => call('lead:unkey', { id })
+  },
   ledger: {
     status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), setInfo: (p) => call('ledger:setInfo', p),
     projects: (f) => call('ledger:projects', f), open: (id) => call('ledger:open', id), search: (f) => call('ledger:search', f),

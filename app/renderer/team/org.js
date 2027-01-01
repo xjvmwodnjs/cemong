@@ -26,7 +26,7 @@
     if (role === 'lead') return u.kind === '그룹' ? `${u.name}과 그 아래 파트의 모든 과제가 보여.` : `${label(id)}의 모든 과제가 보이고, 담당자의 신청을 확인해.`;
     return u.kind === '파트' ? '우리 파트의 과제와, 그룹이나 팀 전체에 연 과제가 보여.' : `${u.name} 전체에 연 과제와, 팀 전체에 연 과제가 보여.`;
   }
-  const judge = (role) => (role === 'member' ? '그 파트의 파트장, 위의 조직장, 중앙 담당자 가운데 한 분이 확인해.' : '조직장과 스태프 자리는 중앙 담당자가 확인해.');
+  const judge = (role) => (role === 'member' ? '그 파트의 파트장, 위의 조직장, 관리자 가운데 한 분이 확인해.' : '조직장과 스태프 자리는 관리자가 확인해.');
 
   // ── 읽기 ──
   async function load(fresh = false) {
@@ -63,7 +63,7 @@
       { id: 'team', role: 'lead', name: '팀장', units: names([team]) },
       { id: 'staff', role: 'staff', name: '스태프', units: names([team]) }
     ].filter((r) => r.units.length);
-    if (!of('그룹').length) { L.toast('아직 그룹과 파트가 없어. 중앙 담당자가 조직도를 만들면 신청할 수 있어.', 'warn'); return; }
+    if (!of('그룹').length) { L.toast('아직 그룹과 파트가 없어. 관리자가 조직도를 만들면 신청할 수 있어.', 'warn'); return; }
     let picked = ROLES[0];
     const where = el('div', { className: 'field' });
     const tell = el('p', { className: 'og-tell', 'aria-live': 'polite' });
@@ -172,7 +172,7 @@
     const seat = (s) => el('div', { className: 'og-seat' }, icon('user', 18), el('div', null, el('b', { text: s.name }), el('p', { text: meaning(s) })));
     const wait = (a) => el('div', { className: 'og-seat is-wait' }, icon('history', 18), el('div', null, el('b', { text: `${a.name} · 확인 기다리는 중` }), el('p', { text: judge(a.role) })), L.button('신청 거두기', async () => done(await api().cancel(a.id), '신청을 거뒀어.'), { cls: 'btn btn-ghost btn-sm' }));
     const apply = bare ? null : L.button(v.seats.length ? '다른 자리 신청' : '자리 신청하기', askForm, { cls: `btn btn-sm${v.seats.length || v.asks.length || v.boss ? '' : ' btn-primary'}`, name: 'plus' });
-    const mine = card('내 자리', apply, v.boss ? el('div', { className: 'og-seat' }, icon('shield', 18), el('div', null, el('b', { text: '중앙 담당자' }), el('p', { text: '모든 과제가 보이고, 조직장 신청을 확인하고, 조직도를 고쳐.' }))) : null,
+    const mine = card('내 자리', apply, v.boss ? el('div', { className: 'og-seat' }, icon('shield', 18), el('div', null, el('b', { text: '관리자' }), el('p', { text: '모든 과제가 보이고, 조직장 신청을 확인하고, 조직도를 고쳐.' }))) : null,
       v.seats.map(seat), v.asks.map(wait), v.seats.length || v.asks.length || v.boss ? null : help('아직 자리가 없어서 내가 만든 과제만 보여. 내 파트와 역할을 신청해 줘.'));
     L.fill(box, el('div', { className: 'og-page' }, v.stale ? el('p', { className: 'og-stale', text: '서버에 이어지지 않아서 마지막으로 본 모습이야.' }) : null,
       bare && v.boss ? el('div', { className: 'og-first' }, el('div', null, el('b', { text: '먼저 그룹과 파트를 만들어 줘' }), el('p', { text: '만들어 두면 팀원이 자기 자리를 신청할 수 있어.' })), L.button('조직도 만들기', editTree, { cls: 'btn btn-primary', name: 'plus' })) : null,

@@ -95,6 +95,12 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   on('org:place', org((o, p) => ({ ok: true, id: String(p.id), place: o.placeOf(String(p.id)) })));
   on('org:move', org(async (_o, p) => cheer({ verified: true, ...(await ledger.get().move(String(p.id), String(p.to))) })));
 
+  // 초대, 관리자, 넘기기(ledger/lead.js)
+  for (const name of ['peek', 'uncode', 'unadmin', 'unkey']) on(`lead:${name}`, org((o, p) => o.lead[name](text(p.id, 200))));
+  for (const name of ['code', 'place', 'next', 'admin', 'handover', 'check', 'key']) on(`lead:${name}`, org((o, p) => o.lead[name](p)));
+  for (const name of ['codes', 'admins', 'state', 'log', 'keys']) on(`lead:${name}`, org((o) => o.lead[name]()));
+  on('lead:join', org(async (o, p) => { const r = await o.lead.join(p); if (r.ok) void ledger.sync().catch(() => {}); return r; }));
+
   on('ledger:mine', need((l) => ({ ok: true, count: l.mineCount(), alias: l.alias() })));
   on('ledger:eraseMine', need((l) => l.eraseMine()));
 }

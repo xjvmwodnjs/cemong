@@ -10,13 +10,14 @@ const { createLedger, aliasOf } = require('./service');
 const { createBasket } = require('./basket');
 const { letterOf, word } = require('./letters');
 const { createOrg } = require('./org');
+const { createInvite } = require('./invite');
 const { only } = require('../integrations/ledgerCall');
 
 const NO_TEAM = '팀 폴더가 아직 연결 안 됐어. 설정에서 팀 폴더를 골라 줘.';
 const NO_API = '과제 장부로 쓰는 사내 연결이 없어. 설정 → 사내 연결을 확인해 줘.';
 const MAX_WAIT_MIN = 30;
 
-function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrations, bus, notify = () => {}, getClient, emit = () => {}, onMade = () => {}, now = () => new Date() }) {
+function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrations, bus, notify = () => {}, getClient, emit = () => {}, onMade = () => {}, version = '', now = () => new Date() }) {
   const root = path.join(dir, 'ledger');
   const NONE = { key: '', ledger: null, basket: null, org: null };
   let current = NONE;
@@ -56,7 +57,7 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     fs.mkdirSync(root, { recursive: true });
     const cache = openCache(path.join(root, `${name}.db`));
     const storage = want.open();
-    const org = want.call ? createOrg({ call: want.call, cache, alias: () => aliasOf(getConfig()), me: () => getConfig().user.id, onChange: changed, say: sayOrg }) : null;
+    const org = want.call ? createOrg({ call: want.call, cache, alias: () => aliasOf(getConfig()), me: () => getConfig().user.id, onChange: changed, say: sayOrg, version }) : null;
     const ledger = createLedger({ cache, getStorage: () => storage, getConfig, policy, kv: kvFor(name), now, onChange: changed, onLetters: tell, onMade, org });
     current = { key: want.key, ledger, org, basket: createBasket({ cache, ledger, store, getConfig, getClient, onChange: changed }) };
     fails = 0;
@@ -70,7 +71,7 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     if (!getConfig().pet.dnd) notify({ event: kind === 'thank' ? 'cheer' : 'news', text, ttlMs: 20000, actions: [{ id: `open_record:${id}`, label: '볼래' }] });
   }
 
-  const sayOrg = ({ open, ...bubble }) => { if (!getConfig().pet.dnd) notify({ event: 'news', ttlMs: 20000, ...bubble, actions: open ? [{ id: 'open_org', label: '볼래' }] : [] }); };
+  const sayOrg = ({ open, ...bubble }) => { if (getConfig().pet.dnd) return false; notify({ event: 'news', ttlMs: 20000, ...bubble, actions: open ? [{ id: open === 'manage' ? 'open_manage' : 'open_org', label: '볼래' }] : [] }); return true; };
   // 기록을 맞춘 뒤 내 자리와 보이는 곳도 맞춘다. 못 해도 기록은 그대로다.
   async function match() {
     const { ledger, org } = parts();
@@ -95,7 +96,7 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     const base = { alias: aliasOf(getConfig()), me: getConfig().user.id, store: getConfig().ledger.store };
     return ledger ? { ...base, ...ledger.status(), basket: parts().basket.count() } : { ...base, on: false, why: place().why, waiting: 0, basket: 0 };
   }
-  return {
+  const app = {
     get, key: () => parts().key, // 지금 저장소의 이름표. 승인한 뒤 저장소가 바뀌었는지 볼 때 쓴다
     basket: () => parts().basket, status, word: (kind, values) => word(getConfig(), kind, values),
     start(delay = 6000) { timer = setTimeout(tick, delay); },
@@ -117,5 +118,6 @@ function createLedgerApp({ dir, store, getConfig, policy = () => ({}), integrati
     },
     async close() { if (closed) return; closed = true; clearTimeout(timer); clearTimeout(soon); retire(current); current = NONE; await Promise.all(retired); }
   };
+  return Object.assign(app, { invite: createInvite({ ledger: app, integrations }) }); // 대화창에 붙여 넣은 초대장
 }
 module.exports = { createLedgerApp };

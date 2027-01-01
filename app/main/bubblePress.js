@@ -18,6 +18,7 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     todo_later(value) { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); },
     open_record: (value) => showLedger({ record: value }),
     open_org: () => showLedger({ org: true }),
+    open_manage: () => showLedger({ manage: true }),
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     peer_paper: (value) => peers?.press(value), // 이 자료를 동료에게 보여도 되는지 물은 말풍선(peers/offer.js)
     feat: (value) => void features.bubble(value),

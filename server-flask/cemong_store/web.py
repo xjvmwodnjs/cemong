@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -18,6 +19,7 @@ from . import board, store
 from .board import Board
 from .config import check, read_config
 from .disk import Fault, Lease, Locks, lock_folder, names_in, to_bytes
+from .keep import Keep
 from .org import Org
 from .people import People, Tokens, team_of
 from .post import Post
@@ -87,6 +89,9 @@ class Server:
         self.post = Post(config['dataDir'], self.locks)
         self.org = Org(config['dataDir'], self.people, self.locks)
         self.board = Board(config['dataDir'], self.locks, self.org)
+        self.keep = Keep(config['dataDir'], config['backupDir'], self.store, self.locks)
+        self.org.tokens = self.tokens if config['auth']['type'] == 'token' else None
+        self.org.look = self.look
         self.paces = {}
         self.pace_lock = threading.Lock()
         self.log_month = ''
@@ -101,6 +106,15 @@ class Server:
     def init(self):
         self.store.init()
         self.people.init()
+
+    def look(self):
+        """관리 화면의 점검표에 보일 서버의 사정"""
+        from . import VERSION
+        try:
+            free = round(shutil.disk_usage(self.config['dataDir']).free / 1024 ** 3, 1)
+        except OSError:
+            free = None
+        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state()}
 
     # ── 길 ──
     def _segments(self, who, _body):
@@ -308,6 +322,7 @@ class Server:
                     name = body['do']
                 if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside == '/org' and not name):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
+                    self.keep.tick()  # 그날 처음 적기 바로 앞에 백업한다
             status, value = 200, known(who, body)
         except Fault as e:
             status, value = e.status, dict({'error': e.message}, **e.more)

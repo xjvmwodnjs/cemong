@@ -8,6 +8,9 @@ const settings = new RegExp(`^(.{0,30}?)\\s*(?:환경\\s*)?설정(?:\\s*(?:창|�
 const where = /^(.{1,30}?)(?:은|는|을|를)?\s*어디(?:서|에서)\s*(?:바꿔|바꾸(?:지|나요|니|는\s*거야)|바꿀\s*수\s*있어|켜|끄(?:지|나요|니)|꺼|고쳐|설정해|정해)(?:요)?$/;
 const peers = new RegExp(`^동료(?:들)?(?:의)?(?:\\s*CE몽)?(?:\\s*(?:목록|화면|대화|대화방|창))?(?:을|를)?\\s*${OPEN}$`, 'i');
 
+const team = new RegExp(`^(팀\\s*보관함|조직도?|관리(?=\\s*(?:탭|화면|창)))(?:의)?(?:\\s*(?:탭|화면|창))?(?:을|를)?\\s*${OPEN}$`);
+const ROOMS = { 조직: [{ org: true }, '조직 화면'], 관리: [{ manage: true }, '관리 화면'] };
+
 // 처음 쓰는 사람의 말. "이 화면 설명해 줘"는 보고 있는 다른 창 이야기일 수 있어서 AI에게 넘긴다
 const tour = /^(?:(?:CE몽|너|널|이거|이건|이걸|이\s*앱|대화창|화면)(?:은|는|을|를)?\s*)?(?:(?:사용법|사용\s*방법|쓰는\s*(?:법|방법)|둘러보기)(?:을|를|이|은)?(?:\s*(?:좀\s*)?(?:알려|보여|설명해|가르쳐)\s*(?:줘|주세요|줄래)|\s*(?:뭐야|뭐예요|시작))?|어떻게\s*(?:써|쓰는\s*거야|쓰면\s*돼|사용해)(?:요)?|처음인데\s*(?:뭐부터|어떻게|뭘)\s*(?:해|하면\s*돼)(?:요)?)$/i;
 
@@ -15,6 +18,8 @@ function createJump({ windows }) {
   const found = (word) => { const [place] = places.find(word, 1); return place ? { kind: 'openPlace', place, word } : null; };
   function match(clean) {
     if (peers.test(clean)) return { kind: 'openPeers' };
+    const room = clean.match(team);
+    if (room) return { kind: 'openTeam', room: room[1].slice(0, 2) };
     if (tour.test(clean)) return { kind: 'openTour' };
     const set = clean.match(settings);
     if (set) return /^(?:환경)?$/.test(set[1].trim()) ? { kind: 'openPlace', place: null } : found(set[1].trim());
@@ -23,6 +28,11 @@ function createJump({ windows }) {
   }
   function run(intent, { say }) {
     if (intent.kind === 'openPeers') { windows.openWith('team', 'peers:show', {}); return { ok: true, content: say('동료 화면을 열었어.', '동료 화면을 열었어요.') }; }
+    if (intent.kind === 'openTeam') {
+      const [at, name] = ROOMS[intent.room] || [null, '팀 보관함'];
+      if (at) windows.openWith('team', 'ledger:show', at); else windows.openPage('team');
+      return { ok: true, content: say(`${name}을 열었어.`, `${name}을 열었어요.`) };
+    }
     if (intent.kind === 'openTour') { windows.openWith('chat', 'tour:start', {}); return { ok: true, content: say('어디에 무엇이 있는지 하나씩 짚어 줄게. 더 궁금하면 "뭐 할 수 있어?"라고 물어봐.', '어디에 무엇이 있는지 하나씩 짚어 드릴게요. 더 궁금하면 "뭐 할 수 있어?"라고 물어봐 주세요.') }; }
     const { place, word } = intent;
     if (!place) { windows.openPage('settings'); return { ok: true, content: say('설정을 열었어.', '설정을 열었어요.') }; }
@@ -30,6 +40,6 @@ function createJump({ windows }) {
     const at = `설정에서 "${place.label}" 자리를`;
     return { ok: true, content: say(`${at} 열었어.`, `${at} 열었어요.`) };
   }
-  return { kinds: ['openPlace', 'openPeers', 'openTour'], match, run };
+  return { kinds: ['openPlace', 'openPeers', 'openTeam', 'openTour'], match, run };
 }
 module.exports = { createJump };
