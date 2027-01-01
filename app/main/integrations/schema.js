@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { secureUrl, oauthConfig } = require('./oauthConfig');
 const { tokenConfig, tokenSlots } = require('./tokenConfig');
 const { webConfig, checkWebEntry } = require('./webConfig');
+const { servedRaw } = require('./served');
 const { llmConfig, imageConfig } = require('./llmConfig');
 const { normalizeDb } = require('./db');
 const PURPOSES = ['ledger', 'llm', 'vision']; // 도구로 보이지 않는 연결: 과제 장부 저장소, 대화에 쓰는 사내 LLM API, 그림을 보는 이미지 모델
@@ -304,7 +305,7 @@ function normalize(raw, kind, source, at, imported) {
   return e;
 }
 
-function loadConnections(teamFiles, file) {
+function loadConnections(teamFiles, file, served) {
   const entries = new Map();
   const errors = [];
   const secretNotices = new Map(); // 비밀값을 넣고 나면 사라져야 하는 안내
@@ -342,6 +343,10 @@ function loadConnections(teamFiles, file) {
         } catch (e) { errors.push(e.message); }
       }
     }
+  }
+  // 과제 저장 서버가 이어 둔 것. 같은 이름을 여기 적어 두었으면 적어 둔 것을 쓴다.
+  for (const { kind, raw } of servedRaw(served, [...entries.values()].find((e) => e.purpose === 'ledger'))) {
+    try { const e = normalize(raw, kind, 'team', '서버에서 이은 연결', false); if (!entries.has(e.id)) entries.set(e.id, { ...e, relay: true }); } catch (e) { errors.push(e.message); }
   }
   return { entries, errors, secretNotices };
 }

@@ -1,0 +1,31 @@
+{
+  "systems": [
+    {
+      "id": "portal",
+      "label": "과제 포털",
+      "kind": "api",
+      "baseUrl": "https://portal.example.internal/api",
+      "key": { "header": "Authorization", "prefix": "Bearer ", "env": "CEMONG_PORTAL_KEY" },
+      "test": "/health",
+      "tools": [
+        {
+          "name": "notice_list",
+          "description": "공지 목록을 본다",
+          "method": "GET",
+          "path": "/notices",
+          "query": { "q": "{q}", "size": 20 },
+          "risk": "read",
+          "parameters": { "type": "object", "properties": { "q": { "type": "string", "description": "찾을 말" } } }
+        }
+      ]
+    },
+    {
+      "id": "docs",
+      "label": "문서 찾기",
+      "kind": "mcp",
+      "url": "https://docs.example.internal/mcp",
+      "key": { "file": "keys/docs.txt" },
+      "tools": { "search": "read" }
+    }
+  ]
+}

@@ -33,6 +33,8 @@ HELP = """CE몽 과제 저장 서버 (Flask판)
   python serve.py restore           되살릴 수 있는 것 보기
   python serve.py restore org.json [날짜]   파일 하나 되돌리기 (서버를 끄고)
   python serve.py restore 백업.zip   새로 준비한 빈 저장 폴더에 모두 되살리기 (서버를 끄고)
+회사 시스템을 서버에서 한 번 이어 모두가 쓰게 하기 (docs/RELAY.md)
+  python serve.py systems           systems.json에 적은 것을 살피고 하나씩 불러 보기
 조직별로 나눠 보기 (docs/ORG.md. on과 off는 서버를 끄고 해요)
   python serve.py org on [팀 이름]   켜기. 쌓인 기록을 과제별로 나눠 담아요
   python serve.py org people 명단.csv  조직도와 자리를 한 번에 넣기 (로그인, 그룹, 파트, 역할)
@@ -283,12 +285,35 @@ def restore(server, args):
     return 0
 
 
+def systems(server):
+    """서버에서 이어 둔 회사 시스템을 하나씩 불러 본다. 열쇠와 답은 보여 주지 않는다"""
+    relay = server.relay
+    found = relay.load()
+    if not relay.file or not os.path.exists(relay.file):
+        print('아직 이어 둔 시스템이 없어요. systems.example.json을 systems.json으로 복사해 적어요.\n적는 곳: %s\n방법: docs/RELAY.md' % relay.file)
+        return 0
+    stuck = len(relay.bad)
+    for line in relay.bad:
+        print('고칠 것 ' + line)
+    for s in found.values():
+        why = relay.probe(s)
+        stuck += bool(why)
+        out = [t['name'] for t in s.tools.values() if t['risk'] != 'off']
+        print('%s %s(%s) · 도구 %d개: %s%s' % ('막힘 ' if why else '좋음 ', s.label, s.id, len(out), ', '.join(out) or '없음', '\n      ' + why if why else ''))
+        off = [t['name'] for t in s.tools.values() if t['risk'] == 'off']
+        if off:
+            print('      내보내지 않는 도구: %s (바꾸는 도구는 write를 true로 적어야 내보내요)' % ', '.join(off))
+    if not stuck:
+        print('다 좋아요. 사람들의 CE몽에는 30분 안에 저절로 나타나요. 새로 깔 것은 없어요.')
+    return 1 if stuck else 0
+
+
 def main(argv):
     option = next((a for a in argv if a.startswith('--config=')), None)
     file = os.path.abspath(option[9:]) if option else os.path.join(HERE, 'config.json')
     args = [a for a in argv if a != option]
     name, args = (args[0] if args else ''), args[1:]
-    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'admin', 'backup', 'restore', 'import', 'seal', 'org', '_lock'):
+    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'admin', 'backup', 'restore', 'import', 'seal', 'org', 'systems', '_lock'):
         print(HELP)
         return 0 if name in ('', 'help') else 1
     if not os.path.exists(file):
@@ -355,6 +380,8 @@ def main(argv):
         who = server.people.mark(login(args[0]))
         print('접속 기록의 번호: %s\n짝지은 사람 번호: %s' % (who[:12], ', '.join(server.people.ids_of(who)) or '(없음)'))
         return 0
+    if name == 'systems':
+        return systems(server)
     if name == 'org':
         return org(server, args, login)
     if name == 'admin':

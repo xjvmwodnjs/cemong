@@ -23,6 +23,7 @@ from .keep import Keep
 from .org import Org
 from .people import People, Tokens, team_of
 from .post import Post
+from .relay import Relay
 from .store import FILE_MAX, Store
 
 LIMIT = 2 * 1024 * 1024
@@ -90,6 +91,7 @@ class Server:
         self.org = Org(config['dataDir'], self.people, self.locks)
         self.board = Board(config['dataDir'], self.locks, self.org)
         self.keep = Keep(config['dataDir'], config['backupDir'], self.store, self.locks)
+        self.relay = Relay(config['systems'])
         self.org.tokens = self.tokens if config['auth']['type'] == 'token' else None
         self.org.look = self.look
         self.paces = {}
@@ -114,7 +116,7 @@ class Server:
             free = round(shutil.disk_usage(self.config['dataDir']).free / 1024 ** 3, 1)
         except OSError:
             free = None
-        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state()}
+        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state(), 'systems': self.relay.state()}
 
     # ── 길 ──
     def _segments(self, who, _body):
@@ -209,7 +211,7 @@ class Server:
         key = self.tokens.find(m.group(1)) if m else None
         if not key:
             raise Fault(401, '로그인 필요')
-        label = next((t['label'] for t in self.tokens.list() if t['id'] == key), '') if request.method == 'POST' else ''
+        label = next((t['label'] for t in self.tokens.list() if t['id'] == key), '') if request.method not in ('GET', 'HEAD') else ''
         return self._is('token:' + key, '%s (키 %s)' % (label, key))
 
     def _is(self, login, shown=None):
@@ -286,6 +288,18 @@ class Server:
         except Exception:  # 이미 끊겼거나 읽을 수 없는 본문이다
             pass
 
+    def _relay(self, inside, who):
+        """서버에서 이어 둔 회사 시스템(relay.py). 목록을 주거나, 적힌 도구를 대신 불러 준다"""
+        if inside == '/relay':
+            if request.method != 'GET':
+                raise Fault(404, '없는 길')
+            return self._reply(200, self.relay.listing()), '', False
+        status, headers, data, tool, keep = self.relay.run(request, inside[len('/relay/'):], g.cemong_login)
+        r = Response(data, status)
+        for k, v in dict(headers, **{'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment'}).items():
+            r.headers[k] = v
+        return r, tool, keep
+
     def health(self):
         self.store.alive()
         other = self.lease.other()
@@ -307,6 +321,12 @@ class Server:
             self.locks.keep()
             who = self.who_is()
             self.pace(who)
+            if inside == '/relay' or inside.startswith('/relay/'):
+                route = ('%s %s' % (method, '/'.join(inside.split('/')[:3])))[:60]
+                answer, name, keep = self._relay(inside, who)
+                if keep:
+                    self.note('POST ' + route.split(' ')[1], who, answer.status_code, name)
+                return answer
             if method == 'HEAD':
                 return self._reply(200, {})
             if not known:

@@ -10,6 +10,7 @@ const { createWorkCaller } = require('./workCall');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
 const { createLogins } = require('./logins');
+const { createRelay } = require('./relay');
 const { isOauth } = require('./login');
 const { isWindows, createWindowsTracker, isOriginAllowed } = require('./windowsAuth');
 const {
@@ -28,22 +29,18 @@ const movedSecret = '주소가 바뀌어서 비밀값을 다시 넣어 줘';
 const consent = (e) => e.id + ':' + e.fingerprint;
 
 function createIntegrations({
-  file, teamFiles = [], config, secrets, fetch, windowsFetch, webSessions, onWindowsHosts = () => {}, openPath, openExternal = async () => false,
+  file, teamFiles = [], served, config, secrets, fetch, windowsFetch, webSessions, onWindowsHosts = () => {}, openPath, openExternal = async () => false,
   onChange = () => {}, active = true, loginTimeoutMs, spawn, now,
   timeoutMs, connectTimeoutMs, callTimeoutMs, listTimeoutMs = 30000
 }) {
   const baseConnectMs = connectTimeoutMs ?? timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   const baseCallMs = callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   const entryTimeoutMs = (e) => e.timeoutSec === undefined ? undefined : Math.round(e.timeoutSec * 1000);
-  const entryConnectMs = (e) => entryTimeoutMs(e) ?? baseConnectMs;
-  const entryCallMs = (e) => entryTimeoutMs(e) ?? baseCallMs;
+  const entryConnectMs = (e) => entryTimeoutMs(e) ?? baseConnectMs; const entryCallMs = (e) => entryTimeoutMs(e) ?? baseCallMs;
   const entryListMs = (e) => Math.min(listTimeoutMs, entryTimeoutMs(e) ?? listTimeoutMs);
 
-  let entries = new Map();
-  let states = new Map();
-  let errors = [];
-  let secretNotices = new Map();
-  let closed = false;
+  let entries = new Map(); let states = new Map(); let secretNotices = new Map();
+  let errors = []; let closed = false;
   const displayed = new Map();
   const dynamicName = createNamer();
 
@@ -57,20 +54,21 @@ function createIntegrations({
     hostAllowed: (origin) => hostAllowed({ origin }),
     loginAllowed: (e) => entries.get(e.id)?.fingerprint === e.fingerprint && enabled(e),
     refreshBindingCurrent: (e) => {
-      const latest = loadConnections(teamFiles, file).entries.get(e.id);
+      const latest = loadConnections(teamFiles, file, served).entries.get(e.id);
       return isOauth(latest) && latest.url === e.url && latest.baseUrl === e.baseUrl && hash(latest.auth) === hash(e.auth);
     },
     onChange: () => { sync(); onChange(); }
   });
   const winHosts = createWindowsTracker(onWindowsHosts);
-  const fetchFor = (e) => login.fetchFor(e) || (isWindows(e) ? (windowsFetch || fetch) : fetch);
+  const relay = createRelay({ file: served, states: () => states, ready: (e) => ready(e), authed: (...a) => authed(...a), login, fetchFor: (e) => fetchFor(e), reload: () => { load(); onChange(); } });
+  const fetchFor = (e) => (e.relay ? relay.fetch : null) || login.fetchFor(e) || (isWindows(e) ? (windowsFetch || fetch) : fetch);
   const keysFor = login.keys;
   const enabled = (e) => {
     if (!active || closed || config.get().capabilities.connections !== true || !hostAllowed(e)) return false;
     const p = preferences();
     return e.source === 'team' ? !p.disabled.includes(e.id) : p.enabledMine.includes(consent(e));
   };
-  const ready = (e) => enabled(e) && hasAllSecrets(e) && login.signedIn(e);
+  const ready = (e) => enabled(e) && hasAllSecrets(e) && login.signedIn(e) && !(e.relay && relay.blocked());
   const emitChange = (state) => { if (!state || states.get(state.entry.id) === state) onChange(); };
 
   function setStatus(state, status, error = '') {
@@ -81,7 +79,7 @@ function createIntegrations({
 
   // 도구가 일시적으로 끊겨도 이름과 사양을 보존해 엔진을 다시 띄우지 않는다.
   function load() {
-    const loaded = loadConnections(teamFiles, file);
+    const loaded = loadConnections(teamFiles, file, served);
     const next = new Map();
     for (const [id, entry] of loaded.entries) {
       const old = states.get(id);
@@ -120,7 +118,7 @@ function createIntegrations({
             error = missing.length > 1
               ? '설정에서 이 연결의 비밀값을 넣어줘 (' + missing.map((s) => s.label).join(', ') + ').'
               : '설정에서 이 연결의 키를 넣어줘.';
-          } else if (!login.signedIn(e)) { nextStatus = 'login'; error = login.needMessage(e); }
+          } else if (!login.signedIn(e)) { nextStatus = 'login'; error = login.needMessage(e); } else if (e.relay) { nextStatus = 'error'; error = '과제 장부 저장소를 거쳐 가는 연결이야. 저장소를 켜고 로그인하면 바로 쓸 수 있어.'; }
         }
         setStatus(state, nextStatus, error);
       } else if (state.life.signal.aborted) {
@@ -195,7 +193,7 @@ function createIntegrations({
         let changed = false;
         if (e.kind === 'mcp') {
           const prevKeys = keysFor(e);
-          const rawList = await authed(state, life.signal, () => client(state).list(life.signal));
+          const rawList = (await authed(state, life.signal, () => client(state).list(life.signal))).filter((t) => !e.relay || Object.hasOwn(e.tools, t?.name));
           if (life.signal.aborted) return { message };
           const keys = [...prevKeys, ...keysFor(e), ...(state.client?.sensitive() || [])];
           const { tools: nextList, skipped } = safeTools(e, rawList, keys);
@@ -248,7 +246,7 @@ function createIntegrations({
     const e = state.entry;
     const bind = { fingerprint: e.fingerprint, tool: tool.name }, label = e.label + ' · ' + tool.name;
     const check = () => {
-      const latest = loadConnections(teamFiles, file).entries.get(e.id);
+      const latest = loadConnections(teamFiles, file, served).entries.get(e.id);
       const live = states.get(e.id);
       const spec = live?.list.find((t) => t.name === tool.name);
       if (live !== state || !latest || latest.fingerprint !== e.fingerprint || !ready(e) || !spec || hash(spec) !== hash(tool)) throw new ConnectionError(changedDefinition);
@@ -302,8 +300,7 @@ function createIntegrations({
   }
 
   function exposure(discover = false) {
-    const tools = [];
-    let overflow = 0;
+    const tools = []; let overflow = 0; if (discover && active && !closed) relay.tick();
     for (const state of [...states.values()].sort((a, b) => a.entry.id.localeCompare(b.entry.id, 'en'))) {
       const e = state.entry;
       if (e.purpose || !ready(e)) continue; // 과제 장부 저장소와 대화용 API는 AI와 기능에게 보이지 않는다
@@ -334,7 +331,7 @@ function createIntegrations({
     // 앱 시작 뒤 켜진 연결을 백그라운드에서 미리 확인한다. 실패해도 앱에 영향을 주지 않는다.
     warmUp() {
       if (!active || closed) return Promise.resolve();
-      sync();
+      sync(); relay.tick();
       const tasks = [];
       for (const state of states.values()) {
         if (!ready(state.entry)) continue;

@@ -223,7 +223,7 @@ function start() {
   const connectionSession = session.fromPartition('cemong-connections');
   const windowsSessions = createWindowsSessions({ session, allowed: (url) => integrations.allowedWindows(url) });
   const integrations = createIntegrations({
-    file: path.join(data, 'connections.json'),
+    file: path.join(data, 'connections.json'), served: path.join(data, 'served.json'),
     teamFiles: DEMO ? [] : connectionTeamFiles(),
     config, secrets, active: !DEMO, openPath: (file) => shell.openPath(file),
     openExternal: (url) => {

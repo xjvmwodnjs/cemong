@@ -55,6 +55,8 @@ function gaps(s, { label = (id) => id, version = '', now = new Date() } = {}) {
   else if (full > 7) add('full', 'warn', `전체 백업이 ${full}일 전 것이야`, '그사이 아무도 기록을 안 적었다면 괜찮아. 아니면 서버를 확인해 줘.');
   else add('full', 'ok', '과제 기록을 날마다 통째로 백업해', `마지막 백업은 ${b.full.at}이야.`);
   if (typeof s.free === 'number' && s.free < 5) add('free', s.free < 1 ? 'bad' : 'warn', `서버의 남은 공간이 ${s.free}GB야`, '꽉 차면 아무도 기록을 적지 못해.');
+  if (s.systems?.bad) add('systems', 'warn', `서버에서 이은 연결에 고칠 것이 ${s.systems.bad}개 있어`, '서버에서 python serve.py systems를 하면 무엇을 고칠지 알려 줘.');
+  else if (s.systems?.count) add('systems', 'ok', `회사 시스템 ${s.systems.count}곳을 서버에서 이어 모두가 쓰고 있어`, '사람마다 열쇠를 넣지 않아도 돼.');
   const [mine, theirs] = [version, String(s.version || '')].map((v) => v.split('.').slice(0, 2).join('.'));
   if (mine && theirs && mine !== theirs) add('version', 'warn', `서버는 ${s.version}, 이 CE몽은 ${version}이야`, '둘을 같은 판으로 맞추면 새 기능을 모두 쓸 수 있어.');
   for (const h of BY_HAND) {
