@@ -22,6 +22,7 @@
       { id: 'packs', icon: 'briefcase', label: '업무 묶음', desc: '내 일에 맞는 말과 양식 고르기', words: 'CE 일반 사무 묶음 용어 양식 업무 종류' }
     ] },
     { label: '허락과 안전', items: [
+      { id: 'approval', icon: 'shield', label: '물어보는 정도', desc: '시킨 일을 할 때 언제 먼저 물어볼지', words: '승인 묻기 바꾸는 일마다 매번 중요한 것만 알아서 그만 물어봐' },
       { id: 'computer', icon: 'screen', label: '화면 대신 하기', desc: '창에서 대신 누르고 적게 할지', words: '마우스 키보드 클릭 입력 화면 제어 앱 열기 Esc 외운 일' },
       { id: 'capabilities', icon: 'shield', label: '허락한 것', desc: '무엇을 봐도 되는지 하나씩', words: '볼 수 있는 것 권한 허용 폴더 파일 클립보드 복사한 글 창 글자 기억 폴더 맡기기 동료 절전' },
       { id: 'data', icon: 'box', label: '내 데이터', desc: '따로 저장하기, 지난 대화, 모두 지우기', words: '백업 내보내기 삭제 지우기 보관 기간 지난 대화 남기기 개인정보' }

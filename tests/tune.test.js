@@ -155,6 +155,24 @@ test('명령 전체가 맞을 때만 가로챈다', () => {
   ]) assert.equal(tune.match(text), null, text);
 });
 
+test('좁히기와 브라우저는 바로 바꾸고, 일반 부탁과 덜 묻기는 넘긴다', async () => {
+  const { tell, config, cozy } = makeCozy();
+  config.approval.mode = 'auto';
+  await tell('바꿀 때마다 물어봐');
+  assert.equal(config.approval.mode, 'ask');
+  await tell('웹 로그인 기억하지 마');
+  assert.equal(config.web.logins, false);
+  await tell('지난 대화 남기지 마');
+  assert.equal(config.chat.keepPast, false);
+  await tell('엣지로 열어 줘');
+  assert.equal(config.web.browser, 'edge');
+  await tell('아침 인사 9시로');
+  assert.equal(config.proactive.morning, '09:00');
+  for (const text of ['알아서 해 줘', '이제 그만 좀 물어봐', '중요한 것만 물어봐', '이 메일 알아서 정리해 줘', '이 사이트 엣지로 열어 줘', '웹 로그인 기억해 줘']) {
+    assert.equal(cozy.tune.match(text), null, text);
+  }
+});
+
 test('대화에서 설정별 표현과 범위를 처리한다', async () => {
   const { tell, config } = makeCozy();
   for (const [text, box, key, value] of [

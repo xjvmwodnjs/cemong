@@ -29,14 +29,16 @@ function toolsSpec() {
   const exempt = captures(find(gate, /NO_APPROVAL = new Set\(\[(.+?)\]\)/), /'([^']+)'/g);
   anchors(gate, ["tool.risk === 'sensitive' && !tool.askEveryTime", 'ctx.tainted === true && tool.confirmAfterReading === true']);
   const row = (tool) => {
-    if (!Object.hasOwn(DEFAULTS.capabilities, tool.capability)) throw new Error(tool.name + '의 도구 권한이 설정에 없어.');
+    const always = tool.capability === 'settings';
+    if (!always && !Object.hasOwn(DEFAULTS.capabilities, tool.capability)) throw new Error(tool.name + '의 도구 권한이 설정에 없어.');
     if (!tool.label || !/[가-힣]/.test(tool.label)) throw new Error(tool.name + '에 한국어 label을 적어 줘.');
     let approval = 'everyTime';
     if (exempt.includes(tool.risk)) approval = tool.confirmAfterReading ? 'afterReading' : 'none';
     else if (tool.risk === 'sensitive' && !tool.askEveryTime) approval = 'onceOrSession';
+    else if (tool.name === 'settings_change') approval = 'bySettingChange';
     return {
       name: tool.name, label: tool.label, description: tool.description, risk: tool.risk,
-      capability: 'capabilities.' + tool.capability,
+      capability: always ? tool.capability : 'capabilities.' + tool.capability,
       confirmAfterReading: tool.confirmAfterReading === true,
       askEveryTime: approval === 'everyTime', approval,
       preview: typeof tool.preview === 'function', parameters: tool.parameters, ...(tool.view !== undefined ? { view: tool.view } : {})

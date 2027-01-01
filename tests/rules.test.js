@@ -80,6 +80,7 @@ const coverage = {
   screen_read: ['tests/ocr.test.js', 'screen_read는 승인한 창만 찍고'],
   files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
   files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
+  settings_change: ['tests/settings-talk.test.js', 'settings_change는 알아서 하기에서도 넓히기 카드를 띄운다'],
   folder_edit: ['tests/folder-tools.test.js', '고치기(folder_edit)는 바뀔 줄을 카드에 보이고'],
   folder_write: ['tests/folder-tools.test.js', '만들기(folder_write)는'],
   folder_move: ['tests/folder-tools.test.js', '옮기기와 버리기(folder_move)는'],

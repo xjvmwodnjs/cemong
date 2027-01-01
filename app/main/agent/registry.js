@@ -39,7 +39,7 @@ function loadTools(dir) {
 
 function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot, askable = () => false }) {
   const waits = (t) => t.asksFirst === true && askable() === true; // 아직 안 켰지만, 부르면 켤지부터 카드로 묻는 도구(tools/screen.js)
-  const enabled = (t) => (t.asksFirst === true ? usable(getConfig()) || waits(t) : getConfig().capabilities[t.capability] === true) && t.ready?.() !== false;
+  const enabled = (t) => (t.asksFirst === true ? usable(getConfig()) || waits(t) : t.capability === 'settings' || getConfig().capabilities[t.capability] === true) && t.ready?.() !== false;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
     const all = new Map(tools);

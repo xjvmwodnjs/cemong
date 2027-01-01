@@ -190,6 +190,7 @@
       memory: [() => root.CEmongSettingsMemory.buildMemory(ctx, makeCard)],
       pet: [() => me.buildPet(ctx, makeCard)],
       proactive: [() => me.buildProactive(ctx, makeCard)],
+      approval: [() => root.CEmongSettingsApproval.buildApproval(ctx, makeCard)],
       capabilities: [() => buildCapabilities(ctx)],
       mail: [() => extra.buildMail(ctx, makeCard)],
       team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard), () => root.CEmongSettingsPeers.buildPeers(ctx, makeCard)],
