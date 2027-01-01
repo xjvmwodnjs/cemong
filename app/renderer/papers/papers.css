@@ -1,0 +1,41 @@
+/* 뒤에서 쓰는 문서의 지금 모습 */
+.paper-shell { display: flex; flex-direction: column; height: var(--view-h); }
+.paper-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 14px 18px 10px; }
+.paper-who { flex: 1 1 220px; min-width: 0; }
+.paper-head h1 { margin: 0; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.paper-step { margin: 2px 0 0; font-size: 13px; color: var(--ink-muted); }
+.paper-step.is-busy::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--mint-deep); animation: paper-beat 1.4s ease-in-out infinite; }
+@keyframes paper-beat { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .paper-step.is-busy::before { animation: none; } }
+.paper-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.paper-did { margin: 0 18px 8px; padding: 7px 12px; border-radius: var(--radius-sm); background: var(--mint-soft); font-size: 13px; }
+.paper-did summary { cursor: pointer; font-weight: 700; }
+.paper-did ul { margin: 6px 0 2px; padding-left: 18px; max-height: 120px; overflow: auto; }
+.paper-tabs { display: flex; gap: 4px; margin: 0 18px; overflow-x: auto; }
+.paper-tab { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 12px; border: 1px solid var(--border); border-bottom: 0; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--bg-subtle); color: var(--ink-muted); font: inherit; font-size: 13px; cursor: pointer; }
+.paper-tab[aria-pressed="true"] { background: var(--bg-surface); color: var(--ink); font-weight: 700; }
+.paper-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 18px; }
+.paper-body:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.paper-foot { padding: 8px 18px 12px; font-size: 12px; color: var(--ink-muted); }
+.paper-page { max-width: 720px; margin: 0 auto; padding: 32px 36px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); box-shadow: var(--shadow-sm); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.paper-page h2, .paper-page h3, .paper-page h4, .paper-page h5 { margin: 1.2em 0 .45em; line-height: 1.4; }
+.paper-page > :first-child { margin-top: 0; }
+.paper-page h2 { font-size: 20px; } .paper-page h3 { font-size: 17px; } .paper-page h4, .paper-page h5 { font-size: 15px; }
+.paper-page p { margin: 0 0 .7em; white-space: pre-wrap; }
+.paper-li { display: flex; gap: 8px; margin: 0 0 .3em; }
+.paper-li.is-1 { margin-left: 20px; } .paper-li.is-2 { margin-left: 40px; }
+.paper-li::before { content: '•'; flex: none; color: var(--mint-deep); }
+.paper-li[data-n]::before { content: attr(data-n) '.'; }
+.paper-note { padding: 6px 10px; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--ink-muted); font-size: 13px; }
+.paper-scroll { overflow-x: auto; margin: 0 0 1em; }
+.paper-table { border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.paper-table th, .paper-table td { min-width: 44px; max-width: 320px; padding: 5px 9px; border: 1px solid var(--border-strong); text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper-table thead th { background: var(--bg-subtle); font-weight: 700; }
+.paper-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.paper-table .is-index { position: sticky; left: 0; min-width: 34px; background: var(--bg-subtle); color: var(--ink-muted); font-weight: 400; text-align: center; }
+.paper-sheet { background: var(--bg-surface); }
+.paper-slide { max-width: 720px; min-height: 300px; margin: 0 auto 16px; padding: 26px 34px 22px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); box-shadow: var(--shadow-sm); font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.paper-slide-no { font-size: 12px; color: var(--ink-muted); }
+.paper-slide h2 { margin: 2px 0 12px; font-size: 20px; line-height: 1.4; }
+.paper-empty { padding: 60px 20px; text-align: center; color: var(--ink-muted); }
+@media (max-width: 560px) { .paper-page { padding: 20px 18px; } .paper-slide { min-height: 0; padding: 18px 18px 14px; } }

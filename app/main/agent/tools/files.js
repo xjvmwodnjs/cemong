@@ -110,7 +110,7 @@ module.exports = [
   },
   {
     name: 'files_save', label: '파일 저장', risk: 'write', capability: 'files', inPc: true,
-    description: '글을 새 파일로 저장한다(txt, md, csv, json, html). 이미 있는 파일은 덮어쓰지 않는다.',
+    description: '짧은 글을 새 파일로 저장한다(txt, md, csv, json, html). 보고서나 워드·엑셀·파워포인트 문서는 doc_start로 만든다. 이미 있는 파일은 덮어쓰지 않는다.',
     parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
     // 파일도 쌓이는 자료라 개인정보를 뺀 글로 저장한다. 승인 카드에도 저장될 그대로를 보여준다.
     async preview(a, ctx) {

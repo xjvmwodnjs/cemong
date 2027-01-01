@@ -11,6 +11,7 @@ const PAGES = {
     skipTaskbar: true, alwaysOnTop: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false },
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true },
+  paper: { file: 'papers/index.html', width: 760, height: 860, minWidth: 420, minHeight: 420, frame: true }, // 뒤에서 쓰는 문서의 지금 모습(papers/desk.js)
   entry: { file: 'entry/index.html', width: 440, height: 620, minWidth: 400, minHeight: 520, frame: true, maximizable: false }, // 들어가기 전의 창(entry/index.js)
   login: { file: 'login/index.html', width: 440, height: 600, minWidth: 400, minHeight: 420, frame: true, alwaysOnTop: true, maximizable: false, minimizable: false } // 아이디와 비밀번호를 적는 작은 창(logins/desk.js)
 };

@@ -21,6 +21,7 @@
     { key: 'apps', group: 'act', label: '앱 열기', desc: '물어보고 나서 필요한 프로그램을 열어.' },
     { key: 'computer', group: 'act', label: '화면 대신 하기', desc: '"화면 대신 하기"에서 고른 만큼만 해. 거기서 고르면 함께 켜져.' },
     { key: 'web', group: 'act', label: '웹 대신 보기', desc: '내가 말한 주소를 뒤에서 열어 찾아와. 보내기와 결재는 직접 하게 창을 보여 줘.' },
+    { key: 'papers', group: 'act', label: '문서 만들고 고치기', desc: '워드·엑셀·파워포인트를 뒤에서 쓰고, 저장하기 전에 물어봐.' },
     { key: 'folder', group: 'act', label: '폴더 맡기기', desc: '대화창에서 맡긴 폴더의 파일을 고쳐. 명령은 늘 물어보고 돌려.' },
     { key: 'features', group: 'act', label: '비서 기능', desc: '아침 정리나 마감 챙기기처럼 때맞춰 도와.' },
     { key: 'connections', group: 'share', label: '회사 시스템 쓰기', desc: '"사내 연결"에서 이어 둔 시스템에서 찾아보고 적어.' },

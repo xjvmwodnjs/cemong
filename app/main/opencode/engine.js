@@ -241,7 +241,7 @@ function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = (
     running = controller;
     const config = getConfig();
     const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
-    const most = () => (ctx.folder?.active() ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
+    const most = () => (ctx.folder?.active() || ctx.papers?.job(session) ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
     const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: most });
     let known = null; let failedKind = ''; const model = getConfig().opencode.model;
     const started = performance.now();
@@ -293,7 +293,7 @@ function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = (
         const text = [
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
-          folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '',
+          folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '', unattended || outside ? '' : ctx.papers?.brief(session),
           [attached.guide, attached.context].filter(Boolean).join('\n\n'),
           clip(clean, Math.floor((budget - attached.context.length) * 0.5))
         ].filter(Boolean).join('\n\n');

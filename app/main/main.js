@@ -49,7 +49,7 @@ const { createTeamService, createKnowledgeService } = require('./team/service');
 const { createOverlay } = require('./overlay');
 const { createScheduler } = require('./proactive/scheduler');
 const { createCrmApp } = require('./crm/setup');
-const { createWebApp } = require('./web/setup');
+const { createWebApp } = require('./web/setup'); const { createPapers } = require('./papers/setup');
 const { createLimiter } = require('./proactive/limiter');
 const { createFeatures } = require('./features');
 const { fedNotice } = require('./proactive/askFeeds');
@@ -217,7 +217,7 @@ function start() {
   const folder = createFolderWork({ getConfig, openSealed, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], homeDirs: () => ['desktop', 'documents', 'downloads'].map((name) => app.getPath(name)), trash: (file) => shell.trashItem(file),
     async pickDir(owner, defaultPath) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기', ...(defaultPath ? { defaultPath } : {}) }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
     async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
-  const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE });
+  const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE }); const papers = createPapers({ folder, reach: folder.reach, documents: () => app.getPath('documents'), openSealed, undo, windows, shell });
   const gate = createGate({ bus, send: chatEvent, mode: () => getConfig().approval.mode, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
@@ -248,14 +248,14 @@ function start() {
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level, hot: (t) => t.capability === 'folder' && folder.active(), askable: () => askable(getConfig(), config.policy()?.locked) });
-  const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, crm, web, overlay, feeder, bus, getConfig, isLocked, undo, applySettings: (p) => actions.applySettings(p), settingsSaved: () => config.status().saveResult?.ok === true, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall, canTurnOn: () => askable(getConfig(), config.policy()?.locked), turnOn: () => usable(actions.applySettings(ALLOWED)) }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
+  const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, crm, web, papers, overlay, feeder, bus, getConfig, isLocked, undo, applySettings: (p) => actions.applySettings(p), settingsSaved: () => config.status().saveResult?.ok === true, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall, canTurnOn: () => askable(getConfig(), config.policy()?.locked), turnOn: () => usable(actions.applySettings(ALLOWED)) }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ ...brain.watch, getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
   const cozy = createCozy({ store, memory, undo, care, getConfig, isLocked, applySettings: (p) => actions.applySettings(p), say, bubble, bus, windows, ask: (text) => ask(text), match: (t) => instant.match(t), selection, restore: vault.restoreDeep });
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, kits: [web.kit, ...cozy.kits], invite: ledger.invite, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
-  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, undo, selection, web, invite: ledger.invite, onTalk: (typed) => { care.visit(); cozy.heard(typed); } });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, kits: [web.kit, papers.kit, ...cozy.kits], invite: ledger.invite, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
+  const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, undo, selection, web, papers, invite: ledger.invite, onTalk: (typed) => { care.visit(); cozy.heard(typed); } });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
     agent, gate, registry, baseCtx, integrations, teamService, send: chatEvent, askChat: (text) => ask(text), aiReady: () => DEMO || !isMock() });
@@ -276,7 +276,7 @@ function start() {
   const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
   const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, peers, crm, web, updateNow: () => updates.now(), showLedger: (at) => actions.showLedger(at), showPeers: (at) => windows.openWith('team', 'peers:show', at) });
   const updates = createUpdateApp({ dataDir: data, exe: app.getPath('exe'), packaged: app.isPackaged && !DEMO && !SMOKE && !TRY, version: app.getVersion(), getConfig, policy: config.policy, integrations, windows, notify, bus, quit: () => app.quit(),
-    busy: () => agent.busy() || gate.pending() > 0 || focus.active() || tasks.active(), idle: () => powerMonitor.getSystemIdleTime(), quiet: () => focus.active() || getConfig().pet.dnd });
+    busy: () => agent.busy() || gate.pending() > 0 || focus.active() || tasks.active() || papers.unsaved(), idle: () => powerMonitor.getSystemIdleTime(), quiet: () => focus.active() || getConfig().pet.dnd });
   const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, release: teamService.release, auto: updates.auto, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); peers.fed(); bus.emit('data', { kind: 'all' }); } });
   const actions = {
     pushPet, chatEvent, isMock,
@@ -319,7 +319,7 @@ function start() {
       return { ok: false, error: '로그 폴더를 열지 못했어.' };
     },
     wipeData() {
-      agent.stop(); gate.clearSession(); folder.close();
+      agent.stop(); gate.clearSession(); folder.close(); papers.wipe();
       agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
       store.wipe(); peers.wipe().catch((e) => console.error('[peers]', e.message)); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
       bubble.reset(); reset(); web.wipe().catch((e) => console.error('[web]', e.message));
@@ -340,7 +340,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, entry, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, releaseNews, tasks, computer, learned, undo, cozy, folder, nativeImage });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, entry, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, releaseNews, tasks, computer, learned, undo, cozy, folder, papers, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });

@@ -11,7 +11,7 @@ const { words } = require('../site');
 const { viewOf, limitViews } = require('./view');
 const { forPerson } = require('./plain');
 const REPEATS = 12; // 고치고 다시 시험하기처럼 같은 일을 여러 번 하는 도구(repeat)
-const HERE = new Set(['window', 'clipboard', 'computer', 'folder']); // 이 PC에서 막 읽어 온 글. 사적인 서류면 AI에게 주지 않는다
+const HERE = new Set(['window', 'clipboard', 'computer', 'folder', 'papers']); // 이 PC에서 막 읽어 온 글. 사적인 서류면 AI에게 주지 않는다
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
 
 function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {

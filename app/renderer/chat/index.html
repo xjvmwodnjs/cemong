@@ -104,7 +104,8 @@
 
       <!-- 맡은 폴더 -->
       <div id="folderSlot" class="folder-slot hidden" role="status"></div>
-      <!-- 뒤에서 하는 웹: 무엇을 보는지, 막히면 "창 볼래?" -->
+      <!-- 뒤에서 쓰는 문서와 뒤에서 하는 웹: 무엇을 하는지, 막히면 "창 볼래?" -->
+      <div id="paperSlot" class="folder-slot web-slot hidden" role="status" aria-live="polite"></div>
       <div id="webSlot" class="folder-slot web-slot hidden" role="status" aria-live="polite"></div>
 
       <!-- 화면 대신 하기: 고른 창, 처음 켤 때 묻는 말 -->
@@ -204,6 +205,7 @@
   <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/mock-folder.js"></script>
   <script src="../shared/mock-web.js"></script>
+  <script src="../shared/mock-papers.js"></script>
   <script src="../shared/mock-login.js"></script>
   <script src="../shared/mock-models.js"></script>
   <script src="../shared/mock-find.js"></script>
@@ -238,6 +240,7 @@
   <script src="chat-input.js"></script>
   <script src="chat-screen.js"></script>
   <script src="chat-web.js"></script>
+  <script src="chat-papers.js"></script>
   <script src="chat-folder.js"></script>
   <script src="chat-learned.js"></script>
   <script src="chat-postcard.js"></script>

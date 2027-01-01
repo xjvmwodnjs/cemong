@@ -69,7 +69,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       controller.signal.throwIfAborted();
       send({ type: 'start', session, text: clean });
       const [{ context: got, sources, guide }, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
-      const context = [folder?.full, guide, got].filter(Boolean).join('\n\n');
+      const context = [folder?.full, unattended || outside ? '' : ctx.papers?.brief(session), guide, got].filter(Boolean).join('\n\n');
       controller.signal.throwIfAborted();
       const budget = config.llm.maxContextChars;
       const rows = store.chat.list({ session, limit: 40 });
@@ -87,7 +87,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       let most = MAX_STEPS;
       for (let step = 0; step < most; step += 1) {
         controller.signal.throwIfAborted();
-        if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS; else if (ctx.folder?.active()) most = MAX_FOLDER_STEPS;
+        if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS; else if (ctx.folder?.active() || ctx.papers?.job(session)) most = MAX_FOLDER_STEPS;
         bus.emit('reasoning_started');
         const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
         const client = getClient();

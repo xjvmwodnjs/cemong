@@ -34,7 +34,7 @@ function buildInlineConfig({ model, imageModel = '', allowedProviders, persona, 
     ...(eye ? { provider: { [eye.providerID]: { models: { [eye.modelID]: { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } } } } } : {}),
     // 명령 실행, 파일 수정, 웹 접속 같은 OpenCode 기본 도구는 전부 끈다. CE몽 도구만 승인 장치를 지나 실행된다.
     agent: {
-      [AGENT]: { mode: 'primary', description: 'CE몽', model, prompt: persona, steps: tools.includes('folder_edit') ? 60 : tools.includes('screen_do') ? maxSteps * 3 : maxSteps, // 실제로 할 수 있는 횟수는 engine.js가 그때그때 정한다
+      [AGENT]: { mode: 'primary', description: 'CE몽', model, prompt: persona, steps: tools.includes('folder_edit') || tools.includes('doc_write') ? 60 : tools.includes('screen_do') ? maxSteps * 3 : maxSteps, // 실제로 할 수 있는 횟수는 engine.js가 그때그때 정한다
         permission: { '*': 'deny', skill: 'deny', ...Object.fromEntries(tools.map((name) => [`cemong_${name}`, 'allow'])) } },
       // steps를 1로 두면 OpenCode가 첫 답부터 "단계를 다 썼으니 요약만 하라"고 끼워 넣는다. 도구가 없어 어차피 한 번에 끝난다.
       [TEXT_AGENT]: { mode: 'primary', description: 'CE몽 글 정리', model, prompt: '주어진 지시대로 결과만 출력한다.', steps: 3, permission: { '*': 'deny', skill: 'deny' } }

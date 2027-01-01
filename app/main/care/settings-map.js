@@ -94,7 +94,7 @@ section('capabilities', [
   ['capabilities.clipboard', '복사한 글 읽기'], ['capabilities.window', '창 글자 읽기'],
   ['capabilities.apps', '앱 열기'], ['capabilities.team', '팀과 나누기'], ['capabilities.computer', '화면 대신 하기 허용'],
   ['capabilities.connections', '사내 연결 쓰기'], ['capabilities.features', '비서 기능 쓰기'], ['capabilities.peers', '동료 CE몽과 잇기'],
-  ['capabilities.web', '웹 대신 보기']
+  ['capabilities.web', '웹 대신 보기'], ['capabilities.papers', '문서 만들고 고치기']
 ].map(([key, name]) => [key, name, enabling]));
 section('folder', [
   ['folder.scope', '폴더를 어디까지 열지', { say: ['폴더 권한', '모든 폴더', '컴퓨터 전체'], values: { pick: '그때그때 골라 줄게', list: '정해 둔 폴더만', all: '이 PC의 모든 폴더' }, widens: order('pick', 'list', 'all'), effect: '묻지 않고 열 수 있는 폴더가 늘어나.' }],
