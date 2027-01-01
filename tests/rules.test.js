@@ -34,6 +34,7 @@ const electronFiles = new Set([
 const urlExceptions = {
   'app/main/demo.js': ['example.com'],
   'app/main/ledger/xlsx.js': ['schemas.openxmlformats.org'],
+  'app/main/papers/xml.js': ['schemas.openxmlformats.org', 'purl.org', 'www.w3.org'], // XML 규격의 이름 공간
   'app/renderer/chat/chat-today.js': ['www.w3.org'],
   'app/renderer/shared/ui.js': ['www.w3.org'],
   'scripts/specs.js': ['json-schema.org'],
