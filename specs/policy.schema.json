@@ -167,7 +167,8 @@
             "connections": true,
             "features": true,
             "peers": false,
-            "folder": true
+            "folder": true,
+            "web": true
           },
           "type": "object",
           "properties": {
@@ -183,7 +184,8 @@
             "connections": {"description": "사내 REST 및 MCP 도구를 켭니다.", "default": true, "type": "boolean"},
             "features": {"description": "app/features의 기능(예약, 고객 기억장 등)을 켭니다. 끄면 기능 전체가 멈춥니다.", "default": true, "type": "boolean"},
             "peers": {"description": "동료의 CE몽과 묻고 답하는 기능을 켭니다. 처음에는 꺼져 있고, 켜도 허락한 주제가 없으면 아무 자료도 나가지 않습니다.", "default": false, "type": "boolean"},
-            "folder": {"description": "사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).", "default": true, "type": "boolean"}
+            "folder": {"description": "사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).", "default": true, "type": "boolean"},
+            "web": {"description": "사용자가 말한 웹 주소를 엣지나 크롬으로 화면 밖에서 열어 읽고 적는 도구를 켭니다(docs/WEB.md).", "default": true, "type": "boolean"}
           }
         },
         "folder": {
@@ -295,6 +297,15 @@
             "offer": {"description": "팀 모두가 알아도 될 공지나 안내로 보이는 자료가 들어오면 \"다른 담당자들한테 보여도 될까?\"라고 먼저 물어볼지 정합니다. 허락하기 전에는 나가지 않습니다.", "default": true, "type": "boolean"}
           }
         },
+        "web": {
+          "description": "뒤에서 하는 웹 설정(docs/WEB.md).",
+          "default": {"browser": "auto", "remember": true},
+          "type": "object",
+          "properties": {
+            "browser": {"description": "어느 브라우저로 할지. auto는 엣지, 크롬 차례로 찾고, inner는 CE몽 안의 숨은 창을 씁니다.", "default": "auto", "type": "string", "enum": ["auto", "edge", "chrome", "inner"]},
+            "remember": {"description": "한 번 해낸 웹 일의 순서를 그 사용자의 PC에 기억할지.", "default": true, "type": "boolean"}
+          }
+        },
         "computer": {
           "description": "PC 화면 안내와 조작 설정.",
           "default": {"mode": "off", "adapter": "windows", "urlHosts": [], "apps": [], "tasks": true, "direct": false},
@@ -340,5 +351,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "881cba6e8b41c8fac882a22801d8f2e65bada46f7688209d798550872afc9fa8", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "84cafe9fc51a558a317123718d3bc9129029ac3db667fb0699deab7b9b2c52db", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

@@ -105,5 +105,8 @@
 
 .learned-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mint-border); }
 .learned-row { padding: 6px 0; font-size: 13px; }
+.web-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 13px; border-top: 1px solid var(--mint-border); }
+.web-row-text { flex: 1; min-width: 0; display: grid; gap: 2px; } .web-row-text > * { overflow-wrap: anywhere; }
+.web-head { margin: 14px 0 4px; }
 .learned-row summary { cursor: pointer; }
 .learned-row ol { margin: 6px 0; padding-left: 22px; line-height: 1.7; color: var(--ink-muted); }

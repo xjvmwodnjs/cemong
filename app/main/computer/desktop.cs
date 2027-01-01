@@ -81,7 +81,7 @@ public static class CemongDesktop {
   public static bool Cloaked(IntPtr hwnd) {
     int value; Edges at;
     if (DwmGetWindowAttribute(hwnd, 14, out value, 4) == 0 && value != 0) return true;
-    return !IsIconic(hwnd) && GetWindowRect(hwnd, out at) && at.Right < -20000 && at.Bottom < -20000;
+    return !IsIconic(hwnd) && GetWindowRect(hwnd, out at) && at.Right <= GetSystemMetrics(76) && at.Bottom <= GetSystemMetrics(77); // 76, 77: 모든 모니터를 합친 화면의 왼쪽과 위
   }
   [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Edges rect);

@@ -93,3 +93,10 @@ test('앱에 잇기: 대화창이 안 보일 때만 말풍선으로 묻고, 내�
   const on = {}; const asked = []; registerWebIpc((n, f) => { on[n] = f; }, { web: { ...web, resume: async () => ({ ok: true, going: false }) }, ask: (t) => asked.push(t) });
   await on['web:resume'](); assert.match(asked[0], /이어서 해 줘/); assert.equal(Object.keys(on).some((n) => /open|run|do$/.test(n)), false);
 });
+test('상태 줄: 지금 모습에 맞는 말과 단추를 보여 준다', () => {
+  const { lineOf } = require('../app/renderer/chat/chat-web'); const v = { on: true, title: '업무 포털', running: false, shown: false, need: null };
+  const names = (x) => lineOf(x).buttons.map((b) => b[1]);
+  assert.equal(lineOf({ on: false }), null); assert.deepEqual(names(v), ['show', 'stop']); assert.equal(lineOf({ ...v, running: true }).busy, true);
+  assert.equal(lineOf({ ...v, need: { why: 'press', text: '직접 눌러 줘' } }).ask, true);
+  assert.deepEqual(names({ ...v, shown: true }), ['resume', 'hide']); assert.deepEqual(names({ ...v, shown: true, running: true, need: { why: 'login', text: '' } }), ['hide']); // 로그인은 끝나면 저절로 이어진다
+});

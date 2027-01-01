@@ -57,6 +57,6 @@
   "x-cemong-sources": {
     "app/main/packs.js": "4b41531304d46bb82cf0c281af355c684a65357db29b5ce4cddd2029ab92e3de",
     "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3",
-    "app/main/agent/registry.js": "811c79b554f8c3e5d8883997516f6f530dc8e8af551375f7359c4c61f314317c"
+    "app/main/agent/registry.js": "b6bbe2ee2c653071b465773c235eb5d6b4c79f9e1b12f5a2ca011ca3bc040767"
   }
 }
