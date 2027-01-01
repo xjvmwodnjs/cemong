@@ -54,6 +54,7 @@
     status: async () => ({ ok: true, on: true, where: '예시 폴더', name: '예시 팀', alias: '연습 담당', at: iso(0), waiting: 0, erasing: 0, broken: 0, records: records.length, basket: 0 }),
     sync: async () => ({ ok: true }),
     info: async () => ({ ok: true, info: { ...info }, me: 'user-demo', manager: info.managers.includes('user-demo') }),
+    people: async () => ok({ items: [['user-demo', '공정 담당', true], ['user-b', '설비 담당', false], ['user-c', '수율 담당', false], ['user-d', '시험 담당', false]].map(([id, alias, me]) => ({ id, alias, me })) }),
     async setInfo(p) { Object.assign(info, p, { managers: p.managers.length ? p.managers : ['user-demo'] }); return ok({ info }); },
     mine: async () => ({ ok: true, count: records.filter((r) => r.mine).length, alias: '연습 담당' }),
     async eraseMine() { for (const r of records.filter((x) => x.mine)) records.splice(records.indexOf(r), 1); return ok(); },

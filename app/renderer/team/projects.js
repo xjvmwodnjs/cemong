@@ -95,8 +95,9 @@
 
   // 다른 창(말풍선, 대화)에서 "이 기록 보여 줘"라고 할 때
   async function reveal(at) {
-    if (!view && !at?.org) { waiting = at; return; }
-    if (at?.org) { await L.org.load(); return L.goTab?.('org'); }
+    const tab = at?.manage ? 'manage' : at?.org ? 'org' : '';
+    if (!view && !tab) { waiting = at; return; }
+    if (tab) { await L.org.load(); return L.goTab?.($(`tab-${tab}`).classList.contains('hidden') ? 'projects' : tab); } // 그사이에 권한이 바뀌었으면 과제로
     await L.goTab?.('projects');
     if (at?.basket) return L.openBasket(projects, refresh);
     if (at?.record || at?.project) return select(at.record || at.project);

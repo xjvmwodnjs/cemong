@@ -112,6 +112,21 @@
   }
 
   // 팀 전체 설정: 이름, 보존 기간, 관리자. 관리자만 바꾸고, 아직 아무도 없으면 처음 정하는 사람이 관리자가 된다.
+  // 관리자 고르기. 번호가 아니라 별명으로 고른다. 기록을 한 번이라도 적은 사람이 목록에 나온다
+  function bossPicker(managers, people, me, can) {
+    let now = [...managers];
+    const nameOf = (id) => people.find((p) => p.id === id)?.alias || `별명 없는 사람(${id.slice(0, 8)})`;
+    const list = el('div', { className: 'boss-list' });
+    const draw = () => {
+      const more = people.filter((p) => !now.includes(p.id));
+      const add = el('select', { id: 'field-ledger-boss', className: 'select' }, el('option', { value: '', text: '관리자 더하기' }), more.map((p) => el('option', { value: p.id, text: p.alias })));
+      add.addEventListener('change', () => { if (add.value) { now.push(add.value); draw(); } });
+      list.replaceChildren(...now.map((id) => el('div', { className: 'input-row' }, el('strong', { text: `${nameOf(id)}${id === me ? ' (나)' : ''}` }), can && now.length > 1 ? button('빼기', () => { now = now.filter((x) => x !== id); draw(); }, 'btn btn-ghost btn-sm') : null)), ...(can && more.length ? [add] : []));
+    };
+    draw();
+    return { value: () => now, node: el('div', { className: 'field-row' }, el('label', { className: 'field-label', for: 'field-ledger-boss', text: '관리자' }), list, help('두 명 이상이면 한 사람이 자리를 비워도 괜찮아. 기록을 한 번이라도 적은 사람이 목록에 나와. 고른 뒤 저장을 눌러 줘.')) };
+  }
+
   function adminBox(ctx) {
     const body = el('div', { className: 'adv-body' });
     const box = el('details', { className: 'adv-box hidden' }, el('summary', { className: 'adv-summary', text: '팀 전체 설정' }), body);
@@ -125,13 +140,14 @@
       if (key === shown) return; // 적는 도중에 칸을 갈아 끼우지 않는다
       shown = key;
       const { info, me } = r;
+      const people = r.tab ? [] : (await call('people')).items || [];
       const first = !info.managers.length;
       const can = r.manager || first;
       const name = el('input', { id: 'field-ledger-name', type: 'text', className: 'input', maxlength: '60', value: info.name || '', placeholder: '예: 공정 1팀 보관함', disabled: !can });
       const months = el('input', { id: 'field-ledger-months', type: 'number', className: 'input', min: '0', max: '240', step: '1', value: String(info.keepMonths || 0), disabled: !can });
-      const boss = el('textarea', { id: 'field-ledger-boss', className: 'input', rows: '3', disabled: !can, value: info.managers.join('\n') });
+      const boss = bossPicker(info.managers, people, me, can);
       const save = button(first ? '정하고 관리자 되기' : '팀 설정 저장', async () => {
-        const made = await call('setInfo', { name: name.value, keepMonths: Number(months.value), managers: boss.value.split(/[\s,]+/).filter(Boolean) });
+        const made = await call('setInfo', { name: name.value, keepMonths: Number(months.value), managers: boss.value() });
         ctx.toast(made.ok ? '팀 설정을 저장했어. 팀원에게도 곧 보여.' : made.error, made.ok ? undefined : 'error');
         if (made.ok) { shown = ''; await draw(true); refresh?.(); }
       }, 'btn btn-primary btn-sm');
@@ -141,9 +157,9 @@
         help(first ? '아직 관리자가 없어. 처음 저장하는 사람이 관리자가 돼.' : can ? '너는 이 보관함의 관리자야.' : '관리자만 바꿀 수 있어. 고칠 것이 있으면 관리자에게 말해 줘.'),
         labeled('field-ledger-name', '보관함 이름', name),
         labeled('field-ledger-months', '기록을 남겨 두는 개월 수', months, '0이면 지우지 않아. 끝난 과제가 이만큼 조용하면 그 기록의 내용을 지워. 진행 중인 과제는 오래돼도 남겨.'),
-        labeled('field-ledger-boss', '관리자 번호', boss, '한 줄에 한 명. 관리자를 더하려면 그 사람의 "내 번호"를 받아서 적어 줘.'),
+        r.tab ? el('div', { className: 'field-row' }, el('span', { className: 'field-label', text: '관리자' }), help(r.manager ? '관리자를 정하고 넘기는 일은 팀 보관함의 "관리" 탭에서 해.' : '관리자를 정하는 일은 지금 관리자가 팀 보관함에서 해.'), r.manager ? el('div', { className: 'input-row' }, button('팀 보관함 열기', () => ctx.openScreen('team'))) : null) : first ? null : boss.node,
         can ? el('div', { className: 'input-row' }, save) : null,
-        el('div', { className: 'input-row' }, el('span', { className: 'field-help', text: `내 번호 ${me}` }), button('번호 복사', async () => { const c = await ctx.copyText(me); ctx.toast(c && c.ok === false ? c.error : '내 번호를 복사했어.', c && c.ok === false ? 'error' : undefined); }, 'btn btn-ghost btn-sm'))
+        r.tab ? null : help(`내 번호 ${me}`)
       ];
       for (const p of parts) if (p) body.appendChild(p);
     }

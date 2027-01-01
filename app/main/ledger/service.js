@@ -353,7 +353,7 @@ function createLedger({ cache, getStorage, getConfig, policy = () => ({}), kv, n
   const keeper = createHousekeeping({ cache, me, now, today, wash: (r, partial = false) => prepareRecord({ ...r, created: r.createdAt }, { partial }), washProject: (p) => prepareProject(p, { partial: true }), event, root, guard: GUARD, rule: () => JSON.stringify([policy().redactPatterns, getConfig().user.name]) });
 
   return {
-    status, sync: run, busy: sync.busy, idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today,
+    status, sync: run, busy: sync.busy, idle, me, setInfo, info: () => cache.meta('info') || { name: '', managers: [], keepMonths: 0 }, alias: () => aliasOf(getConfig()), today, people: () => cache.people().map((p) => ({ ...p, me: p.id === me() })),
     projects, project, open, addProject, addProjects, root, setProject, mergeProject, hideProject, move, prepareProject,
     record: (id) => { const r = record(id); return r && tidy(r); }, addRecord, addRecords, setRecord, rewriteRecord, eraseRecord, report, thank, showAgain, prepareRecord,
     search, follow, seen, brief, weekly, weeklyCalm, deep, byMark: (mark) => (mark ? cache.byMark(mark) : null),

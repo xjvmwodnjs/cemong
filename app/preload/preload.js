@@ -61,7 +61,7 @@ contextBridge.exposeInMainWorld('cemong', {
     state: () => call('lead:state'), check: (id, yes) => call('lead:check', { id, yes: yes === true }), log: () => call('lead:log'), keys: () => call('lead:keys'), key: (p) => call('lead:key', p), unkey: (id) => call('lead:unkey', { id })
   },
   ledger: {
-    status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), setInfo: (p) => call('ledger:setInfo', p),
+    status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), people: () => call('ledger:people'), setInfo: (p) => call('ledger:setInfo', p),
     projects: (f) => call('ledger:projects', f), open: (id) => call('ledger:open', id), search: (f) => call('ledger:search', f),
     addProject: (p) => call('ledger:addProject', p), setProject: (id, patch) => call('ledger:setProject', { id, patch }), mergeProject: (id, into) => call('ledger:mergeProject', { id, into }),
     hideProject: (id) => call('ledger:hideProject', id), follow: (id, on) => call('ledger:follow', { id, on }), seen: (id) => call('ledger:seen', id),

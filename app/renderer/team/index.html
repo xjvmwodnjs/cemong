@@ -30,6 +30,7 @@
       <button id="tab-weekly" class="tab" role="tab" aria-selected="false" aria-controls="view-weekly" tabindex="-1">주간 보고</button>
       <button id="tab-peers" class="tab" role="tab" aria-selected="false" aria-controls="view-peers" tabindex="-1">동료</button>
       <button id="tab-org" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-org" tabindex="-1">조직<span id="org-count"></span></button>
+      <button id="tab-manage" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-manage" tabindex="-1">관리</button>
     </nav>
     <div class="topbar-end">
       <button id="sync-chip" class="sync-chip hidden" type="button"><i aria-hidden="true"></i><span id="sync-text" aria-live="polite"></span></button>
@@ -132,6 +133,7 @@
 
     <section id="view-peers" role="tabpanel" aria-labelledby="tab-peers" hidden><div id="peers"></div></section>
     <section id="view-org" role="tabpanel" aria-labelledby="tab-org" hidden><div id="org"></div></section>
+    <section id="view-manage" role="tabpanel" aria-labelledby="tab-manage" hidden><div id="manage"></div></section>
   </main>
 </div>
 
@@ -219,6 +221,9 @@
 <script src="record-list.js"></script>
 <script src="project-road.js"></script>
 <script src="org.js"></script>
+<script src="org-join.js"></script>
+<script src="org-people.js"></script>
+<script src="manage.js"></script>
 <script src="review.js"></script>
 <script src="project-forms.js"></script>
 <script src="project-view.js"></script>

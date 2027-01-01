@@ -18,7 +18,8 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
 
   on('ledger:status', () => ({ ok: true, ...ledger.status() }));
   on('ledger:sync', async () => { const r = await ledger.sync(); return { ok: r.ok, error: r.error, ...{ status: ledger.status() } }; });
-  on('ledger:info', need((l) => ({ ok: true, info: l.info(), me: l.me(), manager: l.status().manager })));
+  on('ledger:info', need((l) => ({ ok: true, info: l.info(), me: l.me(), manager: l.status().manager, tab: ledger.org?.()?.view().modern === true }))); // tab: 관리자를 "관리" 탭에서 정하는 서버인지
+  on('ledger:people', need((l) => ({ ok: true, items: l.people() })));
   on('ledger:setInfo', need((l, p) => l.setInfo(only(p, ['name', 'managers', 'keepMonths']))));
 
   on('ledger:projects', need((l, f) => ({ ok: true, items: l.projects({ query: text(f.query), stage: text(f.stage, 20), follow: f.follow === true, all: f.all === true }), kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])) })));

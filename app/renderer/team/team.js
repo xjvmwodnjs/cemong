@@ -49,9 +49,9 @@ const S = {
   sel: null, detailMsg: null, stateMode: null, mascot: null,
   dlg: { open: false, step: 1, by: "llm", base: null, preview: null, clean: false },
 };
-const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"], ["org", "view-org"]];
-const OWN = ["projects", "weekly", "peers", "org"]; // 이슈 폴더와 상관없는 탭
-const L = window.CEmongLedger; // 과제, 주간 보고, 동료, 조직 탭은 projects.js, weekly.js, peers.js, org.js가 그린다
+const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"], ["org", "view-org"], ["manage", "view-manage"]];
+const OWN = ["projects", "weekly", "peers", "org", "manage"]; // 이슈 폴더와 상관없는 탭
+const L = window.CEmongLedger; // 과제, 주간 보고, 동료, 조직, 관리 탭은 projects.js, weekly.js, peers.js, org.js, manage.js가 그린다
 // 공유 창 2단계 칸: [칸 id, 이슈 필드]
 const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "project"], ["i-category", "category"],
   ["i-severity", "severity"], ["i-due", "due"], ["i-next", "nextAction"], ["i-summary", "summary"]];
@@ -100,6 +100,7 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
   $("btn-new").hidden = OWN.includes(name);
   if (name !== "projects") L.projects.hide();
   if (name !== "org") L.org.hide();
+  if (name !== "manage") L.manage.hide();
   await loadTab();
 }
 function notice(text = S.broken) { $("notice").hidden = !text; $("notice").textContent = text; }
