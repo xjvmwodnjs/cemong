@@ -349,7 +349,7 @@ test('스트리밍: 즉시 점 말풍선, 상태 전환, 10초 안내 1회, rAF 
   // 2) 첫 번째 일반 답변 완료: 출처 + 버튼 4개 + 복사("복사했어")
   ctrl.handleEvent({ type: 'final', content: '**고객A** 확인 완료', sources: [{ id: 'feed-1', title: '고객A.eml' }] });
   const firstActions = messageList.children[0].querySelectorAll('.msg-action-btn');
-  assert.deepEqual(firstActions.map((b) => b.textContent), ['복사', '더 짧게', '영어로', '할 일로']);
+  assert.deepEqual(firstActions.map((b) => b.textContent), ['복사', '더 짧게', '더 쉽게', '영어로', '할 일로']);
   firstActions[0].click();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(copied[0], '고객A 확인 완료');

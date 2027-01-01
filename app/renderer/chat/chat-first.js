@@ -6,7 +6,7 @@
   const STEPS = [
     { id: 'talk', icon: 'sparkles', label: '말 걸어 보기', why: '"뭐 할 수 있어?"부터 물어볼래?', go: '물어보기', run: (o) => o.onSay('뭐 할 수 있어?') },
     { id: 'todo', icon: 'calendar', label: '할 일 맡기기', why: '때가 되면 내가 먼저 알려 줄게.', go: '적어 보기', run: (o) => o.onFill('내일 오후 3시까지 보고서 초안 할 일로 추가해 줘') },
-    { id: 'feed', icon: 'file', label: '파일 읽히기', why: '이 창에 끌어다 놓아도 돼.', go: '파일 고르기', run: (o) => o.onPick() }
+    { id: 'feed', icon: 'file', label: '파일 읽히기', why: '놓자마자 할 일과 기한을 찾아 줄게.', go: '연습 메일로', run: (o) => o.onSample(), other: '내 파일로', also: (o) => o.onPick() }
   ];
 
   // "화면 둘러보기"에서 짚는 곳(shared/tour.js)
@@ -53,7 +53,8 @@
           ui.el('span', { className: 'first-text' },
             ui.el('span', { className: 'first-label', text: s.label }),
             ui.el('span', { className: 'first-why', text: ok ? '해 봤어!' : s.why })),
-          ok ? null : ui.el('button', { type: 'button', className: 'btn btn-sm', text: s.go, onClick: () => s.run(opts) }));
+          ok ? null : ui.el('span', { className: 'first-go' }, ui.el('button', { type: 'button', className: 'btn btn-sm', text: s.go, onClick: () => s.run(opts) }),
+            s.other ? ui.el('button', { type: 'button', className: 'link-btn', text: s.other, onClick: () => s.also(opts) }) : null));
       };
       opts.slot.appendChild(ui.el('section', { className: 'first-card', 'aria-label': '첫걸음' },
         ui.el('div', { className: 'first-head' },

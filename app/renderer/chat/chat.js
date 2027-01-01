@@ -86,7 +86,7 @@
   function fillInput(text) {
     const was = chatInput.value;
     switchTab('chat');
-    putInput(text); chatInput.focus(); chatInput.setSelectionRange(text.length, text.length);
+    putInput(text); chatInput.focus(); blanks.put();
     if (was.trim() && was !== text) toast('적던 글 대신 넣었어.', undefined, { label: '적던 글로', onClick: () => { putInput(was); chatInput.focus(); } });
   }
 
@@ -130,8 +130,8 @@
     isDrawerOpen: () => !todayDrawer.classList.contains('hidden'), onOpenDrawer: () => openTodayDrawer(false)
   });
 
-  const helpCtrl = window.CEmongChatHelp.createHelpController({
-    ui: ui, overlay: $('helpOverlay'), triggerBtn: btnMore, onPick: fillInput, ownGroups: () => ownCtrl.groups(), onTour: startTour
+  const blanks = window.CEmongChatForms.createBlanks({ input: chatInput, hint: $('blankHint') }); const forms = window.CEmongChatForms.createForms({ ui: ui, api: api, onToast: toast, onChange: () => helpCtrl.redraw() });
+  const helpCtrl = window.CEmongChatHelp.createHelpController({ forms: forms, ui: ui, overlay: $('helpOverlay'), triggerBtn: btnMore, onPick: fillInput, ownGroups: () => ownCtrl.groups(), onTour: startTour
   });
   // 회사에서 붙인 기능과 비서 기능이 메뉴와 찾기에 저절로 나타난다.
   const ownCtrl = window.CEmongChatOwn.createOwnController({
@@ -190,7 +190,7 @@
     api: api, chatInput: chatInput, composerForm: $('composerForm'), pasteSuggest: $('pasteSuggest'),
     btnFeedPaste: $('btnFeedPaste'), btnKeepPaste: $('btnKeepPaste'),
     btnStop: btnStop, btnAttach: $('btnAttach'), fileInput: fileInput, dropOverlay: $('dropOverlay'),
-    onSubmit: (val) => sendOrQueue(val, undefined, true),
+    onSubmit: (val) => { if (!blanks.hold()) sendOrQueue(val, undefined, true); },
     onInputChanged: syncComposerButtons,
     onFeedFiles: (files) => attachCtrl.ingestFiles(files), onPasteFiles: (files) => attachCtrl.pastePictures(files),
     onFeedText: (text, src, lbl) => attachCtrl.ingestText(text, src, lbl),
@@ -222,7 +222,7 @@
   const guide = window.CEmongTour.createGuide(api);
   const tour = window.CEmongTour.createTour({ id: 'chat', ui: ui, guide: guide, steps: () => window.CEmongChatFirst.TOUR });
   function startTour() { helpCtrl.close(false); findCtrl.close(); switchTab('chat'); tour.start(); }
-  window.CEmongChatFirst.createFirstController({ api: api, ui: ui, guide: guide, slot: $('firstSlot'), home: $('emptyTodaySlot'), list: messageList, drawer: todayDrawer, onSay: (text) => sendOrQueue(text), onFill: fillInput, onPick: () => fileInput.click(), onTour: startTour, onToast: toast, onShown: (on) => $('appShell').classList.toggle('is-first', on) });
+  window.CEmongChatFirst.createFirstController({ api: api, ui: ui, guide: guide, slot: $('firstSlot'), home: $('emptyTodaySlot'), list: messageList, drawer: todayDrawer, onSay: (text) => sendOrQueue(text), onFill: fillInput, onPick: () => fileInput.click(), onSample: async () => { const r = await api.feed.practice(); if (r && r.ok && r.item) attachCtrl.attachReadyItems([r.item]); else toast((r && r.error) || '연습용 메일을 못 꺼냈어.', 'error'); }, onTour: startTour, onToast: toast, onShown: (on) => $('appShell').classList.toggle('is-first', on) });
   function resetChat() {
     const queued = attachCtrl.cancelQueued(); // 줄 서 있던 말은 버리지 않고 적는 칸에 돌려놓는다
     if (queued && !chatInput.value.trim()) putInput(queued.text);
@@ -335,7 +335,7 @@
     feedsCtrl.setIssueTerm(issueTerm);
     const policy = api.settings.policy ? await api.settings.policy() : null;
     const screen = window.CEmongChatStarters.screenAllowed(res.item, policy && policy.item && policy.item.locked);
-    const can = (res.item && res.item.capabilities) || {}; helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(can.peers), folder: can.folder !== false });
+    forms.set({ team: res.forms, mine: res.item && res.item.chat && res.item.chat.forms }); const can = (res.item && res.item.capabilities) || {}; helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(can.peers), folder: can.folder !== false });
     startersCtrl.set({ starters: packs.starters, screen: screen });
   }
 

@@ -99,6 +99,12 @@
         text: '더 짧게',
         onClick: () => opts.onFollowUp && opts.onFollowUp('방금 답을 핵심만 남기고 더 짧게 줄여줘.')
       }));
+      bar.appendChild(ui.el('button', {
+        type: 'button',
+        className: 'btn btn-sm msg-action-btn',
+        text: '더 쉽게',
+        onClick: () => opts.onFollowUp && opts.onFollowUp('방금 답을 처음 듣는 사람도 알게 쉬운 말로 다시 말해 줘. 어려운 말은 뜻을 붙여 줘.')
+      }));
 
       const alreadyEn = md.isMostlyEnglish(finalText);
       bar.appendChild(ui.el('button', {

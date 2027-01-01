@@ -56,7 +56,7 @@
     const triggerBtn = opts.triggerBtn;
     let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true;
     // 회사에서 붙인 기능이 앞에, 틀의 비서 기능이 뒤에 온다(chat-own.js).
-    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(getHelpGroups(issueTerm, screen, peers, folder), own.filter((g) => g.title !== '우리 팀 기능')); };
+    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(opts.forms ? opts.forms.groups() : [], getHelpGroups(issueTerm, screen, peers, folder), own.filter((g) => g.title !== '우리 팀 기능')); };
     let isOpen = false;
     let word = ''; const wide = new Set(); // 찾는 말, 펼친 묶음
 
@@ -73,7 +73,8 @@
         onClick: () => close()
       }, ui.icon('close', 15));
 
-      const card = (item) => ui.el('button', {
+      const card = (item) => { const node = face(item); return item.drop ? ui.el('div', { className: 'help-own' }, node, ui.el('button', { type: 'button', className: 'btn btn-ghost btn-icon', 'aria-label': '빼기: ' + item.prompt, title: '빼기', onClick: () => item.drop() }, ui.icon('close', 12))) : node; };
+      const face = (item) => ui.el('button', {
         type: 'button',
         className: 'help-card',
         onClick: () => {
@@ -81,20 +82,21 @@
           if (opts.onPick) opts.onPick(item.prompt);
         }
       },
-        ui.el('span', { className: 'help-card-title', text: item.from || item.title }),
+        item.from || item.title ? ui.el('span', { className: 'help-card-title', text: item.from || item.title }) : null,
         ui.el('span', { className: 'help-card-prompt', text: item.prompt })
       );
       // 묶음이 길면 앞의 몇 개만 보이고 눌러서 편다. 회사 기능이 수십 개로 늘어도 한눈에 훑을 수 있다.
       const body = ui.el('div', { className: 'help-body' });
       const group = (g) => {
         const items = g.items.filter((i) => seek.hits([g.title, i.from, i.title, i.prompt], word));
-        if (!items.length) return null;
+        if (!items.length && (word || !g.foot)) return null;
         const all = word || wide.has(g.title) || items.length <= MOST + 1;
         return ui.el('section', { className: 'help-group' },
           ui.el('h3', { className: 'help-group-title', text: g.title }),
           g.desc && !word ? ui.el('p', { className: 'help-sub', text: g.desc }) : null,
-          ui.el('div', { className: 'help-grid' }, ...(all ? items : items.slice(0, MOST)).map(card)),
-          all ? null : ui.el('button', { type: 'button', className: 'link-btn help-more', text: (items.length - MOST) + '개 더 보기', onClick: () => { wide.add(g.title); fill(); } }));
+          !items.length ? null : ui.el('div', { className: 'help-grid' }, ...(all ? items : items.slice(0, MOST)).map(card)),
+          all ? null : ui.el('button', { type: 'button', className: 'link-btn help-more', text: (items.length - MOST) + '개 더 보기', onClick: () => { wide.add(g.title); fill(); } }),
+          g.foot && !word ? g.foot() : null);
       };
       const fill = () => {
         const groups = groupsNow().map(group).filter(Boolean);
@@ -166,6 +168,7 @@
       close: close,
       toggle: toggle,
       isOpen: () => isOpen,
+      redraw: () => { if (isOpen) { const at = overlay.querySelector('.help-body'); const top = at ? at.scrollTop : 0; render(); const now = overlay.querySelector('.help-body'); if (now) now.scrollTop = top; } },
       prompts: () => groupsNow().flatMap((g) => g.items.map((i) => i.prompt)),
       examples: () => groupsNow().flatMap((g) => g.items),
       set: (next) => {

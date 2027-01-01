@@ -16,6 +16,7 @@ const { createChats } = require('./chats');
 const { createFind } = require('./find');
 const { readTodoLine } = require('./care/todoLine');
 const { glance } = require('./ingest/glance');
+const { words } = require('./site');
 const { practiceMail } = require('./ingest/practice');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
@@ -263,7 +264,7 @@ function registerIpc(d) {
   on('connections:logout', (p) => integrations.logout(typeof p === 'string' ? p : p?.id));
 
   // 설정과 앱
-  on('settings:get', () => ({ ok: true, item: config.get(), saveResult: config.status?.().saveResult, hasApiKey: secrets.has(), packs: packStatus(), shortcut: shortcuts.get() }));
+  on('settings:get', () => ({ ok: true, item: config.get(), saveResult: config.status?.().saveResult, hasApiKey: secrets.has(), forms: words().forms, packs: packStatus(), shortcut: shortcuts.get() }));
   on('settings:set', ({ connections: _connections, ...patch }) => {
     for (const [name, key] of [['shortcut', 'enabled'], ['pet', 'reactions'], ['care', 'enabled']]) {
       if (patch[name] !== undefined && (!patch[name] || typeof patch[name] !== 'object' || Array.isArray(patch[name]) ||

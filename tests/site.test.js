@@ -41,6 +41,7 @@ test('사내 업무 묶음, 파일 읽기, 지시문, 낱말을 그대로 쓴다
   const words = site.readWords(path.join(HERE, 'words.json'));
   assert.equal(words.say.get('낼 할거'), '내일 할 일');
   assert.deepEqual([words.kinds.risk, words.final, words.apps.get('업무창')], [['빨간불'], ['상신올리기'], 'acmework']);
+  assert.deepEqual(words.forms, [{ title: '주간 공유', prompt: '[과제] 주간 공유 글 써줘' }]);
   assert.match(words.problems[0], /모르는 칸/);
   const connectors = createConnectors({ store: {}, getConfig: () => ({ acmebox: { enabled: true } }), feeder: { addText: async (x) => ({ ok: true, feed: { id: 'f', title: x.title } }) }, dirs: [path.join(HERE, 'connectors')] });
   assert.deepEqual((await connectors.pollAll()).added, [{ id: 'f', title: '점검' }]);
