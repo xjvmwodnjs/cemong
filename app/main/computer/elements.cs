@@ -80,6 +80,21 @@ public static class CemongElements {
     return "";
   }
 
+  // 브라우저가 지금 보여 주는 페이지의 주소 하나. 페이지의 글은 읽지 않는다. 보이는 본문(Document) 가운데 가장 큰 것의 주소를 준다.
+  public static string Address(IntPtr window) {
+    var found = AutomationElement.FromHandle(window).FindAll(TreeScope.Subtree, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+      new PropertyCondition(AutomationElement.IsOffscreenProperty, false), new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty, true)));
+    var best = ""; double most = 0;
+    foreach (AutomationElement element in found) {
+      try {
+        var box = element.Current.BoundingRectangle; var size = box.IsEmpty ? 0 : box.Width * box.Height;
+        var value = ((ValuePattern)element.GetCurrentPattern(ValuePattern.Pattern)).Current.Value ?? "";
+        if (size > most && value.StartsWith("http", StringComparison.OrdinalIgnoreCase)) { most = size; best = value; }
+      } catch (Exception) { } // 그사이 바뀐 페이지
+    }
+    return best;
+  }
+
   static void Walk(AutomationElement element, List<Row> rows, bool isRoot) {
     var c = element.Cached;
     if (!isRoot && !c.IsOffscreen && !c.BoundingRectangle.IsEmpty) {

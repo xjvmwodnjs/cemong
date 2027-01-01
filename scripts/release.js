@@ -9,6 +9,8 @@ const { buildApp } = require('./package');
 const { runTests } = require('./core/update');
 const { validate } = require('./specs-validate');
 
+const { trustedOf, keyOf, bare } = require('../app/main/update/envelope');
+
 const ROOT = path.resolve(__dirname, '..');
 const HELP = `새 버전 내보내기
   release.cmd key             배포 열쇠를 만들어요. 처음 한 번만
@@ -22,6 +24,12 @@ const HELP = `새 버전 내보내기
   release.cmd start           멈춘 것을 다시 나눠 줘요
   release.cmd back            지금 판을 거둬들여요. 갈아입은 사람도 전 판으로 돌아가요
   release.cmd status          지금 무엇이 나와 있는지
+여러 사람이 맡기 (한 사람이 떠나도 새 판을 내보낼 수 있게)
+  release.cmd key             함께 맡을 사람이 자기 PC에서 해요. 공개 열쇠 한 줄이 나와요
+  release.cmd trust 이름표 공개열쇠  지금 맡은 사람이 그 열쇠를 믿게 해요. 그다음 go를 한 번 해야 모두가 알아요
+  release.cmd untrust 이름표   더는 믿지 않게 해요. 처음 것을 뺄 때는 이름표를 "처음"으로
+  release.cmd keys            지금 믿는 열쇠들
+  release.cmd key --new       열쇠를 가진 사람이 아무도 없을 때 새로 시작해요. 모두 손으로 한 번 다시 설치해야 해요
 비밀 열쇠의 암호는 사람이 직접 쳐요. 누가 어떤 판을 쓰는지는 모으지 않아요. 자세한 것은 docs/UPDATE.md`;
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { if (e.code === 'ENOENT') return undefined; throw stop(`${path.basename(file)}을 읽지 못했어요: ${String(e.message).slice(0, 120)}`); } };
@@ -33,7 +41,10 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
   const at = (...p) => path.join(root, ...p);
   const memo = path.join(dir, 'place.json');
   const target = () => readJson(memo)?.to || '';
-  const pinned = () => readJson(at('policy.json'))?.locked?.update?.key || '';
+  const remember = (change) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(memo, JSON.stringify({ ...readJson(memo), ...change })); };
+  const locked = () => readJson(at('policy.json'))?.locked?.update || {};
+  const pinned = () => bare(locked().key);
+  const trusted = () => trustedOf(locked());
   const schema = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, 'specs', name), 'utf8'));
   const unlock = async () => openKey(dir, await ask('배포 열쇠의 암호: '));
   const WHY = { none: '아직 내보낸 판이 없어요. release.cmd go로 내보내요.', unsigned: '손으로 둔 안내문(latest.json)만 있어요. release.cmd go로 내보내면 자동 업데이트가 시작돼요.', forged: '나와 있는 안내문의 서명이 이 PC의 열쇠와 달라요. 다른 담당자의 열쇠로 내보냈거나 누가 바꾼 것이에요.', shape: '나와 있는 안내문을 이 판이 읽지 못해요. 더 새 키트에서 내보낸 것이에요.' };
@@ -50,30 +61,82 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
     const seen = createConfig({ file: at('dist', '.none.json'), policyFiles: [at('policy.json')], readOnly: true }).policy();
     if (seen.broken) errors.push(...seen.errors.map((e) => `policy.json ${e.reason}`));
     if (errors.length) throw stop(`팀 설정에 틀린 곳이 있어 내보내지 않았어요.\n  ${errors.slice(0, 8).join('\n  ')}`);
-    if (pinned() !== publicKey) throw stop('policy.json에 적힌 열쇠(locked.update.key)가 이 PC의 열쇠와 달라요. 이대로 내보내면 다음부터 아무도 새 판을 받지 못해요.\nrelease.cmd key --again을 하면 이 PC의 열쇠를 policy.json에 다시 적어요.');
+    if (!trusted().includes(publicKey)) throw stop('policy.json에 적힌 열쇠(locked.update의 key와 keys)에 이 PC의 열쇠가 없어요. 이대로 내보내면 다음부터 아무도 새 판을 받지 못해요.\n함께 맡은 PC라면 지금 담당자가 release.cmd trust로 이 열쇠를 더해야 해요. 처음 담당자의 PC인데 policy.json을 새로 만든 것이면 release.cmd key --again으로 다시 적어요.');
   }
-  function pin(key) {
+  // 사람들이 아직 모르는 열쇠로 서명하면 아무도 받지 못하고, 그다음 판도 못 받게 된다
+  function known(to, live, mine) {
+    if (!live.card) return;
+    let keys; try { keys = trustedOf(JSON.parse(place.textIn(to, live.card, 'resources/app/policy.json')).locked.update); } catch { return; }
+    if (!keys.includes(mine)) throw stop('지금 나와 있는 판은 이 PC의 열쇠를 아직 몰라요. 이대로 내보내면 아무도 받지 못해요.\n먼저 배포를 맡던 사람이 이 열쇠를 trust로 더한 뒤 release.cmd go로 한 번 내보내야 해요.\n그 사람이 이미 떠났다면 docs/HANDOVER.md의 "열쇠를 가진 사람이 없을 때"를 봐 주세요.');
+  }
+  const pin = (key) => write({ key });
+  function write(change) {
     const policy = readJson(at('policy.json')) || {};
-    policy.locked = { ...policy.locked, update: { ...policy.locked?.update, key } };
+    policy.locked = { ...policy.locked, update: { ...policy.locked?.update, ...change } };
+    if (!policy.locked.update.keys?.length) delete policy.locked.update.keys;
     fs.writeFileSync(at('policy.json'), `${JSON.stringify(policy, null, 2)}\n`);
   }
 
+  // 열쇠를 가진 사람이 아무도 없을 때. 깔려 있는 CE몽은 옛 열쇠만 믿으므로 새 배포본을 손으로 한 번 깔아야 이어진다
+  async function startOver() {
+    say('열쇠를 가진 사람이 아무도 없을 때만 해요. 함께 맡은 사람이 있으면 그 사람이 release.cmd trust로 더하면 되고, 아무도 다시 설치하지 않아도 돼요.\n새로 시작하면 모두가 새 배포본을 손으로 한 번 설치해야 다시 스스로 갈아입어요. 할 일과 대화, 자료는 그대로예요.');
+    if ((await ask('그래도 하려면 "새로 시작"이라고 쳐요: ')).trim() !== '새로 시작') throw stop('그만뒀어요. 바뀐 것은 없어요.');
+    const pass = await ask('새 암호(10자 이상): ');
+    if (await ask('한 번 더: ') !== pass) throw stop('두 번 친 암호가 달라요. 다시 해요.');
+    const old = path.join(dir, KEY_FILE); const aside = path.join(dir, `release-key.old-${+now()}.json`);
+    if (hasKey(dir)) fs.renameSync(old, aside);
+    let mine; try { mine = makeKey(dir, pass); } catch (e) { if (fs.existsSync(aside)) fs.renameSync(aside, old); throw e; }
+    write({ key: mine, keys: [] }); remember({ fresh: mine });
+    say(`새 열쇠로 시작했어요. 옛 열쇠들은 더 믿지 않아요.\n다음 차례\n  1. release.cmd to "보낼 곳"   (이미 정했으면 건너뛰어요)\n  2. release.cmd go\n  3. 나온 배포본을 모두 손으로 한 번 설치하게 알려요(docs/UPDATE.md 1절의 5번)\n  4. 함께 맡을 사람을 release.cmd trust로 더해요. 다음에는 이런 일이 없게요.`);
+  }
+
   const commands = {
-    async key({ again }) {
+    async key({ again, fresh }) {
+      if (fresh) { await startOver(); return; }
       if (again) { const { publicKey } = await unlock(); pin(publicKey); say('이 PC의 열쇠를 policy.json(locked.update.key)에 적었어요.'); return; }
       if (hasKey(dir)) makeKey(dir, ''); // 이미 있다고 알려 준다
       say('새 판에 서명할 열쇠를 만들어요. 암호는 잊으면 되찾을 수 없으니 회사의 암호 보관함에 적어 두세요.');
       const pass = await ask('새 암호(10자 이상): ');
       if (await ask('한 번 더: ') !== pass) throw stop('두 번 친 암호가 달라요. 다시 해요.');
-      pin(makeKey(dir, pass));
+      const mine = makeKey(dir, pass);
+      if (trusted().length) { // 이미 맡은 사람이 있다. 그 사람의 열쇠를 지우지 않고, 믿어 달라고 부탁하게 한다
+        say(`내 열쇠를 만들었어요.\n  비밀 열쇠  ${path.join(dir, KEY_FILE)}  ← 사본을 안전한 곳에 하나 더 두세요.\n이미 배포를 맡은 사람이 있어요. 그 사람에게 아래 한 줄을 보내 주세요(공개 열쇠라 보여도 괜찮아요).\n\n  release.cmd trust 내이름표 ${mine}\n\n그 사람이 이것을 하고 release.cmd go로 한 번 내보내면, 그 뒤로는 여기서도 내보낼 수 있어요.`);
+        return;
+      }
+      pin(mine);
       say(`만들었어요.\n  비밀 열쇠  ${path.join(dir, KEY_FILE)}  ← 이 파일은 암호로 잠겨 있어요. 사본을 안전한 곳에 하나 더 두세요.\n  공개 열쇠  policy.json의 locked.update.key에 적었어요.\n이 policy.json이 든 배포본을 한 번 손으로 설치한 PC부터 자동으로 갈아입어요. 다음은 release.cmd to예요.`);
+    },
+    trust({ rest: [label, key, more] }) {
+      if (!label || !key || more) throw stop('이름표와 공개 열쇠를 한 칸 띄워 적어요. 함께 맡을 사람이 자기 PC에서 release.cmd key를 하면 그대로 복사할 한 줄이 나와요.');
+      if (!keyOf(key)) throw stop('공개 열쇠가 아니에요. 한 줄을 통째로 복사했는지 봐 주세요.');
+      if (!pinned()) throw stop('먼저 이 PC에서 release.cmd key로 처음 열쇠를 만들어요.');
+      if (label.includes(':') || label === '처음') throw stop('이름표에는 :를 쓰지 않고, "처음"은 이미 쓰고 있어요.');
+      const keys = (locked().keys || []).filter((k) => bare(k) !== key);
+      if (key === pinned()) throw stop('처음 열쇠와 같은 것이에요. 이미 믿고 있어요.');
+      if (keys.some((k) => k.startsWith(`${label}:`))) throw stop(`"${label}"이라는 이름표가 이미 있어요. 다른 이름표를 쓰거나 release.cmd untrust ${label}를 먼저 해요.`);
+      if (keys.length >= 10) throw stop('열 명까지 믿을 수 있어요. 안 쓰는 것을 untrust로 빼 주세요.');
+      write({ keys: [...keys, `${label}: ${key}`] });
+      say(`"${label}"의 열쇠를 믿도록 policy.json에 적었어요.\n아직 사람들은 몰라요. release.cmd go로 한 번 내보내야 모두의 CE몽이 이 열쇠를 알게 돼요. 바뀐 policy.json은 그 사람의 키트에도 있어야 해요.`);
+    },
+    untrust({ rest: [label] }) {
+      const keys = locked().keys || [];
+      if (label === '처음') {
+        if (!keys.length) throw stop('믿는 열쇠가 하나뿐이라 뺄 수 없어요. 먼저 release.cmd trust로 다른 사람을 더해요.');
+        write({ key: bare(keys[0]), keys: keys.slice(1) }); say(`처음 열쇠를 뺐어요. 이제 "${keys[0].split(':')[0]}"의 열쇠가 처음 자리예요. release.cmd go로 내보내면 모두에게 적용돼요.`); return;
+      }
+      if (!label || !keys.some((k) => k.startsWith(`${label}:`))) throw stop('그런 이름표가 없어요. release.cmd keys로 봐요.');
+      write({ keys: keys.filter((k) => !k.startsWith(`${label}:`)) }); say(`"${label}"의 열쇠를 뺐어요. release.cmd go로 내보내면 모두에게 적용돼요.`);
+    },
+    keys() {
+      if (!pinned()) { say('아직 믿는 열쇠가 없어요. release.cmd key로 만들어요.'); return; }
+      const keys = locked().keys || [];
+      say(`믿는 열쇠 ${keys.length + 1}개\n  처음  ...${pinned().slice(-12)}${keys.map((k) => `\n  ${k.split(':')[0]}  ...${bare(k).slice(-12)}`).join('')}${keys.length ? '' : '\n하나뿐이에요. 그 사람이 떠나면 새 판을 내보낼 수 없어요. 함께 맡을 사람을 release.cmd trust로 더해 주세요.'}`);
     },
     to({ rest: [to] }) {
       if (!to) { say(target() ? `보낼 곳: ${target()}` : '아직 정하지 않았어요. 예: release.cmd to "\\\\files.example.internal\\ce-team"'); return; }
       const full = path.resolve(to);
       place.checkPlace(full);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(memo, JSON.stringify({ to: full }));
+      remember({ to: full });
       say(`보낼 곳을 정했어요: ${full}\n새 판은 이 안의 releases 폴더에 둬요. 다음은 release.cmd go예요.`);
     },
     async go({ note = '', share = 100, over = null, noTest, rest }) {
@@ -82,8 +145,10 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
       place.checkPlace(to);
       const key = await unlock(); // 암호부터 받는다. 오래 걸리는 일이 끝나기를 사람이 기다리지 않게
       checkTeamFiles(key.publicKey);
-      const live = place.current(to, key.publicKey);
-      if (live.why === 'forged' || live.why === 'shape') throw stop(WHY[live.why]);
+      const live = place.current(to, trusted());
+      const again = live.why === 'forged' && readJson(memo)?.fresh === key.publicKey; // key --new로 새로 시작한 뒤 처음 내보내는 것
+      if ((live.why === 'forged' && !again) || live.why === 'shape') throw stop(WHY[live.why]);
+      known(to, live, key.publicKey);
       if (noTest) say('시험을 건너뛰어요.');
       else {
         say('시험하는 중이에요(1분쯤)...');
@@ -104,6 +169,7 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
       const folder = shared ? place.putFolder(to, app, packed.card) : undefined;
       await place.put({ to, from: out, packed, seal: key.seal, folder });
       const cleaned = place.tidy(to);
+      if (readJson(memo)?.fresh) remember({ fresh: undefined });
       place.announce(path.dirname(out), packed.card, key.seal, folder); // dist/releases를 그대로 서버에 복사해도 되게 안내문도 둔다
       say(`내보냈어요! ${version} (번호 ${release})\n  받을 사람   ${share === 100 ? '모두' : share === 0 ? '"먼저 받아 보기"를 켠 사람만' : `${share}% (판마다 다른 사람이 뽑혀요)`}\n  새로 받을 양 ${live.card ? `바뀐 파일만 ${mb(packed.fresh)}` : `처음이라 파일 전부(${mb(packed.fresh)})를 올렸어요. 저마다 자기 것과 다른 파일만 받아요`}\n  받는 때     저마다 한 시간 안에 알아채고, ${packed.card.over}분에 걸쳐 나눠 받아요. 자리를 비웠을 때 갈아입어요.${cleaned ? `\n  옛 파일 ${cleaned}개를 치웠어요.` : ''}${folder ? `\n  처음 까는 사람  releases\\${folder}\\install.cmd` : `\n  처음 까는 사람에게는 ${path.relative(root, app)} 폴더를 줘요.`}\n문제가 보이면 release.cmd stop(멈추기)이나 release.cmd back(되돌리기)을 해요.`);
     },
@@ -115,7 +181,7 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
       const to = target();
       say(`배포 열쇠   ${hasKey(dir) ? path.join(dir, KEY_FILE) : '없음 (release.cmd key)'}\n보낼 곳     ${to || '정하지 않음 (release.cmd to)'}\n정책의 열쇠 ${pinned() ? '적혀 있음' : '없음'}`);
       if (!to || !pinned()) return;
-      const live = place.current(to, pinned());
+      const live = place.current(to, trusted());
       if (!live.card) { say(`나와 있는 판 ${WHY[live.why]}`); return; }
       const { card } = live;
       const lost = place.missing(to, card);
@@ -126,8 +192,10 @@ function createTool({ root = ROOT, dir = home(), say = console.log, ask = askHid
     const to = target();
     place.checkPlace(to);
     const key = await unlock();
-    const live = place.current(to, key.publicKey);
+    if (!trusted().includes(key.publicKey)) throw stop('이 PC의 열쇠는 아직 믿는 열쇠가 아니에요. release.cmd keys로 봐요.');
+    const live = place.current(to, trusted());
     if (!live.card) throw stop(WHY[live.why]);
+    known(to, live, key.publicKey);
     const said = edit(live.card);
     live.card.turn = nextTurn(live.card);
     place.announce(to, live.card, key.seal, live.plain.path);
@@ -147,6 +215,7 @@ function readArgs(argv) {
     else if (name === 'over' && /^\d{1,4}$/.test(value || '') && Number(value) <= 1440) o.over = Number(value);
     else if (name === 'no-test') o.noTest = true;
     else if (name === 'again') o.again = true;
+    else if (name === 'new') o.fresh = true;
     else throw stop(`모르는 옵션이에요: ${a}`);
   }
   return o;

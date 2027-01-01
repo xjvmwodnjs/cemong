@@ -124,6 +124,11 @@ const networkRows = [
     'app/main/integrations/webConfig.js': ['checkWebEntry'],
     'app/main/integrations/index.js': ['allowedWeb: (e, origin)']
   }],
+  ['web-browser', '웹 대신 보기를 켠 PC에서, 사용자가 말했거나 허락했거나 전에 가 본 주소를 이 PC의 엣지나 크롬(CE몽 전용 프로필)으로 엽니다. 브라우저와는 프로세스끼리 이어진 관으로만 말하고 포트를 열지 않습니다.', {
+    'app/main/web/browser.js': ['--remote-debugging-pipe', '--user-data-dir='],
+    'app/main/web/rules.js': ['function mayOpen', 'canOpen(u.href, only)'],
+    'app/main/web/index.js': ['rules.mayOpen(']
+  }],
   ['opencode', '전용 로컬 서버와 통신합니다. AI 제공자와 선택적 모델 목록 주소로의 통신은 OpenCode가 맡습니다.', {
     [settings]: ['allowedProviders.includes', 'OPENCODE_MODELS_URL', 'enabled_providers'],
     [engine]: ['buildEnv({ ...buildInlineConfig'],

@@ -40,6 +40,17 @@ function withoutPrivate(value, depth = 0) {
   if (TITLE.test(headOf(value))) return NOT_READ;
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutPrivate(v, depth + 1)]));
 }
+/* 웹 페이지 한 장({ title, lines }, 줄 속의 누를 수 있는 것은 "#3 [링크] 이름" 꼴). 급여 명세서 같은 서류면 통째로 안 읽고(blocked), 포털이나 메일함처럼 그런 말이 섞였을 뿐이면 그 줄만 뺀다.
+   "급여명세서 조회" 같은 짧은 메뉴 이름은 길을 찾는 데 필요하고 내용이 아니라서 둔다 */
+const CONTROL = /#\d+ \[[^\]]{1,12}\] [^#]*/g;
+function cleanPage({ title = '', lines = [] } = {}) {
+  const plain = lines.map((l) => l.replace(CONTROL, ' ').trim()); const own = (l) => TITLE.test(l) || BODY.test(l);
+  const head = [title, ...lines.filter((l) => l.startsWith('## ')).slice(0, 2)].join('\n'); const text = plain.filter(Boolean).join('\n').slice(0, 20000);
+  const said = plain.filter((l) => l.match(WEAK)); const many = new Set(text.match(WEAK) || []).size >= 3 && said.length * 4 >= plain.filter(Boolean).length;
+  if (TITLE.test(head) || (BODY.test(text) && MONEY.test(text)) || many) return { blocked: true, lines: [NOT_READ] };
+  const short = (c) => { const name = c.replace(/^#\d+ \[[^\]]+\] /, '').trim(); return name.length <= 14 && !/\d/.test(name); };
+  return { blocked: false, lines: lines.map((l, n) => (!own(l) ? l : own(plain[n]) ? '' : l.replace(CONTROL, (c) => (own(c) && !short(c) ? '' : c)).trim())).filter((l) => l.replace(/[|\s]/g, '')) };
+}
 const WORKING = '(?<!(?:고객사?[A-Z]?|기술|업무|제품|영업|업체|협력사|견적|구매|사양|품질|수주|설비|장비|공정|납기)\\s?)'; // "고객 상담", "기술 면담"은 일이다
 const PRIVATE_EVENT = new RegExp(`${WORKING}(?:상담|면담)|(?<![가-힣])아이(?=$|[\\s들랑와의를가는])|병원(?!\\s?(?:고객|납품|설비|장비|시스템))|학교(?!\\s?(?:산학|협력|연구))|${/진료|치과|한의원|검진|면접|결혼|돌잔치|장례|제사|생일|기일|가족|육아|자녀|어린이집|은행|대출|이사\s?(?:날|준비|견적)|부동산|개인\s?(?:일정|용무|사정)|연애|소개팅/.source}`);
 const LEAVE = /휴가|연차|반차|휴무|재택/; // 근태는 낱말만 남긴다. 출장과 외근은 업무라 이름만 빼고 둔다
@@ -92,7 +103,7 @@ function cleanMeta(meta, { name = '', options = {} } = {}) {
     ...(meta.sync ? { sync: one(meta.sync, 80) } : {}),
     ...(meta.externalId ? { externalId: toTag(String(meta.externalId)) } : {}),
     ...(from.label ? { from: from.label } : {}),
-    ...(from.mine || meta.mine === true ? { mine: true } : {}),
+    ...(from.mine || meta.mine === true ? { mine: true } : {}), ...(meta.practice === true ? { practice: true } : {}),
     ...(meta.date ? { date: one(meta.date, 60) } : {}),
     ...(url && !clean(`${url}\n${plain}`, options).hits.length ? { url: url.slice(0, 1000) } : {}),
     ...(Array.isArray(meta.attachments) ? { attachments: meta.attachments.length } : Number.isInteger(meta.attachments) ? { attachments: meta.attachments } : {}),
@@ -104,4 +115,4 @@ function cleanMeta(meta, { name = '', options = {} } = {}) {
 const fingerprint = (meta, text, title = '') => createHash('sha256').update((meta.sync && meta.externalId ? `${meta.sync}\n${meta.externalId}\n` : '') + (HAS_MASK.test(text) ? `${title}\n` : '') + text).digest('hex');
 const sourceName = (source) => (/[\\/]/.test(String(source)) && !/^https?:/i.test(source) ? path.win32.basename(String(source)) : String(source));
 
-module.exports = { isPrivate, isPrivateDoc, withoutPrivate, cleanEvent, sender, attendees, cleanMeta, fingerprint, sourceName, toTag };
+module.exports = { isPrivate, isPrivateDoc, withoutPrivate, cleanPage, cleanEvent, sender, attendees, cleanMeta, fingerprint, sourceName, toTag };

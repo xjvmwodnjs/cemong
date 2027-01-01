@@ -12,24 +12,12 @@ import os
 import secrets
 from contextlib import contextmanager
 
-from .disk import ID, Fault, read_bytes, stamp, swap
+from .admins import Admins
+from .disk import ID, Fault
+from .jsonfile import Watched, write_json
 
 MAX_IDS = 10  # 한 사람이 PC를 바꾸며 갖게 되는 번호의 수
 SEALED = 'sealed'
-
-
-def read_json(file):
-    data = read_bytes(file)
-    if data is None:
-        return None
-    try:
-        return json.loads(data.decode('utf-8'))
-    except ValueError:  # 깨진 파일을 빈 것으로 보면 모두의 짝이 풀린다. 고칠 때까지 멈춘다
-        raise Fault(503, '%s이 깨져 있음. 서버 담당이 백업에서 되돌려야 함' % os.path.basename(file))
-
-
-def write_json(file, value):
-    swap(file, (json.dumps(value, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
 
 
 def team_of(text):
@@ -38,23 +26,6 @@ def team_of(text):
     if not isinstance(v, dict) or any(v.get(k) is not None and not isinstance(v[k], list) for k in ('managers', 'former')):
         raise ValueError('팀 설정의 모양이 올바르지 않아요.')
     return v
-
-
-class Watched:
-    """바뀌었을 때만 다시 읽는 JSON 파일"""
-
-    def __init__(self, file):
-        self.file = file
-        self.have = (None, None)  # (바뀌었는지 보는 값, 내용). 한 번에 갈아 끼운다. 따로 두면 두 요청이 겹칠 때 옛 내용에 새 표시가 붙는다
-
-    def get(self):
-        s, have = stamp(self.file), self.have
-        if s is None:
-            have = (None, None)
-        elif s[0] != have[0]:
-            have = (s[0], read_json(self.file))
-        self.have = have
-        return have[1]
 
 
 class Tokens:
@@ -97,8 +68,9 @@ class Tokens:
 
 class People:
     def __init__(self, data_dir, managers, store, locks):
-        self.managers, self.store, self.locks = managers, store, locks
+        self.store, self.locks = store, locks
         self.file = Watched(os.path.join(data_dir, 'people.json'))
+        self.admins = Admins(data_dir, managers, self.mark, locks)
 
     def init(self):
         with self.locks.hold('people'):
@@ -124,7 +96,7 @@ class People:
         return [i for i, w in self._data()['ids'].items() if w == who]
 
     def is_listed(self, who):
-        return any(self.mark(m) == who for m in self.managers)
+        return self.admins.has(who)
 
     def _team(self):
         """앱이 적은 팀 설정의 관리자 번호. 예전 관리자의 번호로 한 일도 앱이 인정하므로 함께 지킨다"""
@@ -200,7 +172,7 @@ class People:
         bosses, _ = self._team()
         if bosses and not following:
             raise Fault(400, '관리자를 모두 없앨 수 없음')
-        if not self._is_boss(who, bosses) if bosses else self.managers:
+        if not self._is_boss(who, bosses) if bosses else self.admins.all():
             raise Fault(403, '팀 보관함 관리자만 바꿀 수 있음')
         if bosses or self.ids_of(who):
             return
@@ -208,6 +180,25 @@ class People:
         if len(following) == 1 and isinstance(following[0], str) and ID.fullmatch(following[0]) and not self.owner_of(following[0]):
             with self._changing() as ids:
                 ids.setdefault(following[0], who)
+
+    def crown(self, add=(), drop=()):
+        """관리자가 바뀌면 앱의 팀 설정(info.json)에 적힌 관리자 번호도 함께 맞춘다. 관리자의 명단은 하나로 보인다.
+
+        물러난 사람의 번호는 former에 남긴다. 그 사람이 예전에 지우고 가린 것이 되살아나지 않게 앱이 기억한다.
+        """
+        with self.locks.hold('manage'):
+            try:
+                v = team_of(self.store.read_info())
+            except ValueError:
+                return  # 깨진 팀 설정은 관리자가 앱에서 다시 저장해 고친다
+            have = [str(x) for x in v.get('managers') or []]
+            left = [i for i in have if i not in drop] + [i for i in add if i not in have]
+            if left == have:
+                return
+            former = [str(x) for x in v.get('former') or []] + [i for i in have if i in drop]
+            former = [i for i in dict.fromkeys(former) if i not in left]
+            v.update(schema=v.get('schema') or 1, managers=left[:50], former=former[:50])
+            self.store.write_info(json.dumps(v, ensure_ascii=False))
 
     # ── 서버 담당이 쓰는 것 ──
     def pair(self, person, login=''):

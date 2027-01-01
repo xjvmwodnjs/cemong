@@ -1,6 +1,6 @@
 'use strict';
 /* 새 판 안내문(releases/latest.json)과 파일 목록을 믿어도 되는지 본다.
-   안내문에는 배포 담당이 자기 PC의 열쇠로 한 서명이 있고, 맞는 공개 열쇠는 이미 깔린 policy.json(locked.update.key)에 있다.
+   안내문에는 배포 담당이 자기 PC의 열쇠로 한 서명이 있고, 맞는 공개 열쇠는 이미 깔린 policy.json(locked.update의 key와 keys)에 있다.
    그래서 서버나 공유 폴더를 누가 바꿔 놓아도, 담당의 서명이 없는 것은 이 PC에서 돌지 않는다. */
 const { createPublicKey, verify, createHash } = require('node:crypto');
 
@@ -19,6 +19,9 @@ function keyOf(text) {
     return key.asymmetricKeyType === 'ed25519' ? key : null;
   } catch { return null; }
 }
+/* 정책이 믿는 열쇠 모두. key는 처음 담당자의 것, keys는 그 뒤에 더한 사람들의 것("이름표: 열쇠"). 이름표는 사람이 알아보려고 적는다 */
+const bare = (v) => String(v || '').replace(/^.*:\s*/, '').trim();
+const trustedOf = (update) => [...new Set([update?.key, ...(Array.isArray(update?.keys) ? update.keys : [])].map(bare).filter(Boolean))].slice(0, 11);
 const message = (payload) => Buffer.concat([TAG, payload]);
 const whole = (v, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 const isRelease = (r) => Boolean(r) && r.schema === 1 && whole(r.turn) && r.turn > 0 && whole(r.release) && r.release > 0
@@ -27,15 +30,13 @@ const isRelease = (r) => Boolean(r) && r.schema === 1 && whole(r.turn) && r.turn
   && Array.isArray(r.bad) && r.bad.length <= 100 && r.bad.every((n) => whole(n));
 
 /* why: none(안내문 없음) unsigned(서명 없는 옛 방식의 안내문) forged(서명이 맞지 않음) shape(서명은 맞지만 이 판이 모르는 모양) */
-function openRelease(text, keyText) {
+function openRelease(text, trusted) {
   if (!text || Buffer.byteLength(text) > TEXT_MAX) return { ok: false, why: 'none' };
   let card;
   try { card = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch { return { ok: false, why: 'none' }; }
   if (typeof card?.sealed !== 'string' || typeof card.sign !== 'string') return { ok: false, why: 'unsigned' };
-  const key = keyOf(keyText);
   const payload = Buffer.from(card.sealed, 'base64');
-  let good = false;
-  try { good = Boolean(key) && verify(null, message(payload), key, Buffer.from(card.sign, 'base64')); } catch { /* 서명의 모양이 아니다 */ }
+  const good = [trusted].flat().some((one) => { const key = keyOf(one); try { return Boolean(key) && verify(null, message(payload), key, Buffer.from(card.sign, 'base64')); } catch { return false; } }); // 서명의 모양이 아니면 verify가 던진다
   if (!good) return { ok: false, why: 'forged' };
   let release;
   try { release = JSON.parse(payload.toString('utf8')); } catch { release = null; }
@@ -54,4 +55,4 @@ function readList(text) {
 }
 const digest = (buf) => createHash('sha256').update(buf).digest('hex');
 
-module.exports = { openRelease, readList, keyOf, message, isRelease, isPlace, digest, SHA, NEED, TEXT_MAX, LIST_MAX };
+module.exports = { openRelease, trustedOf, bare, readList, keyOf, message, isRelease, isPlace, digest, SHA, NEED, TEXT_MAX, LIST_MAX };

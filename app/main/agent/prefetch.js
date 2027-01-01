@@ -1,6 +1,7 @@
 'use strict';
 
 const { openScreen } = require('../computer/direct');
+const { webAhead } = require('./webAhead');
 const { run: readFeed } = require('./tools/feed').find((tool) => tool.name === 'feed_read');
 const recentReference = /방금\s*(?:먹인|준|넣은|들어온)|아까\s*(?:먹인|준|넣은)|(?:^|\s)(?:이\s*자료|첨부(?:한|된)?\s*자료|첨부(?:파일|를|는|가|의)?)(?=$|[\s,.?!]|[를는가의])/;
 const MAX_FEEDS = 10;
@@ -107,11 +108,12 @@ async function gather({ store, config, text, feedIds, clip = '' }) {
   return { context: blocks.join('\n\n'), pasted: '', sources };
 }
 
-// 자료와 함께, 말에 나온 창도 미리 읽어 싣는다(computer/direct.js).
+// 자료와 함께, 말에 나온 창도 미리 읽어 싣는다(computer/direct.js). 전에 해낸 웹 일이면 그 페이지까지 가서 읽어 온다(webAhead.js).
+// guide는 우리가 적는 안내라 "남이 쓴 글"로 세지 않는다.
 async function prefetch(p) {
-  const [got, seen] = await Promise.all([gather(p), openScreen({ ctx: p.ctx, config: p.config, computer: p.ctx?.computer, text: p.text })]);
-  const join = (a) => [a, seen].filter(Boolean).join('\n\n');
-  return seen ? { ...got, context: join(got.context), pasted: join(got.pasted) } : got;
+  const [got, seen, web] = await Promise.all([gather(p), openScreen({ ctx: p.ctx, config: p.config, computer: p.ctx?.computer, text: p.text }), p.clip ? { context: '', guide: '' } : webAhead(p.ctx)]);
+  const join = (a) => [a, seen, web.context].filter(Boolean).join('\n\n');
+  return { ...got, ...(web.guide && { guide: web.guide }), ...(seen || web.context ? { context: join(got.context), pasted: join(got.pasted) } : {}) };
 }
 
 module.exports = { prefetch };

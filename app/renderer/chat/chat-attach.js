@@ -19,6 +19,7 @@
     const actionsEl = opts.actionsEl;
     const queueBarEl = opts.queueBarEl;
     const queueTextEl = opts.queueTextEl;
+    const glance = opts.glance || null; // 한눈에 보기(chat-glance.js)
 
     let seq = 1;
     let attached = [];
@@ -29,6 +30,8 @@
       if (!trayEl || !chipsEl || !actionsEl) return;
       ui.clear(chipsEl);
       ui.clear(actionsEl);
+      const readyIds = attached.filter((f) => f.status === 'ready').map((f) => f.id);
+      if (glance) glance.draw(readyIds);
       if (attached.length === 0) {
         trayEl.classList.add('hidden');
         return;
@@ -66,7 +69,7 @@
       const ready = attached.filter((f) => f.status === 'ready');
       if (ready.length > 0) {
         actionsEl.classList.remove('hidden');
-        for (const act of QUICK_ACTIONS) {
+        for (const act of glance ? glance.asks(readyIds, QUICK_ACTIONS) : QUICK_ACTIONS) {
           actionsEl.appendChild(ui.el('button', {
             type: 'button',
             className: 'btn btn-sm attach-quick-btn',
@@ -213,6 +216,8 @@
 
     return {
       attachReadyItems: attachReadyItems,
+      redraw: renderTray,
+      stale: () => { if (glance) glance.stale(attached.filter((f) => f.status === 'ready').map((f) => f.id)); },
       takeReadyFeeds: takeReadyFeeds,
       ingestFiles: ingestFiles,
       pastePictures: pastePictures,

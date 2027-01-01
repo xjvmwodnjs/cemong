@@ -103,7 +103,7 @@
     }
   ];
 
-  let memories = [{ id: 'mem-1', text: '고객A 보고서는 결론부터 3줄 요약 선호', category: 'work' }];
+  let memories = [['style', '보고서는 결론부터 세 줄로'], ['preference', '표보다 문장을 좋아함'], ['fact', '내 담당 고객은 고객A'], ['fact', '고객A 보고서는 결론부터 3줄 요약 선호'], ['skill', '1. 로그를 받는다\n2. 보정값과 견준다\n3. 결과를 적는다', '로그 점검'], ['work', '고객A 로그 회신']].map(([kind, text, title], i) => ({ id: 'mem-' + (i + 1), kind, text, title: title || '' }));
   let chatMessages = [];
   let focusState = { active: false, minutes: 0, label: '', startedAt: null, endsAt: null };
   let careState = { stage: 1, stageLabel: STAGE_LABELS[1], points: 14, nextAt: STAGE_NEXT[1], days: 3 };
@@ -340,8 +340,8 @@
     },
     memory: {
       list: async () => ({ ok: true, items: clone(memories) }),
-      add: async ({ text }) => { const item = { id: 'mem-' + (seq++), text: text, category: 'general' }; memories.unshift(item); return { ok: true, item: clone(item) }; },
-      remove: async (id) => { memories = memories.filter((m) => m.id !== id); return { ok: true }; }
+      add: async ({ text }) => { const item = { id: 'mem-' + (seq++), text: text, title: '', kind: 'fact' }; memories.unshift(item); emit('data:changed', { kind: 'memory' }); return { ok: true, item: clone(item) }; }, update: async (id, text) => { const item = memories.find((m) => m.id === id); item.text = text; return { ok: true, item: clone(item) }; },
+      remove: async (id) => { memories = memories.filter((m) => m.id !== id); emit('data:changed', { kind: 'memory' }); return { ok: true }; }
     },
     team: {
       status: async () => ({ ok: true, connected: Boolean(settings.team.dir), dir: settings.team.dir, name: 'CE팀 공유 보드', categories: ['기술문의', '일정', '품질', '요청', '기타'], customers: ['고객A', '고객B'], broken: 0 }),

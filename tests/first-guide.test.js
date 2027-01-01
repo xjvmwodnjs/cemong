@@ -85,7 +85,7 @@ test('둘러보기가 짚는 곳은 화면에 정말 있다', () => {
 function first(seen, more = {}) {
   const { ui } = createMiniDom(); const app = fakeApp(seen); Object.assign(app.api, more);
   const log = []; const slot = ui.el('div', { className: 'hidden' });
-  const ctrl = createFirstController({ ui, api: app.api, guide: createGuide(app.api), slot, onSay: (t) => log.push(['say', t]), onFill: (t) => log.push(['fill', t]), onPick: () => log.push(['pick']), onTour: () => log.push(['tour']), onToast: (t) => log.push(['toast', t]), onShown: (on) => log.push(on) });
+  const ctrl = createFirstController({ ui, api: app.api, guide: createGuide(app.api), slot, onSay: (t) => log.push(['say', t]), onFill: (t) => log.push(['fill', t]), onPick: () => log.push(['pick']), onSample: () => log.push(['sample']), onTour: () => log.push(['tour']), onToast: (t) => log.push(['toast', t]), onShown: (on) => log.push(on) });
   return { ctrl, app, slot, log, rows: () => slot.querySelectorAll('.first-row').map((r) => r.classList.contains('is-done')), press: async (t) => { slot.querySelectorAll('button').find((b) => b.textContent === t).click(); await settle(); } };
 }
 
@@ -93,8 +93,8 @@ test('첫걸음: 처음 안내를 지나온 사람에게만 보이고, 쓰던 �
   const old = first([]); await old.ctrl.ready; assert.equal(old.slot.classList.contains('hidden'), true);
   const s = first(['first:on']); await s.ctrl.ready; assert.equal(s.slot.classList.contains('hidden'), false);
   assert.deepEqual(s.rows(), [false, false, false]);
-  await s.press('물어보기'); await s.press('적어 보기'); await s.press('파일 고르기'); await s.press('화면 둘러보기');
-  assert.deepEqual(s.log.filter(Array.isArray).map((x) => x[0]), ['say', 'fill', 'pick', 'tour']);
+  await s.press('물어보기'); await s.press('적어 보기'); await s.press('연습 메일로'); await s.press('내 파일로'); await s.press('화면 둘러보기');
+  assert.deepEqual(s.log.filter(Array.isArray).map((x) => x[0]), ['say', 'fill', 'sample', 'pick', 'tour']);
   await s.press('이제 그만 볼래'); assert.deepEqual([s.slot.classList.contains('hidden'), s.app.marked], [true, ['first:off']]);
 });
 

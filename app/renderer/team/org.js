@@ -1,4 +1,4 @@
-/* 조직 탭: 내 자리와 신청, 답할 신청, 조직도, 아래 사람. 과제의 "보이는 곳"과 자리가 없을 때의 띠도 여기서 그린다.
+/* 조직 탭: 내 자리, 답할 신청, 조직도. 과제의 "보이는 곳"과 자리가 없을 때의 띠도 여기서 그린다. 가입 요청과 초대는 org-join.js, 사람은 org-people.js, 관리 탭은 manage.js.
    누가 무엇을 할 수 있는지는 서버가 정한다(docs/ORG.md). 여기서는 할 수 없는 단추를 보이지 않을 뿐이다 */
 (function (root) {
   'use strict';
@@ -6,9 +6,8 @@
   const L = root.CEmongLedger;
   const api = () => root.cemong.org;
   const $ = (id) => document.getElementById(id);
-  const S = { view: null, asks: [], people: [], open: false, turn: 0 };
+  const S = { view: null, asks: [], people: [], projects: [], open: false, turn: 0 };
   const HEAD = { 팀: '팀장', 그룹: '그룹장', 파트: '파트장' };
-  const MANY = 12; // 아래 사람이 이보다 많으면 찾는 칸을 함께 보인다
   const help = (text) => el('p', { className: 'pr-help', text });
 
   // ── 조직도에서 찾기 ──
@@ -24,9 +23,17 @@
     if (!u) return '';
     if (role === 'staff' || (role === 'lead' && u.kind === '팀')) return '팀의 모든 과제가 보여.';
     if (role === 'lead') return u.kind === '그룹' ? `${u.name}과 그 아래 파트의 모든 과제가 보여.` : `${label(id)}의 모든 과제가 보이고, 담당자의 신청을 확인해.`;
-    return u.kind === '파트' ? '우리 파트의 과제와, 그룹이나 팀 전체에 연 과제가 보여.' : `${u.name} 전체에 연 과제와, 팀 전체에 연 과제가 보여.`;
+    return u.kind === '파트' ? '우리 파트의 과제와, 그룹이나 팀 전체에 연 과제가 보여.' : u.up ? `${u.name} 전체에 연 과제와, 팀 전체에 연 과제가 보여.` : '팀 전체에 연 과제만 보여. 파트가 있으면 파트에 들어가는 편이 좋아.';
   }
-  const judge = (role) => (role === 'member' ? '그 파트의 파트장, 위의 조직장, 중앙 담당자 가운데 한 분이 확인해.' : '조직장과 스태프 자리는 중앙 담당자가 확인해.');
+  const calls = (names) => { const known = (names || []).filter(Boolean); return known.length ? `${known.slice(0, 2).join(', ')}${known.length > 2 ? ` 외 ${known.length - 2}명` : ''}님` : ''; };
+  // 이 신청이 누구에게 먼저 가는지. 옛 서버는 조직장의 별명을 주지 않는다
+  function route({ unit: id, role }) {
+    const boss = calls(S.view.bosses);
+    if (role !== 'member') return `조직장과 스태프 자리는 관리자${boss ? `(${boss})` : ''}가 확인해.`;
+    if (!S.view.heads) return '그 파트의 파트장, 위의 조직장, 관리자 가운데 한 분이 확인해.';
+    const at = above(id).find((u) => S.view.heads[u.id]?.length);
+    return at ? `${HEAD[at.kind]}${calls(S.view.heads[at.id]) ? ` ${calls(S.view.heads[at.id])}` : ''}에게 먼저 가. 이틀 동안 답이 없으면 위의 조직장과 관리자에게도 알려.` : `아직 장이 없는 곳이라 관리자${boss ? `(${boss})` : ''}에게 가.`;
+  }
 
   // ── 읽기 ──
   async function load(fresh = false) {
@@ -35,13 +42,14 @@
     const view = await api().view(fresh);
     const answers = view.ok && view.on && (view.boss || view.leads?.length);
     const [asks, people] = answers && (S.open || fresh) ? await Promise.all([api().asks(), api().people()]) : [null, null];
+    const all = S.open && L.orgGlance.topOf(view) ? await L.api.projects({ all: true }) : null; // 조직장과 관리자의 "한눈에"
     if (turn !== S.turn) return;
-    S.view = view;
+    S.view = view; if (all?.ok) S.projects = all.items;
     if (!answers) { S.asks = []; S.people = []; } else { if (asks?.ok) S.asks = asks.items; if (people?.ok) S.people = people.items; }
     const show = view.ok && (view.on || view.boss);
     $('tab-org').classList.toggle('hidden', !show);
     $('org-count').textContent = view.on && view.waiting ? String(view.waiting) : '';
-    band();
+    band(); L.manage?.seen(view);
     if (S.open) { if (show) paint(); else void L.goTab('projects'); }
   }
   const done = async (r, text, { sync = false } = {}) => {
@@ -50,64 +58,27 @@
     return r.ok;
   };
 
-  // ── 신청하기 ──
-  function askForm() {
-    const v = S.view;
-    const of = (kind) => v.units.filter((u) => u.kind === kind);
-    const names = (list, text = (u) => label(u.id)) => list.map((u) => [u.id, text(u)]);
-    const team = v.units.find((u) => !u.up);
-    const ROLES = [
-      { id: 'member', role: 'member', name: '과제담당자', units: [...names(of('파트')), ...names(of('그룹'), (u) => `${u.name} (파트 없이)`)] },
-      { id: 'part', role: 'lead', name: '파트장', units: names(of('파트')) },
-      { id: 'group', role: 'lead', name: '그룹장', units: names(of('그룹')) },
-      { id: 'team', role: 'lead', name: '팀장', units: names([team]) },
-      { id: 'staff', role: 'staff', name: '스태프', units: names([team]) }
-    ].filter((r) => r.units.length);
-    if (!of('그룹').length) { L.toast('아직 그룹과 파트가 없어. 중앙 담당자가 조직도를 만들면 신청할 수 있어.', 'warn'); return; }
-    let picked = ROLES[0];
-    const where = el('div', { className: 'field' });
-    const tell = el('p', { className: 'og-tell', 'aria-live': 'polite' });
-    let select = null;
-    const say = () => { tell.replaceChildren(el('b', { text: meaning({ unit: select.value, role: picked.role }) }), el('span', { text: judge(picked.role) })); };
-    function choose(r) {
-      picked = r;
-      select = L.pick(Object.fromEntries(r.units), r.units[0][0], { 'aria-label': '조직' });
-      select.addEventListener('change', say);
-      where.replaceChildren(el('span', { className: 'field-label', text: '어느 조직이야?' }), select);
-      where.classList.toggle('hidden', r.units.length < 2);
-      say();
-    }
-    const radios = el('div', { className: 'og-roles', role: 'radiogroup', 'aria-label': '역할' }, ROLES.map((r, i) => {
-      const c = el('input', { type: 'radio', name: 'og-role', checked: i === 0, 'data-first': i === 0 ? '' : undefined });
-      c.addEventListener('change', () => choose(r));
-      return el('label', { className: 'og-role' }, c, el('span', { text: r.name }));
-    }));
-    choose(picked);
-    const word = el('input', { className: 'input', maxlength: '200', placeholder: '예: 이번 달에 옮겨 왔어요' });
-    const also = el('input', { type: 'checkbox' });
-    const save = L.button('신청하기', async () => {
-      const r = await api().ask({ unit: select.value, role: picked.role, word: word.value.trim(), also: also.checked });
-      if (await done(r, '신청했어! 확인되면 알려 줄게.')) { L.act('success'); s.close(); }
-    }, { cls: 'btn btn-primary' });
-    const s = L.sheet({ title: '자리 신청하기', foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
-      body: el('div', { className: 'pr-form' }, el('div', { className: 'field' }, el('span', { className: 'field-label', text: '나는' }), radios), where, tell, L.field('한마디 (안 적어도 돼)', word),
-        v.seats.length ? el('label', { className: 'check' }, also, el('span', { text: '지금 자리도 그대로 두기 (겸임)' })) : null,
-        help('정말 본인인지 알 수 있게, 확인하는 분에게 로그인 이름이 함께 보여. 답이 끝나면 지워져.')) });
-  }
-
   // ── 답할 신청 ──
   function askRow(a) {
     const say = async (yes) => done(await api().answer(a.id, yes), yes ? `확인했어! 이제 ${a.name} 자리야.` : '거절했어.');
-    return el('div', { className: 'og-ask' }, el('div', { className: 'og-ask-main' }, el('b', { text: a.alias || '별명을 아직 안 정한 사람' }), el('span', { className: 'og-login', text: a.login }),
+    return el('div', { className: 'og-ask' }, el('div', { className: 'og-ask-main' }, el('b', { text: a.alias || '별명을 아직 안 정한 사람' }), a.login ? el('span', { className: 'og-login', text: a.login }) : null,
+      a.by ? el('p', { className: 'og-word', text: `${a.by}님이 추천했어.` }) : null,
       el('p', null, '신청한 자리 ', el('strong', { text: a.name }), a.now.length ? ` · 지금은 ${a.now.join(', ')}${a.also ? ' (그대로 두고 겸임)' : ''}` : ' · 지금은 자리 없음'),
       a.word ? el('p', { className: 'og-word', text: `“${a.word}”` }) : null),
     el('div', { className: 'og-acts' }, L.button('거절', () => say(false)), L.button('확인', () => say(true), { cls: 'btn btn-sm btn-primary', name: 'check' })));
   }
 
   // ── 조직도 ──
+  const invites = (id) => S.view.modern && (S.view.boss || above(id).some((u) => S.view.leads.includes(u.id))); // 이 조직에 사람을 부를 수 있는지
   function tree() {
     const mine = (id) => S.view.seats.filter((s) => s.unit === id);
-    const node = (u) => el('li', null, el('div', { className: `og-unit${sees(u.id) ? ' is-lit' : ''}` }, sees(u.id) ? icon('check', 13) : null, el('small', { text: u.kind }), el('b', { text: u.name }), mine(u.id).map((s) => el('i', { text: s.role === 'member' ? '내 자리' : `내 자리 · ${s.role === 'staff' ? '스태프' : u.lead}` }))),
+    const acts = (u) => {
+      if (invites(u.id)) return L.button('초대', () => K.inviteForm(u.id), { cls: 'btn btn-ghost btn-sm', name: 'mail', title: `${label(u.id)}에 초대하기` });
+      if (mine(u.id).length || S.view.boss) return null;
+      return S.view.asks.some((a) => a.unit === u.id) ? el('em', { text: '확인 기다리는 중' }) : L.button('가입 요청', () => K.joinForm(u.id), { cls: 'btn btn-ghost btn-sm', title: `${label(u.id)}에 가입 요청` });
+    };
+    const head = (u) => { const names = calls(S.view.heads?.[u.id]); return names ? el('span', { className: 'og-head', text: `${HEAD[u.kind]} ${names}` }) : S.view.boss && S.view.heads && !S.view.heads[u.id] ? el('span', { className: 'og-head is-none', text: `${HEAD[u.kind]} 없음` }) : null; };
+    const node = (u) => el('li', null, el('div', { className: 'og-row' }, el('div', { className: `og-unit${sees(u.id) ? ' is-lit' : ''}` }, sees(u.id) ? icon('check', 13) : null, el('small', { text: u.kind }), el('b', { text: u.name }), mine(u.id).map((s) => el('i', { text: s.role === 'member' ? '내 자리' : `내 자리 · ${s.role === 'staff' ? '스태프' : u.lead}` }))), head(u), acts(u)),
       kids(u.id).length ? el('ul', null, kids(u.id).map(node)) : null);
     return el('ul', { className: 'og-tree' }, S.view.units.filter((u) => !u.up).map(node));
   }
@@ -136,26 +107,6 @@
       body: el('div', { className: 'pr-form' }, help('팀 아래에 그룹, 그룹 아래에 파트를 만들어. 엔터를 누르면 같은 줄에 하나 더 생겨. 사람이나 과제가 남아 있는 조직은 지울 수 없어.'), list) });
   }
 
-  // ── 아래 사람 ──
-  let words = '';
-  function peopleCard() {
-    const rows = el('div', { className: 'og-people' });
-    const order = S.view.units.map((u) => u.id);
-    const draw = () => {
-      const hit = S.people.filter((p) => !words || root.CEmongSeek.hits([p.alias, p.name], words)).sort((a, b) => order.indexOf(a.unit) - order.indexOf(b.unit) || (a.role === 'member') - (b.role === 'member') || a.alias.localeCompare(b.alias, 'ko'));
-      rows.replaceChildren(...(hit.length ? hit.map((p) => el('div', { className: 'og-person' }, el('b', { text: p.alias || '아직 CE몽을 안 켠 사람' }), el('span', { text: p.name }),
-        p.me ? el('small', { text: '나' }) : L.button('자리 거두기', async () => {
-          if (!(await L.ask({ title: `${p.alias || '이 사람'}의 자리를 거둘까?`, text: `${p.name} 자리가 없어져서, 본인이 만든 과제만 보이게 돼. 다시 신청하면 돌려줄 수 있어.`, yes: '거둘래', danger: true }))) return;
-          await done(await api().remove(p.id), '자리를 거뒀어.');
-        }, { cls: 'btn btn-ghost btn-sm' }))) : [help(words ? '맞는 사람이 없어.' : '아직 아무도 없어.')]));
-    };
-    const find = S.people.length > MANY ? el('input', { type: 'search', className: 'input', value: words, placeholder: '별명이나 조직으로 찾기', 'aria-label': '사람 찾기' }) : null;
-    find?.addEventListener('input', () => { words = find.value.trim(); draw(); });
-    if (!find) words = '';
-    draw();
-    return [find, rows];
-  }
-
   // ── 그리기 ──
   const card = (title, act, ...rows) => el('section', { className: 'card' }, el('div', { className: 'pr-head' }, el('h2', { text: title }), act || null), rows.flat());
   function turnOnGuide() {
@@ -169,15 +120,23 @@
     const top = box.querySelector('.og-page')?.scrollTop || 0;
     const bare = v.units.length < 2;
     const answers = v.boss || v.leads.length > 0;
-    const seat = (s) => el('div', { className: 'og-seat' }, icon('user', 18), el('div', null, el('b', { text: s.name }), el('p', { text: meaning(s) })));
-    const wait = (a) => el('div', { className: 'og-seat is-wait' }, icon('history', 18), el('div', null, el('b', { text: `${a.name} · 확인 기다리는 중` }), el('p', { text: judge(a.role) })), L.button('신청 거두기', async () => done(await api().cancel(a.id), '신청을 거뒀어.'), { cls: 'btn btn-ghost btn-sm' }));
-    const apply = bare ? null : L.button(v.seats.length ? '다른 자리 신청' : '자리 신청하기', askForm, { cls: `btn btn-sm${v.seats.length || v.asks.length || v.boss ? '' : ' btn-primary'}`, name: 'plus' });
-    const mine = card('내 자리', apply, v.boss ? el('div', { className: 'og-seat' }, icon('shield', 18), el('div', null, el('b', { text: '중앙 담당자' }), el('p', { text: '모든 과제가 보이고, 조직장 신청을 확인하고, 조직도를 고쳐.' }))) : null,
-      v.seats.map(seat), v.asks.map(wait), v.seats.length || v.asks.length || v.boss ? null : help('아직 자리가 없어서 내가 만든 과제만 보여. 내 파트와 역할을 신청해 줘.'));
+    const leave = async (s) => {
+      if (!(await L.ask({ title: `${s.name} 자리에서 내려올까?`, text: s.role === 'member' ? '그곳의 과제가 더는 안 보여. 다시 들어오려면 가입 요청을 해야 해.' : '그 조직의 신청에 답할 사람이 없어질 수 있어. 먼저 아래의 사람 목록에서 후임을 추천하거나, 관리자에게 알려 줘.', yes: '내려올래', danger: true }))) return;
+      await done(await api().remove(s.id), '자리에서 내려왔어.', { sync: true });
+    };
+    const seat = (s) => el('div', { className: 'og-seat' }, icon('user', 18), el('div', null, el('b', { text: s.name }), el('p', { text: meaning(s) })), L.button('내려오기', () => leave(s), { cls: 'btn btn-ghost btn-sm' }));
+    const wait = (a) => el('div', { className: 'og-seat is-wait' }, icon('history', 18), el('div', null, el('b', { text: `${a.name} · 확인 기다리는 중` }), el('p', { text: a.by ? `${a.by}님이 추천했어. ${route(a)}` : route(a) })), L.button('신청 거두기', async () => done(await api().cancel(a.id), '신청을 거뒀어.'), { cls: 'btn btn-ghost btn-sm' }));
+    const apply = bare ? null : L.button(v.boss ? '내 자리 정하기' : v.seats.length ? '다른 곳에도 가입' : '가입 요청하기', () => K.joinForm(), { cls: `btn btn-sm${v.seats.length || v.asks.length || v.boss ? '' : ' btn-primary'}`, name: 'plus' });
+    const ticket = v.modern && !v.boss && !bare ? L.button('초대 코드가 있어', () => K.codeForm(), { cls: 'btn btn-ghost btn-sm' }) : null;
+    const mine = card('내 자리', el('div', { className: 'og-acts' }, ticket, apply), v.boss ? el('div', { className: 'og-seat' }, icon('shield', 18), el('div', null, el('b', { text: '관리자' }), el('p', { text: '모든 과제가 보이고, 조직장 신청을 확인하고, 조직도를 고쳐.' }))) : null,
+      v.seats.map(seat), v.asks.map(wait), v.seats.length || v.asks.length || v.boss ? null : help('아직 자리가 없어서 내가 만든 과제만 보여. 오른쪽 조직도에서 내 파트를 찾아 "가입 요청"을 눌러 줘.'));
+    const [now, later] = [S.asks.filter((a) => a.due !== false), S.asks.filter((a) => a.due === false)];
+    const rest = later.length ? el('details', { className: 'og-later' }, el('summary', { text: `다른 분이 먼저 보는 신청 ${later.length}건` }), later.map(askRow)) : null;
     L.fill(box, el('div', { className: 'og-page' }, v.stale ? el('p', { className: 'og-stale', text: '서버에 이어지지 않아서 마지막으로 본 모습이야.' }) : null,
       bare && v.boss ? el('div', { className: 'og-first' }, el('div', null, el('b', { text: '먼저 그룹과 파트를 만들어 줘' }), el('p', { text: '만들어 두면 팀원이 자기 자리를 신청할 수 있어.' })), L.button('조직도 만들기', editTree, { cls: 'btn btn-primary', name: 'plus' })) : null,
-      answers && S.asks.length ? card(`답할 신청 ${S.asks.length}건`, null, S.asks.map(askRow)) : null,
-      el('div', { className: 'og-cols' }, el('div', null, mine, answers ? card(v.boss ? '모든 사람' : '우리 조직 사람', null, peopleCard()) : null),
+      answers && S.asks.length ? card(now.length ? `답할 신청 ${now.length}건` : '들어온 신청', null, now.map(askRow), rest || []) : null,
+      L.orgGlance.card(v, S.projects),
+      el('div', { className: 'og-cols' }, el('div', null, mine, answers ? card(v.boss ? '모든 사람' : '우리 조직 사람', null, K.peopleCard()) : null),
         card('조직도', v.boss && !bare ? L.button('조직도 고치기', editTree, { name: 'pencil' }) : null, tree(), help('✓가 있는 곳의 과제가 나에게 보여.')))));
     box.querySelector('.og-page').scrollTop = top;
   }
@@ -189,8 +148,9 @@
     box.classList.toggle('hidden', !show);
     if (!show) { box.replaceChildren(); return; }
     const wait = S.view.asks[0];
-    box.replaceChildren(el('span', { text: wait ? `${wait.name} 자리를 확인받는 중이야. 확인되면 그 조직의 과제가 보여.` : '아직 내 자리가 없어서 내가 만든 과제만 보여. 내 파트를 알려 줘.' }),
-      L.button(wait ? '보기' : '자리 신청하기', async () => { await L.goTab('org'); if (!wait) askForm(); }, { cls: 'btn btn-sm' }));
+    box.replaceChildren(...[el('span', { text: wait ? `${wait.name} 자리를 확인받는 중이야. 확인되면 그 조직의 과제가 보여.` : '아직 내 자리가 없어서 내가 만든 과제만 보여. 내 파트에 들어가면 같은 파트의 과제가 보여.' }),
+      !wait && S.view.modern ? L.button('초대 코드가 있어', async () => { await L.goTab('org'); K.codeForm(); }, { cls: 'btn btn-ghost btn-sm' }) : null,
+      L.button(wait ? '보기' : '가입 요청하기', async () => { await L.goTab('org'); if (!wait) K.joinForm(); }, { cls: 'btn btn-sm' })].filter(Boolean));
   }
 
   // ── 과제와 글의 보이는 곳 ──
@@ -201,6 +161,7 @@
     L.toast(r.ok ? `이제 ${reach(to).replace(/만$/, '에만').replace(/전체$/, '전체에')} 보여.` : L.failed(r), r.ok ? undefined : 'error');
     if (r.ok) after?.();
   }
+  const K = L.orgKit = { S, HEAD, api, unit, above, kids, label, reach, meaning, route, invites, done, load, card, help }; // 나머지 조직 화면(org-join.js, org-people.js, manage.js)이 함께 쓴다
   L.org = {
     load, on,
     async show() { S.open = true; $('org').replaceChildren(...(S.view ? [] : [help('읽는 중이야.')])); if (S.view?.ok) paint(); await load(true); },

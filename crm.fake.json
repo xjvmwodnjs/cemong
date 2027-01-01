@@ -1,0 +1,135 @@
+{
+  "name": "연습 업무",
+  "connection": "fake_crm",
+  "site": "https://crm.example.internal/",
+  "kinds": {
+    "project": {
+      "label": "과제",
+      "new": "https://crm.example.internal/projects/new",
+      "open": "https://crm.example.internal/projects/{id}",
+      "fields": {
+        "name": {
+          "to": "Name",
+          "need": true
+        },
+        "customer": "Account",
+        "stage": {
+          "to": "Status",
+          "values": {
+            "ready": "Planned",
+            "doing": "Active",
+            "hold": "Hold",
+            "done": "Closed"
+          }
+        },
+        "due": {
+          "to": "Due",
+          "as": "date"
+        },
+        "key": "ExternalKey"
+      },
+      "find": {
+        "tool": "find",
+        "args": {
+          "q": "SELECT Id, Name, ExternalKey FROM Project WHERE Name = '{name}' OR ExternalKey = '{key}'"
+        },
+        "items": "records",
+        "id": "Id",
+        "name": "Name"
+      },
+      "get": {
+        "tool": "get",
+        "args": {
+          "object": "Project",
+          "id": "{id}"
+        }
+      },
+      "create": {
+        "tool": "create",
+        "args": {
+          "object": "Project"
+        },
+        "put": "fields",
+        "id": "id"
+      },
+      "update": {
+        "tool": "update",
+        "args": {
+          "object": "Project",
+          "id": "{id}"
+        },
+        "put": "fields"
+      },
+      "note": {
+        "tool": "note",
+        "args": {
+          "object": "Project",
+          "id": "{id}",
+          "text": "{text}"
+        }
+      }
+    },
+    "voc": {
+      "label": "VOC",
+      "new": "https://crm.example.internal/voc/new",
+      "open": "https://crm.example.internal/voc/{id}",
+      "fields": {
+        "title": {
+          "to": "Name",
+          "need": true,
+          "max": 120
+        },
+        "text": "Body",
+        "severity": {
+          "to": "Priority",
+          "values": {
+            "high": "High",
+            "mid": "Medium",
+            "low": "Low"
+          }
+        },
+        "key": "ExternalKey"
+      },
+      "find": {
+        "tool": "find",
+        "args": {
+          "q": "SELECT Id, Name, ExternalKey FROM Voc WHERE Name = '{name}' OR ExternalKey = '{key}'"
+        },
+        "items": "records",
+        "id": "Id",
+        "name": "Name"
+      },
+      "get": {
+        "tool": "get",
+        "args": {
+          "object": "Voc",
+          "id": "{id}"
+        }
+      },
+      "create": {
+        "tool": "create",
+        "args": {
+          "object": "Voc"
+        },
+        "put": "fields",
+        "id": "id"
+      },
+      "update": {
+        "tool": "update",
+        "args": {
+          "object": "Voc",
+          "id": "{id}"
+        },
+        "put": "fields"
+      },
+      "note": {
+        "tool": "note",
+        "args": {
+          "object": "Voc",
+          "id": "{id}",
+          "text": "{text}"
+        }
+      }
+    }
+  }
+}

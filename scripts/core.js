@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, readManifest, compare, fingerprint } = require('./core/owner');
 const { update, undo } = require('./core/update');
+const fixes = require('./core/fixes');
 const { build, leaks, WHERE } = require('./core/report');
 const { brief } = require('./core/read');
 const { shape, sample } = require('./core/shape');
@@ -11,7 +12,7 @@ const site = require('../app/main/site');
 
 const say = (text = '') => console.log(text);
 const HELP = ['틀 관리 도구', '  core.cmd status              틀이 받은 그대로인지, 사내 것이 제자리에 있는지', '  core.cmd report --where=화면  고장 신고서 만들기(회사 정보 없이)', `                               어디서: ${Object.keys(WHERE).join(', ')} / --often=늘, 가끔, "한 번"`,
-  '  core.cmd shape 파일.json      자료의 모양만 뽑기(값과 칸 이름은 빠짐)', '  core.cmd update 꾸러미.zip    새 틀에서 무엇이 바뀌는지와 지문 보기(아직 넣지 않음)', '  core.cmd update 꾸러미.zip 지문  새 틀 넣기(사내 것은 그대로, 시험이 실패하면 저절로 되돌림)', '  core.cmd undo                방금 넣은 틀 되돌리기', '',
+  '  core.cmd shape 파일.json      자료의 모양만 뽑기(값과 칸 이름은 빠짐)', '  core.cmd fix "까닭"           급히 고친 틀을 적어 두기(새 틀을 넣어도 다시 얹음). 까닭 없이 하면 목록', '  core.cmd update 꾸러미.zip    새 틀에서 무엇이 바뀌는지와 지문 보기(아직 넣지 않음)', '  core.cmd update 꾸러미.zip 지문  새 틀 넣기(사내 것은 그대로, 시험이 실패하면 저절로 되돌림)', '  core.cmd undo                방금 넣은 틀 되돌리기', '',
   '회사 밖에서 쓰는 것', '  core.cmd read 신고서.txt      신고서에 코드를 붙여 틀을 고칠 AI에게 줄 글로', '  core.cmd sample 모양.json     모양대로 지어낸 자료 만들기'];
 const need = (text) => { say(text); process.exitCode = 1; };
 const option = (args, name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -25,7 +26,9 @@ const commands = {
       const r = compare(ROOT, manifest);
       say(`틀 ${r.version} · 지문 ${fingerprint(manifest)} · 파일 ${Object.keys(manifest.core).length}개`);
       if (!r.changed.length && !r.missing.length) say('틀은 받은 그대로예요.');
-      listed('사내에서 고친 틀 파일(새 틀을 넣으면 덮여요. 고친 까닭을 report와 함께 밖에 알려 주세요)', r.changed);
+      const kept = fixes.covers(ROOT);
+      listed('사내에서 고치고 까닭을 적어 둔 틀 파일(새 틀을 넣어도 다시 얹어요)', r.changed.filter((f) => kept.has(f)));
+      listed('사내에서 고친 틀 파일(새 틀을 넣으면 덮여요. 계속 쓰려면 core.cmd fix "고친 까닭")', r.changed.filter((f) => !kept.has(f)));
       listed('없어진 틀 파일', r.missing);
       listed('틀 자리에 새로 생긴 파일(site 폴더로 옮기면 틀을 바꿔도 안전해요)', r.added);
     }
@@ -34,7 +37,7 @@ const commands = {
     const own = fs.existsSync(site.sitePath('features')) ? fs.readdirSync(site.sitePath('features'), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name) : [];
     const loaded = loadFeatures();
     say(`\n사내 것: 기능 ${own.length}개, 낱말 ${site.words().say.size + site.words().final.length + site.words().apps.size}개, 지시문 ${site.prompt().length}자`);
-    const problems = [...loaded.errors.map((e) => `기능 ${e.id}: ${e.reason}`), ...loadPacks({ enabled: [] }).status([]).issues.map((e) => `묶음 ${e.id}: ${e.reason}`), ...site.words().problems, ...site.learned().problems];
+    const problems = [...loaded.errors.map((e) => `기능 ${e.id}: ${e.reason}`), ...loadPacks({ enabled: [] }).status([]).issues.map((e) => `묶음 ${e.id}: ${e.reason}`), ...site.words().problems, ...site.learned().problems, ...require('../app/main/web/rules').teamPlaces().problems, ...(require('../app/main/crm/table').table().problems || [])];
     if (problems.length) need(problems.map((p) => `고칠 것  ${p}`).join('\n')); else say('모두 틀과 잘 맞아요.');
   },
   report(args) {
@@ -66,6 +69,11 @@ const commands = {
     const [from, print] = args.filter((a) => a && !a.startsWith('--'));
     if (!from) return need('새 틀 꾸러미(ZIP이나 푼 폴더)를 알려 주세요. 예: core.cmd update CEmong_Core_v0.13.1.zip');
     if (!update({ root: ROOT, from, print: print || null, say, keep: args.includes('--keep'), force: args.includes('--force'), replace: args.includes('--replace') }).ok) process.exitCode = 1;
+  },
+  fix([why, ...files]) {
+    if (!why) { const all = fixes.list(ROOT); return say(all.length ? all.map((f) => `${f.id}  ${f.why}\n${Object.keys(f.files).map((rel) => `    ${rel}`).join('\n')}`).join('\n') : '적어 둔 임시 고침이 없어요. 틀을 급히 고쳤으면 core.cmd fix "고친 까닭"으로 적어 두세요.'); }
+    const f = fixes.save(ROOT, why, files);
+    say(`적어 두었어요: ${f.why}\n${Object.keys(f.files).map((rel) => `  ${rel}`).join('\n')}\n새 틀을 넣을 때 그 파일이 그대로면 다시 얹어요. 밖의 개발자에게도 알려 주면(core.cmd report) 다음 틀에 들어갈 수 있어요.`);
   },
   undo() { const r = undo(ROOT); say(`전 틀${r.from ? ` ${r.from}` : ''}로 되돌렸어요(파일 ${r.count}개). 사내 것은 그대로예요.`); }
 };

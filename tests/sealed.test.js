@@ -131,7 +131,7 @@ test('답을 받는 중에는 파일을 열어도 OpenCode를 다시 켜지 않�
   const make = (transports) => createOpenCodeEngine({ getConfig: () => config, registry: { specs: () => [] }, gate: {}, store: {}, bus: { emit() {} }, baseCtx: {}, dir, locate: () => 'x.exe', run: async () => ({ out: '2.3.2' }), reap: async () => false, transports });
   const engine = make({ server, cli: server }); t.after(() => engine.close());
   const talk = engine.chat({ messages: [{ content: '정리해 줘' }] }); for (let i = 0; !finish && i < 200; i += 1) await new Promise((r) => setTimeout(r, 5));
-  config.opencode.model = 'a/c'; assert.equal(String(await engine.openFile('가', {})), '가'); assert.equal(started, 1, '받던 답이 끊기지 않는다');
+  config.opencode.imageModel = 'a/c'; assert.equal(String(await engine.openFile('가', {})), '가'); assert.equal(started, 1, '받던 답이 끊기지 않는다');
   finish(); assert.equal((await talk).content, '응'); assert.equal(String(await engine.openFile('나', {})), '나'); assert.equal(started, 2, '옛 설정으로 켠 것을 계속 쓰지 않는다');
   const old = make({ server: () => ({ ...server(), read: undefined }), cli: server }); t.after(() => old.close());
   await assert.rejects(old.openFile('가', {}), /읽어 주는 기능이 없어/);

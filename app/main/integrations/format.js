@@ -192,7 +192,7 @@ function formatListItem(state, { enabled, secrets, keys, login }) {
     kind: e.kind,
     ...(e.purpose ? { purpose: e.purpose } : {}),
     authType: e.auth?.type || 'none',
-    source: e.source,
+    source: e.source, ...(e.relay ? { relay: true } : {}),
     target: mask(e.target, keys),
     enabled,
     needsSecret: e.requiresSecret,

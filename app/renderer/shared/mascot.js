@@ -37,7 +37,7 @@
       canvas.style.width = `${size}px`; canvas.style.height = `${size}px`;
     }
     applySize(cssSize);
-    const mascot = new root.CEmong.Mascot(canvas, { state: opts.state || 'idle', shadow: opts.shadow !== false, stage: opts.stage || 0,
+    const mascot = new root.CEmong.Mascot(canvas, { state: root.CEmong.states[opts.state] ? opts.state : 'idle', shadow: opts.shadow !== false, stage: opts.stage || 0,
       character: opts.character || (pet && pet.character) || 'sprout', dress: opts.dress === undefined ? outfit() : opts.dress });
 
     function syncPlayback() {

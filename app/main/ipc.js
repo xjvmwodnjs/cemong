@@ -4,7 +4,11 @@ const { buildOverview, buildWeeklyMarkdown } = require('./team/report');
 const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
 const { registerPeersIpc } = require('./peers/ipc');
+const { registerCrmIpc } = require('./crm/ipc');
+const { registerWebIpc } = require('./web/setup');
 const { registerUpdateIpc } = require('./update/setup');
+const { registerReleaseNewsIpc } = require('./update/news');
+const { asksForNews } = require('../renderer/shared/release-news');
 const { registerCozyIpc } = require('./care/ipc');
 const { registerFolderIpc } = require('./folder');
 const { aliasProblem } = require('./team/alias');
@@ -13,6 +17,9 @@ const { sayStep } = require('./computer/learned');
 const { createChats } = require('./chats');
 const { createFind } = require('./find');
 const { readTodoLine } = require('./care/todoLine');
+const { glance } = require('./ingest/glance');
+const { words } = require('./site');
+const { practiceMail } = require('./ingest/practice');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -25,7 +32,7 @@ const NO_TEAM = { ok: false, error: '팀 저장소가 아직 연결 안 됐어. 
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, updates, tasks, computer, learned, undo, cozy, folder } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl, updates, tasks, computer, learned, undo, cozy, folder } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -63,6 +70,7 @@ function registerIpc(d) {
   on('learned:copy', async (name) => { const text = learned.copy(String(name)); if (text) await clipboard.writeText(text); return text ? { ok: true } : { ok: false, error: '그런 이름은 외운 적이 없어.' }; });
   on('chat:send', ({ text, session = 'main', feedIds, clip, screen, typed }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
+    if (asksForNews(text)) { windows.openWith('chat', 'update:showNews'); return { ok: true, news: true }; }
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || /^(?:feature|past):/.test(session)) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
       Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
@@ -118,6 +126,9 @@ function registerIpc(d) {
   });
 
   // 자료
+  const customers = () => [...store.todos.list({}).map((t) => t.customer), ...(ledger?.get()?.projects({ all: true }) ?? []).map((x) => x.customer)];
+  on('feed:glance', (id) => { const f = store.feeds.get(id); return f ? { ok: true, item: glance(f, { customers: customers(), have: store.todos.list({}) }) } : { ok: false, error: '그 자료를 못 찾았어.' }; });
+  on('feed:practice', async () => { const r = await feeder.addText(practiceMail()); if (r.ok) actions.fed([r]); return r.ok ? { ok: true, item: r.feed } : r; }); // 처음 쓰는 사람의 연습용 메일
   on('feed:addText', async (p) => {
     const r = await feeder.addText({ text: String(p.text || ''), title: p.title, source: p.source || '붙여넣기', kind: p.kind || 'text' });
     if (!r.ok) { // 캐릭터에게 끌어다 놓은 글은 알려 줄 창이 없어 말풍선으로 말한다
@@ -150,7 +161,7 @@ function registerIpc(d) {
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
   // 한 줄로 적은 할 일. 날짜와 고객을 어떻게 읽었는지 적는 동안 보여 주고, 넣을 때도 같은 규칙으로 읽는다. plain: 날짜로 읽지 않는다
-  const readLine = (p) => readTodoLine(p.line, { plain: p.plain === true, customers: [...store.todos.list({}).map((t) => t.customer), ...(ledger?.get()?.projects({ all: true }) ?? []).map((x) => x.customer)] });
+  const readLine = (p) => readTodoLine(p.line, { plain: p.plain === true, customers: customers() });
   on('todo:read', (p) => ({ ok: true, item: readLine(p) }));
   on('todo:add', (given) => {
     const p = typeof given.line === 'string' ? { ...given, ...readLine(given) } : given;
@@ -172,7 +183,8 @@ function registerIpc(d) {
   });
   on('todo:remove', (id) => { const { undo: back } = undo.during(() => store.todos.remove(id)); changed('todo'); return { ok: true, undo: back }; });
   on('memory:list', () => ({ ok: true, items: store.memories.list({}) }));
-  on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : 'fact', text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
+  on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : require('./memory/kit').kindOf(String(p.text || '')), text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
+  on('memory:update', (p) => { const { result: r, undo: back } = undo.during(() => memory.revise(String(p?.id || ''), String(p?.text || ''))); if (r.ok) changed('memory'); return { ...r, undo: back }; });
   on('memory:remove', (id) => { const { undo: back } = undo.during(() => store.memories.remove(id)); changed('memory'); return { ok: true, undo: back }; });
   registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage: d.nativeImage, dialog, BrowserWindow });
 
@@ -214,7 +226,10 @@ function registerIpc(d) {
 
   registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show: (at) => actions.showLedger(at) });
   registerPeersIpc(on, { peers, bus, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }), show: (at) => windows.openWith('team', 'peers:show', at) });
+  registerWebIpc(on, { web, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
+  registerCrmIpc(on, { crm, openUrl, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow });
+  registerReleaseNewsIpc(on, { news: d.releaseNews, features, windows });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));
@@ -253,7 +268,7 @@ function registerIpc(d) {
   on('connections:logout', (p) => integrations.logout(typeof p === 'string' ? p : p?.id));
 
   // 설정과 앱
-  on('settings:get', () => ({ ok: true, item: config.get(), saveResult: config.status?.().saveResult, hasApiKey: secrets.has(), packs: packStatus(), shortcut: shortcuts.get() }));
+  on('settings:get', () => ({ ok: true, item: config.get(), saveResult: config.status?.().saveResult, hasApiKey: secrets.has(), forms: words().forms, packs: packStatus(), shortcut: shortcuts.get() }));
   on('settings:set', ({ connections: _connections, ...patch }) => {
     for (const [name, key] of [['shortcut', 'enabled'], ['pet', 'reactions'], ['care', 'enabled']]) {
       if (patch[name] !== undefined && (!patch[name] || typeof patch[name] !== 'object' || Array.isArray(patch[name]) ||
@@ -286,6 +301,9 @@ function registerIpc(d) {
   // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
   on('opencode:models', () => actions.openCode.models());
+  // 고를 수 있는 모델과 바꾸기(opencode/choices.js). 이름은 늘 OpenCode가 알려 준 것에서만 온다
+  on('models:list', (force) => actions.models.list(force === true));
+  on('models:use', (id) => { const r = actions.models.use(String(id || '')); if (r.ok) actions.applySettings(r.patch); return r.ok ? { ok: true, name: r.name } : r; });
   on('opencode:stats', () => ({ ok: true, ...actions.openCode.stats() }));
   // 누르기 한 번으로 잇기(opencode/easy.js). connect만 AI를 부른다.
   on('opencode:find', () => actions.easy.find());

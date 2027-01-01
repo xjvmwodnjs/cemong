@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 
@@ -18,9 +19,11 @@ from . import board, store
 from .board import Board
 from .config import check, read_config
 from .disk import Fault, Lease, Locks, lock_folder, names_in, to_bytes
+from .keep import Keep
 from .org import Org
 from .people import People, Tokens, team_of
 from .post import Post
+from .relay import Relay
 from .store import FILE_MAX, Store
 
 LIMIT = 2 * 1024 * 1024
@@ -87,6 +90,10 @@ class Server:
         self.post = Post(config['dataDir'], self.locks)
         self.org = Org(config['dataDir'], self.people, self.locks)
         self.board = Board(config['dataDir'], self.locks, self.org)
+        self.keep = Keep(config['dataDir'], config['backupDir'], self.store, self.locks)
+        self.relay = Relay(config['systems'])
+        self.org.tokens = self.tokens if config['auth']['type'] == 'token' else None
+        self.org.look = self.look
         self.paces = {}
         self.pace_lock = threading.Lock()
         self.log_month = ''
@@ -101,6 +108,15 @@ class Server:
     def init(self):
         self.store.init()
         self.people.init()
+
+    def look(self):
+        """관리 화면의 점검표에 보일 서버의 사정"""
+        from . import VERSION
+        try:
+            free = round(shutil.disk_usage(self.config['dataDir']).free / 1024 ** 3, 1)
+        except OSError:
+            free = None
+        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state(), 'systems': self.relay.state()}
 
     # ── 길 ──
     def _segments(self, who, _body):
@@ -195,7 +211,7 @@ class Server:
         key = self.tokens.find(m.group(1)) if m else None
         if not key:
             raise Fault(401, '로그인 필요')
-        label = next((t['label'] for t in self.tokens.list() if t['id'] == key), '') if request.method == 'POST' else ''
+        label = next((t['label'] for t in self.tokens.list() if t['id'] == key), '') if request.method not in ('GET', 'HEAD') else ''
         return self._is('token:' + key, '%s (키 %s)' % (label, key))
 
     def _is(self, login, shown=None):
@@ -272,6 +288,18 @@ class Server:
         except Exception:  # 이미 끊겼거나 읽을 수 없는 본문이다
             pass
 
+    def _relay(self, inside, who):
+        """서버에서 이어 둔 회사 시스템(relay.py). 목록을 주거나, 적힌 도구를 대신 불러 준다"""
+        if inside == '/relay':
+            if request.method != 'GET':
+                raise Fault(404, '없는 길')
+            return self._reply(200, self.relay.listing()), '', False
+        status, headers, data, tool, keep = self.relay.run(request, inside[len('/relay/'):], g.cemong_login)
+        r = Response(data, status)
+        for k, v in dict(headers, **{'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment'}).items():
+            r.headers[k] = v
+        return r, tool, keep
+
     def health(self):
         self.store.alive()
         other = self.lease.other()
@@ -293,6 +321,12 @@ class Server:
             self.locks.keep()
             who = self.who_is()
             self.pace(who)
+            if inside == '/relay' or inside.startswith('/relay/'):
+                route = ('%s %s' % (method, '/'.join(inside.split('/')[:3])))[:60]
+                answer, name, keep = self._relay(inside, who)
+                if keep:
+                    self.note('POST ' + route.split(' ')[1], who, answer.status_code, name)
+                return answer
             if method == 'HEAD':
                 return self._reply(200, {})
             if not known:
@@ -308,6 +342,7 @@ class Server:
                     name = body['do']
                 if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside == '/org' and not name):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
+                    self.keep.tick()  # 그날 처음 적기 바로 앞에 백업한다
             status, value = 200, known(who, body)
         except Fault as e:
             status, value = e.status, dict({'error': e.message}, **e.more)

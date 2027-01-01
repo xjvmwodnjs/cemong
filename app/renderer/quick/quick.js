@@ -219,6 +219,7 @@
 
       slowTimer = setTimeout(() => { slowTimer = null; if (isStreaming) { slowHint.classList.remove('hidden'); scheduleResize(); } }, slowMs);
       const res = await api.chat.send(Object.assign({ text: text, session: helpers.QUICK_SESSION }, clip ? { clip: clip } : null, typed ? { typed: true } : null));
+      if (res?.news) handleChatEvent({ type: 'final', content: '대화창에서 새 소식을 열었어.', instant: true });
       if (res && res.stopped) handleChatEvent({ type: 'final', content: '멈췄어.', instant: true });
       if (res && res.ok === false) handleChatEvent({ type: 'error', private: res.private, message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
     }
@@ -243,11 +244,19 @@
       sendPrompt(helpers.buildClipboardPrompt(picked.action.id, picked.text, md.isMostlyEnglish, picked.picked), picked.text);
     }
 
+    // 답이 늦거나 막혔다. 다른 AI로 바꿔서 같은 말을 다시 한다.
+    let swapping = false;
+    function offerSwap(ev, ask, onUsed) {
+      const row = root.CEmongModels ? root.CEmongModels.swapRow({ ui: ui, api: api, ev: ev, ask: ask, onUsed: onUsed, onToast: (msg) => showNotice(msg, true) }) : null;
+      if (row) { answerBody.appendChild(row); scheduleResize(); }
+    }
+
     // 빠른 창이 보낸 요청의 chat:event만 반영하고, 승인 카드가 오면 대화창을 연다.
     function handleChatEvent(ev) {
       if (!ev || !ev.type || !awaitingMine) return;
       if (ev.type === 'reasoning') { if (!streamText) statusText.textContent = '생각하는 중'; }
       else if (ev.type === 'waiting') statusText.textContent = ev.message || '차례를 기다리는 중';
+      else if (ev.type === 'slow') { if (!streamText) offerSwap(ev, ev.message, () => { swapping = true; api.chat.stop(); }); }
       else if (ev.type === 'tool') { if (ev.status === 'running' && !streamText) statusText.textContent = '자료 읽는 중'; }
       else if (ev.type === 'approval') {
         // 승인 카드는 넓은 대화창에서 전문을 보고 결정하게 바로 대화창을 연다.
@@ -266,7 +275,7 @@
         clearStreamTimers();
         statusBar.classList.add('hidden');
         const finalText = typeof ev.content === 'string' && ev.content ? ev.content : streamText;
-        ui.clear(answerBody);
+        ui.clear(answerBody); swapping = false;
         answerBody.appendChild(md.render(finalText || '응답이 비어 있어.'));
         awaitingMine = false;
         setStreaming(false);
@@ -279,6 +288,7 @@
         ui.clear(answerBody);
         const retryBtn = lastSentText && !ev.private ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText, lastClip) }) : null;
         answerBody.appendChild(ui.el('div', { className: 'quick-error-box' }, ui.el('span', { text: ev.message || '답변을 못 받았어. 다시 해볼래?' }), retryBtn, ui.fixButton ? ui.fixButton(ev.message) : null));
+        if (retryBtn) offerSwap(ev, '', () => sendPrompt(lastSentText, lastClip));
         answerFoot.classList.add('hidden');
         scheduleResize();
       } else if (ev.type === 'stopped') {
@@ -286,6 +296,7 @@
         statusBar.classList.add('hidden');
         awaitingMine = false;
         setStreaming(false);
+        if (swapping) { swapping = false; sendPrompt(lastSentText, lastClip); return; }
         answerBody.appendChild(ui.el('p', { className: 'md-p', text: '여기서 멈췄어.' }));
         scheduleResize();
       }

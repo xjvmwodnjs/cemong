@@ -34,8 +34,8 @@ function asksReminder(when, what, whole) {
   return hasClock.test(when) && doable.test(what);
 }
 
-function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, learned = null, kits = [], now = () => new Date(), baseCtx, say: ours = site.words().say }) {
-  const previous = new Map();
+function createInstant({ store, registry, gate, bus, getConfig, focus, care, commands = null, learned = null, kits = [], invite = null, now = () => new Date(), baseCtx, say: ours = site.words().say }) {
+  const previous = new Map(); const all = invite ? [invite, ...kits] : kits;
   function match(text, feedIds) {
     const known = typeof text === 'string' && !feedIds?.length ? learned?.match(text) : null; // 외운 일(computer/replay.js). 값을 함께 적으면 길어질 수 있다
     if (known) return known;
@@ -61,7 +61,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     const math = calculate(clean);
     if (math) return math;
     // 되돌리기, 옷장, 놀이, 시차, 엽서(care/cozy.js)
-    for (const kit of kits) { const found = kit.match(clean, now()); if (found) return found; }
+    for (const kit of all) { const found = kit.match(clean, now()); if (found) return found; }
     const minutes = clean.match(/^(\d{1,3})\s*분\s*집중(?:\s*(?:시작|시작해\s*(?:줘|주세요)))?$/);
     if (minutes) return focus && Number(minutes[1]) >= 1 && Number(minutes[1]) <= 180 ? { kind: 'focusStart', minutes: Number(minutes[1]) } : null;
     if (/^집중\s*(?:그만|종료|멈춰|중지)$/.test(clean)) return focus ? { kind: 'focusStop' } : null;
@@ -128,7 +128,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
     let more;
     let succeeded = false;
     let event; // 답한 뒤 캐릭터가 할 동작. null이면 이미 하고 있는 동작을 그대로 둔다
-    const kit = kits.find((k) => k.kinds.includes(kind));
+    const kit = all.find((k) => k.kinds.includes(kind));
     try {
       signal?.throwIfAborted();
       store.chat.append({ session, role: 'user', content: clean, extra: { instant: true } });

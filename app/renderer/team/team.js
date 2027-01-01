@@ -49,9 +49,9 @@ const S = {
   sel: null, detailMsg: null, stateMode: null, mascot: null,
   dlg: { open: false, step: 1, by: "llm", base: null, preview: null, clean: false },
 };
-const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"], ["org", "view-org"]];
-const OWN = ["projects", "weekly", "peers", "org"]; // 이슈 폴더와 상관없는 탭
-const L = window.CEmongLedger; // 과제, 주간 보고, 동료, 조직 탭은 projects.js, weekly.js, peers.js, org.js가 그린다
+const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"], ["crm", "view-crm"], ["org", "view-org"], ["manage", "view-manage"]];
+const OWN = ["projects", "weekly", "peers", "crm", "org", "manage"]; // 이슈 폴더와 상관없는 탭
+const L = window.CEmongLedger; // 과제, 주간 보고, 동료, 조직, 관리 탭은 projects.js, weekly.js, peers.js, org.js, manage.js가 그린다
 // 공유 창 2단계 칸: [칸 id, 이슈 필드]
 const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "project"], ["i-category", "category"],
   ["i-severity", "severity"], ["i-due", "due"], ["i-next", "nextAction"], ["i-summary", "summary"]];
@@ -69,7 +69,7 @@ async function boot() { // 시작: 연결 확인 → 과제 탭 → 남의 변�
   wireEvents();
   api.on("data:changed", (p) => { if (p && p.kind === "team") markStale(); });
   api.on("peers:show", (at) => { L.peers.go(at); if (S.booted) void setTab("peers"); else S.first = "peers"; }); // 말풍선의 "볼래"
-  void L.org.load();
+  void L.org.load(); await L.crm.boot();
   await refreshStatus();
   S.booted = true;
   await setTab(S.first || "projects"); L.onReady?.();
@@ -95,11 +95,13 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
     const now = t === name;
     $("tab-" + t).setAttribute("aria-selected", now ? "true" : "false");
     $("tab-" + t).tabIndex = now ? 0 : -1;
-    $(v).hidden = !now;
+    $(v).hidden = !now; if (now) $("tab-" + t).scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   $("btn-new").hidden = OWN.includes(name);
   if (name !== "projects") L.projects.hide();
   if (name !== "org") L.org.hide();
+  if (name !== "crm") L.crm.hide();
+  if (name !== "manage") L.manage.hide();
   await loadTab();
 }
 function notice(text = S.broken) { $("notice").hidden = !text; $("notice").textContent = text; }
@@ -251,6 +253,7 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
   const dm = (S.detailMsg && S.detailMsg.id === is.id) ? S.detailMsg : null;
   if (dm) { msg.textContent = dm.text; if (dm.bad) msg.className = "form-msg err"; }
   if (is.authorId !== S.me) return d.appendChild(el("p", "muted small", termText("내 이슈가 아니라서 여기선 고칠 수 없어.")));
+  const up = d.appendChild(el("div", "row")); void L.crm.button("voc", is.id).then((b) => b && up.appendChild(b)); // 업무 시스템이 이어진 회사에서만 붙는다
   const st = d.appendChild(el("label", "row-label", "상태 바꾸기"));
   const stSel = st.appendChild(el("select"));
   for (const [v, t] of Object.entries(STATUS_LABEL)) opt(stSel, v, t);
@@ -373,6 +376,7 @@ function ensureCategory(c) { // 팀이 정한 분류 밖의 값이면 선택 칸
 function wireEvents() {
   window.addEventListener("focus", readAgain); setInterval(readAgain, 60000);
   for (const [t] of VIEWS) on("tab-" + t, "click", () => setTab(t));
+  $("tabs").addEventListener("wheel", (e) => { if (!e.deltaX) $("tabs").scrollLeft += e.deltaY; }, { passive: true }); // 탭이 넘치면 휠로도 넘긴다
   on("btn-new", "click", openShare); on("state-action", "click", onStateAction);
   on("dlg-close", "click", closeShare);
   on("btn-cancel1", "click", closeShare); on("btn-draft", "click", doDraft);

@@ -56,7 +56,7 @@ module.exports = [
       const verified = verifySaved(mem, res.item);
       return {
         ok: verified, verified,
-        summary: verified ? (res.updated ? '기존 기억을 새 내용으로 고쳐뒀어!' : '기억해 둘게!') : '저장 뒤 확인이 안 됐어.',
+        summary: verified ? (res.replaced ? `전에 기억한 "${res.replaced.slice(0, 60)}"을(를) 새 내용으로 바꿨어!` : res.updated ? '기존 기억을 새 내용으로 고쳐뒀어!' : '기억해 둘게!') : '저장 뒤 확인이 안 됐어.',
         data: verified ? { id: res.item.id, kind: res.item.kind, text: res.item.text } : undefined
       };
     }

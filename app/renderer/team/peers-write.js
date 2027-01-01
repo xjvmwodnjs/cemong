@@ -91,7 +91,7 @@
     }
     const hidden = (r.hits || []).reduce((n, h) => n + h.count, 0);
     const stuck = r.item.to.length === 1 && ['gone', 'full', 'changed'].includes(r.item.to[0].state) ? P.room.STATE[r.item.to[0].state] : null;
-    L.act('working', 3000);
+    L.act('work', 3000);
     const say = r.waiting ? '우편함이 끊겨 있어. 이어지면 바로 보낼게.' : stuck ? `${stuck[0]}. ${stuck[1]}` : hidden ? `개인정보 ${hidden}곳은 빼고 보냈어.` : '';
     if (say) L.toast(say, r.waiting || stuck ? 'warn' : undefined); // 잘 갔으면 말풍선이 보이므로 따로 말하지 않는다
     await P.reload();

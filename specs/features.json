@@ -9,7 +9,8 @@
     "came_back": "{ minutes }",
     "focus_done": "{ minutes }",
     "ledger_offer": "{ state, id, title }",
-    "ledger_letter": "{ letters }"
+    "ledger_letter": "{ letters }",
+    "crm_saved": "{ kind, op, id, title, verified }"
   },
   "cardLimit": {"title": 40, "text": 1200, "item": 160, "note": 160, "label": 14, "items": 8, "buttons": 3, "copy": 200000, "value": 2000}
 }

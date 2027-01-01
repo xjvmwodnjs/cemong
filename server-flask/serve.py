@@ -23,6 +23,18 @@ HELP = """CE몽 과제 저장 서버 (Flask판)
   python serve.py token drop 번호   키 없애기
   python serve.py pair 사람번호 로그인  사람 번호의 주인을 정하기 (로그인을 비우면 풀기)
   python serve.py who 로그인        접속 기록에서 이 사람을 찾을 때 쓰는 번호 보기
+관리자 (앱의 팀 보관함 → 관리에서도 돼요. 관리자가 아무도 없을 때는 여기서 다시 시작해요)
+  python serve.py admin list        지금 관리자 보기
+  python serve.py admin code        관리자가 될 사람에게 줄 코드 만들기 (3일, 한 번). CE몽 대화창에 붙여 넣으면 돼요
+  python serve.py admin add 로그인   로그인 이름을 알 때 바로 정하기
+  python serve.py admin drop 로그인  관리자에서 빼기
+백업과 되살리기 (작은 백업은 날마다 저절로, 전체 백업은 config.json의 backupDir을 적으면 저절로)
+  python serve.py backup [폴더]      지금 전체 백업하기
+  python serve.py restore           되살릴 수 있는 것 보기
+  python serve.py restore org.json [날짜]   파일 하나 되돌리기 (서버를 끄고)
+  python serve.py restore 백업.zip   새로 준비한 빈 저장 폴더에 모두 되살리기 (서버를 끄고)
+회사 시스템을 서버에서 한 번 이어 모두가 쓰게 하기 (docs/RELAY.md)
+  python serve.py systems           systems.json에 적은 것을 살피고 하나씩 불러 보기
 조직별로 나눠 보기 (docs/ORG.md. on과 off는 서버를 끄고 해요)
   python serve.py org on [팀 이름]   켜기. 쌓인 기록을 과제별로 나눠 담아요
   python serve.py org people 명단.csv  조직도와 자리를 한 번에 넣기 (로그인, 그룹, 파트, 역할)
@@ -190,7 +202,7 @@ def org(server, args, login):
             count = ', '.join('%s %d명' % (names[r], sum(s['role'] == r for s in seats)) for r in names if any(s['role'] == r for s in seats))
             print('%s%s%s' % ('  ' * (len(tree.above(u['id'])) - 1), u['name'], ': ' + count if count else ''))
         lone = sum(not s['at'] for s in v['scopes'].values())
-        print('기다리는 신청 %d건 · 과제 %d개%s' % (len(v['asks']), len(v['scopes']), ' (그중 %d개는 만든 사람의 자리가 아직 없어 그 사람과 중앙 담당자만 봐요)' % lone if lone else ''))
+        print('기다리는 신청 %d건 · 과제 %d개%s' % (len(v['asks']), len(v['scopes']), ' (그중 %d개는 만든 사람의 자리가 아직 없어 그 사람과 관리자만 봐요)' % lone if lone else ''))
         return 0
     server.lease.take()
     if what == 'on' and len(rest) <= 1:
@@ -213,12 +225,95 @@ def org(server, args, login):
     return 1
 
 
+def admin(server, args, login):
+    admins, what = server.people.admins, args[0] if args else 'list'
+    if what == 'list' and len(args) <= 1:
+        rows = admins.rows()
+        print('\n'.join('%s  %s%s' % (r['id'][:12], r['alias'] or '(아직 별명을 몰라요)', '  설정 파일에 적힌 사람' if r['from'] == 'config' else '  %s부터' % r['at']) for r in rows) or '관리자가 아직 없어요. python serve.py admin code 로 첫 관리자를 정해요.')
+        if len(rows) == 1:
+            print('한 명뿐이에요. 그 사람이 없어도 되게 한 명 더 정해 두면 좋아요.')
+        return 0
+    if what not in ('code', 'add', 'drop') or len(args) != (1 if what == 'code' else 2):
+        print(HELP)
+        return 1
+    server.lease.take()
+    if what == 'code':
+        print('%s\n관리자가 될 사람에게 직접 전해요. 그 사람의 CE몽 대화창에 붙여 넣으면 관리자가 돼요. 3일 동안 한 번만 쓸 수 있어요.' % admins.make_code())
+        return 0
+    who = server.people.mark(login(args[1]))
+    if what == 'add':
+        admins.grant(who)
+        server.people.crown(add=server.people.ids_of(who))
+        admins.note('admin', by='서버 담당')
+        print('관리자로 정했어요. 그 사람의 CE몽이 다음에 맞출 때 "관리"가 보여요.')
+        return 0
+    if not admins.has(who):
+        print('관리자가 아니에요.')
+        return 1
+    name = admins.name_of(who)
+    admins.drop(who)
+    server.people.crown(drop=server.people.ids_of(who))
+    admins.note('unadmin', by='서버 담당', who=name)
+    print('관리자에서 뺐어요.')
+    return 0
+
+
+def restore(server, args):
+    from cemong_store import split
+    from cemong_store.keep import SMALL, ZIP
+    keep = server.keep
+    if not args:
+        print('파일 하나 되돌리기 (python serve.py restore 이름 [날짜])')
+        print('\n'.join('  %-12s %s' % (n, ', '.join(keep.dates(n)[:8]) or '백업 없음') for n in SMALL))
+        full = sorted((f for f in (os.listdir(keep.folder) if keep.folder and os.path.isdir(keep.folder) else []) if ZIP.fullmatch(f)), reverse=True)
+        print('전체 백업 (%s)\n%s' % (keep.folder or 'config.json의 backupDir을 적으면 날마다 만들어요', '\n'.join('  ' + f for f in full[:8]) or '  아직 없어요'))
+        return 0
+    if len(args) > 2:
+        print(HELP)
+        return 1
+    server.lease.take()
+    if args[0].lower().endswith('.zip'):
+        print('파일 %d개를 되살렸어요. 이제 서버를 켜요. 팀원의 CE몽은 그대로 이어져요.' % keep.unpack(os.path.abspath(args[0])))
+        return 0
+    date, kept = keep.bring_back(*args)
+    print('%s을 %s의 것으로 되돌렸어요.%s' % (args[0], date, ' 바꾸기 전의 것은 %s에 있어요.' % kept if kept else ''))
+    if args[0] == 'org.json':
+        n = split.mend(server.store, server.org)
+        if n:
+            print('그사이에 생긴 과제 %d개는 만든 사람의 조직에 보이게 했어요.' % n)
+        print('백업한 뒤에 바뀐 자리는 옛것이에요. 관리 화면의 최근 바뀐 일을 보고 다시 맞춰요.')
+    return 0
+
+
+def systems(server):
+    """서버에서 이어 둔 회사 시스템을 하나씩 불러 본다. 열쇠와 답은 보여 주지 않는다"""
+    relay = server.relay
+    found = relay.load()
+    if not relay.file or not os.path.exists(relay.file):
+        print('아직 이어 둔 시스템이 없어요. systems.example.json을 systems.json으로 복사해 적어요.\n적는 곳: %s\n방법: docs/RELAY.md' % relay.file)
+        return 0
+    stuck = len(relay.bad)
+    for line in relay.bad:
+        print('고칠 것 ' + line)
+    for s in found.values():
+        why = relay.probe(s)
+        stuck += bool(why)
+        out = [t['name'] for t in s.tools.values() if t['risk'] != 'off']
+        print('%s %s(%s) · 도구 %d개: %s%s' % ('막힘 ' if why else '좋음 ', s.label, s.id, len(out), ', '.join(out) or '없음', '\n      ' + why if why else ''))
+        off = [t['name'] for t in s.tools.values() if t['risk'] == 'off']
+        if off:
+            print('      내보내지 않는 도구: %s (바꾸는 도구는 write를 true로 적어야 내보내요)' % ', '.join(off))
+    if not stuck:
+        print('다 좋아요. 사람들의 CE몽에는 30분 안에 저절로 나타나요. 새로 깔 것은 없어요.')
+    return 1 if stuck else 0
+
+
 def main(argv):
     option = next((a for a in argv if a.startswith('--config=')), None)
     file = os.path.abspath(option[9:]) if option else os.path.join(HERE, 'config.json')
     args = [a for a in argv if a != option]
     name, args = (args[0] if args else ''), args[1:]
-    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'import', 'seal', 'org', '_lock'):
+    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'admin', 'backup', 'restore', 'import', 'seal', 'org', 'systems', '_lock'):
         print(HELP)
         return 0 if name in ('', 'help') else 1
     if not os.path.exists(file):
@@ -246,6 +341,8 @@ def main(argv):
             return 1
         server.init()
         print('저장 폴더를 준비했어요: %s\n이제 python serve.py check 로 시험해 봐요.' % config['dataDir'])
+        if not server.people.admins.all():
+            print('그다음 python serve.py admin code 로 첫 관리자를 정해요.')
         return 0
     if name == 'check':
         return check(server, file)
@@ -283,8 +380,21 @@ def main(argv):
         who = server.people.mark(login(args[0]))
         print('접속 기록의 번호: %s\n짝지은 사람 번호: %s' % (who[:12], ', '.join(server.people.ids_of(who)) or '(없음)'))
         return 0
+    if name == 'systems':
+        return systems(server)
     if name == 'org':
         return org(server, args, login)
+    if name == 'admin':
+        return admin(server, args, login)
+    if name == 'restore':
+        return restore(server, args)
+    if name == 'backup' and len(args) <= 1:
+        if not args and not config['backupDir']:
+            print('어디에 둘지 적어요. 예: python serve.py backup D:\\cemong-backup\nconfig.json의 backupDir에 적어 두면 날마다 저절로 해요.')
+            return 1
+        file, n = server.keep.full(*args)
+        print('전체 백업을 만들었어요. 파일 %d개\n%s' % (n, file))
+        return 0
     server.lease.take()  # 여기부터는 적는 일이다
     if name == 'pair' and 1 <= len(args) <= 2:
         server.people.pair(args[0], login(args[1]) if len(args) > 1 else '')

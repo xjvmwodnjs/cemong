@@ -243,7 +243,9 @@ function Invoke-DesktopCommand($command) {
       . (Join-Path $PSScriptRoot 'elements.ps1')
       return (Read-Selection $command)
     }
+    'address' { . (Join-Path $PSScriptRoot 'elements.ps1'); return (Read-Address $command) }
     'resolve' { return (Resolve-App $command.target) }
+    'tuck' { return @{ ok = $true; count = [CemongDesktop]::Tuck([uint32]$command.pid, [bool]$command.hide) } }
     'task' { . (Join-Path $PSScriptRoot 'task.ps1'); return (Start-Task) }
     'stay' { . (Join-Path $PSScriptRoot 'stay.ps1'); return (Start-Stay) }
     'focus' {

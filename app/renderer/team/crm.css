@@ -1,0 +1,49 @@
+/* 업무 시스템 탭(crm.js) */
+#view-crm, #crm { height: 100%; min-height: 0; }
+#crm-count:not(:empty) { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--badge-bg); color: var(--badge-ink); font-size: 11px; font-weight: 700; }
+.crm-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.crm-bar h2 { margin: 0; font-size: 17px; }
+.crm-bar .field-help { margin: 2px 0 0; }
+.crm-item { padding: 0; overflow: hidden; }
+.crm-item.is-open { border-color: var(--mint-border); box-shadow: var(--shadow-sm); }
+.crm-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; }
+.crm-head:hover { background: var(--mint-soft); }
+.crm-head > svg { flex: none; color: var(--ink-soft); transition: transform 0.15s; }
+.crm-item.is-open .crm-head > svg { transform: rotate(180deg); }
+.crm-head-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.crm-head-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-head-main small { color: var(--ink-muted); font-size: 12.5px; }
+.crm-kind { flex: none; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--mint-soft); color: var(--mint-deep); font-size: 11.5px; font-weight: 700; }
+.crm-kind.is-voc { background: var(--cream); color: var(--ink); }
+.crm-fail { flex: none; color: var(--danger-ink); font-size: 12px; font-weight: 700; }
+.crm-body { padding: 4px 16px 16px; }
+.crm-body[hidden] { display: none; }
+.crm-rows { display: flex; flex-direction: column; }
+.crm-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.crm-row.is-edit { align-items: center; }
+.crm-row.is-need .input, .crm-row.is-need .select, .crm-row.is-need .textarea { border-color: var(--badge-border); }
+.crm-label { color: var(--ink-muted); font-size: 12.5px; font-weight: 600; }
+.crm-value, .crm-change { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-old { color: var(--ink-soft); text-decoration: line-through; }
+.crm-arrow { margin: 0 8px; color: var(--mint-deep); font-weight: 700; }
+.crm-row.is-long .crm-value { max-height: 180px; overflow-y: auto; }
+.crm-notes { margin: 0; padding-left: 18px; font-size: 13px; }
+.crm-warn { margin: 4px 0 10px; padding: 9px 12px; border-radius: var(--radius-md); border: 1px solid var(--cream-border); background: var(--cream); font-size: 13px; }
+.crm-acts { align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.crm-gap { flex: 1; }
+.crm-twins { margin-top: 12px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--cream-border); background: var(--cream); font-size: 13px; }
+.crm-twin { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+.crm-twin > span { min-width: 0; overflow-wrap: anywhere; }
+.crm-paper { max-height: 260px; margin: 8px 0 12px; padding: 12px 14px; overflow: auto; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--bg-subtle); font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crm-body .og-acts { flex-wrap: wrap; }
+.crm-done-ask { display: flex; align-items: flex-end; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.crm-done-ask .field { flex: 1; margin: 0; }
+.crm-pasts { list-style: none; margin: 0; padding: 0; }
+.crm-past { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; }
+.crm-past + .crm-past { border-top: 1px solid var(--border); }
+.crm-past > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.crm-past small { color: var(--ink-muted); font-size: 12px; }
+.crm-pick { display: flex; flex-direction: column; gap: 6px; }
+.crm-pick .btn { justify-content: flex-start; }
+.pv-up:empty { display: none; }
+@media (max-width: 620px) { .crm-row { grid-template-columns: minmax(0, 1fr); gap: 3px; } .crm-done-ask { flex-direction: column; align-items: stretch; } }

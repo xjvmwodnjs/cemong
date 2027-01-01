@@ -14,7 +14,8 @@
     { at: '#tab-issues', title: words('전체 이슈'), text: '팀이 함께 챙기는 일의 목록이야. 지금 상태와 기한을 한눈에 봐.' },
     { at: '#tab-weekly', title: '주간 보고', text: '한 주 동안 쌓인 기록으로 보고 글을 만들어. 복사해서 쓰면 돼.' },
     { at: '#tab-peers', title: '동료', text: '동료의 CE몽에게 물어봐. 자리에 없어도 그 PC가 켜져 있으면, 허락해 둔 자료에서 찾아 줘.' },
-    { at: '#tab-org', title: '조직', text: '내 파트를 신청하는 곳이야. 확인되면 그 조직의 과제가 보여.' }
+    { at: '#tab-org', title: '조직', text: '내 파트에 가입을 요청하는 곳이야. 확인되면 그 조직의 과제가 보여. 조직장에게는 아래 조직의 과제가 한눈에 보여.' },
+    { at: '#tab-manage', title: '관리', text: '관리자만 보는 곳이야. 관리자를 더하고, 넘기고, 서버가 잘 도는지 살펴봐.' }
   ];
 
   const guide = root.CEmongTour.createGuide(root.cemong);

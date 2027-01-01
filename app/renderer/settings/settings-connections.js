@@ -449,7 +449,7 @@
       ),
       ui.el('div', { className: 'conn-kinds' },
         ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
-        ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀이 정한 것' : '내가 더한 것' }),
+        ui.el('span', { className: 'badge', text: item.relay ? '서버가 이어 줌' : item.source === 'team' ? '팀이 정한 것' : '내가 더한 것' }),
         item.purpose ? ui.el('span', { className: 'badge badge-cream', text: { llm: '대화용 AI', vision: '그림 보는 AI' }[item.purpose] || '팀 보관함용' }) : null),
       ui.el('p', { className: 'conn-target', text: targetLabel(item) }),
       ...tools.map(toolRow)

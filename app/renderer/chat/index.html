@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
   <title>CE몽 대화</title>
   <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="../shared/release-news.css">
   <link rel="stylesheet" href="../shared/menu.css">
   <link rel="stylesheet" href="../shared/card.css">
   <link rel="stylesheet" href="../shared/blocks.css">
@@ -94,11 +95,14 @@
       <!-- 붙인 자료 칩(최대 3개)과 빠른 요청 버튼 -->
       <div id="attachTray" class="attach-tray hidden" role="region" aria-label="붙인 자료">
         <div id="attachChips" class="attach-chips"></div>
+        <div id="attachGlance" class="glance hidden" role="status"></div>
         <div id="attachActions" class="attach-actions hidden"></div>
       </div>
 
       <!-- 맡은 폴더 -->
       <div id="folderSlot" class="folder-slot hidden" role="status"></div>
+      <!-- 뒤에서 하는 웹: 무엇을 보는지, 막히면 "창 볼래?" -->
+      <div id="webSlot" class="folder-slot web-slot hidden" role="status" aria-live="polite"></div>
 
       <!-- 화면 대신 하기: 고른 창, 처음 켤 때 묻는 말 -->
       <div id="screenSlot" class="screen-slot hidden" role="status"></div>
@@ -107,6 +111,7 @@
       <div id="starterList" class="starter-list hidden" aria-label="추천 말"></div>
       <div class="composer-wrap">
       <div id="suggestSlot"></div>
+      <p id="blankHint" class="blank-hint hidden" role="status"></p>
       <form id="composerForm" class="composer">
         <input id="fileInput" type="file" class="sr-only" multiple tabindex="-1" aria-label="붙일 파일 고르기">
         <div class="composer-box">
@@ -171,8 +176,10 @@
     <button id="btnToggleToday" type="button" class="menu-item" aria-pressed="false"><span class="menu-icon" data-icon="calendar"></span><span class="menu-text"><span class="menu-label">오늘 보기</span><span class="menu-desc">오늘 할 일과 새 소식</span></span></button>
     <button id="btnPast" type="button" class="menu-item"><span class="menu-icon" data-icon="history"></span><span class="menu-text"><span class="menu-label">지난 대화</span><span class="menu-desc">다시 열어서 이어 말하기</span></span></button>
     <button id="btnHelp" type="button" class="menu-item"><span class="menu-icon" data-icon="help"></span><span class="menu-text"><span class="menu-label">할 수 있는 일</span><span class="menu-desc">누르면 바로 시킬 수 있는 말</span></span></button>
+    <button id="btnReleaseNews" type="button" class="menu-item"><span class="menu-icon" data-icon="bell"></span><span class="menu-text"><span class="menu-label">새로 바뀐 것</span><span class="menu-desc">버전별 변경과 기능 소식</span></span></button>
     <div id="menuLineApps" class="menu-line" aria-hidden="true"></div>
     <button id="btnOpenTeam" type="button" class="menu-item"><span class="menu-icon" data-icon="team"></span><span class="menu-text"><span class="menu-label">팀 보관함</span><span class="menu-desc">과제 기록과 동료에게 묻기</span></span></button>
+    <button id="btnModel" type="button" class="menu-item hidden"><span class="menu-icon" data-icon="sparkles"></span><span class="menu-text"><span class="menu-label">AI 바꾸기</span><span class="menu-desc menu-clip"></span></span></button>
     <button id="btnOpenSettings" type="button" class="menu-item"><span class="menu-icon" data-icon="settings"></span><span class="menu-text"><span class="menu-label">설정</span></span></button>
   </div>
   <div id="addMenu" class="menu hidden" aria-label="붙이기와 맡기기">
@@ -188,9 +195,13 @@
   <script src="../../assets/characters/puppet.js"></script>
   <script src="../shared/mock-api.js"></script>
   <script src="../shared/mock-features.js"></script>
+  <script src="../shared/mock-release-news.js"></script>
+  <script src="../shared/release-news.js"></script>
   <script src="../shared/mock-learned.js"></script>
   <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/mock-folder.js"></script>
+  <script src="../shared/mock-web.js"></script>
+  <script src="../shared/mock-models.js"></script>
   <script src="../shared/mock-find.js"></script>
   <script src="../shared/mock-guide.js"></script>
   <script src="../shared/ui.js"></script>
@@ -198,6 +209,7 @@
   <script src="../shared/tour.js"></script>
   <script src="../shared/seek.js"></script>
   <script src="../shared/menu.js"></script>
+  <script src="../shared/models.js"></script>
   <script src="../shared/places.js"></script>
   <script src="../shared/shape.js"></script>
   <script src="../shared/pile.js"></script>
@@ -210,15 +222,18 @@
   <script src="chat-view.js"></script>
   <script src="chat-today.js"></script>
   <script src="chat-features.js"></script>
+  <script src="chat-forms.js"></script>
   <script src="chat-help.js"></script>
   <script src="chat-starters.js"></script>
   <script src="chat-first.js"></script>
   <script src="chat-own.js"></script>
   <script src="chat-answer.js"></script>
   <script src="chat-actions.js"></script>
+  <script src="chat-glance.js"></script>
   <script src="chat-attach.js"></script>
   <script src="chat-input.js"></script>
   <script src="chat-screen.js"></script>
+  <script src="chat-web.js"></script>
   <script src="chat-folder.js"></script>
   <script src="chat-learned.js"></script>
   <script src="chat-postcard.js"></script>
@@ -226,6 +241,7 @@
   <script src="chat-todos.js"></script>
   <script src="chat-feeds.js"></script>
   <script src="chat-find.js"></script>
+  <script src="chat-release-news.js"></script>
   <script src="chat.js"></script>
 </body>
 </html>

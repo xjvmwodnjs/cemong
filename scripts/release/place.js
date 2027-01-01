@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { openRelease, readList, SHA, TEXT_MAX } = require('../../app/main/update/envelope');
+const { openRelease, readList, digest, SHA, TEXT_MAX, LIST_MAX } = require('../../app/main/update/envelope');
 const { computeSha256 } = require('../../app/main/install');
 const { stop } = require('./key');
 
@@ -28,6 +28,13 @@ function current(to, publicKey) {
   const text = fs.readFileSync(file, 'utf8');
   const r = openRelease(text, publicKey);
   return r.ok ? { card: r.release, plain: JSON.parse(text.replace(/^\uFEFF/, '')) } : { why: r.why };
+}
+// 지금 나와 있는 판에 든 작은 글 파일 하나. 없거나 상했으면 null
+function textIn(to, card, rel) {
+  try {
+    const open = (sha) => { const buf = zlib.gunzipSync(fs.readFileSync(blob(to, sha)), { maxOutputLength: LIST_MAX }); return digest(buf) === sha ? buf.toString('utf8') : null; };
+    return open(readList(open(card.list.sha256))[rel].sha256);
+  } catch { return null; }
 }
 const history = (to) => { try { const v = JSON.parse(fs.readFileSync(path.join(base(to), HISTORY), 'utf8')); return Array.isArray(v) ? v.filter((s) => SHA.test(s)) : []; } catch { return []; } };
 
@@ -76,4 +83,4 @@ function tidy(to) {
 function missing(to, card) {
   try { return Object.values(readList(zlib.gunzipSync(fs.readFileSync(blob(to, card.list.sha256))).toString('utf8'))).filter((f) => sizeOf(blob(to, f.sha256)) < 0).length; } catch { return -1; }
 }
-module.exports = { checkPlace, current, put, putFolder, announce, tidy, missing, blob, sizeOf };
+module.exports = { textIn, checkPlace, current, put, putFolder, announce, tidy, missing, blob, sizeOf };

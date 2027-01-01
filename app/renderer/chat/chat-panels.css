@@ -160,3 +160,16 @@
 .attach-chip-remove:hover { background: rgba(0, 0, 0, 0.08); }
 .attach-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .attach-quick-btn { min-height: 26px; padding: 3px 9px; border-radius: var(--radius-pill); font-size: 11.5px; }
+
+/* 한눈에 보기: 붙인 자료가 무엇이고 할 일이 무엇인지 */
+.glance { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.glance-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 12px; color: var(--ink-muted); }
+.glance-head b { color: var(--ink); font-size: 12.5px; }
+.glance-done { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; font-weight: 700; color: var(--mint-deep); }
+.glance-todos { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow-y: auto; }
+.glance-todo { display: flex; align-items: flex-start; gap: 7px; padding: 3px 2px; font-size: 12.5px; line-height: 1.45; color: var(--ink); cursor: pointer; }
+.glance-todo input { flex: 0 0 auto; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--mint-deep); }
+.glance-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.glance-when { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--mint-deep); white-space: nowrap; }
+.glance-when.is-late { color: var(--danger-ink); }
+.glance-go { align-self: flex-start; margin-top: 4px; }

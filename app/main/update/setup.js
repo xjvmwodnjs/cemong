@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { folderSource, serverSource } = require('./source');
 const { createUpdater, readJson } = require('./service');
+const { trustedOf } = require('./envelope');
 const { createProof } = require('./proof');
 const { PREV_SUFFIX } = require('../install');
 const { only } = require('../integrations/ledgerCall');
@@ -37,7 +38,7 @@ function createUpdateApp({ dataDir, exe, packaged, version, getConfig, policy, i
   const installed = packaged && same(here, to);
   const own = { release: installed ? readJson(path.join(here, 'manifest.json'))?.release || 0 : 0, version };
   const born = now();
-  const key = () => (installed ? String(policy().locked?.update?.key || '') : ''); // 내 설정에 적은 열쇠는 믿지 않는다
+  const key = () => { const all = installed ? trustedOf(policy().locked?.update) : []; return all.length ? all : ''; }; // 내 설정에 적은 열쇠는 믿지 않는다
   let ticker = null;
   let shown = null; // 방금 갈아입고 알려 줄 것
 

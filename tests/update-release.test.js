@@ -47,7 +47,7 @@ test('열쇠 만들기 → 보낼 곳 정하기 → 내보내기. 옛 앱은 안
 test('틀린 정책, 다른 열쇠, 실패한 시험으로는 내보내지 않는다', async (t) => {
   const s = desk(t); await s.run('key'); await s.run('to', s.to);
   const good = read(s.root, 'policy.json');
-  for (const [text, why] of [['{', /읽지 못했어요/], [JSON.stringify({ ...JSON.parse(good), locked: { ...JSON.parse(good).locked, llm: 5 } }), /틀린 곳이 있어/], [JSON.stringify({ locked: { update: { key: 'MCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } } }), /열쇠와 달라요/]]) {
+  for (const [text, why] of [['{', /읽지 못했어요/], [JSON.stringify({ ...JSON.parse(good), locked: { ...JSON.parse(good).locked, llm: 5 } }), /틀린 곳이 있어/], [JSON.stringify({ locked: { update: { key: 'MCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } } }), /이 PC의 열쇠가 없어요/]]) {
     put(s.root, { 'policy.json': text }); const [code, said] = await s.run('go'); assert.equal(code, 1); assert.match(said, why);
   }
   put(s.root, { 'policy.json': good });
@@ -178,4 +178,40 @@ test('정책 규격이 배포 열쇠를 안다', () => {
   const schema = json(__dirname, '..', 'specs', 'policy.schema.json');
   assert.deepEqual(validate(schema, { locked: { update: { key: 'abc', auto: true } } }), []);
   assert.ok(validate(schema, { locked: { update: { key: 5 } } }).length);
+});
+
+test('배포를 여럿이 맡기: 더한 열쇠는 처음 사람이 한 번 내보낸 뒤부터 쓰이고, 처음 사람이 떠나도 이어진다', async (t) => {
+  const { openRelease, trustedOf } = require('../app/main/update/envelope');
+  const s = desk(t); await s.run('key'); await s.run('to', s.to); await s.run('go');
+  const first = json(s.root, 'policy.json').locked.update.key;
+  // 둘째 사람은 자기 PC에서 같은 키트로 열쇠를 만든다. 처음 사람의 열쇠를 지우지 않는다
+  const two = desk(t); two.clock = new Date(2027, 0, 6, 9, 0); put(two.root, { 'policy.json': read(s.root, 'policy.json') });
+  const [, made] = await two.run('key'); const mine = /trust 내이름표 (\S+)/.exec(made)[1];
+  assert.equal(json(two.root, 'policy.json').locked.update.key, first); await two.run('to', s.to);
+  assert.match((await two.run('go'))[1], /이 PC의 열쇠가 없어요/);
+  for (const [args, why] of [[['둘째'], /한 칸 띄워/], [['둘째', 'abc'], /공개 열쇠가 아니에요/], [['처음', mine], /이미 쓰고/], [['첫째', first], /이미 믿고/]]) assert.match((await s.run('trust', ...args))[1], why);
+  assert.equal((await s.run('trust', '둘째', mine))[0], 0); assert.match((await s.run('trust', '둘째', mine))[1], /믿도록/); assert.match((await s.run('keys'))[1], /열쇠 2개[\s\S]*둘째/);
+  put(two.root, { 'policy.json': read(s.root, 'policy.json') });
+  const before = read(s.to, 'releases/latest.json'); assert.match((await two.run('go'))[1], /아직 몰라요/); assert.match((await two.run('stop'))[1], /아직 몰라요/); assert.equal(read(s.to, 'releases/latest.json'), before, '사람들이 모르는 열쇠로는 아무것도 바꾸지 않는다');
+  s.clock = new Date(2027, 0, 7, 9, 0); assert.equal((await s.run('go'))[0], 0);
+  two.clock = new Date(2027, 0, 8, 9, 0); two.version = '1.1.0'; const [code, said] = await two.run('go'); assert.equal(code, 0, said);
+  const letter = read(s.to, 'releases/latest.json'); const all = trustedOf(json(s.root, 'policy.json').locked.update);
+  assert.equal(openRelease(letter, all).release.version, '1.1.0'); assert.equal(openRelease(letter, first).why, 'forged', '옛 앱은 처음 열쇠만 안다');
+  assert.match((await s.run('status'))[1], /1\.1\.0/); assert.equal((await two.run('untrust', '처음'))[0], 0);
+  assert.deepEqual(json(two.root, 'policy.json').locked.update, { key: mine }); assert.match((await two.run('untrust', '처음'))[1], /하나뿐이라/);
+});
+
+test('열쇠를 가진 사람이 없을 때: 새로 시작하면 옛 안내문 위에 내보낼 수 있고, 한 번뿐이다', async (t) => {
+  const s = desk(t); await s.run('key'); await s.run('to', s.to); await s.run('go');
+  const old = json(s.root, 'policy.json').locked.update.key;
+  const two = desk(t); two.clock = new Date(2027, 0, 6, 9, 0); put(two.root, { 'policy.json': read(s.root, 'policy.json') }); await two.run('to', s.to);
+  assert.match((await two.run('key', '--new'))[1], /그만뒀어요/, '말을 그대로 치지 않으면 아무 일도 없다');
+  assert.equal(json(two.root, 'policy.json').locked.update.key, old);
+  const said = []; const asks = ['새로 시작', 'battery staple', 'battery staple'];
+  assert.equal(await main(['key', '--new'], { root: two.root, dir: two.dir, say: (x) => said.push(x), ask: async () => asks.shift(), now: () => two.clock }), 0, said.join('\n'));
+  const mine = json(two.root, 'policy.json').locked.update; assert.ok(mine.key !== old && !mine.keys);
+  two.pass = 'battery staple'; const [code, out] = await two.run('go'); assert.equal(code, 0, out);
+  assert.equal(place.current(s.to, mine.key).card.release, 202701060900); assert.equal(json(two.dir, 'place.json').fresh, undefined);
+  put(s.to, { 'releases/latest.json': JSON.stringify({ ...json(s.to, 'releases/latest.json'), sign: 'AAAA' }) }); two.clock = new Date(2027, 0, 7, 9, 0);
+  assert.match((await two.run('go'))[1], /서명이 이 PC의 열쇠와 달라요/, '그다음부터는 낯선 안내문을 덮지 않는다');
 });

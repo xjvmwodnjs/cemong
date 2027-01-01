@@ -22,6 +22,11 @@
   }
   const start = mock.clone(mock.getSettings());
   const api = root.cemong;
+  // 한눈에 보기의 모양만 보여 준다. 진짜로 읽는 것은 app/main/ingest/glance.js
+
+  const DUE = [['불량 위치 사진 보내기', '1/5 (화)'], ['개선 일정표 회신', '1/8 (금)'], ['2차 시료 수량 정하기', '']];
+  api.feed.glance = async () => { const have = (await api.todo.list({})).items || []; const todos = DUE.filter(([t]) => !have.some((h) => h.title === t)).map(([title, when]) => ({ title, when, due: null, customer: '', late: false })); return { ok: true, item: { kind: 'mail', label: '메일', facts: todos.length ? ['가장 가까운 기한 1/5 (화)'] : [], todos, taken: DUE.length - todos.length, asks: [{ label: '답장 초안', prompt: '붙인 메일에 보낼 답장 초안을 써줘.' }, { label: '쉽게 풀기', prompt: '붙인 메일을 쉬운 말로 풀어 줘.' }, { label: '3줄 요약', prompt: '붙인 메일 핵심만 3줄로 요약해 줘.' }] } }; };
+  api.feed.practice = async () => { const r = await api.feed.addText({ text: '안녕하세요, 평가 담당입니다. 1차 시료 평가 결과를 공유드립니다.', title: '(연습) 시료 평가 결과 공유와 요청 사항', source: '연습용' }); return r; };
   api.settings.defaults = async () => ({ ok: true, item: mock.clone(start) });
   api.guide = { seen: async (id) => { const s = mock.getSettings(); const seen = (s.guide && s.guide.seen) || []; await api.settings.set({ guide: { seen: [...new Set([...seen, id])] } }); return { ok: true }; } };
 

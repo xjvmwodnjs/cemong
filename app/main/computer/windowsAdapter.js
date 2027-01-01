@@ -356,7 +356,19 @@ function createWindowsAdapter({ spawn = spawnProcess, screen, openExternal, self
     for (const cancel of [...pending]) cancel();
   }
 
-  return { id: 'windows', available, warm, listWindows, readActiveWindow, readSelection, prepareImage, readWindowImage, findElements, inspectActionTarget, perform, stop };
+  // 사용자가 맨 앞에서 보고 있는 브라우저 페이지의 주소("지금 보는 페이지에서 해 줘"). 브라우저가 아니면 빈 글
+  async function readAddress({ signal } = {}) {
+    const front = await ask({ type: 'front', selfPid }, 4000, signal);
+    if (!front.ok || !front.window || !isBrowser(front.window.app)) return '';
+    const read = async () => (await ask({ type: 'address', selfPid, handle: front.window.handle }, 3000, signal)).url || '';
+    const first = await read(); if (first) return first;
+    await delay(350); return read(); // 처음 물어볼 때 글의 짜임을 만들기 시작한다
+  }
+
+  // CE몽이 켠 브라우저의 창을 작업표시줄에서 감추거나 꺼낸다(web/browser.js). 도우미가 막힌 PC에서는 화면 밖에 있기만 한다
+  const tuck = (pid, hide) => (Number.isInteger(pid) && pid > 0 ? ask({ type: 'tuck', pid, hide: hide === true }, 6000) : Promise.resolve({ ok: false }));
+
+  return { id: 'windows', available, warm, tuck, readAddress, listWindows, readActiveWindow, readSelection, prepareImage, readWindowImage, findElements, inspectActionTarget, perform, stop };
 }
 
 const localErrors = new Set([

@@ -5,8 +5,8 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
-const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start']);
+const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'web:state', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start', 'update:showNews']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -42,10 +42,10 @@ contextBridge.exposeInMainWorld('cemong', {
     addFiles: (files) => call('feed:addFiles', Array.from(files || []).slice(0, 20).map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
     // 화면을 캡처해 붙여넣은 그림. 진짜 파일이면 addFiles로 읽으라고 알려 준다.
     addPicture: (file, bytes) => (webUtils.getPathForFile(file) ? Promise.resolve({ ok: false, onDisk: true }) : call('feed:addPicture', { bytes: bytes instanceof ArrayBuffer && bytes.byteLength <= 30 * 1024 * 1024 ? new Uint8Array(bytes) : null })),
-    list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), remove: (id) => call('feed:remove', id)
+    list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), glance: (id) => call('feed:glance', id), practice: () => call('feed:practice'), remove: (id) => call('feed:remove', id)
   },
   todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), read: (p) => call('todo:read', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
-  memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), remove: (id) => call('memory:remove', id) },
+  memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), update: (id, text) => call('memory:update', { id, text }), remove: (id) => call('memory:remove', id) },
   team: {
     status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
@@ -55,8 +55,13 @@ contextBridge.exposeInMainWorld('cemong', {
     view: (fresh) => call('org:view', { fresh: fresh === true }), ask: (p) => call('org:ask', p), cancel: (id) => call('org:cancel', { id }), asks: () => call('org:asks'), answer: (id, yes) => call('org:answer', { id, yes: yes === true }),
     people: () => call('org:people'), remove: (id) => call('org:remove', { id }), units: (units) => call('org:units', { units }), move: (id, to) => call('org:move', { id, to }), place: (id) => call('org:place', { id })
   },
+  lead: { // 초대, 관리자, 넘기기(docs/ORG.md 5, 6절)
+    peek: (code) => call('lead:peek', { id: code }), join: (p) => call('lead:join', p), codes: () => call('lead:codes'), code: (p) => call('lead:code', p), uncode: (id) => call('lead:uncode', { id }),
+    place: (p) => call('lead:place', p), next: (p) => call('lead:next', p), admins: () => call('lead:admins'), admin: (p) => call('lead:admin', p), unadmin: (id) => call('lead:unadmin', { id }), handover: (p) => call('lead:handover', p),
+    state: () => call('lead:state'), check: (id, yes) => call('lead:check', { id, yes: yes === true }), log: () => call('lead:log'), keys: () => call('lead:keys'), key: (p) => call('lead:key', p), unkey: (id) => call('lead:unkey', { id })
+  },
   ledger: {
-    status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), setInfo: (p) => call('ledger:setInfo', p),
+    status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), people: () => call('ledger:people'), setInfo: (p) => call('ledger:setInfo', p),
     projects: (f) => call('ledger:projects', f), open: (id) => call('ledger:open', id), search: (f) => call('ledger:search', f),
     addProject: (p) => call('ledger:addProject', p), setProject: (id, patch) => call('ledger:setProject', { id, patch }), mergeProject: (id, into) => call('ledger:mergeProject', { id, into }),
     hideProject: (id) => call('ledger:hideProject', id), follow: (id, on) => call('ledger:follow', { id, on }), seen: (id) => call('ledger:seen', id),
@@ -74,8 +79,16 @@ contextBridge.exposeInMainWorld('cemong', {
     look: (p) => call('peers:look', p), peek: (p) => call('peers:peek', p), paper: (p) => call('peers:paper', p), hush: (p) => call('peers:hush', p),
     accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: (at) => call('peers:open', at)
   },
+  crm: {
+    status: () => call('crm:status'), list: () => call('crm:list'), view: (key) => call('crm:view', { key }), edit: (key, values) => call('crm:edit', { key, values }),
+    send: (p) => call('crm:send', p), byHand: (p) => call('crm:byHand', p), add: (p) => call('crm:add', p), link: (kind, id) => call('crm:link', { kind, id }),
+    later: (key) => call('crm:later', { key }), skip: (key) => call('crm:skip', { key }), back: (key) => call('crm:back', { key }),
+    quiet: (on) => call('crm:quiet', { on }), open: (key) => call('crm:open', { key }), type: (text) => call('crm:type', { text })
+  },
+  web: { state: () => call('web:state'), show: () => call('web:show'), hide: () => call('web:hide'), resume: () => call('web:resume'), stop: () => call('web:stop'), list: () => call('web:list'), forget: (p) => call('web:forget', p), test: (url) => call('web:test', { url }) },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
-  update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
+  update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now'),
+    news: (opts) => call('update:news', opts), newsSeen: (ids) => call('update:newsSeen', ids), tryNote: (text) => call('update:tryNote', text) },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),
     cards: () => call('features:cards'), news: () => call('features:news'), seen: (id) => call('features:seen', id),
@@ -83,6 +96,7 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   sight: { status: () => call('sight:status'), test: () => call('sight:test') },
   fit: { status: () => call('fit:status'), measure: () => call('fit:measure') },
+  models: { list: (force) => call('models:list', force), use: (id) => call('models:use', id) },
   opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick'),
     find: () => call('opencode:find'), connect: (model) => call('opencode:connect', model), login: () => call('opencode:login') },
   guide: { seen: (id) => call('guide:seen', id) },

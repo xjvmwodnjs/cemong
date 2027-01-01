@@ -43,6 +43,7 @@ const urlExceptions = {
   'tests/log-mask.test.js': ['app.example.com', 'a.example.com'],
   'tests/main-05.test.js': ['example.internal'],
   'tests/recovery.test.js': ['example.com', 'test.com'],
+  'tests/web.test.js': ['site.example.org', 'evil.example.org', '10.1.2.3'],
   'tests/team-redact.test.js': ['host.example.local', 'host.example.corp', '192.0.2.1', '[2001:db8::1]'],
   'tests/opencode.test.js': ['10.0.0.1'],
   'specs/card.schema.json': ['json-schema.org'],
@@ -91,6 +92,9 @@ const coverage = {
   screen_start: ['tests/screen-task.test.js', 'screen_start는 카드 한 장으로 창을 맡고'],
   screen_do: ['tests/screen-task.test.js', '맡은 동안에만 카드 없이 한다'],
   team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고'],
+  crm_save: ['tests/crm.test.js', 'crm_save는 바뀌는 칸을 카드로'],
+  web_open: ['tests/web.test.js', 'web_open은 사용자가 말한 주소만'],
+  web_do: ['tests/web.test.js', 'web_do는 저장과 신청만'],
   peer_ask: ['tests/peers-tool.test.js', 'peer_ask는 받는 사람과 실제로 나갈 글을 보여 주고'],
   peer_allow: ['tests/peers-allow-talk.test.js', 'peer_allow는 무엇이 누구에게 열리는지 카드로 보여 주고']
 };
@@ -253,4 +257,10 @@ test('실행 파일은 창을 띄우고 끝나거나, 멈춤 없이 돌릴 수 �
     if (lines.some((line) => /\bpause$/i.test(line)) && file !== 'fake-corp.cmd' && !lines.includes('exit /b %RC%')) errors.push(file + ' · 끝에 exit /b %RC%가 필요해.');
   }
   show(errors, '다른 실행 파일(landing.cmd)의 끝부분을 그대로 따라 줘.');
+});
+
+test('화면이 부르는 캐릭터 몸짓은 모두 있는 것이다', () => {
+  const { states } = require('../app/assets/characters/motion');
+  const wrong = fs.readdirSync(path.join(root, 'app/renderer'), { recursive: true }).map((f) => `app/renderer/${String(f).replaceAll('\\', '/')}`).filter((f) => f.endsWith('.js')).flatMap((f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/(?:\.empty|\bact|petAct|setState)\(\s*['"]([a-z]+)['"]|\bpet: ['"]([a-z]+)['"]/g)].map((m) => m[1] || m[2]).filter((n) => !states[n]).map((n) => `${f}: ${n}`));
+  assert.deepEqual(wrong, [], '없는 몸짓을 부르면 그 화면이 그려지다 멈춘다. 있는 이름은 app/assets/characters/motion.js에 있다.');
 });

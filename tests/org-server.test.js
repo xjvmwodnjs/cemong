@@ -1,68 +1,13 @@
 'use strict';
 /* 조직별로 나눠 보기(docs/ORG.md). 사내 Flask 서버와 여러 사람의 PC를 함께 켜, 볼 수 없는 기록이 그 PC에 아예 가지 않는지 본다.
-   파이썬과 Flask가 있는 곳에서만 돈다(tests/helpers/flask.js). 서버 없이 되는 것은 tests/org-app.test.js에 있다. */
-const test = require('node:test');
+   파이썬과 Flask가 있는 곳에서만 돈다(tests/helpers/flask.js). 서버 없이 되는 것은 tests/org-app.test.js에, 조직장과 관리자가 하는 일은 tests/org-lead.test.js에 있다. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { PYTHON, HOME, ENV, scene, python, startFlask } = require('./helpers/flask');
-const { ledgerConnection } = require('../scripts/fake-storage');
-const { callApi } = require('../app/main/integrations/httpApi');
-const { openCache } = require('../app/main/ledger/cache');
-const { openStorage } = require('../app/main/ledger/storage');
-const { createLedger } = require('../app/main/ledger/service');
-const { createOrg } = require('../app/main/ledger/org');
-
-const flask = (name, run) => test(name, { skip: !PYTHON && 'CEMONG_FLASK_PYTHON이 없어 건너뜀' }, run);
-const RAW = { auth: { type: 'proxy' }, managers: ['hq'] };
-const PEOPLE = '로그인,그룹,파트,역할\nga1,1그룹,A파트,담당자\nga2,1그룹,A파트,과제담당자\nga9,1그룹,A파트,파트장\ngb1,1그룹,B파트,담당자\ng19,1그룹,,그룹장\ngc1,2그룹,C파트,담당자\nboss,,,팀장\nstaff,,,스태프\n';
-
-// 서버 하나와, 거기에 이어진 PC들
-async function open(t, { people = PEOPLE, on = true } = {}) {
-  const at = scene(t);
-  const state = { dir: at.dir, file: path.join(at.dir, 'config.json'), data: path.join(at.dir, 'data'), s: null };
-  const start = async () => { state.s = await startFlask(RAW, at.dir); state.url = `http://127.0.0.1:${state.s.port}`; };
-  const stop = async () => { const s = state.s; state.s = null; await s?.close(); };
-  at.onStop(stop);
-  await start();
-  const cli = (...args) => python(state.file, 'org', ...args);
-  const turnOn = async () => {
-    await stop();
-    const said = cli('on', '공정팀');
-    if (people) { fs.writeFileSync(path.join(at.dir, '명단.csv'), people); cli('people', path.join(at.dir, '명단.csv')); }
-    await start();
-    return said;
-  };
-  if (on) await turnOn();
-  const pcs = new Map();
-  function pc(login, id = `u-${login}`) {
-    if (pcs.has(login)) return pcs.get(login);
-    const cache = openCache(':memory:');
-    const kv = new Map();
-    const config = { user: { id, name: '' }, team: { alias: `${login} 담당` } };
-    const call = async (name, args) => { const entry = { ...ledgerConnection(`${state.url}/api/v1`), purpose: 'ledger', headers: { 'x-remote-user': login } }; return (await callApi({ fetch, entry, tool: entry.tools.find((x) => x.name === name), args })).value; };
-    const storage = openStorage({ kind: 'api', call });
-    const said = [];
-    const org = createOrg({ call, cache, alias: () => config.team.alias, me: () => id, say: (b) => said.push(b.text) });
-    const ledger = createLedger({ cache, getStorage: () => storage, getConfig: () => config, kv: { get: (k, d) => (kv.has(k) ? kv.get(k) : d), set: (k, v) => kv.set(k, v) }, org, waitMs: 20000 });
-    at.onStop(async () => { await ledger.idle(); ledger.close(); });
-    const me = {
-      login, id, cache, org, ledger, call, said, config,
-      sync: async () => { const r = await ledger.sync(); await org.refresh(); return r; },
-      sees: async () => { const r = await me.sync(); assert.equal(r.ok, true, r.error); return ledger.projects().map((p) => p.name).sort(); },
-      make: async (name, place) => { const r = await ledger.addProject({ name, place }); assert.deepEqual([r.ok, r.verified], [true, true], r.error || r.note); await org.refresh(); return r.id; },
-      note: async (project, title) => { const r = await ledger.addRecord({ project, kind: 'progress', title, text: title }); return r; },
-      titles: (project) => (ledger.open(project)?.records || []).map((r) => r.title).sort()
-    };
-    pcs.set(login, me);
-    return me;
-  }
-  const raw = async (login, method, where, body) => { const r = await fetch(`${state.url}/api/v1${where}`, { method, headers: { 'x-remote-user': login, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
-  return Object.assign(state, { start, stop, cli, turnOn, pc, raw });
-}
-const unitOf = (me, name) => me.org.view().units.find((u) => u.name === name).id;
+const { PYTHON, HOME, ENV } = require('./helpers/flask');
+const { flask, open, unitOf } = require('./helpers/org-server');
 
 flask('파트끼리 보이고, 그룹장은 그룹을, 팀장과 스태프는 팀을 모두 본다. 못 보는 기록은 PC에 아예 오지 않는다', async (t) => {
   const s = await open(t);
@@ -129,7 +74,7 @@ flask('보이는 곳을 그룹으로 넓히면 옛 기록까지 보이고, 좁�
   assert.equal(b1.ledger.status().refused, 1);
 });
 
-flask('조직장은 중앙 담당자만, 담당자는 그 위의 조직장도 확인한다. 로그인 이름은 답할 때까지만 둔다', async (t) => {
+flask('조직장은 관리자만, 담당자는 그 위의 조직장도 확인한다. 로그인 이름은 답할 때까지만 둔다', async (t) => {
   const s = await open(t);
   const fresh = s.pc('new1', 'u0f1');
   const [a9, g1, b1, hq] = ['ga9', 'g19', 'gb1', 'hq'].map((n) => s.pc(n));
@@ -141,8 +86,8 @@ flask('조직장은 중앙 담당자만, 담당자는 그 위의 조직장도 �
   const [A, G] = [unitOf(fresh, 'A파트'), unitOf(fresh, '1그룹')];
   assert.equal((await fresh.org.ask({ unit: A, role: 'member', word: '새로 왔어요' })).ok, true);
   for (const p of [a9, g1, b1, hq]) await p.sync();
-  assert.deepEqual([a9, g1, b1, hq].map((p) => p.org.view().waiting), [1, 1, 0, 1]);
-  assert.deepEqual((await b1.org.asks()).items, []);
+  assert.deepEqual([a9, g1, b1, hq].map((p) => p.org.view().waiting), [1, 0, 0, 0], '가까운 파트장에게만 알린다');
+  assert.deepEqual((await Promise.all([g1, hq, b1].map((p) => p.org.asks()))).map((r) => r.items.length), [1, 1, 0], '그룹장과 관리자도 볼 수는 있다');
   const [ask] = (await a9.org.asks()).items;
   assert.deepEqual([ask.login, ask.alias, ask.word, ask.name, ask.now], ['new1', 'new1 담당', '새로 왔어요', '1그룹 A파트 담당자', []]);
   assert.match(fs.readFileSync(path.join(s.data, 'org.json'), 'utf8'), /new1/);
@@ -179,7 +124,7 @@ flask('조직장은 중앙 담당자만, 담당자는 그 위의 조직장도 �
   assert.match(fresh.said.at(-1), /받지 못했어/);
 });
 
-flask('조직도는 중앙 담당자만 고치고, 사람이나 과제가 남은 조직은 지우지 못한다', async (t) => {
+flask('조직도는 관리자만 고치고, 사람이나 과제가 남은 조직은 지우지 못한다', async (t) => {
   const s = await open(t);
   const [hq, g1, a1] = ['hq', 'g19', 'ga1'].map((n) => s.pc(n));
   for (const p of [hq, g1, a1]) await p.sync();
@@ -302,7 +247,7 @@ flask('공유 폴더에서 옮겨 온 기록은 본인이 들어오기만 해도
   assert.deepEqual(await a9.sees(), ['알파 수율'], '새 글을 적지 않아도 파트에 보인다');
   assert.equal((await s.raw('ga9', 'POST', '/board', { do: 'list', shelf: 'issues', name: '', text: '' })).items.length, 1);
   assert.deepEqual(await c1.sees(), [], '잠근 번호의 기록은 서버 담당이 풀어 줄 때까지 그대로다');
-  // 떠난 사람의 과제는 중앙 담당자에게만 보이고, 중앙 담당자가 보이는 곳을 정한다
+  // 떠난 사람의 과제는 관리자에게만 보이고, 관리자가 보이는 곳을 정한다
   const [hq, c2] = [s.pc('hq'), s.pc('staff')];
   assert.deepEqual([await hq.sees(), await c2.sees()], [['감마 평가', '베타 일정', '알파 수율'], ['베타 일정', '알파 수율']]);
   const gamma = hq.ledger.projects().find((p) => p.name === '감마 평가');

@@ -8,6 +8,7 @@ const { localTimes } = require('../localTime');
 const { note } = require('../trace');
 const { words } = require('../site');
 const { viewOf, limitViews } = require('./view');
+const { forPerson } = require('./plain');
 const REPEATS = 12; // 고치고 다시 시험하기처럼 같은 일을 여러 번 하는 도구(repeat)
 const HERE = new Set(['window', 'clipboard', 'computer', 'folder']); // 이 PC에서 막 읽어 온 글. 사적인 서류면 AI에게 주지 않는다
 const STARTED = { guide: 'guidance_started', search: 'search_started' }; // 도구의 pose → 캐릭터가 할 동작
@@ -24,7 +25,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
 
   async function execute(call) {
     const { tool } = call;
-    const report = (status, summary) => { if (status !== 'running') note('tool', { tool: tool?.name, ok: status === 'done' || status === 'sent', code: status }); send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary }); };
+    const report = (status, summary) => { if (status !== 'running') note('tool', { tool: tool?.name, ok: status === 'done' || status === 'sent', code: status }); send({ type: 'tool', callId: call.id, name: call.name, label: tool?.label || call.name, status, summary: summary === undefined ? undefined : forPerson(summary) }); };
     if (!tool) return { ok: false, verified: false, summary: call.name === '_invalid' ? '도구 형식이 잘못됐어. JSON을 고쳐 다시 불러줘.' : `${call.name} 도구는 없거나 꺼져 있어.${call.unknown ? ' tool_find로 먼저 찾을 것.' : ''}` };
     // 예약한 일처럼 사람이 보고 있지 않을 때는 읽기만 한다. 승인 카드도 띄우지 않는다.
     if (ctx.unattended && tool.risk !== 'read') return { ok: false, verified: false, summary: '지금은 사용자가 보고 있지 않아 읽기만 할 수 있다. 바꾸는 일은 하지 말고, 찾은 내용만 정리해 답할 것.' };
@@ -57,7 +58,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || HERE.has(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
       if (raw.ok && !ctx.unattended && tool.risk === 'read' && tool.view !== false &&
-          !['screen', 'window', 'clipboard', 'computer'].includes(tool.capability) &&
+          !['screen', 'window', 'clipboard', 'computer', 'web'].includes(tool.capability) &&
           (tool.view === true || tool.source || tool.capability === 'features')) {
         foundViews.delete(tool.name);
         const clean = (rows) => vault.plainDeep(vault.hideDeep(localTimes(withoutPrivate(rows))));
@@ -66,7 +67,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
         if (foundViews.size > 3) foundViews.delete(foundViews.keys().next().value);
       }
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (r.outside === true || (result.data && (['team', 'window', 'computer'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
+      if (r.outside === true || (result.data && (['team', 'window', 'computer', 'web'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       if (tool.source && raw.data) gate.learn?.(ctx.session, tool.source, typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
       report(!raw.ok ? 'failed' : raw.verified ? 'done' : 'sent', raw.summary);
       return result;

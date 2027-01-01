@@ -26,9 +26,12 @@
       "properties": {
         "chat": {
           "description": "대화 보관 설정.",
-          "default": {"keepPast": true},
+          "default": {"keepPast": true, "forms": []},
           "type": "object",
-          "properties": {"keepPast": {"description": "새 대화를 시작할 때 지금 대화를 지난 대화로 남길지 정합니다.", "default": true, "type": "boolean"}}
+          "properties": {
+            "keepPast": {"description": "새 대화를 시작할 때 지금 대화를 지난 대화로 남길지 정합니다.", "default": true, "type": "boolean"},
+            "forms": {"description": "대화창의 \"할 수 있는 일\"에 담아 둔 내가 자주 쓰는 말입니다. 바뀌는 곳은 [고객]처럼 적습니다.", "default": [], "type": "array", "items": {"type": "string"}}
+          }
         },
         "user": {
           "description": "팀에서 쓸 사용자 정보.",
@@ -62,12 +65,13 @@
         },
         "opencode": {
           "description": "OpenCode 실행 및 모델 설정.",
-          "default": {"path": "", "model": "", "imageModel": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
+          "default": {"path": "", "model": "", "imageModel": "", "fastModel": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
           "type": "object",
           "properties": {
             "path": {"description": "직접 지정할 실행 파일 경로로, 빈 값이면 자동으로 찾습니다.", "default": "", "type": "string"},
             "model": {"description": "제공자/모델 형식으로 고른 모델.", "default": "", "type": "string"},
             "imageModel": {"description": "그림을 보여 줄 모델(제공자/모델). 비우면 대화 모델이 그림도 보는지 시험 그림으로 한 번 확인해 정합니다.", "default": "", "type": "string"},
+            "fastModel": {"description": "글만 정리하는 가벼운 일(요약, 초안)에 쓸 빠른 모델(제공자/모델). 비우면 대화 모델이 함께 한다.", "default": "", "type": "string"},
             "allowedProviders": {"description": "OpenCode가 사용할 수 있는 모델 제공자 목록.", "default": [], "type": "array", "items": {"type": "string"}},
             "transport": {"description": "자동 선택, 전용 서버 또는 명령줄.", "default": "auto", "type": "string", "enum": ["auto", "server", "cli"]},
             "maxCallsPerMinute": {"description": "분당 AI 호출 상한으로, 0은 이 제한을 끕니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 600}},
@@ -167,7 +171,8 @@
             "connections": true,
             "features": true,
             "peers": false,
-            "folder": true
+            "folder": true,
+            "web": true
           },
           "type": "object",
           "properties": {
@@ -183,7 +188,8 @@
             "connections": {"description": "사내 REST 및 MCP 도구를 켭니다.", "default": true, "type": "boolean"},
             "features": {"description": "app/features의 기능(예약, 고객 기억장 등)을 켭니다. 끄면 기능 전체가 멈춥니다.", "default": true, "type": "boolean"},
             "peers": {"description": "동료의 CE몽과 묻고 답하는 기능을 켭니다. 처음에는 꺼져 있고, 켜도 허락한 주제가 없으면 아무 자료도 나가지 않습니다.", "default": false, "type": "boolean"},
-            "folder": {"description": "사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).", "default": true, "type": "boolean"}
+            "folder": {"description": "사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).", "default": true, "type": "boolean"},
+            "web": {"description": "사용자가 말한 웹 주소를 엣지나 크롬으로 화면 밖에서 열어 읽고 적는 도구를 켭니다(docs/WEB.md).", "default": true, "type": "boolean"}
           }
         },
         "folder": {
@@ -295,6 +301,15 @@
             "offer": {"description": "팀 모두가 알아도 될 공지나 안내로 보이는 자료가 들어오면 \"다른 담당자들한테 보여도 될까?\"라고 먼저 물어볼지 정합니다. 허락하기 전에는 나가지 않습니다.", "default": true, "type": "boolean"}
           }
         },
+        "web": {
+          "description": "뒤에서 하는 웹 설정(docs/WEB.md).",
+          "default": {"browser": "auto", "remember": true},
+          "type": "object",
+          "properties": {
+            "browser": {"description": "어느 브라우저로 할지. auto는 엣지, 크롬 차례로 찾고, inner는 CE몽 안의 숨은 창을 씁니다.", "default": "auto", "type": "string", "enum": ["auto", "edge", "chrome", "inner"]},
+            "remember": {"description": "한 번 해낸 웹 일의 순서를 그 사용자의 PC에 기억할지.", "default": true, "type": "boolean"}
+          }
+        },
         "computer": {
           "description": "PC 화면 안내와 조작 설정.",
           "default": {"mode": "off", "adapter": "windows", "urlHosts": [], "apps": [], "tasks": true, "direct": false},
@@ -310,12 +325,18 @@
         },
         "update": {
           "description": "새 버전을 스스로 받아 갈아입는 설정. 안내서는 docs/UPDATE.md.",
-          "default": {"auto": true, "early": false, "key": ""},
+          "default": {"auto": true, "early": false, "key": "", "keys": []},
           "type": "object",
           "properties": {
             "auto": {"description": "새 버전이 나오면 스스로 받아 두었다가 자리를 비웠을 때 갈아입을지 정합니다.", "default": true, "type": "boolean"},
             "early": {"description": "나눠서 내보낼 때 먼저 받아 볼지 정합니다.", "default": false, "type": "boolean"},
-            "key": {"description": "새 버전의 서명을 확인하는 공개 열쇠. release.cmd key가 팀 정책의 고정값(locked)에 적습니다. 고정값에 없으면 자동 업데이트를 하지 않으며, 기본값이나 내 설정에 적은 것은 믿지 않습니다.", "default": "", "type": "string"}
+            "key": {"description": "새 버전의 서명을 확인하는 공개 열쇠. release.cmd key가 팀 정책의 고정값(locked)에 적습니다. 고정값에 없으면 자동 업데이트를 하지 않으며, 기본값이나 내 설정에 적은 것은 믿지 않습니다.", "default": "", "type": "string"},
+            "keys": {
+              "description": "배포를 함께 맡은 사람들의 공개 열쇠(\"이름표: 열쇠\", 열 개까지). release.cmd trust가 팀 정책의 고정값(locked)에 적습니다. 한 사람이 자리를 비워도 다른 사람이 새 버전을 내보낼 수 있게 합니다.",
+              "default": [],
+              "type": "array",
+              "items": {"type": "string"}
+            }
           }
         },
         "app": {
@@ -340,5 +361,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "881cba6e8b41c8fac882a22801d8f2e65bada46f7688209d798550872afc9fa8", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "adbecd9412af9600139e64edfb9acecf885a4b05183da44fe7a86510d8eaea78", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

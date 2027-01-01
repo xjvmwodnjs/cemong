@@ -8,31 +8,32 @@ const { ACCELERATORS } = require('./shortcuts');
 const { IDS: CHARACTERS, DRESSES, cleanName } = require('../assets/characters/catalog');
 const { isPlainObject, sleepBriefly, readJsonDetailed, keepBrokenCopy, cleanConfigArtifacts, writeSettings } = require('./config-file');
 const DEFAULTS = {
-  chat: { keepPast: true },
+  chat: { keepPast: true, forms: [] }, // forms: 내가 자주 쓰는 말(chat-forms.js)
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode', level: 'auto' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비). level은 모델에 맞춘 정도(agent/fit.js)
-  opencode: { path: '', model: '', imageModel: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
+  opencode: { path: '', model: '', imageModel: '', fastModel: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { character: 'sprout', name: '', dress: 'auto', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
-  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false, folder: true },
+  capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false, folder: true, web: true },
   folder: { run: true, trust: true }, // 폴더 맡기기(folder/). 맡은 폴더 자체는 저장하지 않는다. run: 명령 돌리기, trust: 카드에서 "묻지 않고 고치기"를 고를 수 있게
   features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true }, documents: { sealed: 'mine' }, // sealed: 문서 보안(DRM)이 걸린 파일을 사내 OpenCode로 읽기(ingest/sealed.js). off 안 읽음, mine 이 PC에만, team 보통 자료처럼
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
   team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false, offer: true }, // peers: 동료 CE몽의 물음에 답하는 방법
+  web: { browser: 'auto', remember: true }, // 뒤에서 하는 웹(web/). browser: 어느 브라우저로 할지, remember: 해낸 길을 이 PC에 기억할지
   computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
-  update: { auto: true, early: false, key: '' }, // 새 판을 스스로 받아 갈아입기(update/). key는 배포 담당의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
+  update: { auto: true, early: false, key: '', keys: [] }, // 새 판을 스스로 받아 갈아입기(update/). key와 keys는 배포 담당들의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
   app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0, textSize: 'normal' },
   guide: { seen: [] } // 이미 봤거나 안 보겠다고 한 안내(둘러보기, 첫걸음, 시작 준비). 이름만 적는다
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
   'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'], 'documents.sealed': ['off', 'mine', 'team'],
-  'opencode.transport': ['auto', 'server', 'cli'],
+  'opencode.transport': ['auto', 'server', 'cli'], 'web.browser': ['auto', 'edge', 'chrome', 'inner'],
   'app.theme': ['light', 'dark', 'system'], 'app.textSize': ['normal', 'large', 'xlarge'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],
   'computer.mode': ['off', 'guide', 'background', 'drive'],

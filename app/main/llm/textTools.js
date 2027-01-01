@@ -103,8 +103,8 @@ function asScript(messages) {
 // 글만 주고받는 두뇌(chat)에 도구 쓰는 법을 입힌다. 도구가 없는 부탁은 그대로 넘긴다.
 function createTextClient(chat) {
   return {
-    async chat({ messages, tools, signal, onEvent }) {
-      if (!tools?.length) { const r = await chat({ messages: asScript(toTextToolMessages(messages, null)), signal }); return { ...r, toolCalls: [] }; }
+    async chat({ messages, tools, signal, onEvent, quick }) { // quick: 글만 정리하는 가벼운 일. 빠른 모델이 정해져 있으면 그것이 한다
+      if (!tools?.length) { const r = await chat({ messages: asScript(toTextToolMessages(messages, null)), signal, quick }); return { ...r, toolCalls: [] }; }
       const r = await chat({ messages: asScript(toTextToolMessages(messages, tools)), signal });
       const toolCalls = parseTextTools(r.content);
       let content = '';

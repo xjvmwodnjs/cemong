@@ -243,6 +243,7 @@ function openCache(file) {
     },
     segment, segments: () => sql('SELECT * FROM seg').all(),
     dropSegment(name) { return tx(() => { const t = new Set(sql('SELECT DISTINCT target FROM ev WHERE seg = ? AND wait = 0').all(name).map((r) => r.target)); sql('DELETE FROM ev WHERE seg = ? AND wait = 0').run(name); sql('DELETE FROM seg WHERE name = ?').run(name); return refold(t); }); },
+    people: () => sql("SELECT author AS id, by AS alias, MAX(clock) AS last FROM ev WHERE by <> '' GROUP BY author ORDER BY by").all().map(({ id, alias }) => ({ id, alias })), // 기록을 적은 적이 있는 사람과 마지막 별명
     projects: () => sql('SELECT data FROM project').all().map((r) => JSON.parse(r.data)),
     project: (id) => { const r = sql('SELECT data FROM project WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
     record,

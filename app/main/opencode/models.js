@@ -2,6 +2,7 @@
 // OpenCode의 모델에 관한 일: 무엇을 쓸 수 있는지 묻기, 연결 확인, 그림 보여 주기.
 const { checkModel } = require('./settings');
 const { EngineError, TEXT } = require('./errors');
+const { toItem } = require('./choices');
 
 // status(): { kind, list } 지금 연결된 방식과, 모델 목록을 받아 오는 함수
 function createModelTools({ getConfig, inspect, run, chat, ensure }) {
@@ -20,6 +21,12 @@ function createModelTools({ getConfig, inspect, run, chat, ensure }) {
       const { out } = await run(found.exe, ['models', ...(found.major >= 2 ? ['--standalone'] : [])], { timeoutMs: 30000, quietMs: 400 });
       const items = [...new Set(out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^[\w.@-]+\/\S+$/.test(l)))].slice(0, 500);
       return items.length ? { ok: true, items } : { ok: false, error: '쓸 수 있는 모델이 안 보여. OpenCode에 로그인했는지 확인해 줘.' };
+    },
+    // 이름과 할 수 있는 일까지 있는 목록. 서버 방식이면 바로 묻고, 아니면 명령으로 이름만 묻는다. AI를 부르지 않는다
+    async catalog() {
+      const t = await ensure().catch(() => null);
+      const got = t?.models ? (await t.models().catch(() => [])).map(toItem) : [];
+      return got.length ? got : ((await this.models()).items || []).map((id) => ({ id, name: '', input: [], output: null }));
     },
     async test() {
       try {

@@ -14,7 +14,7 @@ import shutil
 from .board import SHELVES
 from .disk import MARK, SPLITTING, known, names_in, read_bytes, remove, retry, swap
 from .org import tidy_units
-from .people import write_json
+from .jsonfile import write_json
 from .store import FILE_MAX, NAME
 
 OLD, NEW = 'log.before-org', 'log.org-new'
@@ -129,8 +129,8 @@ def turn_on(store, org, team='우리 팀'):
         _undo(store, org)
     if org.data() is not None:
         raise ValueError('이미 켜져 있어요.')
-    if not org.people.managers:
-        raise ValueError('config.json의 managers에 중앙 담당자의 로그인 이름부터 적어요. 조직장 신청을 확인할 사람이 있어야 해요.')
+    if not org.people.admins.all():
+        raise ValueError('관리자부터 정해요. 조직장 신청을 확인할 사람이 있어야 해요. python serve.py admin code 로 코드를 만들어 그 사람의 CE몽에 넣거나, config.json의 managers에 로그인 이름을 적어요.')
     old, new = os.path.join(store.dir, OLD), os.path.join(store.dir, NEW)
     if os.path.isdir(old):
         raise ValueError('예전에 나눌 때 남긴 %s 폴더가 있어요. 확인이 끝났으면 지우고 다시 해요.' % OLD)
@@ -159,6 +159,24 @@ def turn_on(store, org, team='우리 팀'):
     finally:
         store.listing.changed()
     return {'files': len(files), 'projects': len(scopes), 'lost': lost}
+
+
+def mend(store, org):
+    """org.json을 옛 백업으로 되돌린 뒤, 그사이에 생긴 과제의 자리를 다시 적는다. 안 하면 만든 사람과 관리자에게만 보이고 더 적을 수도 없다"""
+    found = {}
+    for x in store.all():
+        person, _, project = NAME.fullmatch(x['name']).groups()
+        if x['size'] and project:
+            found.setdefault(project, []).append((person, x['name']))
+    with org.changing() as v:
+        lost = [p for p in found if p not in v['scopes']]
+        for p in lost:
+            by = next((person for person, name in found[p] if b'"op":"project.add"' in (read_bytes(store.file_of(name)) or b'')), found[p][0][0])
+            v['scopes'][p] = {'at': org.home(v, org.people.owner_of(by)), 'by': by}
+        for key in _posts(store):
+            if key not in v['posts']:
+                v['posts'][key] = org.home(v, org.people.owner_of(key.split('/')[1]))
+    return len(lost)
 
 
 def turn_off(store, org):

@@ -22,6 +22,11 @@ const STOPWORDS = new Set([
   '하는', '합니다', '입니다', '그리고', '하지만', '그래서', '그냥', '다시', '확인',
 ]);
 
+// "내 담당 고객은 …"처럼 나에게 하나뿐인 것. 바뀌면 옛것을 남기지 않고 갈아 끼운다. 남의 이야기("고객A는 …")는 여러 개일 수 있어 그대로 쌓는다.
+const MINE = /^(?:내|제|나의|저의|사용자의|우리\s*(?:팀|파트|그룹)(?:의)?)\s*(.{2,16}?)(?:은|는|이|가)\s+\S/;
+const CORE = /^(?:나는|난|저는|전|내|제|나의|저의|사용자(?:는|의)|우리\s*(?:팀|파트|그룹))\s*\S/; // 무슨 말을 하든 알고 있으면 좋은 것
+const subjectOf = (text) => { const m = MINE.exec(String(text || '').trim()); return m ? m[1].replace(/\s+/g, '') : ''; };
+
 // UTF-16 서로게이트 중간을 자르지 않고 길이를 제한한다.
 function clipText(value, limit) {
   if (typeof value !== 'string') return '';
@@ -112,6 +117,9 @@ function createMemory({ store, now = () => new Date(), maxWork = MAX_WORK }) {
     const match = resolved === 'skill'
       ? existing.find((item) => normKey(item.title) === normKey(cleanTitle))
       : existing.find((item) => normKey(item.text) === normKey(cleanText) && normKey(item.title) === normKey(cleanTitle));
+    const about = resolved === 'fact' && !match ? subjectOf(cleanText) : '';
+    const old = about ? existing.find((item) => subjectOf(item.text) === about) : null;
+    if (old) return { ok: true, updated: true, replaced: old.text, item: store.memories.update(old.id, { title: cleanTitle, text: cleanText, updatedAt: stamp }) };
 
     if (match) {
       const updated = store.memories.update(match.id, {
@@ -131,6 +139,17 @@ function createMemory({ store, now = () => new Date(), maxWork = MAX_WORK }) {
     });
     if (resolved === 'work') store.memories.prune('work', maxWork);
     return { ok: true, updated: false, item };
+  }
+
+  // 화면에서 한 줄을 고친다. 넣을 때와 같은 것을 막는다.
+  function revise(id, text) {
+    const item = store.memories.get(id);
+    if (!item) return { ok: false, error: '그 기억은 이미 없어.' };
+    const given = clipText(String(text ?? ''), item.kind === 'skill' ? 2000 : 500);
+    if (!given) return { ok: false, error: '기억할 내용이 비어 있어.' };
+    if (isPrivate({ title: item.title, text: given })) return { ok: false, rejected: true, error: '급여·인사·건강·가족 같은 사적인 일은 기억에 저장하지 않아.' };
+    if (hasSecret(given)) return { ok: false, rejected: true, error: '비밀번호나 토큰 같은 민감한 정보는 기억에 저장하지 않아.' };
+    return { ok: true, item: store.memories.update(id, { title: item.title, text: clean(given, store.privacy?.options()).text, updatedAt: toIso(now) }) };
   }
 
   // 여러 검색어에서 점수가 높은 기억을 골라낸다(3자 이상 FTS5, 2자 LIKE).
@@ -216,6 +235,7 @@ function createMemory({ store, now = () => new Date(), maxWork = MAX_WORK }) {
       : budget;
     appendWithin(always, alwaysCap);
     appendWithin(relevant, budget);
+    appendWithin(store.memories.list({ kind: 'fact', limit: 40 }).filter((item) => CORE.test(item.text)).slice(0, ALWAYS_PER_KIND), budget); // 남는 자리에 나와 내 일
     return lines;
   }
 
@@ -268,7 +288,7 @@ function createMemory({ store, now = () => new Date(), maxWork = MAX_WORK }) {
     return store.memories.get(id);
   }
 
-  return { save, recall, logWork, list, search, get, remove };
+  return { save, revise, recall, logWork, list, search, get, remove };
 }
 
 module.exports = { createMemory, KINDS, extractTerms };

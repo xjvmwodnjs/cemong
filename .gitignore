@@ -26,3 +26,6 @@ __pycache__/
 work/speed.json
 /work/.core/
 /고장신고/
+/server-flask/systems.json
+/server-flask/keys/
+/인계/

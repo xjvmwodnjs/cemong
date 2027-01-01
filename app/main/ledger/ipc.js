@@ -18,7 +18,8 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
 
   on('ledger:status', () => ({ ok: true, ...ledger.status() }));
   on('ledger:sync', async () => { const r = await ledger.sync(); return { ok: r.ok, error: r.error, ...{ status: ledger.status() } }; });
-  on('ledger:info', need((l) => ({ ok: true, info: l.info(), me: l.me(), manager: l.status().manager })));
+  on('ledger:info', need((l) => ({ ok: true, info: l.info(), me: l.me(), manager: l.status().manager, tab: ledger.org?.()?.view().modern === true }))); // tab: 관리자를 "관리" 탭에서 정하는 서버인지
+  on('ledger:people', need((l) => ({ ok: true, items: l.people() })));
   on('ledger:setInfo', need((l, p) => l.setInfo(only(p, ['name', 'managers', 'keepMonths']))));
 
   on('ledger:projects', need((l, f) => ({ ok: true, items: l.projects({ query: text(f.query), stage: text(f.stage, 20), follow: f.follow === true, all: f.all === true }), kinds: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label])) })));
@@ -70,7 +71,7 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   on('ledger:distill', need((_l, p) => ledger.basket().distill({ text: text(p.text, 30000), feedId: p.feedId ? String(p.feedId) : undefined })));
 
   on('ledger:brief', need((l, id) => ({ ok: true, markdown: l.brief(String(id)) })));
-  on('ledger:weekly', need(async (l, p) => ({ ok: true, markdown: await l.weeklyCalm({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true }) })));
+  on('ledger:weekly', need(async (l, p) => ({ ok: true, markdown: await l.weeklyCalm({ ...(p.from ? { from: text(p.from, 10) } : {}), ...(p.to ? { to: text(p.to, 10) } : {}), follow: p.follow === true, ...(Array.isArray(p.ids) ? { ids: p.ids.slice(0, 2000).map((x) => text(x, 120)) } : {}) }) })));
   on('ledger:export', need(async (l, p, event) => {
     const format = Object.hasOwn(FORMATS, p.format) ? p.format : 'xlsx';
     const made = await buildExport(l, { format, ids: Array.isArray(p.ids) ? p.ids.map(String) : null });
@@ -94,6 +95,12 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   for (const name of ['asks', 'people']) on(`org:${name}`, org((o) => o[name]()));
   on('org:place', org((o, p) => ({ ok: true, id: String(p.id), place: o.placeOf(String(p.id)) })));
   on('org:move', org(async (_o, p) => cheer({ verified: true, ...(await ledger.get().move(String(p.id), String(p.to))) })));
+
+  // 초대, 관리자, 넘기기(ledger/lead.js)
+  for (const name of ['peek', 'uncode', 'unadmin', 'unkey']) on(`lead:${name}`, org((o, p) => o.lead[name](text(p.id, 200))));
+  for (const name of ['code', 'place', 'next', 'admin', 'handover', 'check', 'key']) on(`lead:${name}`, org((o, p) => o.lead[name](p)));
+  for (const name of ['codes', 'admins', 'state', 'log', 'keys']) on(`lead:${name}`, org((o) => o.lead[name]()));
+  on('lead:join', org(async (o, p) => { const r = await o.lead.join(p); if (r.ok) void ledger.sync().catch(() => {}); return r; }));
 
   on('ledger:mine', need((l) => ({ ok: true, count: l.mineCount(), alias: l.alias() })));
   on('ledger:eraseMine', need((l) => l.eraseMine()));

@@ -34,7 +34,7 @@ app/main/            Electron 메인 프로세스 (Node)
   store/     db.js(개인 SQLite) schema.js(표) open.js(열기·복구) backup.js keeper.js(뒤에서 확인·백업) dump.js(전체 내보내기) backupWorker.js exportWorker.js
   folder/    index.js(폴더 맡기기) place.js(맡아도 되는 자리와 파일) files.js(찾기·읽기·고치기) text.js(글자표·바뀐 줄) run.js(명령) seal.js(가렸다 되돌리기) guide.js(AGENTS.md·스킬)
   memory/    index.js(개인 기억 층)
-  ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기) digest.js(거르기) worker.js(큰 파일은 따로)
+  ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기) digest.js(거르기) worker.js(큰 파일은 따로) glance.js(AI 없이 한눈에) practice.js(연습용 메일)
   connectors/ index.js mailFolder.js _template.js
   features/  host.js(때 맞춰 부르기, 막기) load.js(찾아 읽기, 모양 검사) box.js(기능별 저장소) ai.js(정해진 모양의 AI 답)
              card.js(카드 모양 검사) days.js speak.js index.js(앱에 잇기) — app/features/<이름>/feature.js를 돌리는 틀
@@ -49,6 +49,8 @@ app/main/            Electron 메인 프로세스 (Node)
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기) habits.js(되풀이하는 일 알아채기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(팀 폴더에서 바뀐 것만 읽기) shelf-api.js(사내 서버의 게시판) shelf-view.js(둘이 함께 쓰는 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
+  web/       웹 대신 보기: rules.js(열어도 되나, 눌러도 되나) browser.js(엣지·크롬을 관으로 조종) tab.js reader.js(페이지 읽기) steps.js(단계 하기) route.js(해낸 길 기억) files.js say.js index.js setup.js. 11-1절
+  crm/       업무 시스템에 올리고 고치기: table.js(site/crm.json) source.js(과제·이슈에서 내용 뽑기) service.js(묻기, 올리기, 되돌리기) remote.js(연결 부르기) setup.js ipc.js. 5-3절
   peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(나가는 것 고르기) allow.js(자료 하나씩의 허락, 말하지 않을 것) papers.js(답에 쓸 수 있는 내 것) offer.js(먼저 묻기) seal.js(잠그기, 서명) people.js(동료의 열쇠) history.js(묻고 답한 기록) life.js·leave.js(끌 때 멈추고 거두기) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
   update/    새 버전을 스스로 받아 갈아입기: service.js(차례) envelope.js(서명 확인) source.js(공유 폴더, 저장 서버) fetch.js(이어 받기) stage.js(옆에 만들기) helper.js(바꿔 끼우는 도우미) proof.js early.js(잘 켜졌나) health.js setup.js(앱에 잇기). 10-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
@@ -62,7 +64,7 @@ app/main/            Electron 메인 프로세스 (Node)
   overlay.js 화면에 고리와 안내 글 띄우기
 app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). 만드는 법은 docs/FEATURES.md
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
-site/                회사에서 만든 것이 모이는 자리(기능, 업무 묶음, 낱말, 지시문, 파일 읽기). 나머지는 모두 틀. docs/SITE.md
+site/                회사에서 만든 것이 모이는 자리(기능, 업무 묶음, 낱말, 지시문, 파일 읽기, 사이트 이름, 업무 시스템 맞춤표, 소식). 나머지는 모두 틀. docs/SITE.md
 app/preload/preload.js   window.cemong API
 app/renderer/{pet,chat,quick,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음). 내용이 모양을 정하는 규칙은 docs/SCREEN.md
 app/assets/characters/   친구 네 명의 그림, 동작표, 그리는 엔진
@@ -153,6 +155,8 @@ memory.list / search / get / remove
 - `eyes.js`: `createEyes({look}) -> {read({looks, title, options, signal}), sample, close}`. 순서가 방어선입니다. ① 이 PC의 Windows 글자 인식으로 읽기 ② 사적인 서류면 끝 ③ 개인정보가 보이는 줄을 까맣게 칠하기 ④ 이미지 모델에 보이기 ⑤ 글로 잇기. 글자를 못 읽거나 그림이 기울어 가릴 자리가 확실하지 않으면 ④를 하지 않습니다. 그림은 메모리에서만 다룹니다. 파일 하나에 20쪽, 이미지 모델에는 8장까지.
 - 이미지 모델은 `../llm/vision.js`가 고르고 부릅니다(`docs/INTEGRATIONS.md`의 "이미지 모델"). `../sight.js`가 둘을 잇습니다.
 - `mime.js`: `parseMail(buffer) -> {subject, from, to, cc, date, text, attachments:[{name,size,type}]}`. RFC2047 제목(UTF-8/EUC-KR, B/Q), base64/quoted-printable, multipart 중첩, text/plain 우선, HTML은 태그 제거. 사람이 직접 먹인 메일이면 첨부 문서의 글도 읽어 본문 뒤에 잇습니다. 메일 폴더를 훑을 때는 첨부를 열지 않습니다. 첨부는 개수만 남기고 이름과 원본은 저장하지 않음.
+- `glance.js`: `glance(feed, {now, customers, have}) -> {kind, label, facts, todos, taken, asks}`. 막 먹인 자료를 규칙으로만 읽습니다. 확실하지 않으면 적지 않습니다. 화면은 `docs/SCREEN.md` 4-1절.
+- `practice.js`: 지어낸 연습용 메일. `meta.practice`가 붙어 팀, 동료, 업무 시스템으로 나가지 않습니다(`sealed.js`의 `staysHere`).
 - `feed.js`: `createFeeder({store, bus, getConfig})` → `addText({text,title,source,kind})`, `addFile(path)`, `addPicture({bytes,title})`(붙여넣은 캡처). sha256 중복이면 기존 것을 돌려주고 `{duplicate:true}`. 큰 파일과 글은 `worker.js`에서 거르므로 Promise로 답합니다. **늘 `await`합니다.** 자동 수집 자료는 원본 번호까지 같아야 중복입니다(같은 글의 회신 두 통을 하나로 합치지 않게). 원본 파일은 복사하지 않고 정제 텍스트만 저장.
 
 ## 4. 연결 `connectors/`
@@ -227,6 +231,15 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - **끄면 그 순간 멈춥니다.** 하던 일이 남아 있어도 우편함과 저장소에 더 적지 않습니다(`life.js`). 끊겨서 못 거둔 명함과 묶음은 어디에 두었는지 적어 두고 이어질 때까지 다시 거둡니다(`leave.js`).
 - 접속 상태와 마지막으로 켠 때는 만들지 않습니다. 사람별 질문 수는 하루 상한에만 쓰고 내보내지 않습니다.
 
+### 5-3. 업무 시스템 `crm/`
+
+과제와 VOC를 회사의 업무 시스템에 올리고 고칩니다. 맞추는 법은 [업무 시스템 안내서](CRM.md)에 있습니다. 코드가 지키는 약속은 이렇습니다.
+
+- **칸은 `site/crm.json`이 정합니다.** 코드에 시스템의 이름이나 칸을 적지 않습니다. 연결이 없으면 같은 화면이 "복사하고 옮겨 적기"가 됩니다.
+- **묻는 것과 올리는 것이 다릅니다.** 바뀐 것을 보고 묻는 일은 규칙이 하고, 올리는 것은 사용자가 카드에서 누른 내용 그대로입니다. AI가 부르는 `crm_save`도 `external`이라 매번 카드를 띄웁니다.
+- **고치기 전에 지금 값을 읽습니다.** 그 사이 누가 업무 시스템에서 바꿨으면 덮지 않고 보여 줍니다. 올린 뒤에는 다시 읽어 확인하고, 전 값은 되돌리기에 씁니다.
+- 어느 과제가 어느 번호인지(`kv`의 `crm.links`)는 내 PC와 팀 기록의 꼬리에만 있습니다. 지우는 기능은 만들지 않습니다.
+
 ## 6. 두뇌: OpenCode `opencode/`
 
 팀원 120명이 공용 API 하나를 나눠 쓰면 분당 호출 제한에 걸립니다. 그래서 **각자 PC의 사내 OpenCode**가 AI를 부르고, CE몽은 캐릭터·도구·승인·기억을 맡습니다.
@@ -242,6 +255,7 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 - **AI를 부르지 않는 답**: 인사, 날짜·시각, 시차, 근무일과 공휴일, 사칙연산, 할 일 추가·목록, 되돌리기, 옷장, 엽서, 점심 고르기, 설정 자리 열기, 도움말, 자란 정도는 `agent/instant.js`가 바로 답합니다. 묶음 하나는 `{kinds, match(말, 지금), run(뜻, {say, now})}` 모양이고 `care/cozy.js`의 `kits`에 더합니다. 뜻이 조금이라도 애매하면 AI에게 넘깁니다. 자료 이름을 말하거나 "방금 준 자료"라고 하면 `prefetch.js`가 본문을 처음부터 붙여 도구 왕복을 줄입니다. 이때도 자료는 남이 쓴 글로 취급합니다.
 - **호출 아끼기**: 말 한 번에 AI를 1번, 도구를 쓰면 도구 단계마다 1번씩 더 부릅니다(최대 8단계, 도구 16회. 폴더를 맡은 동안은 60회). 제목 자동 생성은 막아 두었습니다. `maxCallsPerMinute`를 정하면 넘치기 전에 기다리고, 한도에 걸리면 60초 동안 아예 부르지 않습니다.
 - **세션**: 대화를 이어 쓰다가 20번마다 새로 만들고, 다 쓴 것과 멈춘 것은 OpenCode 기록에서 지웁니다. 대화 원본은 CE몽 DB에 있습니다.
+- **모델 고르기와 바꾸기**: 이름은 코드에 적지 않고 `opencode models`가 준 목록에서만 고릅니다(`models.js`, `choices.js`). 첫 글자가 늦으면 기다리는 말을, 오류나 무응답이면 "다른 모델로 바꿔서 이어 할까?"를 보냅니다(`patience.js`, `errors.js`). 바꾸면 하던 말을 그 모델로 이어 합니다.
 - **파일 이름 주의**: 앱 데이터 폴더에 `opencode.json`을 만들지 않습니다. OpenCode가 자기 설정으로 읽습니다.
 - 다른 두뇌를 붙이려면 `engine.js`가 돌려주는 모양(`run chat stop busy forget inspect models test stats close`)을 맞춥니다.
 
@@ -358,6 +372,7 @@ cemong.chat.send({text, session}) / stop() / history(session) / clear(session) /
 cemong.chat.prepare() / resume()        // 창을 열 때 OpenCode를 미리 깨움 / 다시 연 창에 답변 중 여부와 기다리는 승인 카드를 돌려줌
 cemong.approval.respond(id, 'once'|'session'|'deny')
 cemong.feed.addText({text,title,source}) / addFiles(FileList) / list({query,limit}) / get(id) / remove(id)
+cemong.feed.glance(id) / practice()      // 막 먹인 자료를 한눈에(AI 없음), 연습용 메일 하나 먹이기
 cemong.todo.list({status}) / add(todo) / update(id,patch) / remove(id)
 cemong.memory.list() / add({text, kind}) / remove(id)
 cemong.opencode.inspect() / models() / stats() / pick()   // 설치 확인, 모델 목록, 호출 횟수. AI를 부르지 않음
@@ -370,6 +385,11 @@ cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / prev
 cemong.ledger.status() / projects(filter) / open(id) / search(filter) / preview(item) / add(items) / set(id,patch) / rewrite(id,patch) / erase(id) / report(id)   // 팀 보관함
 cemong.ledger.complete(글) / parse(줄) / addLine(줄) / basket() / take(items) / brief(id) / weekly({from,to}) / exportFile(o) / mine() / eraseMine() …           // 빠른 창의 #, 담을 거리, 보고
 cemong.peers.status() / all({fresh}) / prepare({text}) / ask({to,text,direct}) / answer({id,said,feeds,peek}) / decline(id) / putNote(p) / putTopic(p) / preview({words}) / accept(id, number) / trial() …   // 동료와 묻고 답하기
+cemong.org.view() / ask(p) / asks() / answer(id, yes) / people() / units(목록) / place(과제 id) …   // 조직별로 나눠 보기(docs/ORG.md)
+cemong.lead.peek(코드) / join(p) / code(p) / admins() / admin(p) / handover(p) / state() / log() / key(p) …   // 초대, 관리자, 넘기기
+cemong.crm.status() / list() / view(key) / edit(key, 값) / send(p) / byHand(p) / add(p) / link(종류, id) / later(key) / skip(key) …   // 업무 시스템
+cemong.web.state() / show() / hide() / resume() / stop() / list() / forget(p) / test(주소)   // 웹 대신 보기. 주소를 여는 통로는 없다(사람의 말로만)
+cemong.models.list(다시) / use(id)      // 사내 OpenCode의 모델 목록, 바꾸기
 cemong.settings.get() / set(patch) / defaults() / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()   // defaults: 팀 정책까지 반영한 처음 값
 cemong.tune.peek(text) / apply(text)   // 적은 말로 설정 바꾸기(care/tune.js). peek → {ok, item:null|{label,place,done,locked,manual}}, apply → {ok, text, undo?, error?, place?}
 cemong.guide.seen(id)                  // 안내를 봤다고 적기: 'tour:chat', 'first:on', 'ready:team'
@@ -378,6 +398,7 @@ cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,
 cemong.app.open('chat'|'team'|'settings') / warm(같은 이름)  // 곧 열 창을 보이지 않게 미리 만듦 / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
 cemong.update.status() / check() / now()   // 새 버전: 지금 어디까지 왔나, 지금 보기, 지금 갈아입기
+cemong.update.news({all}) / newsSeen(ids) / tryNote(text)   // 새로 바뀐 것: 안 본 것과 지난 것, 봤다고 적기, 입력칸에 넣기
 cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill'|'chat:tidy'|'tour:start', cb) -> unsubscribe
 ```
 
@@ -415,7 +436,9 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   pet:{character:'sprout'|'cat'|'bear'|'bot', name:'', dress:'auto', x,y,size:150, alwaysOnTop:true, lowPower:false, dnd:false, visible:true, reactions:true},
   shortcut:{enabled:true, quick:'Control+Alt+M'}, care:{enabled:true}, packs:{enabled:['ce']},
   proactive:{enabled:true, morning:'08:50', evening:'17:30', quietStart:'19:00', quietEnd:'08:00', maxPerHour:3, habits:true},
-  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,folder,computer: bool},
+  chat:{keepPast:true, forms:[]},          // 지난 대화 남기기, 내가 자주 쓰는 말
+  capabilities:{todo,memory,feed,files,clipboard,window,apps,team,connections,folder,computer,web: bool},
+  web:{browser:'auto'|'edge'|'chrome'|'inner', remember:true},   // 웹 대신 보기: 어느 브라우저로, 해낸 길을 기억할지
   pictures:{show:true},                    // 그림을 이미지 모델에도 보여 줄지. 꺼도 글자는 이 PC에서 읽음
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
@@ -487,6 +510,16 @@ AI → tools/screen.js → computer/task.js(허락의 범위, 찾기, 확인) �
 - `uia.cs`는 Windows UI Automation(COM)의 선언입니다. 관리형 도구(`System.Windows.Automation`)는 누를 때마다 창을 앞으로 가져오려고 해서(끌 수 없음) 쓰지 않습니다.
 - 좌표는 화면 배율과 상관없는 진짜 점입니다(`UsePhysicalPixels`). 실제 마우스·키보드와 자리는 `input-check.cmd`로 확인합니다.
 - 알려진 제한: 글자가 접근성으로 안 나오는 창(원격 화면, 그림)에서는 못 합니다. 새로 열린 별도 창은 다시 맡아야 합니다. 오른쪽 단추와 끌기는 `computer_action`으로만 합니다.
+
+### 11-1. 웹 대신 보기 `web/`
+
+쓰는 법은 [웹 안내서](WEB.md), 막는 것은 [보안 설명서](SECURITY.md) 2-3절에 있습니다.
+
+- **정하는 것은 AI, 손은 CE몽.** AI는 `web_open`, `web_do`, `web_again`, `web_show` 네 도구로 무엇을 할지만 말합니다. 어느 주소를 열고 무엇을 눌러도 되는지는 `rules.js`가 정합니다. 누르기는 go(바로), ask(카드), hand(사람) 셋으로 갈립니다.
+- **창은 화면 밖에 있습니다.** 창이 없는 방식(headless)은 "보기"에서 하던 페이지를 그대로 꺼낼 수 없어 쓰지 않습니다. 브라우저와는 포트가 아니라 관으로 말합니다.
+- **길 기억**(`route.js`): 답이 끝나고 제대로 됐을 때만 적습니다. 말 속의 값과 같은 글은 빈칸이 되고, 다른 날의 날짜와 개인정보는 그때마다 묻습니다. 같은 부탁이면 AI를 부르기 전에 미리 다녀와(`agent/webAhead.js`) 읽은 것을 함께 줍니다. 안 맞으면 거기서 멈추고 AI가 이어 찾습니다.
+- **읽는 글**(`reader.js`, `say.js`): 페이지를 번호가 붙은 줄로 바꿉니다. 사적인 서류면 통째로, 섞여 있으면 그 줄만 뺍니다. 읽은 뒤에는 남이 쓴 글을 읽은 것으로 칩니다.
+- 진짜 브라우저 시험은 `CEMONG_BROWSER_TEST=1 node --test tests/web-browser.test.js`.
 
 ## 12. 비서 기능 틀 `features/`
 
