@@ -58,7 +58,9 @@
     {"name": "window.cemong.feed.addPicture", "channel": "feed:addPicture", "handler": true},
     {"name": "window.cemong.feed.addText", "channel": "feed:addText", "handler": true},
     {"name": "window.cemong.feed.get", "channel": "feed:get", "handler": true},
+    {"name": "window.cemong.feed.glance", "channel": "feed:glance", "handler": true},
     {"name": "window.cemong.feed.list", "channel": "feed:list", "handler": true},
+    {"name": "window.cemong.feed.practice", "channel": "feed:practice", "handler": true},
     {"name": "window.cemong.feed.remove", "channel": "feed:remove", "handler": true},
     {"name": "window.cemong.find.all", "channel": "find:all", "handler": true},
     {"name": "window.cemong.fit.measure", "channel": "fit:measure", "handler": true},
@@ -227,8 +229,11 @@
     {"name": "window.cemong.tune.peek", "channel": "tune:peek", "handler": true},
     {"name": "window.cemong.undo.run", "channel": "undo:run", "handler": true},
     {"name": "window.cemong.update.check", "channel": "update:check", "handler": true},
+    {"name": "window.cemong.update.news", "channel": "update:news", "handler": true},
+    {"name": "window.cemong.update.newsSeen", "channel": "update:newsSeen", "handler": true},
     {"name": "window.cemong.update.now", "channel": "update:now", "handler": true},
     {"name": "window.cemong.update.status", "channel": "update:status", "handler": true},
+    {"name": "window.cemong.update.tryNote", "channel": "update:tryNote", "handler": true},
     {"name": "window.cemong.wardrobe.get", "channel": "wardrobe:get", "handler": true},
     {"name": "window.cemong.wardrobe.wear", "channel": "wardrobe:wear", "handler": true},
     {"name": "window.cemong.web.forget", "channel": "web:forget", "handler": true},
@@ -244,7 +249,7 @@
   "events": [
     {"channel": "care:changed", "sentFrom": ["app/main/main.js"]},
     {"channel": "chat:event", "sentFrom": ["app/main/main.js"]},
-    {"channel": "chat:prefill", "sentFrom": ["app/main/ipc.js", "app/main/main.js"]},
+    {"channel": "chat:prefill", "sentFrom": ["app/main/ipc.js", "app/main/main.js", "app/main/update/news.js"]},
     {"channel": "chat:tidy", "sentFrom": ["app/main/windows.js"]},
     {"channel": "data:changed", "sentFrom": ["app/main/main.js"]},
     {"channel": "features:show", "sentFrom": ["app/main/features/index.js"]},
@@ -258,6 +263,7 @@
     {"channel": "settings:changed", "sentFrom": ["app/main/main.js"]},
     {"channel": "settings:show", "sentFrom": ["app/main/care/jump.js", "app/main/ipc.js"]},
     {"channel": "tour:start", "sentFrom": ["app/main/care/jump.js"]},
+    {"channel": "update:showNews", "sentFrom": ["app/main/ipc.js"]},
     {"channel": "web:state", "sentFrom": ["app/main/web/setup.js"]}
   ]
 }

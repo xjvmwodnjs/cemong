@@ -155,8 +155,7 @@
   });
 
   const glance = window.CEmongChatGlance.createGlance({ ui: ui, api: api, box: $('attachGlance'), onAddTodos: (rows) => todosCtrl.addFrom(rows), onChange: () => attachCtrl.redraw() });
-  const attachCtrl = window.CEmongChatAttach.createAttachController({ glance: glance,
-    api: api, ui: ui, trayEl: $('attachTray'), chipsEl: $('attachChips'),
+  const attachCtrl = window.CEmongChatAttach.createAttachController({ glance: glance, api: api, ui: ui, trayEl: $('attachTray'), chipsEl: $('attachChips'),
     actionsEl: $('attachActions'), queueBarEl: $('queueBar'), queueTextEl: $('queueBarText'),
     onQuickPrompt: (prompt) => sendOrQueue(prompt),
     onFeedsChanged: () => feedsCtrl.load(),

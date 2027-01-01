@@ -26,9 +26,12 @@
       "properties": {
         "chat": {
           "description": "대화 보관 설정.",
-          "default": {"keepPast": true},
+          "default": {"keepPast": true, "forms": []},
           "type": "object",
-          "properties": {"keepPast": {"description": "새 대화를 시작할 때 지금 대화를 지난 대화로 남길지 정합니다.", "default": true, "type": "boolean"}}
+          "properties": {
+            "keepPast": {"description": "새 대화를 시작할 때 지금 대화를 지난 대화로 남길지 정합니다.", "default": true, "type": "boolean"},
+            "forms": {"description": "대화창의 \"할 수 있는 일\"에 담아 둔 내가 자주 쓰는 말입니다. 바뀌는 곳은 [고객]처럼 적습니다.", "default": [], "type": "array", "items": {"type": "string"}}
+          }
         },
         "user": {
           "description": "팀에서 쓸 사용자 정보.",
@@ -358,5 +361,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "4dc0b6a26ed55e5bb5152ccca820b3cd7de4b59e5c13903159cc85410a207340", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "adbecd9412af9600139e64edfb9acecf885a4b05183da44fe7a86510d8eaea78", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }
