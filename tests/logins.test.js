@@ -12,7 +12,7 @@ const { createLoginApp, registerLoginIpc } = require('../app/main/logins/setup')
 const [tool] = require('../app/main/agent/tools/logins');
 const { fakeSafe } = require('./helpers/safe');
 
-const SSO = 'https://sso.example.internal'; const PORTAL = 'https://portal.example.internal'; const SHOP = 'https://shop.example.org';
+const SSO = 'https://sso.example.internal'; const PORTAL = 'https://portal.example.internal'; const SHOP = 'https://a.shop.test';
 const SECRET = 'Blue-sky-77';
 function box(t, { safe = fakeSafe(), web = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'celog-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -32,14 +32,14 @@ test('잠가서 적고, 정해 둔 주소에만 내준다. 목록에는 비밀�
   assert.ok(!fs.readFileSync(file).includes(SECRET)); assert.ok(!fs.readFileSync(file, 'utf8').includes('ce001'));
   assert.doesNotMatch(JSON.stringify([e, logins.list(), logins.at(SSO), logins.offer(PORTAL)]), /Blue-sky|ce001/); assert.equal(e.user, 'ce•••');
   assert.deepEqual(logins.open(e.id, SSO), { user: 'ce001', password: SECRET });
-  for (const other of [PORTAL, 'https://sso.example.internal.example.org', 'http://sso.example.internal', `${SSO}:8443`, '', undefined]) assert.equal(logins.open(e.id, other), null, String(other));
+  for (const other of [PORTAL, 'https://sso.example.internal.shop.test', 'http://sso.example.internal', `${SSO}:8443`, '', undefined]) assert.equal(logins.open(e.id, other), null, String(other));
 });
 test('사내 계정과 포털은 하나씩, 한 주소는 한 로그인에만. 비밀번호만 바꿀 수도 있다', (t) => {
   const { logins } = box(t); const a = logins.save({ kind: 'company', user: 'ce001', password: 'old-one-1', origin: SSO });
   const b = logins.save({ kind: 'company', user: 'ce001', password: SECRET, origin: 'https://adfs.example.internal' }); assert.equal(b.id, a.id); assert.equal(logins.list().length, 1); assert.equal(b.at.length, 2);
   const p = logins.save({ kind: 'portal', user: 'me', password: 'portal-pw', origin: SSO }); assert.deepEqual(logins.at(SSO).id, p.id); assert.deepEqual(logins.list().find((e) => e.id === a.id).at, ['https://adfs.example.internal']);
   logins.wrong(a.id); assert.equal(logins.list()[0].wrong, true); logins.save({ id: a.id, kind: 'company', user: '', password: 'new-one-2' }); assert.deepEqual(logins.open(a.id, 'https://adfs.example.internal'), { user: 'ce001', password: 'new-one-2' }); assert.equal(logins.list()[0].wrong, false);
-  const s = logins.save({ kind: 'site', user: 'me', password: 'x', origin: SHOP }); assert.equal(s.name, 'shop.example.org'); logins.leave(p.id, SSO); assert.equal(logins.at(SSO), null); assert.equal(logins.list().length, 3);
+  const s = logins.save({ kind: 'site', user: 'me', password: 'x', origin: SHOP }); assert.equal(s.name, 'a.shop.test'); logins.leave(p.id, SSO); assert.equal(logins.at(SSO), null); assert.equal(logins.list().length, 3);
   logins.join(a.id, SHOP); assert.equal(logins.list().some((e) => e.id === s.id), false); // 쓸 곳을 모두 내준 사이트는 사라진다
   for (const bad of [{ kind: 'site', user: 'a', password: 'b' }, { kind: 'company', user: '', password: 'b', id: 'none' }, { kind: 'portal', user: 'a', password: '' }]) assert.throws(() => logins.save(bad), { friendly: true });
 });
@@ -56,7 +56,7 @@ test('끄면 쓰지 않고, 회사 안의 주소에만 권하고, 자꾸 들어�
   w.logins.wrong(e.id); assert.equal(w.logins.offer(PORTAL), null);
   for (let n = 0; n < 6; n += 1) { assert.equal(w.logins.often(SSO), false); w.logins.went(e.id, SSO); } assert.equal(w.logins.often(SSO), true); w.later(11 * 60000); assert.equal(w.logins.often(SSO), false);
   w.config.web.logins = false; assert.equal(w.logins.at(SSO), null); assert.equal(w.logins.open(e.id, SSO), null); assert.equal(w.logins.canKeep(), false); assert.throws(() => w.logins.save({ kind: 'portal', user: 'a', password: 'b' }), /꺼져 있어/);
-  assert.deepEqual([guess(SSO), guess(PORTAL), guess(SHOP), guess('https://dassowk.example.org')], ['company', 'portal', 'site', 'site']);
+  assert.deepEqual([guess(SSO), guess(PORTAL), guess(SHOP), guess('https://dassowk.test')], ['company', 'portal', 'site', 'site']);
 });
 
 test('적는 창: 그 창에서 온 것만 받고, 화면 캡처를 막고, 들어가진 뒤에 닫는다', async (t) => {
@@ -70,8 +70,8 @@ test('적는 창: 그 창에서 온 것만 받고, 화면 캡처를 막고, 들�
   next = { ok: true }; await desk.send({ user: 'ce001', password: SECRET, keep: false, kind: 'portal' }, me); assert.equal(desk.waiting(), false); assert.equal(windows.get('login'), null); assert.equal(given[1][0].keep, false);
   // 미리 적어 두기. 주소는 앞을 안 적어도 된다
   let saved = null; desk.open({ mode: 'keep', kind: 'site', saved: (e) => { saved = e; } }); const two = windows.get('login').webContents;
-  assert.match((await desk.send({ user: 'me', password: 'x', kind: 'site' }, two)).error, /주소를 적어/); assert.equal((await desk.send({ user: 'me', password: 'x', kind: 'site', origin: 'shop.example.org/a' }, two)).ok, true); assert.deepEqual(saved.at, [SHOP]);
-  desk.open({ mode: 'keep', origin: 'https://other.example.org' }); assert.equal(desk.info(windows.get('login').webContents).item.strange, true); assert.equal(desk.cancel(other).ok, false); assert.equal(desk.cancel(windows.get('login').webContents).ok, true);
+  assert.match((await desk.send({ user: 'me', password: 'x', kind: 'site' }, two)).error, /주소를 적어/); assert.equal((await desk.send({ user: 'me', password: 'x', kind: 'site', origin: 'a.shop.test/x' }, two)).ok, true); assert.deepEqual(saved.at, [SHOP]);
+  desk.open({ mode: 'keep', origin: 'https://b.shop.test' }); assert.equal(desk.info(windows.get('login').webContents).item.strange, true); assert.equal(desk.cancel(other).ok, false); assert.equal(desk.cancel(windows.get('login').webContents).ok, true);
 });
 test('대화로 바로: 기억해 줘, 바꿨어, 보여 줘, 잊어 줘. 대화에 적은 비밀번호는 창으로 데려간다', (t) => {
   const { logins } = box(t); const opened = []; let settings = 0;
@@ -79,7 +79,7 @@ test('대화로 바로: 기억해 줘, 바꿨어, 보여 줘, 잊어 줘. 대화
   const say = (a) => a; const go = (text) => { const m = kit.match(text); return m && { ...m, r: kit.run(m, { say }) }; };
   for (const text of ['포털 로그인 기억해 줘', '포털 아이디랑 비밀번호 저장해 줘', '포탈 비번 좀 기억해 줘']) { assert.equal(go(text)?.kind, 'loginKeep', text); assert.equal(opened.at(-1).kind, 'portal', text); }
   for (const text of ['사내 계정 비밀번호 기억해 줘', 'SSO 로그인 저장해 줘', '로그인 정보 기억해 줘']) { assert.equal(go(text)?.kind, 'loginKeep', text); assert.equal(opened.at(-1).kind, 'company', text); }
-  assert.equal(go('shop.example.org 로그인 기억해 줘').kind, 'loginKeep'); assert.deepEqual([opened.at(-1).kind, opened.at(-1).origin], ['site', SHOP]);
+  assert.equal(go('a.shop.test 로그인 기억해 줘').kind, 'loginKeep'); assert.deepEqual([opened.at(-1).kind, opened.at(-1).origin], ['site', SHOP]);
   assert.equal(go('포털 [비밀번호]로 로그인해 줘').kind, 'loginTold'); assert.match(go('내 비밀번호는 [비밀번호 1]이야').r.content, /대화에 적지 말고/);
   assert.match(go('저장한 로그인 보여 줘').r.content, /아직 기억해 둔 로그인이 없어/); assert.equal(kit.match('포털 로그인 잊어 줘'), null);
   logins.save({ kind: 'portal', user: 'ce001', password: SECRET, origin: PORTAL }); const show = go('기억하는 로그인 보여 줘').r.content; assert.match(show, /사내 포털 \(ce•••\)/); assert.doesNotMatch(show, /Blue-sky|ce001/); assert.equal(settings, 1);
@@ -98,7 +98,7 @@ test('앱에 잇기: 기다리는 로그인을 창으로 받고, 직접 들어�
   const w = app(t); const a = w.made(); assert.equal(a.now().ok, false); w.want({ why: 'login', can: false }); assert.match(a.now().error, /창에서 직접/);
   w.want({ why: 'login', can: true, origin: PORTAL, text: '로그인해야 해', offer: { id: a.logins.list()[0].id, name: '사내 계정' } }); assert.equal(a.now().ok, true); assert.equal(a.desk.waiting(), true);
   assert.equal((await a.use()).ok, true); assert.deepEqual(w.given, [[{ use: a.logins.list()[0].id }, PORTAL]]);
-  a.onHand(SHOP); a.onHand(SHOP); assert.equal(w.said.length, 1); assert.match(w.said[0].text, /다음부터 shop\.example\.org 로그인은 내가 할까\?.*보안 처리해서/); assert.deepEqual(w.said[0].actions.map((x) => x.id), [`login_keep:${SHOP}`, 'login_no']);
+  a.onHand(SHOP); a.onHand(SHOP); assert.equal(w.said.length, 1); assert.match(w.said[0].text, /다음부터 a\.shop\.test 로그인은 내가 할까\?.*보안 처리해서/); assert.deepEqual(w.said[0].actions.map((x) => x.id), [`login_keep:${SHOP}`, 'login_no']);
   w.config.web.logins = false; a.tidy(); assert.ok(fs.existsSync(w.file), '사용자가 끈 것은 지우지 않는다'); assert.match(a.keep().error, /꺼져 있어/);
   const b = app(t, { locked: true, web: { logins: false } }); assert.ok(fs.existsSync(b.file)); b.made(); assert.equal(fs.existsSync(b.file), false);
 });

@@ -46,6 +46,6 @@ function createLoginSite({ kind = 'form', user = 'ce001', password = 'Blue-sky-7
     });
   });
   return Object.assign(site, { tries, person: () => { here = true; }, signOut: () => { sessions = new Set(); here = false; },
-    listen: () => new Promise((r) => { server.listen(0, '127.0.0.1', () => { base = `http://${host}:${server.address().port}`; r(base); }); }), close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }) });
+    listen: () => new Promise((r) => { server.listen(0, '127.0.0.1', () => { base = ['http:', `${host}:${server.address().port}`].join('//'); r(base); }); }), close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }) });
 }
 module.exports = { createLoginSite };
