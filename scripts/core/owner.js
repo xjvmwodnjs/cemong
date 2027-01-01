@@ -8,7 +8,7 @@ const { isPlace } = require('../../app/main/update/envelope'); // 표에 적힌 
 const ROOT = path.join(__dirname, '..', '..');
 const MANIFEST = 'kit-manifest.json';
 // 사내 것: 틀을 바꿔도 그대로 두고, 밖으로 나가는 것에는 절대 넣지 않는다.
-const SITE = /^(?:site|align|고장신고|인계|eval\/(?:cases\/local|results)|work\/(?:answers|\.snapshot|\.undo|\.core)|server(?:-flask)?\/data|server-flask\/keys)(?:\/|$)|^(?:policy|connections|policy\.new|server(?:-flask)?\/config|server-flask\/systems)\.json$|^work\/(?:cards\/N\d+\.json|speed\.json)$|^landing-report\.|^doctor-report\.txt$/i; // Windows에서는 SITE와 site가 같은 폴더다
+const SITE = /^(?:site|align|고장신고|인계|eval\/(?:cases\/local|results)|work\/(?:answers|\.snapshot|\.undo|\.core)|server(?:-flask)?\/data|server-flask\/keys)(?:\/|$)|^(?:policy|connections|policy\.new|server(?:-flask)?\/config|server-flask\/systems)\.json$|^server-flask\/site_login\.py$|^work\/(?:cards\/N\d+\.json|speed\.json)$|^landing-report\.|^doctor-report\.txt$/i; // Windows에서는 SITE와 site가 같은 폴더다
 // 이 PC에만 있는 것: 견주지도 옮기지도 않는다.
 const LOCAL = /^(?:node_modules|dist|tmp|tmp-shots|\.git|\.team|\.opencode\/node_modules|server-flask\/(?:run|\.?venv))(?:\/|$)|(?:^|\/)__pycache__(?:\/|$)|^\.gitignore$|^TEAM-[A-Z]+\.md$|^AGENTS\.md$|^CLAUDE\.md$|\.log$/i;
 const STATE = 'work/state.json'; // 틀이 끝낸 카드와 사내에서 끝낸 카드가 함께 적혀 있어 합친다

@@ -28,6 +28,11 @@ HELP = """CE몽 과제 저장 서버 (Flask판)
   python serve.py admin code        관리자가 될 사람에게 줄 코드 만들기 (3일, 한 번). CE몽 대화창에 붙여 넣으면 돼요
   python serve.py admin add 로그인   로그인 이름을 알 때 바로 정하기
   python serve.py admin drop 로그인  관리자에서 빼기
+들어올 수 있는 사람 (docs/LOGIN.md. 앱의 팀 보관함 → 관리에서도 돼요)
+  python serve.py entry check [아이디]   사내 로그인 파일(site_login.py)을 살피고, 임직원 정보를 찾아보기
+  python serve.py entry list        명단과 기다리는 요청 보기
+  python serve.py entry add 아이디 …  허용하기 (메일 주소도 돼요)
+  python serve.py entry drop 아이디   빼기. 바로 못 들어와요
 백업과 되살리기 (작은 백업은 날마다 저절로, 전체 백업은 config.json의 backupDir을 적으면 저절로)
   python serve.py backup [폴더]      지금 전체 백업하기
   python serve.py restore           되살릴 수 있는 것 보기
@@ -60,7 +65,8 @@ def start(server, app):
         return 1
     keys = len(server.tokens.list())
     how = {'token': '키 %d개%s' % (keys, '' if keys else ' (python serve.py token add 이름표 로 만들어요)'),
-           'proxy': '프록시가 넣는 %s 헤더' % c['auth'].get('header', 'x-remote-user'), 'none': '없음(이 서버에서 시험할 때만)'}[c['auth']['type']]
+           'proxy': '프록시가 넣는 %s 헤더' % c['auth'].get('header', 'x-remote-user'), 'none': '없음(이 서버에서 시험할 때만)',
+           'sso': '사내 로그인 (%s), 허용한 사람 %d명' % (os.path.basename(c['auth'].get('file') or ''), server.entry.look()['in'])}[c['auth']['type']]
     # waitress는 연결을 100개까지만 받는다. 그대로 두면 팀이 크거나 프록시가 연결을 잡고 있을 때 나머지가 2분씩 기다린다.
     # Windows의 select는 512개까지만 살필 수 있다.
     many = {'connection_limit': 480} if os.name == 'nt' else {'connection_limit': 900, 'asyncore_use_poll': True}
@@ -258,6 +264,46 @@ def admin(server, args, login):
     return 0
 
 
+def entry(server, args):
+    from cemong_store.entry import account_of, accounts_in
+    e, what, names = server.entry, args[0] if args else 'list', args[1:]
+    if what == 'check' and len(names) <= 1:
+        if not e.site:
+            print('사내 로그인 파일을 쓰지 않는 설정이에요. config.json의 auth를 {"type": "sso"}로 적어요(docs/LOGIN.md).')
+            return 1
+        print('좋음  sign_in 함수가 있어요: %s' % e.site.file)
+        members = e.site.members()
+        print('%s' % ('좋음  기존 사이트의 명단에서 %d명을 읽었어요.' % len(members) if members else '안내  기존 사이트의 명단(members)은 쓰지 않아요. 관리자가 허용한 사람만 들어와요.'))
+        if not e.auth.get('domains'):
+            print('안내  auth.domains를 비워 뒀어요. 협력사처럼 메일 뒷부분이 다른 사람도 같은 로그인을 쓰면, 아이디가 겹치지 않게 회사 메일의 뒷부분을 적어요.')
+        if not names:
+            print('안내  python serve.py entry check 내아이디 로 임직원 정보도 찾아봐요.')
+            return 0
+        got = e.site.person(account_of(names[0]))
+        print('\n'.join('%s  %s: %s' % ('좋음' if got.get(k) else '없음', label, got.get(k) or '못 찾았어요') for k, label in (('name', '이름'), ('rank', '직급(관리자에게만 보여요)'), ('dept', '부서(추천으로만 써요)'))))
+        return 0 if got.get('name') else 1
+    if what == 'list' and not names:
+        rows = e.data()['rows']
+        said = {'in': '들어옴', 'wait': '기다림', 'no': '거절'}
+        print('\n'.join('%s  %s  %s' % (said.get(r.get('state'), '?'), a, r.get('name', '')) for a, r in sorted(rows.items(), key=lambda x: x[1].get('state') != 'wait')) or '명단이 비어 있어요.')
+        return 0
+    if what not in ('add', 'drop') or not names:
+        print(HELP)
+        return 1
+    server.lease.take()
+    if what == 'add':
+        found, strange = accounts_in('\n'.join(names))
+        fresh = e._put([(a, e._info(a)) for a in found], '서버 담당')
+        print('허용했어요: %d명%s' % (len(fresh), ' · 이미 있던 사람 %d명' % (len(found) - len(fresh)) if len(found) > len(fresh) else ''))
+        if strange:
+            print('아이디로 볼 수 없어 넘긴 것: ' + ', '.join(strange[:10]))
+        return 0
+    for a in map(account_of, names):
+        e.remove(a, '서버 담당')
+    print('뺐어요. 이제 들어올 수 없어요.')
+    return 0
+
+
 def restore(server, args):
     from cemong_store import split
     from cemong_store.keep import SMALL, ZIP
@@ -313,7 +359,7 @@ def main(argv):
     file = os.path.abspath(option[9:]) if option else os.path.join(HERE, 'config.json')
     args = [a for a in argv if a != option]
     name, args = (args[0] if args else ''), args[1:]
-    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'admin', 'backup', 'restore', 'import', 'seal', 'org', 'systems', '_lock'):
+    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'admin', 'backup', 'restore', 'import', 'seal', 'org', 'systems', 'entry', '_lock'):
         print(HELP)
         return 0 if name in ('', 'help') else 1
     if not os.path.exists(file):
@@ -375,6 +421,9 @@ def main(argv):
         return 1
 
     def login(v):
+        if v and config['auth']['type'] == 'sso':
+            from cemong_store.entry import account_of
+            return account_of(v)
         return 'token:' + v.replace('token:', '', 1) if v and config['auth']['type'] == 'token' else v
     if name == 'who' and len(args) == 1:
         who = server.people.mark(login(args[0]))
@@ -384,6 +433,8 @@ def main(argv):
         return systems(server)
     if name == 'org':
         return org(server, args, login)
+    if name == 'entry':
+        return entry(server, args)
     if name == 'admin':
         return admin(server, args, login)
     if name == 'restore':
