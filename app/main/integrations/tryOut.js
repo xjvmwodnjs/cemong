@@ -10,6 +10,7 @@ const LIMIT_MS = 60000;
 
 async function look({ integrations, sync, config, llm, sight, spec }) {
   const { name, args } = JSON.parse(Buffer.from(spec, 'base64url').toString('utf8'));
+  if (name === 'lead') return lookLead(integrations);
   if (name.startsWith('ledger:')) return lookLedger({ integrations, config, name: name.slice(7), args });
   if (['llm', 'image'].includes(name)) {
     const items = name === 'llm' ? await tryLlm({ llm }) : [await tryImage({ sight })];
@@ -43,6 +44,17 @@ async function lookLedger({ integrations, config, name, args }) {
   const call = (n, a) => integrations.ledger.call(n, a);
   const storage = openStorage({ kind: 'api', call, where: info.label });
   return createLedgerAdmin({ storage, getConfig: config.get, policy: config.policy, also: () => beside(call) }).run(name, args);
+}
+
+// handover.cmd가 부른다. 관리자에게만 서버가 답하는 "내가 없어도 돌아갈까?"의 표. 인계서가 이 줄을 읽는다
+async function lookLead(integrations) {
+  const info = integrations.ledger.info();
+  if (!info?.ready) return { ok: false, lines: ['막힘: 저장 서버에 이어져 있지 않아.'] };
+  const { gaps } = require('../ledger/lead');
+  const ask = (what) => integrations.ledger.call('org', { do: what, id: '', name: '', text: '' });
+  const [me, state] = [await ask('me'), await ask('state')];
+  const names = new Map((me.units || []).map((u) => [u.id, u.name]));
+  return { ok: true, lines: [`LEAD ${JSON.stringify(gaps(state, { label: (id) => names.get(id) || '' }).map(({ how, title, text }) => ({ how, title, text })))}`] };
 }
 
 // 과제 기록과 같은 서버에 두는 나머지. 없어도 과제 기록은 되므로 실패로 치지 않는다.

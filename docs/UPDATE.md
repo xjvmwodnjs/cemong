@@ -148,4 +148,4 @@ copy /Y D:\cemong-release\releases\latest.json \\filer.example.internal\cemong\r
 
 저장 서버를 옮길 때 `import`는 서명된 안내문을 옮기지 않습니다. 파일과 한 벌이기 때문입니다. 옮긴 뒤 새 자리로 `release.cmd to`와 `go`를 다시 합니다.
 
-코드는 `app/main/update/`(받기, 만들기, 갈아입기), `scripts/release/`(열쇠, 꾸러미, 두기)에 있습니다. 모두 틀이라 회사 안에서는 고치지 않습니다. 시험은 `tests/update.test.js`와 `tests/update-release.test.js`입니다.
+코드는 `app/main/update/`(받기, 만들기, 갈아입기), `scripts/release/`(열쇠, 꾸러미, 두기)에 있습니다. 모두 틀입니다. 시험은 `tests/update.test.js`와 `tests/update-release.test.js`입니다.

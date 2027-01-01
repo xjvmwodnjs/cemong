@@ -120,11 +120,51 @@ Apache의 mod_wsgi는 키가 든 헤더(`Authorization`)를 앱에 넘기지 않
 | `log.before-org/` | 조직을 켜기 전의 기록. 확인이 끝나면 지웁니다 |
 | `people.json`, `tokens.json` | 번호의 주인과 키. 섞은 값만 있습니다. **함께 백업합니다** |
 | `access/` | 쓰기와 막힌 일의 기록. 글의 내용과 로그인 이름은 없고 12개월 뒤에 지웁니다 |
+| `admins.json`, `backup/` | 관리자 명단, 날마다 저절로 만드는 작은 백업(6-1절) |
 | `cemong-store.json`, `lease.json` | 저장 폴더라는 표시, 지금 맡은 서버. 지우지 않습니다 |
 
-백업은 이 폴더를 통째로 합니다. 스토리지의 스냅숏이면 켜 둔 채로 해도 됩니다. 되돌릴 때는 서버를 끄고 합니다.
+`config.json`, `systems.json`, `keys/`, `dataDir`, `lockDir`, `backupDir`은 사내 것이라 새 틀을 넣어도 바뀌지 않고, 밖으로 내보내는 꾸러미에도 들어가지 않습니다.
 
-`config.json`, `dataDir`, `lockDir`은 사내 것이라 새 틀을 넣어도 바뀌지 않고, 밖으로 내보내는 꾸러미에도 들어가지 않습니다.
+### 6-1. 백업과 되살리기
+
+맡은 사람이 잊어도 서버가 저절로 합니다. 정할 것은 `backupDir` 하나입니다.
+
+| 백업 | 무엇을 | 어디에 | 얼마나 남나 |
+|---|---|---|---|
+| 작은 것 | 잃으면 모두가 막히는 파일: 자리, 관리자, 키, 번호의 주인, 팀 설정 | 저장 폴더의 `backup/날짜/`. 정할 것 없음 | 30일은 날마다, 그 앞은 달마다 하나씩 열두 달 |
+| 전체 | 위의 것과 과제 기록, 이슈, 팀 지식을 zip 하나로 | `config.json`의 `backupDir`. **저장 폴더와 다른 디스크**로 정합니다 | 14개 |
+
+```json
+{ "dataDir": "/mnt/cemong", "backupDir": "/backup/cemong" }
+```
+
+- 하루에 한 번, 그날 처음 누가 기록을 적을 때 만듭니다. 아무도 적지 않은 날은 건너뜁니다.
+- 잘되고 있는지는 앱의 팀 보관함 → 관리 → "내가 없어도 돌아갈까?"에 나옵니다. 지금 바로 만들려면 `python serve.py backup`입니다.
+- 스토리지의 스냅숏을 함께 써도 됩니다. 켜 둔 채로 해도 됩니다.
+- 지운 내용도 백업에는 남습니다. 지워 달라는 요청을 받았으면 백업이 사라지는 때를 함께 알려 줍니다.
+
+| 일 | 할 것 |
+|---|---|
+| 무엇을 되살릴 수 있는지 보기 | `python serve.py restore` |
+| 자리나 관리자 명단이 깨졌거나 잘못 바뀜 | 서버를 끄고 `python serve.py restore org.json`(날짜를 안 적으면 가장 새것). 바꾸기 전의 것도 따로 남깁니다 |
+| 저장 폴더가 통째로 사라짐 | 새 폴더를 붙이고 `init` → `python serve.py restore 백업.zip` → 서버 켜기. 팀원은 할 일이 없습니다 |
+
+반년에 한 번 빈 폴더에 되살려 봅니다. `--config=연습.json`으로 `dataDir`만 다른 설정을 주면 쓰던 것을 건드리지 않습니다.
+
+### 6-2. 관리자
+
+조직장을 정하고, 신청에 답하고, 키를 만드는 사람입니다. 보통은 앱의 팀 보관함 → 관리에서 합니다. 서버에서는 처음 한 명을 정할 때와 관리자가 아무도 없을 때만 씁니다.
+
+```
+python serve.py admin code        관리자가 될 사람에게 줄 코드. 그 사람이 CE몽 대화창에 붙여 넣으면 됨(3일, 한 번)
+python serve.py admin list        지금 관리자
+```
+
+`config.json`의 `managers`에 로그인 이름을 적던 전의 방식도 그대로 됩니다. 거기 적힌 사람은 앱에서 뺄 수 없습니다.
+
+### 6-3. 회사 시스템을 한 번 이어 모두가 쓰게 하기
+
+사람마다 열쇠가 필요 없는 사내 API와 MCP는 이 서버에서 한 번만 이으면 모두의 CE몽에 저절로 나타납니다. `systems.example.json`을 `systems.json`으로 복사해 적고 `python serve.py systems`로 살핍니다. 적는 법과 넣으면 안 되는 것은 `docs/RELAY.md`에 있습니다.
 
 ## 7. 옮겨 담기
 
@@ -141,7 +181,7 @@ Apache의 mod_wsgi는 키가 든 헤더(`Authorization`)를 앱에 넘기지 않
 | `check`에서 "워커끼리 줄 서기"가 막힘 | `lockDir`을 이 서버의 디스크에 있는 폴더로 적습니다. 공유 스토리지에 두지 않습니다 |
 | 답이 JSON이 아니라 웹 페이지(로그인 화면) | 회사 앱이 로그인 화면으로 돌려보낸 것입니다. 3절 가)의 1번 |
 | 400 "The CSRF token is missing" | 3절 가)의 2번 |
-| 503 "org.json이 없음", "깨져 있음" | 누가 무엇을 볼 수 있는지 모르므로 아무것도 내주지 않는 것입니다. 백업의 `org.json`을 되돌립니다 |
+| 503 "org.json이 없음", "깨져 있음" | 누가 무엇을 볼 수 있는지 모르므로 아무것도 내주지 않는 것입니다. 서버를 끄고 `python serve.py restore org.json`을 합니다 |
 | 403 "조직별로 나눠 보는 서버임" | 그 사람의 CE몽이 옛 판입니다. 새 판으로 바꾸면 밀린 글이 올라갑니다 |
 | 내용을 지울 때만 413 | 프록시나 `MAX_CONTENT_LENGTH`가 작습니다. 20MB로 늘립니다 |
 | 키를 넣었는데 401 | mod_wsgi면 `WSGIPassAuthorization On`(4절). 아니면 키를 다시 만듭니다 |
@@ -151,4 +191,4 @@ Apache의 mod_wsgi는 키가 든 헤더(`Authorization`)를 앱에 넘기지 않
 
 서버를 끄고 `server-flask` 폴더의 `.py` 파일과 `cemong_store` 폴더를 새 키트의 것으로 덮어쓴 뒤 다시 켭니다. `config.json`과 저장 폴더는 그대로 둡니다. 서버가 스스로 바뀌지는 않습니다. `release.cmd`가 바꾸는 것은 각자의 PC에 깔린 CE몽입니다.
 
-코드가 있는 곳은 `server-flask/cemong_store/`입니다: 길과 로그인 `web.py`, 과제 기록 `store.py`, 이슈와 팀 지식 `board.py`, 목록의 사본 `listing.py`, 우편함 `post.py`, 번호의 주인과 키 `people.py`, 조직별로 나눠 보기 `org.py`와 `split.py`, 저장 폴더와 줄 서기 `disk.py`, 옮겨 담기 `move.py`. 모두 틀이라 회사 안에서는 고치지 않습니다(`docs/SITE.md`). 시험은 `tests/server-flask.test.js`이고, 환경 변수 `CEMONG_FLASK_PYTHON`에 Flask가 있는 파이썬의 경로를 적었을 때만 돕니다.
+코드가 있는 곳은 `server-flask/cemong_store/`입니다: 길과 로그인 `web.py`, 과제 기록 `store.py`, 이슈와 팀 지식 `board.py`, 목록의 사본 `listing.py`, 우편함 `post.py`, 번호의 주인과 키 `people.py`, 조직별로 나눠 보기 `org.py`와 `split.py`, 백업 `keep.py`, 회사 시스템 이어 주기 `relay.py`, 저장 폴더와 줄 서기 `disk.py`, 옮겨 담기 `move.py`. 모두 틀입니다. 급하면 고치고 `core.cmd fix`로 적어 둡니다(`docs/SITE.md`). 시험은 `tests/server-flask.test.js`이고, 환경 변수 `CEMONG_FLASK_PYTHON`에 Flask가 있는 파이썬의 경로를 적었을 때만 돕니다.

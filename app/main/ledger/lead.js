@@ -25,10 +25,10 @@ const DID = { yes: '신청을 확인했어', no: '신청을 거절했어', leave
   admin: '관리자로 정했어', unadmin: '관리자에서 내려왔어', 'admin.code': '서버에서 만든 코드로 관리자가 됐어', handover: '자리를 넘겼어', units: '조직도를 고쳤어', key: '들어오는 키를 만들었어', unkey: '들어오는 키를 없앴어' };
 // 사람이 눈으로 보고 표시하는 것
 const BY_HAND = [
-  { id: 'paper', title: '인계서를 만들어 팀이 아는 곳에 뒀어', text: '서버의 폴더에서 handover.cmd를 열면 지금 사정에 맞춰 저절로 만들어 줘.' },
+  { id: 'paper', title: '인계서를 만들어 팀이 아는 곳에 뒀어', text: '개발 키트 폴더에서 handover.cmd를 열면 지금 사정에 맞춰 저절로 만들어 줘.' },
   { id: 'server', title: '서버를 켜고 끄는 법을 두 사람이 알아', text: '다른 사람이 직접 한 번 껐다 켜 보면 확실해.' },
   { id: 'key', title: '새 버전에 서명하는 열쇠를 두 사람이 맡았어', text: '열쇠가 하나뿐이면 그 사람이 떠난 뒤에 새 버전을 내보낼 수 없어. release.cmd trust로 한 사람을 더해.' },
-  { id: 'kit', title: '개발 키트와 소스의 사본이 팀 저장소에 있어', text: '한 사람의 PC에만 있으면 그 PC와 함께 사라져.' }
+  { id: 'kit', title: '개발 키트와 소스의 사본이 팀 저장소에 있어', text: '한 사람의 PC에만 있으면 그 PC와 함께 사라져. handover.cmd keep이 한 번에 둬 줘.' }
 ];
 const days = (from, now) => Math.floor((Date.parse(now.toISOString().slice(0, 10)) - Date.parse(from)) / 86400000);
 
