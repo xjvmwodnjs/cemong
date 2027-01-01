@@ -33,7 +33,7 @@ const REFUSE = [
   [/^\.(?:egg|alz)$/, '이 압축 형식은 못 풀어. 풀어서 주거나 .zip으로 다시 묶어 줘.'],
   [/^\.(?:mp3|wav|m4a|wma|flac|ogg|mp4|mov|avi|mkv|wmv|webm)$/, '소리와 영상은 아직 못 읽어. 받아쓴 글이나 자막 파일이 있으면 그걸 줘.']
 ];
-const UNKNOWN = '이 형식에서는 읽을 글을 못 찾았어. 그 프로그램에서 PDF나 글로 저장해서 줘.';
+const UNKNOWN = '이 형식에서는 읽을 글을 못 찾았어. 그 프로그램에서 PDF로 저장해서 줘.';
 const DOCUMENT = /^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|png|jpe?g|tiff?|bmp|rtf|csv|txt|vsdx?|od[tsp])$/;
 const DRM = '회사 문서 보안(DRM)이 걸린 파일이라 내가 바로는 못 열어. 이 파일만 따로 저장해서 주거나, 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
 const BROKEN = '파일이 깨졌거나 회사 문서 보안(DRM)이 걸려 있어서 못 읽어. 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
@@ -180,11 +180,11 @@ function readAny(b, name, options) {
     return packed(zip.names.filter((n) => !n.endsWith('/')).map((name) => ({ name, get: () => zip.bytes(name) })), options);
   }
   if (isGzip(b)) return readAny(unzip(b), name.replace(/\.tgz$/i, '.tar').replace(/\.gz$/i, ''), { ...options, depth: options.depth + 1 });
-  if (isOther(b)) return packed(unpack(b, name).map((f) => ({ name: f.name, get: () => f.bytes })), options);
+  if (isOther(b)) return packed(unpack(b, { name, file: options.depth ? '' : options.file }).map((f) => ({ name: f.name, get: () => f.bytes })), options);
   if (isSqlite(b)) return only(sqliteText(options.depth ? '' : options.file)); if (isStdf(b)) return only(stdf(b)); if (isGds(b)) return only(gds(b));
   if (isTar(b)) return packed(openTar(b).map((f) => ({ name: f.name, get: () => f.bytes })), options);
   if (b.toString('latin1', 0, 5) === '{\\rtf') return only(rtfText(b));
-  const text = plainText(b);
+  const text = plainText(b); if (text !== null && /^\.(?:7z|rar|bz2|xz|zst|cab|iso|dwg|gds|stdf?|accdb|mdb)$/.test(extension)) throw say(/^\.(?:dwg|gds|std|acc|mdb)/.test(extension) ? UNKNOWN : '압축 파일이 깨진 것 같아. 다시 받아서 주거나 .zip으로 묶어 줘.');
   if ((text === null || (DOCUMENT.test(extension) && extension !== '.txt' && extension !== '.csv')) && hasSeal(b)) throw sealed(DRM);
   if (text === null && !DOCUMENT.test(extension)) return only(rest(b));
   if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw sealed(BROKEN);

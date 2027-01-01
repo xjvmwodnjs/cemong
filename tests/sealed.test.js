@@ -50,11 +50,16 @@ test('보안이 걸린 파일은 사내 OpenCode로 읽고, 개인정보를 가�
 test('보통 파일은 OpenCode에게 보내지 않는다', async (t) => {
   const s = setup(t);
   assert.equal((await s.feeder.addFile(s.put('메모.txt', MEMO))).ok, true);
-  assert.equal((await s.feeder.addFile(s.put('모름.xyz', Buffer.alloc(300, 1)))).ok, false);
   assert.equal((await s.feeder.addFile(s.put('묶음.7z', '7z'))).ok, false);
   assert.equal((await s.feeder.addFile(path.join(s.dir, '없음.docx'))).ok, false);
   fs.mkdirSync(path.join(s.dir, '폴더.docx')); assert.equal((await s.feeder.addFile(path.join(s.dir, '폴더.docx'))).ok, false);
   assert.deepEqual(s.asked, []);
+});
+
+test('모르는 형식은 사내 OpenCode에게도 물어보고, 그래도 안 되면 보안 문서라고 하지 않는다', async (t) => {
+  const s = setup(t, { plain: null }); const r = await s.feeder.addFile(s.put('모름.xyz', Buffer.alloc(300, 1)));
+  assert.equal(r.ok, false); assert.equal(s.asked.length, 1); assert.match(r.error, /읽을 글을 못 찾았어/); assert.doesNotMatch(r.error, /DRM|보안/);
+  const opened = setup(t); assert.equal((await opened.feeder.addFile(opened.put('사내.zzz', Buffer.alloc(300, 1)))).feed.meta.sealed, true);
 });
 
 test('OpenCode로도 못 열면 무엇을 하면 되는지 말한다', async (t) => {

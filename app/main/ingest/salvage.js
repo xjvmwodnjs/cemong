@@ -7,8 +7,10 @@ const COMMON = new Set('이다는에을를의가고하지은도로서기사한�
 const MOST = 2e6;
 const [LEAST, LINES] = [40, 3];
 
-const korean = (run) => { const own = run.match(/[가-힣]/g) || []; return own.length >= 2 && own.filter((c) => COMMON.has(c)).length >= own.length * 0.35; };
-const english = (run) => run.length >= 6 && /[A-Za-z]{3}/.test(run) && (run.match(/[A-Za-z0-9 _.,:/()-]/g) || []).length >= run.length * 0.85 && /[aeiouAEIOU\d ]/.test(run);
+const korean = (run) => { const own = run.match(/[가-힣]/g) || []; const known = own.filter((c) => COMMON.has(c)).length; return own.length >= 2 && known >= (own.length < 4 ? own.length : own.length * 0.45); };
+// 낱말다운 것: 대소문자가 뒤섞이지 않고 모음이 있다. 짧은 것 하나뿐이면 우연일 수 있어 버린다
+const word = (w) => (/^[a-z]+$|^[A-Z][a-z]+$|^[A-Z]+$/.test(w) && /[aeiouyAEIOUY]/.test(w));
+const english = (run) => { const all = run.match(/[A-Za-z]{3,}/g) || []; const good = all.filter(word); return good.length >= all.length * 0.6 && (good.length >= 2 && / |_|[a-z][A-Z]/.test(run) || good.some((w) => w.length >= 6)) && (run.match(/[A-Za-z0-9 _.,:/()-]/g) || []).length >= run.length * 0.85; };
 const fine = (run) => (/[가-힣]/.test(run) ? korean(run) : english(run));
 
 function salvage(b) {
@@ -21,6 +23,7 @@ function salvage(b) {
   found.sort((x, y) => x[0] - y[0]);
   const seen = new Set(); const out = []; let size = 0;
   for (const [, text] of found) { if (seen.has(text)) continue; seen.add(text); out.push(text); size += text.length; if (size > MOST) break; }
-  return size >= LEAST && out.length >= LINES ? `${NOTE}\n${out.join('\n')}` : '';
+  // 큰 파일일수록 우연한 글자도 늘어난다
+  return size >= Math.max(LEAST, part.length / 10000) && out.length >= LINES ? `${NOTE}\n${out.join('\n')}` : '';
 }
 module.exports = { salvage, NOTE };

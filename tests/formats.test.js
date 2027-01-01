@@ -121,7 +121,7 @@ test('이름과 속이 다른 파일은 속을 보고 읽는다', () => {
 test('못 먹는 파일은 무엇을 하면 되는지 알려 준다', () => {
   for (const [name, bytes, expected] of [
     ['설치.exe', 'MZ', /프로그램/], ['서버.pem', '-----BEGIN', /인증서/], ['주소록.vcf', 'BEGIN:VCARD', /연락처/], ['묶음.7z', '7z', /\.zip/], ['회의.mp4', 'x', /받아쓴 글/], ['도면.dwg', 'AC10', /PDF로 저장/],
-    ['빈.docx', '', /빈 파일/], ['보안.docx', '<## NASCA DRM FILE - VER1.00 ##>\x01\x02', /DRM/], ['보안.pdf', 'SCDSA002\x00\x01', /DRM/], ['깨짐.pptx', Buffer.alloc(300, 1), /깨졌거나/], ['모름.xyz', Buffer.alloc(300, 1), /이 파일 형식/], ['암호.zip', (() => { const b = zip({ 'a.txt': 'x' }); b[b.indexOf('PK\x01\x02') + 8] |= 1; return b; })(), /암호가 걸린 압축/]
+    ['빈.docx', '', /빈 파일/], ['보안.docx', '<## NASCA DRM FILE - VER1.00 ##>\x01\x02', /DRM/], ['보안.pdf', 'SCDSA002\x00\x01', /DRM/], ['깨짐.pptx', Buffer.alloc(300, 1), /깨졌거나/], ['모름.xyz', Buffer.alloc(300, 1), /이 형식에서는 읽을 글을/], ['암호.zip', (() => { const b = zip({ 'a.txt': 'x' }); b[b.indexOf('PK\x01\x02') + 8] |= 1; return b; })(), /암호가 걸린 압축/]
   ]) assert.match(why(name, bytes), expected, name);
 });
 
