@@ -9,6 +9,7 @@ const { comparePromise } = require('./skeleton');
 const { changes, settings, scope, moved } = require('./snapshot');
 const { missing } = require('./answers');
 const { isCore } = require('../../scripts/core/owner');
+const { covers } = require('../../scripts/core/fixes');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -69,7 +70,8 @@ async function checkCard(root, card, say) {
   if (!changed) { say('시작한 기록이 없어. work.cmd start부터 해 줘.'); return false; }
   const files = scope(root) || filesOf(card);
   const code = changed.filter((c) => c.how !== '지움' && /\.js$/.test(c.file)).map((c) => c.file);
-  if (!await step('카드에 적힌 파일만 고쳤나', () => (changed.length ? changed.filter((c) => !allows({ files }, c.file)).map((c) => `${c.file} (${c.how}) 는 이 카드의 파일이 아니야. work.cmd undo ${c.file} 로 되돌려 줘.`) : ['아직 바꾼 파일이 없어.']))) return false;
+  const fixed = covers(root); // 까닭을 적어 둔 급한 틀 고침(core.cmd fix)은 카드 밖이어도 된다
+  if (!await step('카드에 적힌 파일만 고쳤나', () => (changed.length ? changed.filter((c) => !allows({ files }, c.file) && !fixed.has(c.file) && !c.file.startsWith('site/fixes/')).map((c) => `${c.file} (${c.how}) 는 이 카드의 파일이 아니야. work.cmd undo ${c.file} 로 되돌려 줘.${isCore(c.file) ? ' 꼭 필요한 틀 고침이면 core.cmd fix "까닭"으로 적어 두면 돼.' : ''}`) : ['아직 바꾼 파일이 없어.']))) return false;
   const core = code.filter((f) => isCore(f) && !f.startsWith('tests/'));
   if (core.length && !card.feature) say(`[알림]   이 카드는 틀을 고쳤어(${core.slice(0, 3).join(', ')}). 새 틀을 넣으면 덮이니 core.cmd report로 밖에도 알려 줘(docs/SITE.md).`);
   if (moved(root)) say(`[알림]   카드를 하는 사이에 틀이 바뀌었어(${moved(root)}). 새 틀의 파일은 이 카드가 고친 것으로 세지 않아.`);

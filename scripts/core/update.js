@@ -7,6 +7,7 @@ const { spawnSync } = require('node:child_process');
 const { EXE, args } = require('../../app/main/powershell');
 const { MANIFEST, STATE, isCore, leadsAway, digest, sha, readManifest, compare, fingerprint } = require('./owner');
 
+const { reapply } = require('./fixes');
 const HOME = ['work', '.core'];
 const stop = (message) => Object.assign(new Error(message), { friendly: true });
 const put = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
@@ -145,10 +146,19 @@ function update({ root, from, say, print, keep = false, force = false, replace =
     const exe = path.join(root, 'runtime', 'electron.exe');
     const want = next.later?.['runtime/electron.exe'] || next.files?.['runtime/electron.exe'];
     if (want && fs.existsSync(exe) && sha(fs.readFileSync(exe)) !== want.sha256) say('알림: 새 틀은 다른 판의 실행기로 시험했어요. docs/RUNTIME.txt를 봐 주세요.');
+    // 사내에서 급히 고쳐 적어 둔 것(core.cmd fix)을 새 틀에도 얹는다. 그것 때문에 시험이 안 되면 빼고 넣는다.
+    const fixes = reapply(root, next.core);
+    if (fixes.put.length) say(`적어 둔 임시 고침을 새 틀에도 얹었어요: ${fixes.put.map((f) => `${f.rel} (${f.why})`).join(', ')}`);
     let r = test(root);
+    if (!r.ok && fixes.put.length) { const alone = (fixes.back(), test(root)); if (alone.ok) { say('임시 고침을 얹으면 시험이 안 돼서 빼고 넣었어요. site/fixes에 그대로 있으니, 새 틀에 맞게 다시 고쳐 주세요.'); fixes.stale.push(...fixes.put.splice(0)); } r = alone; }
     // 바쁜 PC에서는 멀쩡한 시험도 가끔 늦어서 실패한다. 실패한 것만 한 번 더 해 보고, 그래도 실패할 때만 되돌린다.
     if (!r.ok && r.files.length && r.files.length <= 5) { say(`시험 ${r.failed.length}개가 실패해서 그것만 한 번 더 해 보는 중이에요...`); const again = test(root, r.files); if (again.ok) r = { ...again, pass: r.pass + r.failed.length }; }
-    if (r.ok) { say(`시험 ${r.pass}개 모두 통과. 새 틀 ${next.version}을 넣었어요. 되돌리려면 core.cmd undo`); return { ok: true, count: write.length, mine }; }
+    if (r.ok) {
+      fixes.settle();
+      if (fixes.adopted.length) say(`새 틀에 그대로 들어간 고침이라 지웠어요: ${fixes.adopted.map((f) => f.rel).join(', ')}`);
+      if (fixes.stale.length) say(`새 틀에서도 바뀐 파일이라 얹지 않은 고침이 있어요. 아직 필요한지 봐 주세요:\n${fixes.stale.map((f) => `  ${f.rel} (${f.why}) ${f.id ? `→ site/fixes/${f.id}` : ''}`).join('\n')}`);
+      say(`시험 ${r.pass}개 모두 통과. 새 틀 ${next.version}을 넣었어요. 되돌리려면 core.cmd undo`); return { ok: true, count: write.length, mine, fixes: { put: fixes.put.map((f) => f.rel), stale: fixes.stale.map((f) => f.rel), adopted: fixes.adopted.map((f) => f.rel) } };
+    }
     say(`시험 ${r.failed.length || '여러'}개가 실패했어요:\n${r.failed.slice(0, 8).map((f) => `  - ${f}`).join('\n')}`);
     if (keep) { say('--keep을 붙여서 그대로 두었어요. 되돌리려면 core.cmd undo'); return { ok: false, kept: true, failed: r.failed }; }
     undo(root);

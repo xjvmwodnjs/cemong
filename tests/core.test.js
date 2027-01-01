@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { isCore, isSite, coreTable, compare, readManifest, fingerprint, MANIFEST } = require('../scripts/core/owner');
 const { update, undo, covered } = require('../scripts/core/update');
+const fixes = require('../scripts/core/fixes');
 const snapshot = require('../work/lib/snapshot');
 const { build, leaks, parseLine, coreText } = require('../scripts/core/report');
 const { brief } = require('../scripts/core/read');
@@ -244,4 +245,24 @@ test('흔적은 정해진 칸만 받고, 오래된 것부터 지운다', (t) => 
   trace.flush();
   const all = createTrace({ dir }).list();
   assert.deepEqual([all.length, all.at(-1).step], [400, 449]);
+});
+
+test('급히 고친 틀을 적어 두면 새 틀에도 얹고, 밖에서도 바뀐 파일은 얹지 않고 알려 준다', (t) => {
+  const { mine, next } = pair(t); const said = []; const say = (x) => said.push(x);
+  assert.throws(() => fixes.save(mine, '까닭'), /고친 틀 파일이 없어요/);
+  put(mine, { 'docs/B.md': 'b1 급한 고침\n', 'app/main/a.js': 'a1 급한 고침\n' });
+  assert.throws(() => fixes.save(mine, ''), /한 줄/); assert.throws(() => fixes.save(mine, '까닭', ['app/main/old.js']), /다른 틀 파일이 아니에요/);
+  fixes.save(mine, '글이 밀림', ['docs/B.md']); fixes.save(mine, '값이 빔');
+  assert.deepEqual([...fixes.covers(mine)].sort(), ['app/main/a.js', 'docs/B.md']); assert.throws(() => fixes.save(mine, '또'), /이미 다 적어/);
+  const r = update({ root: mine, from: next, ...quiet, say }); assert.deepEqual(r.fixes, { put: ['docs/B.md'], stale: ['app/main/a.js'], adopted: [] });
+  assert.deepEqual([read(mine, 'docs/B.md'), read(mine, 'app/main/a.js')], ['b1 급한 고침\n', 'a2\n']); assert.match(said.join('\n'), /docs\/B\.md \(글이 밀림\)[\s\S]*아직 필요한지[\s\S]*app\/main\/a\.js \(값이 빔\)/);
+  // 밖에서 같은 고침을 받아들인 판이 오면 적어 둔 것을 지운다
+  const third = temp(t); put(third, { 'app/main/a.js': 'a2\n', 'app/main/new.js': 'new\n', 'docs/B.md': 'b1 급한 고침\r\n', 'docs/C.md': 'c\n', 'work/state.json': '{"done":{}}' }); seal(third, '1.2.0');
+  assert.deepEqual(update({ root: mine, from: third, ...quiet }).fixes.adopted, ['docs/B.md']); assert.deepEqual(fixes.list(mine).map((f) => Object.keys(f.files)), [['app/main/a.js']]);
+});
+
+test('얹은 임시 고침 때문에 시험이 안 되면 그것만 빼고 새 틀을 넣는다', (t) => {
+  const { mine, next } = pair(t); put(mine, { 'docs/B.md': '안 맞는 고침\n' }); fixes.save(mine, '급함');
+  const r = update({ root: mine, from: next, say() {}, test: () => ({ ok: read(mine, 'docs/B.md') !== '안 맞는 고침\n', failed: ['무엇'], files: [], pass: 1 }) });
+  assert.equal(r.ok, true); assert.deepEqual(r.fixes.stale, ['docs/B.md']); assert.equal(read(mine, 'docs/B.md').trim(), 'b1'); assert.equal(fixes.list(mine).length, 1);
 });

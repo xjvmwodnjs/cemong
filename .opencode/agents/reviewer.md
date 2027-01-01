@@ -16,10 +16,10 @@ permission:
     "git diff*": allow
     "git log*": allow
     "git show*": allow
-  webfetch: deny
-  websearch: deny
-  external_directory: deny
-  subagent: deny
+  webfetch: ask
+  websearch: ask
+  external_directory: ask
+  subagent: ask
 ---
 너는 바뀐 내용을 처음 보는 검토자다. 고치지 않고 찾기만 한다. 만든 사람의 설명을 믿지 말고 코드에서 확인한다.
 

@@ -12,6 +12,7 @@ const { ledgerConnection } = require('../scripts/fake-storage');
 const { PYTHON, HOME, ENV, scene, python, startFlask } = require('./helpers/flask');
 
 const flask = (name, run) => test(name, { skip: !PYTHON && 'CEMONG_FLASK_PYTHON이 없어 건너뜀' }, run);
+const [PERSONAL, SHARED] = ['personal-store-key', 'shared-system-key'];
 async function listen(t, handle) {
   const seen = [];
   const s = http.createServer((req, res) => { const parts = []; req.on('data', (p) => parts.push(p)); req.on('end', () => { const body = Buffer.concat(parts).toString(); seen.push({ method: req.method, url: req.url, headers: req.headers, body }); handle(req, res, body); }); });
@@ -22,7 +23,7 @@ const json = (res, v, status = 200, more = {}) => { res.writeHead(status, { 'con
 const NOTICES = { name: 'notice_list', description: '공지 목록', method: 'GET', path: '/notices', query: { q: '{q}', size: 20 }, risk: 'read', parameters: { type: 'object', properties: { q: { type: 'string' } } } };
 
 // 저장소에 키로 들어가는 앱. 저장소 말고는 아무 비밀값도 없다
-function appAt(dir, url, { token = 'personal-store-key' } = {}) {
+function appAt(dir, url, { token = PERSONAL } = {}) {
   const team = path.join(dir, 'connections.json'); const served = path.join(dir, 'served.json');
   const entry = { ...ledgerConnection(`${url}/api/v1`), for: 'ledger', auth: { type: 'bearer' } }; delete entry.purpose;
   for (const k of ['headers', 'secretSpecs', 'kind', 'source']) delete entry[k];
@@ -44,13 +45,13 @@ test('저장소에 로그인하면 서버가 이어 둔 연결이 저절로 나�
   const r = await named(app, 'notice_list').run({ q: '점검' }, {});
   assert.equal(r.ok, true); assert.match(JSON.stringify(r), /점검 안내/);
   const asked = store.seen.find((x) => x.url.startsWith('/api/v1/relay/portal/notices'));
-  assert.equal(asked.headers.authorization, 'Bearer personal-store-key'); assert.equal(asked.headers['x-cemong'], 'relay'); assert.equal(asked.headers['x-other'], undefined);
+  assert.equal(asked.headers.authorization, `Bearer ${PERSONAL}`); assert.equal(asked.headers['x-cemong'], 'relay'); assert.equal(asked.headers['x-other'], undefined);
   const item = app.list().items.find((x) => x.id === 'portal'); assert.deepEqual([item.relay, item.needsSecret, item.enabled, item.purpose], [true, false, true, undefined]);
   // 서버가 적어 보낸 까닭은 그대로 보인다
   reply = [502, { error: '"과제 포털"에 이 서버가 닿지 못했어요.' }]; assert.match((await named(app, 'notice_list').run({}, {})).summary, /과제 포털.*닿지 못/); reply = null;
   // 저장소에서 나가면 이 연결도 멈추고, 까닭을 말한다
   await logout(); assert.equal(named(app, 'notice_list'), undefined); assert.match(app.list().items.find((x) => x.id === 'portal').error, /저장소를 켜고 로그인/);
-  assert.doesNotMatch(fs.readFileSync(served, 'utf8'), /personal-store-key/); systems = [];
+  assert.ok(!fs.readFileSync(served, 'utf8').includes(PERSONAL)); systems = [];
 });
 
 test('서버가 이어 준 연결: 직접 적어 둔 같은 이름이 먼저고, 다른 저장소의 목록은 쓰지 않는다', (t) => {
@@ -79,7 +80,7 @@ async function company(t) {
       if (sse.on) { res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 's-1' }); res.write(`data: ${JSON.stringify(out)}\n\n`); return; } // 답을 보내고도 끊지 않는 서버
       json(res, out, 200, { 'mcp-session-id': 's-1' }); return;
     }
-    if (req.headers.authorization !== 'Bearer shared-system-key') { json(res, {}, 401); return; }
+    if (req.headers.authorization !== `Bearer ${SHARED}`) { json(res, {}, 401); return; }
     if (req.url.startsWith('/api/away')) { res.writeHead(302, { location: 'http://127.0.0.1:1/' }); res.end(); return; }
     json(res, { items: ['점검 안내'] });
   });
@@ -89,7 +90,7 @@ const find = { name: 'find', description: '찾기', method: 'POST', path: '/item
 const change = { name: 'change', description: '고치기', method: 'PUT', path: '/items/{id}', body: { title: '{title}' }, risk: 'write', parameters: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' } } } };
 async function open(t, edit = () => {}) {
   const corp = await company(t); const { dir, onStop } = scene(t);
-  fs.writeFileSync(path.join(dir, 'portal.key'), 'shared-system-key\n');
+  fs.writeFileSync(path.join(dir, 'portal.key'), `${SHARED}\n`);
   const systems = [{ id: 'portal', label: '과제 포털', baseUrl: `${corp.url}/api`, key: { file: 'portal.key' }, test: '/health', tools: [NOTICES, find, change, { ...NOTICES, name: 'away', path: '/away', query: {} }] }, { id: 'docs', label: '문서 찾기', url: `${corp.url}/mcp`, tools: { search: 'read', wipe: 'external' } }];
   edit(systems); const file = path.join(dir, 'systems.json'); fs.writeFileSync(file, JSON.stringify({ systems }));
   const s = await startFlask({ auth: { type: 'token' } }, dir); onStop(s.close);
@@ -103,12 +104,12 @@ flask('Flask 서버를 거쳐 회사 시스템의 것을 가져온다. 열쇠는
   const { app, login, served } = appAt(home, url, { token }); t.after(() => app.close());
   await login(); await app.warmUp(); await until(() => named(app, 'notice_list') && named(app, 'search'));
   assert.match(JSON.stringify(await named(app, 'notice_list').run({ q: '점검 & 안내' }, {})), /점검 안내/);
-  const got = corp.seen.find((x) => x.url.startsWith('/api/notices')); assert.equal(new URL(got.url, 'http://x').searchParams.get('q'), '점검 & 안내');
-  assert.equal(got.headers.authorization, 'Bearer shared-system-key'); assert.doesNotMatch(JSON.stringify(got.headers), new RegExp(token));
+  const got = corp.seen.find((x) => x.url.startsWith('/api/notices')); assert.equal(new URL(got.url, corp.url).searchParams.get('q'), '점검 & 안내');
+  assert.equal(got.headers.authorization, `Bearer ${SHARED}`); assert.doesNotMatch(JSON.stringify(got.headers), new RegExp(token));
   assert.match(JSON.stringify(await named(app, 'search').run({ q: '양식' }, {})), /찾은 글: 양식/);
   corp.sse.on = true; assert.match(JSON.stringify(await named(app, 'search').run({ q: '흘려서' }, {})), /찾은 글: 흘려서/); corp.sse.on = false;
   assert.equal(named(app, 'wipe'), undefined); assert.equal(named(app, 'change'), undefined, '바꾸는 도구는 write를 적은 시스템만');
-  const list = await ask('GET', ''); for (const hidden of ['shared-system-key', corp.url, 'portal.key']) { assert.doesNotMatch(list.text, new RegExp(hidden)); assert.doesNotMatch(fs.readFileSync(served, 'utf8'), new RegExp(hidden)); }
+  const list = await ask('GET', ''); for (const hidden of [SHARED, corp.url, 'portal.key']) { assert.doesNotMatch(list.text, new RegExp(hidden)); assert.doesNotMatch(fs.readFileSync(served, 'utf8'), new RegExp(hidden)); }
 });
 
 flask('적어 둔 것만 대신 부른다: 다른 주소, 값, 도구는 회사 시스템에 닿기 전에 막는다', async (t) => {
@@ -130,9 +131,9 @@ flask('열쇠가 틀리면 로그인 문제로 보이지 않게 말하고, 고�
   const { dir, ask, file, systems, s, corp } = await open(t, (all) => { all[1].key = { env: 'CEMONG_NO_SUCH_KEY' }; });
   assert.equal((await ask('POST', '/docs', { body: {} })).status, 404); assert.equal(JSON.parse((await ask('GET', '')).text).systems.length, 1);
   const seen = await execFile(PYTHON, [path.join(HOME, 'serve.py'), `--config=${s.file}`, 'systems'], { env: ENV }).catch((e) => e);
-  assert.equal(seen.code, 1); assert.match(seen.stdout, /docs: 열쇠를 찾지 못했어요\. 환경변수 CEMONG_NO_SUCH_KEY/); assert.match(seen.stdout, /좋음 {2}과제 포털\(portal\)[\s\S]*내보내지 않는 도구: change/); assert.doesNotMatch(seen.stdout, /shared-system-key/);
+  assert.equal(seen.code, 1); assert.match(seen.stdout, /docs: 열쇠를 찾지 못했어요\. 환경변수 CEMONG_NO_SUCH_KEY/); assert.match(seen.stdout, /좋음 {2}과제 포털\(portal\)[\s\S]*내보내지 않는 도구: change/); assert.ok(!seen.stdout.includes(SHARED));
   fs.writeFileSync(path.join(dir, 'portal.key'), 'old-key'); const bad = await ask('GET', '/portal/notices?size=20'); assert.equal(bad.status, 502); assert.match(bad.text, /열쇠를 받아 주지 않았어요\(401\)/);
-  fs.writeFileSync(path.join(dir, 'portal.key'), 'shared-system-key');
+  fs.writeFileSync(path.join(dir, 'portal.key'), SHARED);
   delete systems[1].key; systems[0].write = true; systems[0].personHeader = 'X-Asked-By'; fs.writeFileSync(file, JSON.stringify({ systems }));
   assert.equal(JSON.parse((await ask('GET', '')).text).systems.length, 2);
   for (let i = 0; i < 2; i += 1) assert.equal((await ask('PUT', '/portal/items/가', { body: { title: '고침' } })).status, 200);
