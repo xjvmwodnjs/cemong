@@ -9,8 +9,8 @@ const button = (name, more = {}) => ({ type: 'Button', name, code: '', help: '',
 const field = (name, value = '', more = {}) => button(name, { type: 'Edit', value, writable: true, ...more });
 
 // 화면 하나를 흉내 낸다. on[이름]은 눌렀을 때 화면을 바꾸는 함수.
-function fakeScreen({ title = '요청 등록', app = 'sample', site = null, items, text = ['아직 없음'], on = {}, windows, quiet = true }) {
-  const model = { title, app, site, items, text, on, windows: [], calls: [], alive: true, closed: 0, focused: null, quiet, hang: null };
+function fakeScreen({ title = '요청 등록', app = 'sample', site = null, items, text = ['아직 없음'], on = {}, windows, quiet = true, picture, point }) {
+  const model = { title, app, site, items, text, on, windows: [], calls: [], alive: true, closed: 0, focused: null, quiet, hang: null, picture, point };
   let next = 0;
   const id = (i) => (i.id ??= (next += 1));
   const get = (n) => model.items.find((i) => id(i) === n);
@@ -21,6 +21,8 @@ function fakeScreen({ title = '요청 등록', app = 'sample', site = null, item
     look: () => ({ title: model.title, site: model.site, windows: [...model.windows], items: model.items.map((i) => ({ ...i, id: id(i) })), text: [...model.text], more: false, rect: [0, 0, 100, 100] }),
     item: (m) => { const i = get(m.id); return i ? { code: 'ok', item: { ...i }, around: i.around ?? '' } : { code: 'missing' }; },
     focused: () => ({ code: 'ok', item: model.focused, around: model.focused?.around ?? '' }),
+    ocr: (m) => (typeof model.picture === 'function' ? model.picture(m) : model.picture) ?? { code: 'no_ocr' },
+    point: (m) => model.point?.(m, model) ?? { code: 'ok' },
     act(m) {
       const i = get(m.id); if (!i) return { code: 'missing' }; if (!i.enabled) return { code: 'disabled' }; if (i.mouseOnly) return { code: 'mouse' };
       if (m.how === 'on' || m.how === 'off') i.state = m.how; else act(i);
