@@ -16,7 +16,7 @@
 .release-head { border-bottom: 1px solid var(--border); }
 .release-foot { border-top: 1px solid var(--border); text-align: right; }
 .release-head h2, .release-edition h3 { margin: 0; }
-.release-head h2 { font-size: 1.2em; }
+.release-head h2 { font-size: 1.2em; outline: none; }
 .release-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 16px; overflow-wrap: anywhere; }
 .release-edition { padding: 14px 0; }
 .release-edition + .release-edition { border-top: 1px solid var(--border); }

@@ -164,7 +164,7 @@ function start() {
     onBroken: () => say({ event: 'task_failed', text: '내 자료 파일에 이상이 보여. 나를 껐다 켜면 최근 백업으로 고쳐 볼게.', ttlMs: 60000 })
   });
   const undo = createUndo({ riskOf: (name) => registry.get(name)?.risk, onChange: (kind) => { if (kind === 'feed') peers.fed(); bus.emit('data', { kind }); } }); // 되돌린 자료는 동료에게 맡겨 둔 묶음에서도 바뀌어야 한다
-  const store = undo.watch(opened.store); const releaseNews = createReleaseNews({ kv: store.kv, version: app.getVersion(), existing, previous: app.isPackaged && existing ? installedPrevious(app.getPath('exe')) : null });
+  const store = undo.watch(opened.store); const used = existing && getConfig().app.firstRunDone === true; /* 처음 안내를 마치지 않은 사람에게는 모두 새것이다 */ const releaseNews = createReleaseNews({ kv: store.kv, version: app.getVersion(), existing: used, previous: app.isPackaged && used ? installedPrevious(app.getPath('exe')) : null });
   const memory = createMemory({ store });
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
   const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };

@@ -17,6 +17,8 @@
   border: 1px solid var(--cream-border);
   color: var(--ink);
 }
+.tool-chip > * { flex: none; }
+.tool-chip > .tool-summary { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 .tool-chip.is-done {
   background: var(--mint-soft);

@@ -46,6 +46,7 @@ body:has(#panelChat.is-active) .toast-slot { bottom: 84px; } /* 되돌리기 알
 .folder-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-how { color: var(--ink-muted); }
 .folder-more { display: inline-flex; flex-wrap: wrap; margin-left: auto; }
+.web-slot .folder-name:not(:has(.folder-name-text)) + .folder-how { flex-basis: 220px; }
 .web-slot .folder-how { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 .web-slot.is-ask { background: var(--warn-bg); } .web-slot.is-ask .folder-how { color: var(--warn-ink); font-weight: 600; }
 .web-slot.is-busy .folder-name svg { animation: web-turn 2.4s linear infinite; }
