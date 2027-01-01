@@ -23,9 +23,13 @@ const askable = (config, locked = {}) => config?.computer?.mode === 'off' && con
 // 브라우저로 하는 일은 뒤에서 한다(web/). 창을 맡는 것은 사용자가 그 창을 고르거나 거기서 해 달라고 했을 때, 또는 뒤에서 해 보고도 안 됐을 때다
 const isBrowser = (app) => (NICK[String(app).toLowerCase()] || []).includes('브라우저');
 const IN_VIEW = /(?:이|그|지금|보고\s*있는|보이는|열려\s*있는|열어\s*둔|띄워\s*둔)\s*(?:창|화면|탭)|(?:창|화면|탭)에(?:서|다|다가)|직접\s*(?:눌러|적어|해)/;
+const picked = (ctx, bound) => Boolean(bound.handle && ctx.screen?.handle === bound.handle);
 function toWeb(ctx, config, bound) {
-  if (!isBrowser(bound.app) || config.capabilities?.web !== true || !ctx.web || ctx.toldWeb || ctx.screen?.handle === bound.handle || IN_VIEW.test(String(ctx.asked || ''))) return false;
-  ctx.toldWeb = true; return true; // 한 번만 돌려보낸다
+  if (!isBrowser(bound.app) || config.capabilities?.web !== true || !ctx.web || picked(ctx, bound) || IN_VIEW.test(String(ctx.asked || ''))) return false;
+  const told = ctx.toldWeb ?? 0;
+  if (told >= 2 || (told && ctx.triedWeb)) return false;
+  ctx.toldWeb = told + 1;
+  return true;
 }
 
 // 이름 → 실행 파일 이름. 아는 프로그램만 연다. 하나로 정해지지 않으면 ''.
@@ -63,7 +67,7 @@ const HERE = /(?:이|지금|현재|보고\s*있는|열려\s*있는|앞에\s*있�
 // 이 창을 카드 없이 맡아도 되는가. name은 AI가 부른 이름(없으면 맨 앞 창).
 function mayStart(ctx, config, bound, name) {
   if (ctx.unattended || !ctx.asked || !usable(config)) return false; // 예약한 일, 남이 시킨 일은 언제나 안 된다
-  if (ctx.screen?.handle === bound.handle) return true; // 사용자가 입력창에서 직접 고른 창
+  if (picked(ctx, bound)) return true; // 사용자가 입력창에서 직접 고른 창
   if (config.computer.direct !== true) return false;
   if (!ctx.tainted || ctx.screens?.has(bound.handle)) return true;
   if ((ctx.plannedScreens || []).some((p) => p && (norm(bound.title).includes(p) || names(bound.app).some((n) => norm(n) === p)))) return true;

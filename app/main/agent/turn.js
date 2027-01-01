@@ -44,6 +44,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
     const key = `${call.name}:${JSON.stringify(checked.args)}`;
     seen.set(key, (seen.get(key) || 0) + 1);
     if (seen.get(key) > (tool.repeat === true ? REPEATS : 2) && !(tool.granted && tool.risk === 'control')) return { ok: false, verified: false, summary: '같은 일을 이미 해봤어. 다른 방법을 쓰거나 지금까지의 결과로 답할 것.' };
+    if (tool.capability === 'web') ctx.triedWeb = true;
     ctx.approved = null;
     try {
       if (!(await gate.ask(tool, checked.args, ctx))) {

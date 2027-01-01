@@ -27,7 +27,7 @@ function groups(lines) {
     const row = [];
     for (const { text, rect } of words) {
       const last = row.at(-1);
-      if (last && rect[0] - last.rect[2] <= 1.2 * Math.max(height(last.rect), height(rect))) {
+      if (last && rect[0] - last.rect[2] <= 0.75 * Math.max(height(last.rect), height(rect))) {
         last.name += ` ${text}`; last.rect = join(last.rect, rect);
       } else row.push({ name: text, rect });
     }
@@ -47,7 +47,7 @@ function merge(s, shot) {
     return { id, ...group, type: 'Seen', enabled: true, seen: true };
   });
   const rows = shot.lines.map((l) => ({ text: l.text, rect: l.words.map((w) => w.rect).filter(rectOK).reduce((a, b) => a ? join(a, b) : b, null) })).filter((l) => l.rect);
-  return { ...s, seen: true, rect: shot.rect ?? s.rect, items: [...s.items, ...seen],
+  return { ...s, seen: true, fingerprint: shot.fingerprint, rect: shot.rect ?? s.rect, items: [...s.items, ...seen],
     text: [...s.text, ...rows.map((l) => l.text)], spots: [...(s.spots ?? []), ...rows.map((l) => l.rect)] };
 }
 
@@ -107,16 +107,34 @@ function field(s, item) {
   // 같은 높이에 바로 글이 있으면 이미 적힌 값일 수 있다.
   const filled = right && right.rect[0] - r[2] <= 3 * h ? right : null;
   const point = filled ? middle(filled.rect) : { x: Math.round(r[2] + 1.5 * h), y: middle(r).y };
-  return { point, filled, room: filled || point.x + h / 2 < edge };
+  const fieldRect = [r[2], Math.floor(point.y - 0.8 * h), Math.min(s.rect[2], point.x + 2 * h), Math.ceil(point.y + 0.8 * h)];
+  return { point, filled, fieldRect, room: filled || point.x + h / 2 < edge };
 }
 
+const writing = (text) => String(text ?? '').toLowerCase().replace(/\s/g, '');
 function sameWriting(written, read) {
-  const a = [...norm(written)]; const b = [...norm(read)];
-  // 숫자 값에는 글자 치환을 하지 않는다. 글자 쪽에서 숫자와 혼동한 경우만 허용한다.
-  return a.length > 0 && a.length === b.length && a.every((c, n) => c === b[n] || (c === 'o' && b[n] === '0') || (/[li]/.test(c) && b[n] === '1'));
+  const text = writing(written);
+  return text.length > 0 && text === writing(read);
 }
 
-function createEyes({ ask, see, settle, signature, until, lines, key, done, saw }) {
+// 화소가 바뀌고 같은 모습이 두 번 이어지면 글을 한 번 읽는다.
+async function settleEyes(before, ms, { ask, see, now, pause, done, selfPid }) {
+  const late = now() + ms;
+  const sampleUntil = late - 400; // 마지막에 글을 읽을 시간을 남겨 둔다.
+  let last = before.fingerprint;
+  while (now() + 120 < sampleUntil) {
+    await pause(120);
+    const left = sampleUntil - now();
+    if (left <= 0) break;
+    const r = await ask({ op: 'fingerprint', title: before.title, selfPid }, left);
+    done(r.code);
+    if (r.fingerprint === last && last !== before.fingerprint) return see({ late });
+    last = r.fingerprint;
+  }
+  return null;
+}
+
+function createEyes({ ask, see, settle, lines, key, done, saw }) {
   return async function stepWithEyes(step, before, app) {
     if (step.do === 'key') return key(step, before);
     if (['cells', 'choose', 'check', 'uncheck'].includes(step.do)) throw stop('글자 인식으로 읽은 화면에서는 할 수 없어.');
@@ -135,35 +153,35 @@ function createEyes({ ask, see, settle, signature, until, lines, key, done, saw 
     const [item] = hits;
     const text = write ? lines(step.text) : '';
     let point = middle(item?.rect ?? fresh.rect);
+    let fieldRect;
     if (write) {
-      const { point: at, filled, room } = field(fresh, item);
-      point = at;
+      const { point: at, filled, room, fieldRect: area } = field(fresh, item);
+      point = at; fieldRect = area;
       allowed(guard.refuseWrite({ name: korean(item.name), type: 'Edit', help: around(fresh, item, point, true) }, text), item);
       if (filled) throw stop(`이미 "${filled.name.slice(0, 60)}"이(가) 적혀 있어.`);
       if (!room) throw stop('이름 오른쪽에 적을 자리가 없어.');
-      if (!norm(text)) throw stop('적을 글이 비어 있어.');
+      if (!writing(text)) throw stop('적을 글이 비어 있어.');
       if (/[\u0000-\u001f]/.test(text)) throw stop(SAY.oneline);
     } else if (!scroll) {
       allowed((step.hand && '이건 직접 눌러 줘.') || (step.do === 'double' && guard.refuseOpen(app)) ||
         refuseSeen(korean(item.name), around(fresh, item, point)), item);
     }
     const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
-    done((await ask({ op: 'point', ...point, clicks: scroll ? 0 : step.do === 'double' ? 2 : 1, wheel: scroll ? pages * 5 : 0, ...(write ? { text } : {}) })).code);
+    done((await ask({ op: 'point', ...point, targetRect: item?.rect ?? fresh.rect, clicks: scroll ? 0 : step.do === 'double' ? 2 : 1, wheel: scroll ? pages * 5 : 0, ...(write ? { text, fieldRect } : {}) })).code);
     if (write) {
-      const ok = await until(async () => {
-        const s = await see(); const h = height(item.rect); const name = norm(item.name);
-        return s.seen && visible(s).some((i) => {
-          const r = i.rect; const read = norm(i.name);
-          if (!nearRow(r, item.rect) || r[2] < point.x - h || r[0] > point.x + 2 * h) return false;
-          if (r[0] >= item.rect[2] - 2) return sameWriting(text, read) && !visible(fresh).some((j) => norm(j.name) === read && samePlace(j.rect, r));
-          return Math.abs(r[0] - item.rect[0]) <= 3 && read.startsWith(name) && sameWriting(text, read.slice(name.length));
-        });
-      }, 3000);
+      const s = await settle(fresh, 2500, true);
+      const h = height(item.rect); const name = writing(item.name);
+      const ok = Boolean(s?.seen && visible(s).some((i) => {
+        const r = i.rect; const read = writing(i.name);
+        if (!nearRow(r, item.rect) || r[2] < point.x - h || r[0] > point.x + 2 * h) return false;
+        if (r[0] >= item.rect[2] - 2) return sameWriting(text, read) && !visible(fresh).some((j) => sameWriting(j.name, read) && samePlace(j.rect, r));
+        return Math.abs(r[0] - item.rect[0]) <= 3 && read.startsWith(name) && sameWriting(text, read.slice(name.length));
+      }));
       return { ok, say: `"${item.name}"에 ${text.length}자 적기${ok ? '' : ': 적은 글을 확인하지 못했어'}` };
     }
-    const ok = await settle(signature(fresh), scroll ? 1500 : 2500);
-    return { ok, saw, say: `${scroll ? `${pages > 0 ? '아래' : '위'}로 넘기기` : `"${item.name}" ${step.do === 'double' ? '열기' : '누르기'}`}${ok ? '' : ': 화면은 그대로야'}` };
+    const ok = await settle(fresh, scroll ? 1500 : 2500);
+    return { ok, saw, say: `${scroll ? `${pages > 0 ? '아래' : '위'}로 넘기기` : `"${item.name}" ${step.do === 'double' ? '열기' : '누르기'}`}${ok ? '' : ': 화면이 바뀌었는지 확인하지 못했어'}` };
   };
 }
 
-module.exports = { needsEyes, merge, createEyes, sameWriting, maybe };
+module.exports = { needsEyes, merge, createEyes, settleEyes, sameWriting, maybe };

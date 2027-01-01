@@ -20,6 +20,13 @@ public static class CemongCapture {
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT point);
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO {
+    public int Size, Flags;
+    public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+    public RECT CaretRect;
+  }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
@@ -40,6 +47,16 @@ public static class CemongCapture {
   }
   public static bool Owns(IntPtr hwnd, int x, int y) {
     return GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2) == hwnd;
+  }
+  public static int[] CaretRows(IntPtr hwnd) {
+    uint owner;
+    uint thread = GetWindowThreadProcessId(hwnd, out owner);
+    var info = new GUITHREADINFO { Size = Marshal.SizeOf(typeof(GUITHREADINFO)) };
+    if (thread == 0 || !GetGUIThreadInfo(thread, ref info) || info.Caret == IntPtr.Zero) return null;
+    var top = new POINT { X = info.CaretRect.Left, Y = info.CaretRect.Top };
+    var bottom = new POINT { X = info.CaretRect.Right, Y = info.CaretRect.Bottom };
+    if (!ClientToScreen(info.Caret, ref top) || !ClientToScreen(info.Caret, ref bottom) || bottom.Y <= top.Y) return null;
+    return new[] { top.Y, bottom.Y };
   }
   public static Bitmap Draw(IntPtr hwnd, int max, int[] rect) {
     if (rect == null || rect[2] <= rect[0] || rect[3] <= rect[1]) return null;
@@ -72,6 +89,36 @@ public static class CemongCapture {
       return null;
     } finally { image.UnlockBits(data); }
   }
+  public static string Fingerprint(Bitmap image) {
+    using (var small = new Bitmap(96, 96, PixelFormat.Format32bppRgb)) {
+      using (var g = Graphics.FromImage(small)) {
+        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+        g.DrawImage(image, 0, 0, small.Width, small.Height);
+      }
+      var pixels = Pixels(small);
+      if (pixels == null) return null;
+      ulong hash = 14695981039346656037UL;
+      for (int i = 0; i < pixels.Length; i += 4)
+        for (int c = 0; c < 3; c++) hash = unchecked((hash ^ pixels[i + c]) * 1099511628211UL);
+      return hash.ToString("x16");
+    }
+  }
+  // 글 사각형의 작은 색 차이는 봐준다. 칸 둘레에서는 가는 커서도 찾아야 한다.
+  public static bool Different(byte[] before, byte[] after, int width, int height, int[] window, int[] area, bool focus) {
+    double sx = (double)width / (window[2] - window[0]), sy = (double)height / (window[3] - window[1]);
+    int left = Math.Max(0, (int)Math.Floor((area[0] - window[0]) * sx));
+    int top = Math.Max(0, (int)Math.Floor((area[1] - window[1]) * sy));
+    int right = Math.Min(width, (int)Math.Ceiling((area[2] - window[0]) * sx));
+    int bottom = Math.Min(height, (int)Math.Ceiling((area[3] - window[1]) * sy));
+    int limit = focus ? 4 : Math.Max(4, (right - left) * (bottom - top) / 40);
+    for (int y = top; y < bottom; y++)
+      for (int x = left; x < right; x++) {
+        int i = (y * width + x) * 4;
+        if ((Math.Abs(before[i] - after[i]) > 32 || Math.Abs(before[i+1] - after[i+1]) > 32 ||
+             Math.Abs(before[i+2] - after[i+2]) > 32) && --limit == 0) return true;
+      }
+    return false;
+  }
 }
 '@
 
@@ -85,7 +132,7 @@ function script:Get-Reader {
   return $script:reader
 }
 
-function script:Read-WindowText($command, [switch]$positions) {
+function script:Read-WindowText($command, [switch]$positions, [switch]$fingerprint) {
   $window = [IntPtr]::new([long]$command.handle)
   if (![CemongCapture]::IsWindow($window)) { return @{ ok = $false; code = 'no_window' } }
   if (![CemongCapture]::IsWindowVisible($window) -or [CemongCapture]::IsIconic($window)) { return @{ ok = $false; code = 'minimized' } }
@@ -96,8 +143,10 @@ function script:Read-WindowText($command, [switch]$positions) {
   if ($title -cne [string]$command.title -or !$owner -or $owner -eq [uint32]$command.selfPid -or
       ($positions -and $owner -ne [uint32]$command.owner)) { return @{ ok = $false; code = 'window_changed' } }
 
-  try { $engine = Get-Reader } catch { return @{ ok = $false; code = 'no_ocr' } }
-  if ($null -eq $engine) { return @{ ok = $false; code = 'no_ocr' } }
+  if (!$fingerprint) {
+    try { $engine = Get-Reader } catch { return @{ ok = $false; code = 'no_ocr' } }
+    if ($null -eq $engine) { return @{ ok = $false; code = 'no_ocr' } }
+  }
 
   [uint32]$currentOwner = 0
   $null = [CemongCapture]::GetWindowThreadProcessId($window, [ref]$currentOwner)
@@ -107,7 +156,16 @@ function script:Read-WindowText($command, [switch]$positions) {
   $image = [CemongCapture]::Draw($window, [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension, $rect)
   if ($null -eq $image) { return @{ ok = $false; code = 'blank' } }
   $width = $image.Width; $height = $image.Height
-  try { $pixels = [CemongCapture]::Pixels($image) } finally { $image.Dispose() }
+  try {
+    if ($positions) {
+      $mark = [CemongCapture]::Fingerprint($image)
+      if ($fingerprint) {
+        if (!$mark) { return @{ ok = $false; code = 'blank' } }
+        return @{ ok = $true; fingerprint = "$($rect -join ',')/$mark" }
+      }
+    }
+    $pixels = [CemongCapture]::Pixels($image)
+  } finally { $image.Dispose() }
   if ($null -eq $pixels) { return @{ ok = $false; code = 'blank' } }
 
   $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($pixels)
@@ -120,7 +178,8 @@ function script:Read-WindowText($command, [switch]$positions) {
       $script:ocrAsTask = $asTask.MakeGenericMethod([Windows.Media.Ocr.OcrResult])
     }
     $task = $script:ocrAsTask.Invoke($null, @($engine.RecognizeAsync($bitmap)))
-    if (!$task.Wait(12000)) { return @{ ok = $false; code = 'helper_error' } }
+    $wait = if ($command.waitMs) { [int]$command.waitMs } else { 12000 }
+    if (!$task.Wait($wait)) { return @{ ok = $false; code = 'helper_error' } }
     $found = $task.Result.Lines | Select-Object -First 1000
     if (!$positions) { return @{ ok = $true; title = $title; lines = @($found | ForEach-Object { [string]$_.Text }) } }
     $after = [uint32]0
@@ -136,7 +195,9 @@ function script:Read-WindowText($command, [switch]$positions) {
           [Math]::Round($rect[0] + ($r.X + $r.Width) * $sx), [Math]::Round($rect[1] + ($r.Y + $r.Height) * $sy)) }
       }) }
     })
-    return @{ ok = $true; title = $title; lines = $lines; rect = $rect }
+    $result = @{ ok = $true; title = $title; lines = $lines; rect = $rect; fingerprint = "$($rect -join ',')/$mark" }
+    if ($command.forPoint) { $result.pixels = $pixels; $result.width = $width; $result.height = $height }
+    return $result
   } finally { $bitmap.Dispose() }
 }
 

@@ -8,7 +8,7 @@ const { note } = require('../trace');
 const { names, norm } = require('./direct');
 const { createOpener } = require('./opener');
 const { match, many: listed, label, rowName, nameFor } = require('./pick');
-const { needsEyes, merge, createEyes } = require('./eyes');
+const { needsEyes, merge, createEyes, settleEyes } = require('./eyes');
 
 const { LIMIT, DO, SAY, DOING } = require('./words'); const { plan } = require('./fill');
 const lines = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').trimEnd();
@@ -61,9 +61,9 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     throw stop(`그런 창이 없어. 열린 창: ${all.slice(0, 6).map((w) => w.title.slice(0, 40)).join(' / ')}`);
   }
 
-  async function look(w, { forPoint = false, signal } = {}) {
+  async function look(w, { forPoint = false, signal, late } = {}) {
     const h = tools(); // 기다리는 사이 멈췄으면 이 도우미는 이미 꺼져 있다. 새로 켜서 이어 읽지 않는다
-    let s = await h.ask({ op: 'look' }, 15000);
+    let s = await h.ask({ op: 'look' }, late === undefined ? 15000 : Math.max(1, late - now()), signal);
     // 브라우저는 누가 읽으려 할 때 비로소 화면 정보를 만든다. 처음에는 비어 있을 수 있다.
     for (let n = 0; n < 6 && (!w || guard.isBrowser(w.app)) && !s.code && !s.items.length && !s.text.length; n += 1) { await pause(300); s = await h.ask({ op: 'look' }, 15000); }
     if (s.code) throw stop(SAY[s.code] ?? '창을 읽지 못했어.', { gone: s.code === 'gone' });
@@ -71,7 +71,8 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (w?.app && needsEyes(s, guard.isBrowser(w.app))) {
       const no = guard.refuseWindow({ ...w, title: s.title }, settings());
       if (no) throw stop(no); need();
-      const shot = await h.ask({ op: 'ocr', title: s.title, selfPid, forPoint }, 22000, signal);
+      const ms = late === undefined ? 22000 : late - now(); if (ms <= 50) throw stop(SAY.helper_error);
+      const shot = await h.ask({ op: 'ocr', title: s.title, selfPid, forPoint, ...(late === undefined ? {} : { waitMs: ms - 50 }) }, ms, signal);
       if (shot.code !== 'ok') throw stop(SAY[shot.code] ?? SAY.helper_error, { gone: ['gone', 'no_window'].includes(shot.code) });
       return merge(s, shot);
     }
@@ -166,8 +167,9 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (s.seen) task.usedEyes = true;
     return s;
   }
-  // 바뀔 때까지 보다가, 바뀌면 멈춘 모습이 될 때까지 한 번 더 본다.
-  async function settle(before, ms = 2500) {
+  async function settle(screen, ms = 2500, read = false) {
+    if (screen.seen) { const s = await settleEyes(screen, ms, { ask, see, now, pause, done, selfPid }); if (s) frame(); return read ? s : Boolean(s); }
+    const before = signature(screen);
     const late = now() + ms;
     let changed = false;
     for (let last = before; now() < late;) {
@@ -217,7 +219,6 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
 
   async function press(step) {
     const screen = await see(); if (screen.seen) return eyes(step, screen, task.app);
-    const before = signature(screen);
     const item = await find(step);
     const twice = step.do === 'double';
     const had = task.direct ? new Set((await windows({ small: true })).map((w) => String(w.handle))) : null;
@@ -226,7 +227,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
     if (r.code === 'mouse') await byHand({ op: 'mouse', id: item.id, ...middle(item.rect), clicks: twice ? 2 : 1, wheel: 0 }); else done(r.code);
     if (!twice && ['Edit', 'Document'].includes(item.type)) return { ok: true, say: `"${label(item)}" 칸 고르기` };
     let changed = false;
-    try { changed = await settle(before); } catch (e) { if (!e.gone || !had) throw e; } // 누르면 닫히고 다른 창이 열리는 화면도 있다
+    try { changed = await settle(screen); } catch (e) { if (!e.gone || !had) throw e; } // 누르면 닫히고 다른 창이 열리는 화면도 있다
     const opened = had ? await follow(had) : '';
     if (opened) return { ok: true, saw: SAW, opened: true, say: `"${label(item)}" ${twice ? '열기' : '누르기'}. 새 창 "${opened}"이(가) 열려서 이제 그 창에서 이어서 함` };
     if (!changed) { check(); await see(); }
@@ -308,7 +309,7 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
   }
   async function key(step, screen) {
     const keys = String(step.text ?? '').toLowerCase().split('+').map((k) => k.trim()).filter(Boolean).map((k) => ({ esc: 'escape', return: 'enter', control: 'ctrl', del: 'delete', pgdn: 'pagedown', pgup: 'pageup' }[k] ?? k));
-    screen ??= await see(); const before = signature(screen);
+    screen ??= await see();
     const spot = screen.seen ? { item: null } : step.target === undefined ? await ask({ op: 'focused' }) : null;
     const item = spot ? spot.item : await find(step);
     if (guard.entersText(keys, item)) throw stop('글 칸에서 Enter는 보내질 수 있어서 누르지 않아. 줄을 바꾸려던 것이면 type이나 add의 text에 줄바꿈을 넣어 이어서 할 것. 보내려던 것이면 사용자에게 직접 눌러 달라고 할 것.');
@@ -321,30 +322,29 @@ function createScreenTasks({ getConfig, createHelper = createTaskHelper, overlay
       mine.free?.(); mine.free = null;
       try { await byHand(message); } finally { if (task === mine) mine.hold(); }
     } else await byHand(message);
-    const changed = await settle(before, 1500);
+    const changed = await settle(screen, 1500);
     return { ok: changed, saw: SAW, say: `${keys.join('+')} 키${changed ? '' : ': 눌렀지만 화면은 그대로야'}` };
   }
   async function scroll(step) {
     const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
     const screen = await see(); if (screen.seen) return eyes(step, screen, task.app);
-    const before = signature(screen);
     const item = step.target === undefined ? null : await find(step);
     const from = item ?? task.screen.items.find((i) => i.type !== 'Hyperlink') ?? task.screen.items[0];
     const r = await ask({ op: 'scroll', id: from?.id ?? 0, pages });
     if (r.code === 'end') return { ok: true, say: `${pages > 0 ? '아래' : '위'}로 더 갈 곳이 없어` };
     if (r.code === 'mouse') await byHand({ op: 'mouse', ...middle(item?.rect ?? task.screen.rect), clicks: 0, wheel: pages * 5 }); else done(r.code);
-    const changed = await settle(before, 1500);
+    const changed = await settle(screen, 1500);
     return { ok: changed, saw: SAW, say: `${pages > 0 ? '아래' : '위'}로 넘기기${changed ? '' : ': 화면은 그대로야'}` };
   }
   async function wait(step) {
     const text = norm(step.text ?? '');
-    if (!text) { await settle(signature(await see()), 5000); return { ok: true, say: '잠깐 기다리기' }; }
+    if (!text) { await settle(await see(), 5000); return { ok: true, say: '잠깐 기다리기' }; }
     const ok = await until(async () => { const s = await see(); return [...s.text, ...(s.cells ?? []).map((c) => c.text), ...s.items.flatMap((i) => [i.name, i.value])].some((v) => norm(v).includes(text)); }, 15000);
     if (!ok) throw stop(`15초를 기다렸지만 "${step.text.slice(0, 40)}"이(가) 나타나지 않았어.`);
     return { ok, say: `"${step.text}" 나타나길 기다리기` };
   }
   const how = { click: press, double: press, type: write, add: write, cells: fill, choose, check: tick, uncheck: tick, key, scroll, wait };
-  const eyes = createEyes({ ask, see, settle, signature, until, lines, key, done, saw: SAW });
+  const eyes = createEyes({ ask, see, settle, lines, key, done, saw: SAW });
 
   // 지금 화면과, AI에게 마지막으로 보여 준 화면. 그 사이 바뀐 것만 알려 주려고 짝으로 돌려준다.
   function view(whole) { const before = whole ? null : task?.shown ?? null; if (task) task.shown = task.screen; return { screen: task?.screen ?? null, before }; }
