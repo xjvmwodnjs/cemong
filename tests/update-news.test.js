@@ -36,7 +36,7 @@ test('새 설치는 조용하고 업데이트를 건너뛰어도 현재까지 �
   assert.ok(ids(first, false).includes('core:0.17.0'));
 
   const update = fixture(store.kv, { existing: true });
-  assert.deepEqual(ids(update), ['site:0.23.0:2027-01-02', 'core:0.23.0', 'core:0.22.0', 'core:0.21.0']);
+  assert.deepEqual(ids(update), ['site:0.23.0:2099-01-02', 'core:0.23.0', 'core:0.22.0', 'core:0.21.0']);
   update.seen(['unused', 'core:0.23.0']);
   assert.deepEqual(ids(fixture(store.kv, { existing: true, version: '0.22.0' })), ['core:0.22.0', 'core:0.21.0']);
   update.seen(ids(update));
@@ -44,7 +44,7 @@ test('새 설치는 조용하고 업데이트를 건너뛰어도 현재까지 �
   assert.equal(ids(update, false).length, 10);
 });
 
-test('기존 설치는 이전 판을 기준으로 삼고 닫기 전에는 읽음으로 만들지 않는다', (t) => {
+test('기존 설치는 이전 판을 기준으로 삼고 봤다고 하기 전에는 읽음으로 만들지 않는다', (t) => {
   const store = openStore(':memory:');
   t.after(() => store.close());
   const news = fixture(store.kv, { existing: true, previous: '0.22.0' });
@@ -56,7 +56,7 @@ test('기존 설치는 이전 판을 기준으로 삼고 닫기 전에는 읽음
   });
   const pop = () => calls.get('update:news')({ auto: true, withFeatures: true });
   const pending = pop();
-  assert.deepEqual(pending.unread, ['site:0.23.0:2027-01-02', 'core:0.23.0']);
+  assert.deepEqual(pending.unread, ['site:0.23.0:2099-01-02', 'core:0.23.0']);
   assert.deepEqual(pending.features.map((n) => n.id), ['a']);
   assert.deepEqual(pop(), pending);
   calls.get('update:newsSeen')(pending.unread);
