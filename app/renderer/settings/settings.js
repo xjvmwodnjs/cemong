@@ -13,6 +13,7 @@
   const settingsPetCanvas = document.getElementById('settingsPet');
   const appVersionText = document.getElementById('appVersionText');
   const saveStateBadge = document.getElementById('saveStateBadge');
+  const saved = window.CEmongSettingsSaved.createSaved({ badge: saveStateBadge, button: document.getElementById('btnUndoSave'), restore: putBack });
   const btnBackToChat = document.getElementById('btnBackToChat');
   const btnHome = document.getElementById('btnSettingsHome');
   const headerTitle = document.getElementById('settingsTitle');
@@ -30,7 +31,6 @@
   let homeScroll = 0;
   let headerMascot = null;
   let wizardCtrl = null;
-  let saveFeedbackTimer = null;
   let settingsSaveResult = null;
   let booted = null; // 처음 읽기가 끝나는 때
 
@@ -43,28 +43,21 @@
     return res;
   }
 
-  // 상단 저장 상태 배지를 갱신한다.
-  function setSaveBadge(mode, text) {
-    clearTimeout(saveFeedbackTimer);
-    saveStateBadge.className = 'save-badge' + (mode === 'saving' ? ' is-saving' : mode === 'error' ? ' is-error' : '');
-    saveStateBadge.textContent = text;
-    if (mode === 'saved') {
-      saveFeedbackTimer = setTimeout(() => {
-        saveStateBadge.textContent = '저장됨';
-      }, 2400);
-    }
+  // 방금 바꾼 것을 처음 값으로. 화면도 다시 그려야 스위치와 칸이 돌아간 값으로 보인다.
+  async function putBack(patch) {
+    if (await savePatch(patch, true)) { saved.forget(); saved.show('done', '되돌렸어'); setTimeout(saved.hide, 2400); }
   }
 
-  function showSaveResult(result, notify = true) {
+  function showSaveResult(result, notify = true, changed = false) {
     settingsSaveResult = result;
     if (result?.ok === false) {
       const message = `이번에만 바뀌었어. 껐다 켜면 돌아와. ${result.reason}`;
-      setSaveBadge('error', '이번에만 적용됨');
+      saved.show('error', '이번에만 적용됨');
       saveStateBadge.title = message;
       if (notify) ui.showToast(toastSlot, message, 'error');
     } else {
       saveStateBadge.title = '';
-      setSaveBadge('saved', '저장됨');
+      if (changed) saved.show('saved', '바꿨어'); else saved.hide();
     }
   }
 
@@ -77,10 +70,11 @@
   // 변경된 설정 조각을 즉시 저장하고 필요하면 전체 섹션을 다시 그린다.
   async function savePatch(patch, rerender) {
     if (!api || !api.settings || !api.settings.set) return false;
-    setSaveBadge('saving', '저장하는 중...');
+    const changed = saved.note(state.settings, patch);
     const res = await api.settings.set(patch);
     if (res && res.ok === false) {
-      setSaveBadge('error', '저장 못 함');
+      saved.forget();
+      saved.show('error', '저장 못 함');
       ui.showToast(toastSlot, res.error || '설정을 저장하지 못했어. 입력한 값을 다시 확인해 봐.', 'error');
       return false;
     }
@@ -93,7 +87,7 @@
       state.settings = withShortcutStatus(unwrap(fresh), fresh);
       state.packs = fresh.packs;
     }
-    showSaveResult(res?.saveResult);
+    showSaveResult(res?.saveResult, true, changed);
     if (headerMascot) {
       headerMascot.updateLayout({ lowPower: Boolean(f.getPath(state.settings, 'pet.lowPower', false)) });
     }
@@ -104,10 +98,10 @@
   // API 키를 별도 암호화 경로로 저장하고 화면엔 '저장돼 있어'만 남긴다.
   async function saveApiKey(key) {
     if (!api || !api.settings || !api.settings.setApiKey) return false;
-    setSaveBadge('saving', '키 저장 중...');
+    saved.show('saving', '키 저장 중...');
     const res = await api.settings.setApiKey(key);
     if (res && res.ok === false) {
-      setSaveBadge('error', '키 저장 실패');
+      saved.show('error', '키 저장 실패');
       ui.showToast(toastSlot, res.error || 'API 키를 저장하지 못했어. 다시 입력해 봐.', 'error');
       return false;
     }
@@ -214,6 +208,19 @@
         }
         return true;
       },
+      defaults: api.settings.defaults ? async () => { const r = await api.settings.defaults(); return r && r.ok ? r.item : null; } : null,
+      goTo: goTo,
+      // 이미 봤거나 안 보겠다고 한 안내
+      guide: {
+        has: (id) => (f.getPath(state.settings, 'guide.seen', []) || []).includes(id),
+        mark: async (id) => {
+          state.settings.guide = { seen: [...new Set([...(f.getPath(state.settings, 'guide.seen', []) || []), id])] };
+          if (api.guide) await api.guide.seen(id);
+        }
+      },
+      // 말로 바꾸기(care/tune.js). "글자 크게"처럼 적은 것을 알아듣고 바꾼다
+      tune: api && api.tune ? { peek: async (text) => { const r = await api.tune.peek(text); return (r && r.item) || null; }, apply: api.tune.apply } : null,
+      toastUndo: (text, id) => ui.toastUndo((msg, kind, action) => ui.showToast(toastSlot, msg, kind, action), text, id),
       screenCheck: () => (api.screen && api.screen.check ? api.screen.check() : Promise.resolve({ ok: true })),
       toast: (msg, kind) => ui.showToast(toastSlot, msg, kind)
     };
@@ -283,10 +290,13 @@
     if (!done) {
       fullView.classList.add('hidden');
       wizardView.classList.remove('hidden');
-      wizardCtrl = wizard.renderWizard(wizardView, makeContext(), () => {
+      wizardCtrl = wizard.renderWizard(wizardView, makeContext(), async (next) => {
         if (!state.settings.app) state.settings.app = {};
         state.settings.app.firstRunDone = true;
         renderFull();
+        if (next !== 'chat' || !api.app) return;
+        await api.app.open('chat'); // 대화창을 먼저 띄우고 이 창은 치운다
+        api.app.close();
       });
     } else {
       renderFull();

@@ -171,7 +171,7 @@ test('기능을 끄면 명함과 맡겨 둔 것을 거두고, 물음은 이유�
   b.config.capabilities.peers = false;
   b.app.settingsChanged();
   assert.deepEqual([b.app.get(), b.app.status().off], [null, true]);
-  await new Promise((r) => { setTimeout(r, 80); });
+  for (let i = 0; i < 100 && office.cards().length + office.shelves().length > 1; i += 1) await new Promise((r) => { setTimeout(r, 20); }); // 다른 시험과 함께 돌면 늦을 수 있다
   assert.deepEqual([office.cards().length, office.shelves().length], [1, 0]);
   office.clock.minutes(1);
   assert.match((await a.peers.ask({ to: 'ub00000002', text: '알파 수율' })).error, /못 찾았어/);

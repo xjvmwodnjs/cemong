@@ -154,6 +154,8 @@
       });
       wrap.appendChild(retryBtn);
     }
+    const fix = ui.fixButton ? ui.fixButton(wrap.textContent) : null; // 무엇을 바꾸라는 말이면 그 자리로 가는 단추
+    if (fix) wrap.appendChild(fix);
     return wrap;
   }
 

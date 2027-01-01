@@ -55,7 +55,7 @@
       f.toggleField(ctx, { path: 'update.early', label: '새 버전을 먼저 받아 보기', desc: '팀에 조금씩 나눠 줄 때 차례를 기다리지 않고 바로 받아.' }),
       el('p', { className: 'field-help', text: '우리 팀 담당이 서명한 것만 받아. 누가 어떤 버전을 쓰는지는 모으지 않아.' }));
     void refresh();
-    return makeCard('update', '새 버전', '지금 버전과 자동 업데이트를 볼 수 있어.', line, note, el('div', { className: 'input-row' }, now, look), more);
+    return makeCard('update', '새 버전', '새로 나온 CE몽으로 바꾸는 곳이야. 보통은 저절로 바뀌어.', line, note, el('div', { className: 'input-row' }, now, look), more);
   }
   root.CEmongSettingsUpdate = { buildUpdate, lineOf };
 })(window);

@@ -30,7 +30,7 @@ async function quick(t) {
   const input = { value: '', focus() {} };
   const shown = [];
   const acts = [];
-  const line = createQuickLine({ ui, input, box, api: { ledger: apiFor(a, shown), app: { open: (n) => shown.push(n) } }, act: (n) => acts.push(n), waitMs: 0 });
+  const line = createQuickLine({ ui, input, box, api: { ledger: apiFor(a, shown), app: { openSettings: (n) => shown.push(n) } }, act: (n) => acts.push(n), waitMs: 0 });
   const type = async (value) => { input.value = value; line.update(); await wait(30); };
   const button = (text) => box.querySelectorAll('button').find((b) => b.textContent.includes(text));
   return { a, ledger, line, box, input, type, button, shown, acts, records: () => ledger.search({}).items };
@@ -108,7 +108,7 @@ test('빠른 창: 사적인 글, 모르는 과제, 저장소가 없을 때를 �
   await q.type('#고객A');
   assert.match(q.box.textContent, /팀 폴더가 아직 연결 안 됐어/);
   q.button('설정 열기').click();
-  assert.deepEqual(q.shown, ['settings']);
+  assert.deepEqual(q.shown, ['team']); // 설정 첫 화면이 아니라 바로 그 자리로
 });
 
 // 설정 화면의 스크립트는 window에 붙는다. 진짜 장부에 이은 가짜 window로 부른다.

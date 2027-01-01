@@ -235,6 +235,16 @@ test('대화창 기능: 버튼 결과를 보는 동안에는 목록이 새로고
   ctrl.destroy();
 });
 
+test('목록에 없는 횟수는 가장 가까운 칸이 아니라 지금 값 그대로 보인다. 세 번 쓰는데 "안 쓰기"로 보이지 않는다', () => {
+  const fields = require('../app/renderer/settings/settings-fields');
+  const { ui } = createMiniDom();
+  const draw = (aiPerDay) => fields.radioCardsField({ ui, fields, savePatch: async () => true, settings: { features: { aiPerDay } }, policy: {} },
+    { path: 'features.aiPerDay', label: '하루에', compact: true, near: true, now: (n) => `지금 ${n}번`, options: [{ value: 0, label: '안 쓰기' }, { value: 10, label: '아껴서' }] });
+  const look = (n) => { const box = draw(n); return [box.querySelectorAll('.radio-card').length, box.querySelectorAll('.is-selected').map((c) => c.textContent.trim())]; };
+  assert.deepEqual(look(3), [3, ['지금 3번']]);
+  assert.deepEqual(look(0), [2, ['안 쓰기']]);
+});
+
 test('설정 비서 기능: aiLeft, aiPerDay, 스위치 전환, 팀 정책 잠금, 권한 안내, 읽지 못한 기능, 전체 권한', async () => {
   const fields = require('../app/renderer/settings/settings-fields');
   const featSettings = require('../app/renderer/settings/settings-features');
@@ -266,16 +276,17 @@ test('설정 비서 기능: aiLeft, aiPerDay, 스위치 전환, 팀 정책 잠�
   await new Promise((r) => setTimeout(r, 20));
 
   assert.ok(card.textContent.includes('오늘 AI를 17번 더 쓸 수 있어'));
-  const limitInput = card.findAll((n) => n.id === 'field-features-aiPerDay')[0];
-  assert.equal(limitInput.getAttribute('min'), '0');
-  assert.equal(limitInput.getAttribute('max'), '500');
-  assert.equal(limitInput.disabled, true, '잠긴 aiPerDay는 비활성화된다');
+  // 숫자 대신 네 칸에서 고른다. 팀이 정해 둔 값이면 고를 수 없다
+  const limits = card.querySelectorAll('.radio-card input');
+  assert.deepEqual(limits.map((n) => n.value), ['0', '10', '30', '100']);
+  assert.ok(limits.every((n) => n.disabled), '잠긴 aiPerDay는 비활성화된다');
+  assert.deepEqual(limits.filter((n) => n.checked).map((n) => n.value), ['30']);
 
   const lockedToggle = card.findAll((n) => n.id === 'feat-toggle-locked-feat')[0];
   assert.equal(lockedToggle.disabled, true, '정책으로 잠긴 기능 스위치는 비활성화된다');
   assert.ok(card.textContent.includes('팀에서 정한 값이야'));
   assert.ok(card.textContent.includes('AI 사용'), 'AI를 쓰는 기능을 표시한다');
-  assert.ok(card.textContent.includes('할 일 관리') && card.textContent.includes('먹인 자료 검색') && card.textContent.includes('권한을 켜면 움직여'));
+  assert.ok(card.textContent.includes('할 일 적고 알려 주기') && card.textContent.includes('먹인 자료 찾아보기') && card.textContent.includes('권한을 켜면 움직여'));
   assert.ok(card.textContent.includes('읽지 못한 기능') && card.textContent.includes('bad-feat') && card.textContent.includes('약속에 없는 칸이야'));
 
   // 잠금 없는 컨텍스트에서 스위치 전환 확인

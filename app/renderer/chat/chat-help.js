@@ -114,7 +114,8 @@
         ui.el('div', { className: 'help-head' },
           ui.el('div', null,
             ui.el('h2', { id: 'helpDialogTitle', className: 'help-title', text: ui.petText('{이름}한테 이런 걸 시켜봐') }),
-            ui.el('p', { className: 'help-sub', text: '누르면 입력창에 들어가. 고쳐서 보내도 돼.' })
+            ui.el('p', { className: 'help-sub', text: '누르면 입력창에 들어가. 고쳐서 보내도 돼.' }),
+            opts.onTour ? ui.el('button', { type: 'button', className: 'link-btn help-tour', text: '어디에 무엇이 있는지 둘러보기', onClick: () => opts.onTour() }) : null
           ),
           closeBtn
         ),

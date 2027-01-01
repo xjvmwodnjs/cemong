@@ -39,10 +39,11 @@
     chip.classList.toggle('hidden', !status?.on);
     if (!status?.on) return;
     const min = status.at ? Math.floor((Date.now() - Date.parse(status.at)) / 60000) : null;
-    const [tone, text] = status.waiting || status.erasing ? ['wait', status.ok === false ? `연결되면 ${status.waiting + status.erasing}건 보낼게` : `${status.waiting + status.erasing}건 보내는 중`] : status.ok === false ? ['bad', '저장소가 끊겼어'] : min === null ? ['wait', '맞추는 중'] : ['good', min < 1 ? '방금 맞췄어' : `${min}분 전에 맞췄어`];
+    const left = status.waiting - (status.refused || 0) + status.erasing; // 이제 볼 수 없는 과제에 적은 글은 올릴 수 없어 따로 센다
+    const [tone, text] = left > 0 ? ['wait', status.ok === false ? `연결되면 ${left}건 보낼게` : `${left}건 보내는 중`] : status.refused ? ['bad', `못 올린 글 ${status.refused}건`] : status.ok === false ? ['bad', '저장소가 끊겼어'] : min === null ? ['wait', '맞추는 중'] : ['good', min < 1 ? '방금 맞췄어' : `${min}분 전에 맞췄어`];
     chip.className = `sync-chip is-${tone}`;
     $('sync-text').textContent = text;
-    chip.title = [`저장소: ${status.where}`, `내 별명: ${status.alias}`, status.error, status.broken ? `읽지 못한 줄 ${status.broken}개` : '', '누르면 지금 맞춰'].filter(Boolean).join('\n');
+    chip.title = [`저장소: ${status.where}`, `내 별명: ${status.alias}`, status.error, status.broken ? `읽지 못한 줄 ${status.broken}개` : '', status.refused ? '이제 볼 수 없는 과제에 적은 글이라 올리지 못했어. 내 PC에는 그대로 있고, 다시 볼 수 있게 되면 올라가.' : '', '누르면 지금 맞춰'].filter(Boolean).join('\n');
     $('pet-line').textContent = status.name || `기록 ${status.records}건을 지키고 있어`;
   }
 
@@ -55,7 +56,7 @@
   }
   function stage(node) { L.fill($('pj-empty'), node); $('pj-empty').classList.toggle('hidden', !node); $('pj-cols').classList.toggle('hidden', Boolean(node)); }
   function paint() {
-    if (!status.on) return stage(L.empty('sleep', '팀 보관함이 아직 없어', status.why || '설정 → 팀 보관함에서 저장하는 곳을 골라 줘.', L.button('설정 열기', () => root.cemong.app.open('settings'), { cls: 'btn btn-primary' })));
+    if (!status.on) return stage(L.empty('sleep', '팀 보관함이 아직 없어', '과제에서 있었던 일을 팀이 함께 적어 두고 다시 찾아보는 곳이야. ' + (status.why || '설정에서 저장하는 곳을 골라 줘.'), L.button('설정 열기', () => root.cemong.app.openSettings('team'), { cls: 'btn btn-primary' })));
     if (!projects.length) return stage(L.empty('greet', '첫 과제를 만들어 볼까?', '과제를 만들어 두면 메일이나 메모에서 그 과제 이야기를 찾아 줄게. 언제 무엇을 정했는지 다시 물어볼 일이 없어져.', L.button('새 과제', () => L.projectForm(null, select), { cls: 'btn btn-primary', name: 'plus' })));
     stage(null);
     paintList();
@@ -94,7 +95,8 @@
 
   // 다른 창(말풍선, 대화)에서 "이 기록 보여 줘"라고 할 때
   async function reveal(at) {
-    if (!view) { waiting = at; return; }
+    if (!view && !at?.org) { waiting = at; return; }
+    if (at?.org) { await L.org.load(); return L.goTab?.('org'); }
     await L.goTab?.('projects');
     if (at?.basket) return L.openBasket(projects, refresh);
     if (at?.record || at?.project) return select(at.record || at.project);

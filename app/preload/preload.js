@@ -6,7 +6,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('cemong', {
   screen: { front: () => call('screen:front'), check: () => call('screen:check') },
   learned: { list: () => call('learned:list'), draft: (id) => call('learned:draft', id), save: (p) => call('learned:save', p), remove: (name) => call('learned:remove', name), copy: (name) => call('learned:copy', name) },
   undo: { run: (id) => call('undo:run', id) },
+  tune: { peek: (text) => call('tune:peek', text), apply: (text) => call('tune:apply', text) },
   wardrobe: { get: () => call('wardrobe:get'), wear: (id) => call('wardrobe:wear', id) },
   postcard: { art: (p) => call('postcard:art', p), copy: (url) => call('postcard:copy', url), save: (url) => call('postcard:save', url) },
   approval: { respond: (id, decision) => call('approval:respond', { id, decision }) },
@@ -50,6 +51,10 @@ contextBridge.exposeInMainWorld('cemong', {
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
   },
+  org: { // 조직별로 나눠 보기(docs/ORG.md)
+    view: (fresh) => call('org:view', { fresh: fresh === true }), ask: (p) => call('org:ask', p), cancel: (id) => call('org:cancel', { id }), asks: () => call('org:asks'), answer: (id, yes) => call('org:answer', { id, yes: yes === true }),
+    people: () => call('org:people'), remove: (id) => call('org:remove', { id }), units: (units) => call('org:units', { units }), move: (id, to) => call('org:move', { id, to }), place: (id) => call('org:place', { id })
+  },
   ledger: {
     status: () => call('ledger:status'), sync: () => call('ledger:sync'), info: () => call('ledger:info'), setInfo: (p) => call('ledger:setInfo', p),
     projects: (f) => call('ledger:projects', f), open: (id) => call('ledger:open', id), search: (f) => call('ledger:search', f),
@@ -66,6 +71,7 @@ contextBridge.exposeInMainWorld('cemong', {
     status: () => call('peers:status'), all: (p) => call('peers:all', p), prepare: (p) => call('peers:prepare', p), ask: (p) => call('peers:ask', p), seen: (id) => call('peers:seen', { id }), forget: (id) => call('peers:forget', id),
     suggest: (id) => call('peers:suggest', id), answer: (p) => call('peers:answer', p), decline: (id) => call('peers:decline', id),
     setRole: (p) => call('peers:setRole', p), putNote: (p) => call('peers:putNote', p), dropNote: (id) => call('peers:dropNote', id), preview: (p) => call('peers:preview', p), putTopic: (p) => call('peers:putTopic', p), dropTopic: (id) => call('peers:dropTopic', id),
+    look: (p) => call('peers:look', p), peek: (p) => call('peers:peek', p), paper: (p) => call('peers:paper', p), hush: (p) => call('peers:hush', p),
     accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: (at) => call('peers:open', at)
   },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
@@ -79,9 +85,10 @@ contextBridge.exposeInMainWorld('cemong', {
   fit: { status: () => call('fit:status'), measure: () => call('fit:measure') },
   opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick'),
     find: () => call('opencode:find'), connect: (model) => call('opencode:connect', model), login: () => call('opencode:login') },
+  guide: { seen: (id) => call('guide:seen', id) },
   settings: {
     get: () => call('settings:get'), set: (p) => call('settings:set', p), setApiKey: (k) => call('settings:setApiKey', k),
-    testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy')
+    testLlm: () => call('settings:testLlm'), pickFolder: (p) => call('settings:pickFolder', p), policy: () => call('settings:policy'), defaults: () => call('settings:defaults')
   },
   connections: {
     list: () => call('connections:list'),

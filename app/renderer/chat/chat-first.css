@@ -1,0 +1,16 @@
+/* 첫걸음 카드(chat-first.js). 이 카드가 있는 동안에는 추천 말을 숨겨서 고를 것이 하나로 모인다 */
+.first-card { margin-top: 12px; padding: 14px 14px 10px; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--mint-border); box-shadow: var(--shadow-sm); }
+.first-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.first-title { margin: 0; font-size: 15px; font-weight: 800; }
+.first-count { font-size: 12px; font-weight: 800; color: var(--mint-deep); }
+.first-list { margin: 0; padding: 0; list-style: none; }
+.first-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 0; }
+.first-row + .first-row { border-top: 1px solid var(--border); }
+.first-row .btn { flex: none; }
+.first-mark { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--mint-soft); color: var(--mint-deep); }
+.first-row.is-done .first-mark { background: var(--mint-btn); color: var(--mint-btn-ink); }
+.first-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.first-label { font-size: 13.5px; font-weight: 700; }
+.first-why { font-size: 12px; color: var(--ink-muted); }
+.first-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.is-first .starter-list { display: none; }

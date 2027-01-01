@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 const { foldProject, foldRecord } = require('./fold');
-const { readLines, seed, parseName } = require('./log');
+const { readLines, seed, parseName, projectOf, segmentName } = require('./log');
 
 const TABLES = `
 CREATE TABLE ev (id TEXT PRIMARY KEY, seg TEXT NOT NULL, author TEXT NOT NULL, clock INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL,
@@ -99,7 +99,7 @@ function openCache(file) {
   // 저장소에서 읽은 토막을 받아들인다. from이 0이면 그 파일을 통째로 다시 받은 것이라, 파일에 없는 옛 사건을 버린다.
   function absorb(name, bytes, { size, tag, from = 0, mine = false }) {
     return tx(() => {
-      const { author } = parseName(name);
+      const { author, project } = parseName(name);
       const before = segment(name);
       const read = readLines(bytes, { name, prev: from > 0 ? before.sum : seed(name) });
       const touched = new Set();
@@ -113,6 +113,7 @@ function openCache(file) {
         }
       }
       for (const e of read.events) {
+        if (project && projectOf(e) !== project) continue; // 다른 과제의 일을 이 과제의 파일에 적은 줄. 서버는 이름만 보고 내주므로 여기서 거른다
         const old = unpackEvent(sql('SELECT * FROM ev WHERE id = ?').get(e.id));
         if (old && old.author !== author) continue; // 남의 번호를 흉내 낸 줄
         if (old && !old.wait && Boolean(old.set) === Boolean(e.set)) continue;
@@ -129,6 +130,7 @@ function openCache(file) {
       return refold(touched);
     });
   }
+  function record(id) { const r = sql('SELECT data FROM doc WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; }
   function segment(name) { return sql('SELECT * FROM seg WHERE name = ?').get(name) || null; }
 
   // 내 사건을 적는다. 시계는 지금까지 본 가장 큰 값 다음이라, 다른 사람의 변경을 본 뒤에 한 일은 언제나 나중이 된다.
@@ -156,6 +158,26 @@ function openCache(file) {
       }
       return refold(touched);
     });
+  }
+
+  /* 저장소가 조직별로 나눠 보기를 켜거나 껐다. 파일 이름이 모두 달라지므로 처음부터 다시 받는다.
+     아직 못 보낸 것과 지우기로 한 것만 남겨 새 이름으로 옮긴다. 접어 둔 모습은 다 받은 뒤 sweep이 맞춘다(같은 글이 새 소식으로 잡히지 않게). */
+  function rehome(on) {
+    tx(() => {
+      sql('DELETE FROM ev WHERE wait = 0 AND id NOT IN (SELECT id FROM wipe)').run();
+      for (const e of sql('SELECT * FROM ev').all().map(unpackEvent)) {
+        const name = segmentName(e.author, e.at, on ? projectOf(e) || record(e.on)?.project || '' : '');
+        sql('UPDATE ev SET seg = ? WHERE id = ?').run(name, e.id);
+        sql('UPDATE wipe SET seg = ? WHERE id = ?').run(name, e.id);
+      }
+      sql('DELETE FROM seg').run();
+      for (const [k, v] of [['org', on ? 'new' : ''], ['filled', false], ['fullDay', ''], ['sweep', true]]) setMeta(k, v);
+    });
+  }
+  // 이제 볼 수 없거나 없어진 것을 접어 둔 모습에서도 뺀다.
+  function sweep() {
+    if (!meta('sweep')) return null;
+    return tx(() => { setMeta('sweep', false); return refold(new Set(sql('SELECT id FROM project WHERE id NOT IN (SELECT target FROM ev) UNION SELECT id FROM record WHERE id NOT IN (SELECT target FROM ev)').all().map((r) => r.id))); });
   }
 
   const gone = (id) => !sql('SELECT 1 FROM project WHERE id = ?').get(id) && Boolean(sql("SELECT 1 FROM ev WHERE target = ? AND over <> '' AND op = 'project.add'").get(id)); // 기간이 지나 지워진 과제
@@ -196,7 +218,7 @@ function openCache(file) {
     for (const word of flat(query || '').trim().split(/\s+/).filter(Boolean).slice(0, 6)) put('instr(find, ?) > 0', word);
     if (anyWords?.length) put('EXISTS (SELECT 1 FROM json_each(?) WHERE instr(find, value) > 0)', JSON.stringify(anyWords));
     const tail = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const by = { day: 'day DESC, updatedAt DESC, id', news: 'news DESC', due: 'due IS NULL, due, day, id', updated: 'updatedAt DESC, id' }[sort] || 'day DESC, updatedAt DESC, id';
+    const by = { day: 'day DESC, updatedAt DESC, id', news: 'news DESC', due: 'due IS NULL, due, day, id', updated: 'updatedAt DESC, id', made: "(SELECT json_extract(data, '$.createdAt') FROM doc WHERE doc.id = record.id) DESC, id" }[sort] || 'day DESC, updatedAt DESC, id';
     const items = sql(`SELECT data FROM (SELECT id AS rid, ROW_NUMBER() OVER () AS n FROM (SELECT id FROM record ${tail} ORDER BY ${by} LIMIT ? OFFSET ?)) JOIN doc ON doc.id = rid ORDER BY n`).all(...args, limit, offset).map((r) => JSON.parse(r.data));
     return { items, total: count ? sql(`SELECT COUNT(*) AS n FROM record ${tail}`).get(...args).n : items.length };
   }
@@ -205,7 +227,7 @@ function openCache(file) {
   const bulk = (on) => db.exec(on ? 'PRAGMA synchronous=OFF;' : 'PRAGMA synchronous=NORMAL;');
 
   return {
-    tx, bulk, meta, setMeta, absorb, add, purge, gone, ended, records, eventsOf,
+    tx, bulk, meta, setMeta, absorb, add, purge, rehome, sweep, gone, ended, records, eventsOf,
     // 팀 설정과 관리자를 한 묶음으로 바꾼다. 다시 펼치다 실패하면 둘 다 예전대로 두어, 다음에 처음부터 다시 하게 한다.
     setInfo(info) {
       const next = new Set([...info.managers, ...(info.former || [])]);
@@ -223,7 +245,7 @@ function openCache(file) {
     dropSegment(name) { return tx(() => { const t = new Set(sql('SELECT DISTINCT target FROM ev WHERE seg = ? AND wait = 0').all(name).map((r) => r.target)); sql('DELETE FROM ev WHERE seg = ? AND wait = 0').run(name); sql('DELETE FROM seg WHERE name = ?').run(name); return refold(t); }); },
     projects: () => sql('SELECT data FROM project').all().map((r) => JSON.parse(r.data)),
     project: (id) => { const r = sql('SELECT data FROM project WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
-    record: (id) => { const r = sql('SELECT data FROM doc WHERE id = ?').get(id); return r ? JSON.parse(r.data) : null; },
+    record,
     // 가려 둔 기록도 찾는다. 빼면 신고돼서 가린 글이 같은 파일이나 메일에서 다시 들어온다.
     byMark: (mark) => { const r = sql('SELECT data FROM record JOIN doc USING (id) WHERE mark = ? LIMIT 1').get(mark); return r ? JSON.parse(r.data) : null; },
     // 과제마다 마지막 기록 날과 열린 일. 목록을 그릴 때 기록을 다 읽지 않게 한다.

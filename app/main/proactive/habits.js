@@ -7,6 +7,7 @@ const KEY = 'habits.log';
 const DAY = 86400000;
 const KEEP_DAYS = 42;   // 여섯 주 안에 안 한 말은 잊는다
 const MOST = 200;       // 적어 둘 말의 수
+const BACK_MS = 10 * 60000; // 껐다가 이 안에 다시 켜면 적어 둔 것이 돌아온다
 const AGAIN = 3;        // 이만큼 되풀이돼야 글로 적고 권한다
 const norm = (t) => String(t).normalize('NFC').replace(/[\s.!?~]+/g, ' ').trim().toLowerCase();
 const minuteOf = (d) => d.getHours() * 60 + d.getMinutes();
@@ -70,6 +71,14 @@ function createHabits({ store, getConfig, skip = () => false, now = () => new Da
   }
   // 자주 하는 말. 입력 추천이 쓴다.
   const often = () => (enabled() ? read().items.filter((x) => x.text).sort((a, b) => b.at.length - a.at.length).slice(0, 20).map((x) => x.text) : []);
-  return { heard, due, asked, answer, often, forget: () => store.kv.set(KEY, null) };
+  // 끄면 적어 둔 것을 바로 지운다. 잘못 눌렀다가 되돌릴 수 있게 잠깐만 기억해 두고, 디스크에는 남기지 않는다.
+  let kept = null;
+  function switched(on) {
+    if (on) { if (kept && now() - kept.at < BACK_MS && !store.kv.get(KEY, null)) write(kept.log); kept = null; return; }
+    const log = store.kv.get(KEY, null);
+    kept = log && { log, at: +now() };
+    store.kv.set(KEY, null);
+  }
+  return { heard, due, asked, answer, often, switched, wipe: () => { kept = null; } };
 }
 module.exports = { createHabits, KEY };

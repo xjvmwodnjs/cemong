@@ -117,7 +117,7 @@ test('모두 찾기: 아무것도 안 적으면 지난 대화, 적으면 할 일
   assert.match(s.overlay.querySelector('.is-at').textContent, /요약 쓰기끝낸 것/);
   input.dispatch('keydown', { key: 'Enter' }); assert.deepEqual(s.went[0], ['todo', 't1', 'done']); assert.equal(s.ctrl.isOpen(), false);
   await s.ctrl.open(); await s.type('요약'); const box = s.overlay.querySelector('.find-input'); for (let i = 0; i < 2; i += 1) box.dispatch('keydown', { key: 'ArrowDown' }); box.dispatch('keydown', { key: 'Enter' }); assert.deepEqual(opened, ['card']);
-  await s.ctrl.open(); await s.type('어둡게'); s.overlay.querySelector('.find-go').click(); assert.deepEqual(opened.at(-1), 'profile');
+  await s.ctrl.open(); await s.type('어둡게'); s.overlay.querySelector('.find-go').click(); assert.deepEqual(opened.at(-1), 'look');
   await s.ctrl.open(); await s.type('아무도 모르는 말'); assert.match(s.overlay.textContent, /맞는 것이 없어/); s.overlay.querySelector('.link-btn').click(); assert.deepEqual(s.went.at(-1), ['ask', '아무도 모르는 말']);
 });
 test('모두 찾기: 치자마자 엔터를 눌러도 앞서 찾은 것이 아니라 지금 적은 말의 결과를 열고, 대화는 그 말이 있는 자리로 간다', async () => {
@@ -128,6 +128,27 @@ test('모두 찾기: 치자마자 엔터를 눌러도 앞서 찾은 것이 아�
   put('나'); box.dispatch('keydown', { key: 'Enter' }); await until(() => s.went.length); assert.deepEqual(s.went, [['past', 'past:나', '나']]);
   await s.ctrl.open(); const again = s.overlay.querySelector('.find-input'); again.value = '가'; again.dispatch('input'); again.dispatch('keydown', { key: 'Enter' }); await until(() => s.went.length > 1); assert.deepEqual(s.went.at(-1), ['chat', '가']);
 });
+test('모두 찾기: 알아들은 설정은 고른 뒤에 적용하고 직접 바꿀 설정은 그 자리를 연다', async () => {
+  const applied = []; const opened = [];
+  const screen = findScreen({
+    tune: {
+      peek: async (text) => ({ item: text === '어둡게' ? { label: '화면을 어둡게', place: 'profile' } : { label: '볼 수 있는 것', place: 'capabilities', manual: true } }),
+      apply: async (text) => { applied.push(text); return { ok: true, text: '화면을 어둡게 바꿨어.', undo: 'u' }; }
+    },
+    app: { openSettings: (id) => opened.push(id) }
+  });
+  await screen.ctrl.open(); await screen.type('어둡게');
+  assert.deepEqual(applied, []);
+  assert.match(screen.overlay.querySelector('.is-at').textContent, /화면을 어둡게적용하기/);
+  screen.overlay.querySelector('.find-go').click(); await tick();
+  assert.deepEqual(applied, ['어둡게']);
+  assert.deepEqual(screen.went.at(-1), ['toast', '화면을 어둡게 바꿨어.', undefined, 'u']);
+  await screen.ctrl.open(); await screen.type('클립보드 읽기 켜 줘');
+  screen.overlay.querySelector('.find-go').click();
+  assert.deepEqual(opened, ['capabilities']);
+  assert.deepEqual(applied, ['어둡게']);
+});
+
 test('지난 대화: 하나씩 지우면 되돌릴 수 있고, 모두 지우기는 한 번 더 묻는다', async () => {
   let all = 0; const api = { past: { list: async () => ({ ok: true, items: [{ id: 'past:a', title: '가', at: '2026-12-30T01:00:00Z' }] }), remove: async () => ({ ok: true, undo: 'u' }), removeAll: async () => { all += 1; return { ok: true, count: 1 }; } } };
   const s = findScreen(api); await s.ctrl.open();

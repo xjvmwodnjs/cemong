@@ -45,14 +45,15 @@ async function lookLedger({ integrations, config, name, args }) {
   return createLedgerAdmin({ storage, getConfig: config.get, policy: config.policy, also: () => beside(call) }).run(name, args);
 }
 
-// 과제 기록과 같은 서버에 두는 나머지 셋. 없어도 과제 기록은 되므로 실패로 치지 않는다.
+// 과제 기록과 같은 서버에 두는 나머지. 없어도 과제 기록은 되므로 실패로 치지 않는다.
 async function beside(call) {
   const { openPost } = require('../peers/post');
   const { createBoardCall } = require('../team/shelf-api');
   const post = await openPost({ kind: 'api', call }).check();
   const ask = (what, more) => createBoardCall(call)(what, more).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.status === 400 && what === 'part' ? '서버가 옛 판이야. 서버의 폴더를 새 판으로 바꾸고 다시 켜 줘.' : e.message }));
   const [board, part] = [await ask('about'), await ask('part', { name: '0'.repeat(64), text: '0' })];
-  return [['동료와 묻고 답하기(우편함)', post], ['이슈와 팀 지식(게시판)', board], ['새 버전 나눠 주기(자동 업데이트)', part]].map(([label, r]) => (r.ok ? `${label}: 됨` : `${label}: 아직 안 됨. ${r.error} 과제 기록은 이것 없이도 돼.`));
+  const org = await Promise.resolve().then(() => call('org', { do: 'me', id: '', name: '', text: '' })).then((r) => (r?.on ? `켜짐(조직 ${r.units?.length || 0}개). 각자 볼 수 있는 것만 서버가 내줘.` : '꺼짐. 모두가 모두의 기록을 봐.'), () => '안 됨. 모두가 모두의 기록을 봐. 나누려면 사내 Flask 서버의 새 판과 새로 만든 연결이 있어야 해.');
+  return [...[['동료와 묻고 답하기(우편함)', post], ['이슈와 팀 지식(게시판)', board], ['새 버전 나눠 주기(자동 업데이트)', part]].map(([label, r]) => (r.ok ? `${label}: 됨` : `${label}: 아직 안 됨. ${r.error} 과제 기록은 이것 없이도 돼.`)), `조직별로 나눠 보기: ${org}`];
 }
 
 async function tryOut({ app, ...rest }) {

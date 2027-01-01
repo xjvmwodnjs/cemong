@@ -338,17 +338,17 @@ function createPeers({ getPost: rawPost, getKeys, kv: rawKv, share, getConfig, a
       drop('sent', (x) => x.id === id);
       return { ok: true };
     }),
-    // 주인이 직접 답한다. peek이면 보낼 글만 보여 준다.
-    async answer(id, { said = '', feeds = [], peek = false } = {}) {
+    // 주인이 직접 답한다. peek이면 보낼 글만 보여 준다. seen: 그때 준 표시(mark). 그 사이에 글이 바뀌었으면 보내지 않고 바뀐 글을 보여 준다
+    async answer(id, { said = '', feeds = [], peek = false, seen } = {}) {
       const g = seek('got', id);
       if (!g || g.state !== 'waiting') return { ok: false, error: '이미 답한 질문이야.' };
       const mine = share.safe(String(said).slice(0, 3000)).text.trim();
       const no = mine && privateError('', mine);
       if (no) return { ok: false, error: no };
       const given = share.give(g.q, (Array.isArray(feeds) ? feeds : []).map(String));
-      if (!mine && !given.length) return { ok: false, error: '한마디를 적거나 알려 줄 자료를 골라 줘.' };
-      const items = given.map((f) => f.item);
-      if (peek) return { ok: true, said: mine, items };
+      if (!mine && !given.length) return { ok: false, error: seen ? '고른 자료가 그 사이에 없어졌어. 다시 골라 줘.' : '한마디를 적거나 알려 줄 자료를 골라 줘.' };
+      const [items, mark] = [given.map((f) => f.item), sha([mine, given])];
+      if (peek || (seen !== undefined && seen !== mark)) return { ok: peek, said: mine, items, mark, ...(peek ? {} : { changed: true, error: '그 사이에 자료나 고른 것이 바뀌었어. 지금 글을 다시 보고 보내 줘.' }) };
       return reply(id, { state: 'answered', by: 'person', gave: items.map((i) => i.title), said: mine, hints: [], out: { state: 'found', by: 'person', said: mine, items, letter: randomUUID() } });
     },
     async decline(id) {

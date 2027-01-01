@@ -31,7 +31,8 @@
           </div>
         </div>
         <div class="header-right">
-          <span id="saveStateBadge" class="save-badge" role="status" aria-live="polite">저장됨</span>
+          <span id="saveStateBadge" class="save-badge hidden" role="status" aria-live="polite"></span>
+          <button id="btnUndoSave" type="button" class="btn btn-sm hidden" title="방금 바꾼 것을 처음 값으로">되돌리기</button>
           <button id="btnBackToChat" type="button" class="btn btn-sm">대화 열기</button>
         </div>
       </header>
@@ -57,7 +58,9 @@
   <script src="../shared/mock-update.js"></script>
   <script src="../team/mock-ledger.js"></script>
   <script src="../team/mock-peers.js"></script>
+  <script src="../shared/mock-guide.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/zoom.js"></script>
   <script src="../shared/seek.js"></script>
   <script src="../shared/mascot.js"></script>
   <script src="../shared/places.js"></script>
@@ -75,10 +78,13 @@
   <script src="settings-ai.js"></script>
   <script src="settings-sight.js"></script>
   <script src="settings-learned.js"></script>
+  <script src="settings-ready.js"></script>
   <script src="settings-home.js"></script>
   <script src="settings-wizard.js"></script>
+  <script src="settings-me.js"></script>
   <script src="settings-sections-extra.js"></script>
   <script src="settings-sections.js"></script>
+  <script src="settings-saved.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

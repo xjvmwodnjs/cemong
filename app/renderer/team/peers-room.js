@@ -108,7 +108,7 @@
       { label: '확인 번호 보기', name: 'lock', run: () => { L.sheet({ title: `${p.alias}의 확인 번호`, body: el('div', { className: 'pr-form' }, el('p', { className: 'pk-number', text: p.number }), help('중요한 자료를 알려 주기 전에, 본인에게 전화나 메신저로 이 번호가 맞는지 한 번 물어봐 줘.')) }); } },
       { label: '이 동료에게 알려 줄 주제 열기', name: 'plus', run: () => P.me.openTopic(p.id) }]), { cls: 'btn btn-ghost btn-icon', name: 'more', title: '이 동료' }) : null;
     return [P.face({ ...(p || room), all: room.all }), el('div', { className: 'pk-head-main' }, el('h2', { text: p ? P.nameOf(p) : room.alias }),
-      el('p', { text: room.all ? `동료 ${S.data.people.filter((x) => !x.changed).length}명 가운데 아는 CE몽만 답해` : p ? p.role || '허락해 둔 자료에 있으면 바로, 없으면 본인에게 전해서 답이 와' : '지금은 목록에 없는 동료야' })), info];
+      el('p', { text: room.all ? `동료 ${S.data.people.filter((x) => !x.changed).length}명 가운데 아는 CE몽만 답해` : p ? R.lineOf({ ...p, notes: [] }) || '허락해 둔 자료에 있으면 바로, 없으면 본인에게 전해서 답이 와' : '지금은 목록에 없는 동료야' })), info];
   }
   function talk(room) {
     const list = room.events.slice(-now.size);

@@ -1,12 +1,11 @@
-/* 동료 탭의 내 프로필: 별명과 맡은 일, 알려 줘도 되는 주제, 미리 알려 둘 것, 대신 알려 준 기록, 우편함 */
+/* 동료 탭의 내 프로필: 별명과 맡은 일, 알려 줘도 되는 것(자료 하나씩은 peers-allow.js), 미리 알려 둘 것, 대신 알려 준 기록, 우편함 */
 (function (root) {
   'use strict';
   const { el, icon } = root.CEmongUI;
   const L = root.CEmongLedger;
   const P = root.CEmongPeers;
   const { S, help } = P;
-  const R = root.CEmongRooms;
-  const MANY = 12; // 고를 동료가 이보다 많으면 찾는 칸을 함께 보인다
+  const A = P.allow;
   const done = async (r, text) => { L.toast(r.ok ? text : L.failed(r), r.ok ? undefined : 'error'); if (r.ok) await P.reload(); return r.ok; };
   const day = (v) => el('span', { className: 'pr-day', text: v ? L.monthDay(v) : '' });
 
@@ -21,10 +20,10 @@
       body: el('div', { className: 'pr-form' }, L.field('제목', title), L.field('내용', text, '동료 기능을 켠 사람은 모두 볼 수 있어. 내 PC가 꺼져 있어도 보여.')) });
   }
 
-  // 주제: 낱말을 적으면 → 나갈 수 있는 자료를 보여 주고 → 누구에게 → 꺼져 있을 때도
+  // 주제: 낱말을 적으면 → 나갈 수 있는 자료와 내가 적은 과제 기록을 보여 주고 → 누구에게 → 꺼져 있을 때도
   const ASK = '낱말을 적으면 어떤 자료가 나갈 수 있는지 보여 줄게.';
   const split = (v) => v.split(/[,\n]/).map((w) => w.trim()).filter(Boolean).slice(0, 5).join(',');
-  function topicForm(topic, people, only = '') { // only: 이 동료를 골라 둔 채로 연다
+  function topicForm(topic, only = '') { // only: 이 동료를 골라 둔 채로 연다
     const here = place;
     const words = el('input', { className: 'input', maxlength: '200', placeholder: '예: 알파 (쉼표로 여러 개)', value: topic?.words.join(', ') || '', 'data-first': '' });
     const hidden = new Set(topic?.hidden || []);
@@ -34,19 +33,20 @@
     let since; // 그때 어디까지 보여 줬는지. 저장할 때 그대로 돌려준다
     async function look() {
       const asked = split(words.value);
-      const r = await P.api().preview({ place: here, words: words.value, hidden: [...hidden] });
+      const r = await P.api().preview({ place: here, words: words.value, hidden: [...hidden], records: true });
       if (r.moved) L.toast(L.failed(r), 'error');
       if (!r.ok || asked !== split(words.value)) return;
       shown = asked; since = r.since;
       const all = r.total + r.items.filter((i) => i.off).length;
       const paint = () => {
         const n = all - r.items.filter((i) => hidden.has(i.id)).length;
-        count.textContent = !asked ? ASK : n ? `지금은 자료 ${n}개가 여기 들어가. 체크를 풀면 그 자료는 안 나가. ${r.more ? '너무 많아서 새것만 골랐어. 여기 없는 옛 자료는 안 나가. ' : ''}앞으로 먹이는 자료도 이 낱말이 들어 있으면 들어가.` : '지금은 맞는 자료가 없어. 앞으로 이 낱말이 든 자료를 먹이면 들어가.';
+        const kept = r.kept ? `말하지 않기로 한 ${r.kept}개는 빠졌어. ` : '';
+        count.textContent = !asked ? ASK : n ? `지금은 자료 ${n}개가 여기 들어가. 체크를 풀면 그 자료는 안 나가. ${r.more ? '너무 많아서 새것만 골랐어. 여기 없는 옛 자료는 안 나가. ' : ''}${kept}앞으로 생기는 것도 이 낱말이 들어 있으면 들어가.` : `지금은 맞는 자료가 없어. ${kept}앞으로 이 낱말이 든 자료가 생기면 들어가.`;
       };
       list.replaceChildren(...r.items.map((i) => {
         const c = el('input', { type: 'checkbox', checked: !hidden.has(i.id) });
         c.addEventListener('change', () => { if (c.checked) hidden.delete(i.id); else hidden.add(i.id); paint(); });
-        return el('label', { className: 'check pr-pick' }, c, el('span', { text: i.title }), day(i.day));
+        return el('label', { className: 'check pr-pick' }, c, el('span', { text: i.title }), i.record ? el('span', { className: 'pk-tag', text: '과제 기록' }) : null, day(i.day));
       }));
       paint();
     }
@@ -54,38 +54,18 @@
     words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 250); });
     if (topic) void look();
 
-    const chosen = new Set(topic?.to || (only ? [only] : []));
-    let all = topic ? topic.all : only ? false : null; // 처음에는 비워 두어 스스로 고르게 한다
-    const names = el('div', { className: 'pr-names' });
-    const paintNames = () => names.classList.toggle('hidden', all !== false);
-    const radio = (value, text) => { const c = el('input', { type: 'radio', name: 'pr-who', checked: all === value }); c.addEventListener('change', () => { all = value; paintNames(); }); return el('label', { className: 'check' }, c, el('span', { text })); };
-    const nameList = el('div', { className: 'pr-name-list' });
-    const find = people.length > MANY ? el('input', { type: 'search', className: 'input', placeholder: '별명이나 맡은 일로 찾기', 'aria-label': '알려 줄 동료 찾기' }) : null;
-    const paintList = () => { // 고른 사람이 늘 앞에 보인다
-      const shown = [...people].sort((a, b) => Number(chosen.has(b.id)) - Number(chosen.has(a.id))).filter((p) => !find?.value.trim() || R.findPeople([p], find.value).length);
-      nameList.replaceChildren(...(shown.length ? shown.map((p) => {
-        const c = el('input', { type: 'checkbox', checked: chosen.has(p.id) });
-        c.addEventListener('change', () => { if (c.checked) chosen.add(p.id); else chosen.delete(p.id); });
-        return el('label', { className: 'check' }, c, el('span', { text: P.nameOf(p) }));
-      }) : [help(people.length ? '맞는 동료가 없어.' : '아직 동료 기능을 켠 사람이 없어.')]));
-    };
-    find?.addEventListener('input', paintList);
-    paintList();
-    names.append(...[find, nameList].filter(Boolean));
-    paintNames();
-    const away = el('input', { type: 'checkbox', checked: topic?.away === true });
+    const away = A.awayBox(topic?.away);
+    const to = A.who(topic, only, away.way); // 처음에는 누구에게인지 비워 두어 스스로 고르게 한다
     const save = L.button(topic ? '바꾸기' : '이 주제 열기', async () => {
-      if (all === null) { L.toast('누구에게 알려 줄지 골라 줘.', 'warn'); return; }
+      const who = to.value();
+      if (!who) { L.toast('누구에게 알려 줄지 골라 줘.', 'warn'); return; }
       clearTimeout(timer);
       if (shown !== split(words.value)) { await look(); if (split(words.value)) { L.toast('이 낱말로 나갈 수 있는 자료를 먼저 확인해 줘.', 'warn'); return; } }
-      if (await done(await P.api().putTopic({ place: here, since, id: topic?.id, words: words.value, all, to: [...chosen], away: away.checked, on: topic?.on !== false, hidden: [...hidden] }), asking ? '열었어! 답하기 전에 너에게 먼저 물어볼게.' : '이제 이 주제는 내가 대신 답할게!')) s.close();
+      if (await done(await P.api().putTopic({ place: here, since, id: topic?.id, words: words.value, ...who, records: true, away: away.on(), on: topic?.on !== false, hidden: [...hidden] }), asking ? '열었어! 답하기 전에 너에게 먼저 물어볼게.' : '이제 이 주제는 내가 대신 답할게!')) s.close();
     }, { cls: 'btn btn-primary' });
     const s = L.sheet({ title: topic ? '알려 줘도 되는 주제 고치기' : '알려 줘도 되는 주제 열기', wide: true, foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
       body: el('div', { className: 'pr-form' }, el('div', null, L.field('과제나 제품 이름', words), count, list),
-        el('div', { className: 'field' }, el('span', { className: 'field-label', text: '누구에게' }), el('div', { className: 'pr-who' }, radio(false, '고른 사람에게만'), names, radio(true, '동료 기능을 켠 모두에게'))),
-        el('p', { className: 'pr-alert is-soft', text: '고객사 자료는 그 일을 함께 하는 사람에게만 열어 줘.' }),
-        el('label', { className: 'check pr-away' }, away, el('span', null, el('b', { text: '내 PC가 꺼져 있어도 답하기' }),
-          el('small', { text: asking ? '지금은 "매번 나에게 먼저 묻기"로 해 둬서 쓰이지 않아. 답하는 방법을 바꾸면 그때부터 맡겨 둬.' : '이 자료를 잠가서 우편함에 맡겨 둬. 고른 사람의 CE몽만 열 수 있어. 꺼져 있는 동안 누가 읽었는지는 알 수 없어.' })))) });
+        to.node, el('p', { className: 'pr-alert is-soft', text: '고객사 자료는 그 일을 함께 하는 사람에게만 열어 줘.' }), away.node) });
   }
 
   let asking = false; // 설정이 "매번 나에게 먼저 묻기"면 대신 답한다고 말하지 않는다
@@ -94,11 +74,10 @@
     return el('div', { className: 'pr-row' }, el('div', null, el('b', { text: n.title }), el('p', { text: n.text })),
       more(`${n.title} 바꾸기`, [{ label: '고치기', run: () => noteForm(n) }, { label: '지우기', name: 'trash', danger: true, run: async () => done(await P.api().dropNote(n.id), '지웠어.') }]));
   }
-  function topicRow(t, people) {
+  function topicRow(t) {
     const off = t.on === false;
-    const names = t.all ? '모두에게' : t.to.map((id) => people.find((p) => p.id === id)?.alias || '지금은 안 보이는 사람').join(', ');
-    return el('div', { className: `pr-row${off ? ' is-off' : ''}` }, el('div', null, el('b', { text: t.words.join(', ') }), el('p', { text: `${names}${t.away ? (asking ? ' · 먼저 묻기로 해 둬서 꺼져 있을 땐 안 답해' : ' · 꺼져 있어도 답해') : ''}${off ? ' · 잠시 멈춤' : ''}` })),
-      more(`${t.words[0]} 바꾸기`, [{ label: '고치기', run: () => topicForm(t, people) },
+    return el('div', { className: `pr-row${off ? ' is-off' : ''}` }, el('div', null, el('b', { text: t.words.join(', ') }), el('span', { className: 'pk-tag', text: '낱말' }), el('p', { text: `${A.whoText(t)}${off ? ' · 잠시 멈춤' : A.awayText(t)}` })),
+      more(`${t.words[0]} 바꾸기`, [{ label: '고치기', run: () => topicForm(t) },
         { label: off ? '다시 열기' : '잠시 멈추기', run: async () => done(await P.api().putTopic({ ...t, place, words: t.words.join(','), on: off }), off ? '다시 열었어!' : '멈췄어. 이제 이 주제로는 답하지 않아.') },
         { label: '지우기', name: 'trash', danger: true, run: async () => done(await P.api().dropTopic(t.id), '지웠어. 이제 이 주제로는 답하지 않아.') }]));
   }
@@ -131,7 +110,9 @@
   }
 
   function paint(view) {
-    const { status, people, notes, topics, got, role } = S.data;
+    const { status, notes, topics, got, role } = S.data;
+    const papers = S.data.papers.filter((d) => d.state === 'yes');
+    const open = (e, b) => L.menu(b, [{ label: '과제나 제품 이름으로 열기', run: () => topicForm(null) }, { label: '자료 하나만 고르기', run: A.pickPaper }]);
     sync();
     const gave = got.filter((g) => g.state !== 'waiting').slice(0, 30);
     const card = (title, add, rows) => el('section', { className: 'card' }, el('div', { className: 'pr-head' }, el('h2', { text: title }), add), rows);
@@ -140,8 +121,10 @@
     const page = el('div', { className: 'pk-me' },
       el('header', { className: 'pk-me-head' }, P.face({ id: 'me', alias: status.alias, look: status.look }, ' is-big'), el('div', { className: 'pk-head-main' }, el('h2', { text: status.alias || '나' }), el('p', { text: role || '맡은 일을 적어 두면 동료가 너를 찾기 쉬워.' })),
         L.button('프로필 고치기', profileForm, { cls: `btn btn-sm${role ? '' : ' btn-primary'}`, name: 'pencil' })),
+      A.askCard(),
       el('div', { className: 'pk-cards' },
-        card('알려 줘도 되는 주제', L.button('열기', () => topicForm(null, people), { name: 'plus' }), topics.length ? topics.map((t) => topicRow(t, people)) : help('아직 없어. 그래서 동료가 물으면 모두 너에게 먼저 물어봐. 과제 하나를 열어 두면 네가 없을 때 내가 대신 답할게.')),
+        card('알려 줘도 되는 것', L.button('열기', open, { name: 'plus' }), topics.length || papers.length ? [...topics.map(topicRow), ...papers.map(A.paperRow)] : help('아직 없어. 그래서 동료가 물으면 모두 너에게 먼저 물어봐. 과제 하나를 열어 두면 네가 없을 때 내가 대신 답할게. 대화창에서 "알파는 우리 파트에 알려 줘도 돼"라고 말해도 돼.')),
+        A.quietCard(),
         card('미리 알려 둘 것', L.button('적기', () => noteForm(null), { name: 'plus' }), notes.length ? notes.map(noteRow) : help('휴가나 담당 바뀜처럼 모두가 알아도 되는 것을 적어 둬. 내 PC가 꺼져 있어도 보여.')),
         card('알려 준 것', null, gave.length ? gave.map(gaveRow) : help('누구에게 무엇을 알려 줬는지 여기에 남아. 내 PC에서만 보여.')),
         card('우편함', L.button('시험해 보기', trial), el('div', { className: 'pr-foot' }, el('p', null, icon('lock', 14), `내 확인 번호 ${status.number || '-'}`),
@@ -152,5 +135,5 @@
     page.scrollTop = top;
   }
   function sync() { asking = S.data.status.reply === 'ask'; place = S.data.status.place; }
-  P.me = { paint, openTopic(id) { sync(); topicForm(null, S.data.people, id); } };
+  P.me = { paint, openTopic(id) { sync(); topicForm(null, id); } };
 })(window);

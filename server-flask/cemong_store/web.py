@@ -11,13 +11,14 @@ import re
 import threading
 import time
 
-from flask import Blueprint, Flask, Response, request
+from flask import Blueprint, Flask, Response, g, request
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from . import board, store
 from .board import Board
 from .config import check, read_config
 from .disk import Fault, Lease, Locks, lock_folder, names_in, to_bytes
+from .org import Org
 from .people import People, Tokens, team_of
 from .post import Post
 from .store import FILE_MAX, Store
@@ -84,7 +85,8 @@ class Server:
         self.people = People(config['dataDir'], config['managers'], self.store, self.locks)
         self.tokens = Tokens(config['dataDir'], self.locks)
         self.post = Post(config['dataDir'], self.locks)
-        self.board = Board(config['dataDir'], self.locks)
+        self.org = Org(config['dataDir'], self.people, self.locks)
+        self.board = Board(config['dataDir'], self.locks, self.org)
         self.paces = {}
         self.pace_lock = threading.Lock()
         self.log_month = ''
@@ -93,6 +95,7 @@ class Server:
             'POST /segment/replace': self._replace, 'GET /info': lambda who, body: {'text': self.store.read_info()},
             'POST /info': self._info, 'POST /mail': lambda who, body: self.post.run(body, Who(self, who)),
             'POST /board': lambda who, body: self.board.run(body, Who(self, who)),
+            'POST /org': lambda who, body: self.org.run(body, who, g.cemong_login),
         }
 
     def init(self):
@@ -100,22 +103,32 @@ class Server:
         self.people.init()
 
     # ── 길 ──
-    def _segments(self, _who, _body):
+    def _segments(self, who, _body):
         since = request.args.get('from') or ''
         if since and not re.fullmatch(r'[0-9]{4}-[0-9]{2}', since):
             raise Fault(400, 'from은 YYYY-MM')
-        return self.store.list(since=since, page=request.args.get('page') or '')
+        sight = self.org.sight(who)
+        out = self.store.list(since=since, page=request.args.get('page') or '', see=sight and sight[0])
+        if sight:
+            out['org'] = sight[1]  # 이것이 달라지면 앱이 처음부터 다시 맞추고, 못 보게 된 것을 그 PC에서 지운다
+        return out
 
-    def _segment(self, _who, _body):
+    def _segment(self, who, _body):
         name = request.args.get('name')
-        person_in(name)
+        person, sight = person_in(name), self.org.sight(who)
+        if sight and not sight[0](person, store.NAME.fullmatch(name).group(3)):
+            raise Fault(404, '없는 파일')  # 있는지도 알려 주지 않는다
         # 한 글자(최대 4바이트)보다 작게 달라고 해도 한 글자는 준다. 안 그러면 읽기가 끝나지 않는다.
         return self.store.read(name, asked(request.args.get('from'), 0), min(PART, max(4, asked(request.args.get('limit'), PART))))
 
     def _append(self, who, body):
         person = person_in(body.get('name'))
         at, text = whole(body.get('at')), text_of(body.get('text'))
-        return self.writing(who, person, lambda: self.store.append(body['name'], at, text))
+
+        def run():
+            self.org.admit(who, person, store.NAME.fullmatch(body['name']).group(3), at, text)
+            return self.store.append(body['name'], at, text)
+        return self.writing(who, person, run)
 
     def _replace(self, who, body):
         person = person_in(body.get('name'))
@@ -161,12 +174,12 @@ class Server:
         """프록시 방식은 그 프록시에서 온 요청의 헤더만 믿는다. 아니면 누구나 이름을 적어 보낼 수 있다"""
         auth = self.config['auth']
         if auth['type'] == 'none':
-            return self.people.mark('test')
+            return self._is('test')
         if auth['type'] == 'app':
             name = self.login()
             if not isinstance(name, (str, int)) or isinstance(name, bool) or not str(name).strip():
                 raise Fault(401, '로그인 필요')
-            return self.people.mark(name)
+            return self._is(name)
         if auth['type'] == 'proxy':
             env = request.environ
             # 회사 앱이 ProxyFix를 쓰면 REMOTE_ADDR는 요청이 적어 보낸 값일 수 있다. 실제로 이어진 주소를 본다.
@@ -177,12 +190,17 @@ class Server:
             # 쉼표는 같은 헤더가 두 번 온 것이다. 쓰는 사람이 적은 것과 프록시가 적은 것이 섞였을 수 있다.
             if not name or not name.strip() or ',' in name:
                 raise Fault(401, '로그인 필요')
-            return self.people.mark(name)
+            return self._is(name)
         m = re.fullmatch(r'Bearer (\S+)', request.headers.get('Authorization') or '', re.I)
         key = self.tokens.find(m.group(1)) if m else None
         if not key:
             raise Fault(401, '로그인 필요')
-        return self.people.mark('token:' + key)
+        label = next((t['label'] for t in self.tokens.list() if t['id'] == key), '') if request.method == 'POST' else ''
+        return self._is('token:' + key, '%s (키 %s)' % (label, key))
+
+    def _is(self, login, shown=None):
+        g.cemong_login = str(shown or login)  # 자리를 신청할 때만 쓴다. 확인하는 사람이 정말 그 사람인지 보게
+        return self.people.mark(login)
 
     def pace(self, who):
         minute = int(time.time() // 60)
@@ -199,7 +217,7 @@ class Server:
     def note(self, route, who, status, name):
         """누가(섞은 값의 앞부분) 언제 무엇을 했는지만. 기록의 글과 로그인 이름은 적지 않는다"""
         # 읽기는 너무 잦아 실패만 남긴다. 우편함도 실패만 남긴다: 누가 언제 물어보는지는 적을 까닭이 없다.
-        quiet = not route.startswith('POST') or route == 'POST /mail' or (route == 'POST /board' and not name)
+        quiet = not route.startswith('POST') or route == 'POST /mail' or (route in ('POST /board', 'POST /org') and not name)
         if not self.config['accessLog'] or (status < 400 and quiet) or status == 503:
             return
         at = datetime.datetime.now(datetime.timezone.utc)
@@ -286,7 +304,9 @@ class Server:
                 given = body.get('name')
                 if isinstance(given, str) and rule.fullmatch(given) and (inside != '/board' or body.get('do') in ('put', 'drop')):
                     name = given
-                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part')):
+                if inside == '/org' and body.get('do') in Org.WRITES:
+                    name = body['do']
+                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside == '/org' and not name):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
             status, value = 200, known(who, body)
         except Fault as e:

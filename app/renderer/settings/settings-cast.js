@@ -58,7 +58,7 @@
     return ui.el('div', { className: 'cast-picker' }, say, row, closet,
       ui.el('div', { className: 'field-row' },
         ui.el('div', { className: 'field-label-bar' }, ui.el('label', { className: 'field-label', for: 'field-pet-name', text: '이름 지어 주기' }), locked ? f.lockBadge() : null),
-        name, ui.el('p', { className: 'field-help', text: '친구마다 성격도 말투도 달라. 이름은 비워 두면 원래 이름으로 부를게. 언제든 설정에서 바꿀 수 있어.' })));
+        name, ui.el('p', { className: 'field-help', text: '비워 두면 원래 이름으로 부를게. 친구도 이름도 언제든 바꿀 수 있어.' })));
   }
   root.CEmongSettingsCast = { buildCastPicker, release };
 })(window);

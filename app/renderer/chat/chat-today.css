@@ -64,7 +64,7 @@
 .help-dialog {
   width: 100%;
   max-width: 440px;
-  max-height: calc(100vh - 28px);
+  max-height: calc(var(--view-h) - 28px);
   display: flex;
   flex-direction: column;
   gap: 10px;

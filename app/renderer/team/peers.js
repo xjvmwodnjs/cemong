@@ -81,7 +81,7 @@
     const rec = what === 'sent' ? S.data.sent.find((x) => x.id === id) : what === 'got' ? S.data.got.find((x) => x.id === id) : null;
     if (what === 'peer' && personOf(id)) S.at = id;
     else if (rec) S.at = rec.wide && what === 'sent' ? R.ALL : what === 'sent' ? rec.to[0].peer : rec.peer;
-    else if (what === 'got') S.at = 'me'; // 대신 알려 준 것 모아 보기
+    else if (what === 'got' || what === 'me') S.at = 'me'; // 대신 알려 준 것 모아 보기, CE몽이 물어볼 것
     S.goal = rec ? { id, reply: what === 'got' && rec.state === 'waiting' } : null;
   }
   function draw() {

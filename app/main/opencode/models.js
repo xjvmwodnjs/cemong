@@ -36,7 +36,7 @@ function createModelTools({ getConfig, inspect, run, chat, ensure }) {
     },
     imageModelSet: () => Boolean(getConfig().opencode.imageModel),
     async see({ image, prompt, model, signal }) {
-      if ((await ensure()).kind !== 'server') throw new EngineError('이 OpenCode는 명령줄 방식이라 그림을 못 보내. OpenCode 2 이상이면 설정 → AI 두뇌에서 연결 방식을 "자동"으로 바꿔 줘.', 'server');
+      if ((await ensure()).kind !== 'server') throw new EngineError('이 OpenCode는 명령줄 방식이라 그림을 못 보내. OpenCode 2 이상이면 설정 → 사내 AI에서 연결 방식을 "자동"으로 바꿔 줘.', 'server');
       const r = await chat({ messages: [{ content: prompt }], signal, model, files: [{ uri: `data:image/jpeg;base64,${image}`, name: 'picture.jpg' }] });
       if (!r.content) throw new EngineError('이미지 모델이 빈 답을 줬어. 모델 이름을 확인해 줘.', 'model');
       return r.content;

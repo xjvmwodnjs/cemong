@@ -38,7 +38,7 @@
       const facts = [p.customer && [L.termText('고객'), p.customer], p.due && ['기한', `${L.monthDay(p.due)} (${L.dday(p.due)})`], ['기록', `${view.total}건`]].filter(Boolean);
       L.fill(head,
         el('div', { className: 'pv-title-row' }, el('h2', { className: 'pv-title', text: p.name }), star, el('span', { className: 'pv-space' }), stage, brief, L.button('⋯', (_e, b) => L.projectMenu(b, p, hooks.projects(), (next) => { hooks.changed(); if (next === '') hooks.select(''); else hooks.select(next || id); }), { cls: 'btn btn-sm', title: '더 보기' })),
-        el('div', { className: 'pv-sub' }, L.toneBadge(view.signal.tone), view.signal.tone === 'green' ? null : view.signal.reasons.map((r) => el('span', { className: 'why', text: r })), facts.map(([k, v]) => el('span', { className: 'fact' }, el('b', { text: k }), ` ${v}`))),
+        el('div', { className: 'pv-sub' }, L.toneBadge(view.signal.tone), view.signal.tone === 'green' ? null : view.signal.reasons.map((r) => el('span', { className: 'why', text: r })), facts.map(([k, v]) => el('span', { className: 'fact' }, el('b', { text: k }), ` ${v}`)), L.org?.place(p.id, p.place, reload)),
         p.goal ? el('p', { className: 'pv-goal', text: p.goal }) : null,
         view.fix.length ? el('div', { className: 'pv-fix' }, icon('alert', 16), el('div', null, el('b', { text: '개인정보가 보인다고 해서 가려 둔 내 기록이 있어.' }), el('p', { text: '14일 안에 고치지 않으면 내용이 지워져.' }), view.fix.map((r) => el('div', { className: 'fix-row' }, el('span', { text: r.title }), L.button('고쳐 쓰기', () => L.editRecord(r, reload)), L.button('괜찮은 글이야', async () => L.runRecord(await L.api.showAgain(r.id), '다시 보이게 했어.', reload), { cls: 'btn btn-ghost btn-sm' }))))) : null);
     }

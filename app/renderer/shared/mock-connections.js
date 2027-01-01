@@ -259,7 +259,7 @@
     { id: 'opencode', label: 'OpenCode', status: 'warn', detail: 'v2.2.7을 찾았는데 로그인이 풀린 것 같아', fix: 'OpenCode를 한 번 직접 열어서 로그인해줘.' },
     { id: 'model', label: '고른 모델', status: 'fail', detail: '아직 모델을 고르지 않았어', fix: '설정의 "사내 AI"에서 모델을 골라줘.' },
     { id: 'tools', label: '도구 서버', status: 'ok', detail: '127.0.0.1 응답 정상', fix: '' },
-    { id: 'team', label: '팀 공유 폴더', status: 'skip', detail: '팀 폴더를 지정하지 않았어', fix: '쓸 거면 설정의 "팀 공유 폴더"에서 골라줘.' },
+    { id: 'team', label: '팀 공유 폴더', status: 'skip', detail: '팀 폴더를 지정하지 않았어', fix: '쓸 거면 설정의 "팀 보관함"에서 골라줘.' },
     { id: 'connections', label: '외부 연결', status: 'warn', detail: '회사 계정 로그인이 필요한 연결이 1개 있어(사내 위키 (회사 계정)).', fix: '설정 화면의 사내 연결에서 해당 연결의 "로그인"을 눌러 줘.' }
   ]);
 

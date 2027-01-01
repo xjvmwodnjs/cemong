@@ -1,5 +1,5 @@
 {
-  "description": "과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고 자기 파일에만 덧붙입니다.",
+  "description": "과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고(조직별로 나눠 보는 서버에서는 달 뒤에 ~<과제 번호>) 자기 파일에만 덧붙입니다.",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "required": ["v", "id", "clock", "at", "op", "on", "body", "sum"],
@@ -146,6 +146,6 @@
   },
   "x-cemong-sources": {
     "app/main/ledger/schema.js": "eeb08f08d48da2c88bbe57a2e2eaab7f6fa39ebe25b80b857e5c1500a954c34d",
-    "app/main/ledger/log.js": "9556297eb31ff0b9758fa5589cdc85017ffc859c026f14a63438c0d50d668d10"
+    "app/main/ledger/log.js": "4c5c158afe2aab2b3bb131258790f1263892d92cc6ca2313b994c78108c03de9"
   }
 }

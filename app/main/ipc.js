@@ -268,6 +268,14 @@ function registerIpc(d) {
     const item = actions.applySettings(patch);
     return { ok: true, item, saveResult: config.status?.().saveResult, packs: packStatus(), shortcut: shortcuts.get() };
   });
+  on('settings:defaults', () => ({ ok: true, item: config.defaults() })); // "처음 값으로"
+  // 안내(둘러보기, 첫걸음, 시작 준비)를 봤다고 적는다. 여러 창이 함께 적어도 서로 지우지 않게 여기서 더한다
+  on('guide:seen', (id) => {
+    const seen = config.get().guide.seen;
+    if (typeof id !== 'string' || !/^[a-z]+(?::[a-z0-9-]+)?$/.test(id) || id.length > 40) return { ok: false, error: '그런 안내는 없어.' };
+    if (!seen.includes(id)) actions.applySettings({ guide: { seen: [...seen, id].slice(-50) } });
+    return { ok: true };
+  });
   on('settings:setApiKey', (key) => secrets.setApiKey(typeof key === 'string' ? key : ''));
   on('settings:policy', () => ({ ok: true, item: { defaults: config.policy().defaults, locked: flatten(config.policy().locked), broken: Boolean(config.policy().broken), errors: config.policy().errors || [] } }));
   on('settings:testLlm', () => actions.testLlm());

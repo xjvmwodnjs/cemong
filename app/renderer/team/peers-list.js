@@ -22,16 +22,19 @@
   }
   const label = (text) => el('h3', { className: 'pk-label', text });
   const none = (text) => el('p', { className: 'pk-none', text });
-  const personRow = (p) => row({ id: p.id, face: P.face(p), name: P.nameOf(p), line: p.changed ? '확인 번호가 바뀌었어. 눌러서 확인해 줘' : p.role || p.notes[0]?.title,
-    tag: p.role && p.notes.length ? el('span', { className: 'pk-tag', text: p.notes[0].title }) : null, run: () => P.go(p.id) });
+  const personRow = (p) => row({ id: p.id, face: P.face(p), name: P.nameOf(p), line: p.changed ? '확인 번호가 바뀌었어. 눌러서 확인해 줘' : R.lineOf(p),
+    tag: (p.role || p.where) && p.notes.length ? el('span', { className: 'pk-tag', text: p.notes[0].title }) : null, run: () => P.go(p.id) });
   const roomRow = (r, event) => row({ id: r.id, key: `room-${r.id}`, face: P.face({ ...(r.person || r), all: r.all }), name: r.person ? P.nameOf(r.person) : r.alias, n: event ? 0 : r.unread, when: whenOf((event || r.last).at),
     line: event ? (event.rec || event.g).q : R.lastText(r), run: () => { if (event) S.goal = { id: event.id }; P.go(r.id); } });
   const allRow = (text, draft) => row({ id: R.ALL, face: P.face({ all: true }), name: text, line: '아는 CE몽만 답해. 모르는 사람은 귀찮게 하지 않아', run: () => P.go(R.ALL, draft ? { draft } : {}) });
 
   function peopleRows() {
-    const { status, people, role } = S.data;
-    return [row({ id: 'me', face: P.face({ id: 'me', alias: status.alias, look: status.look }), name: status.alias || '나', tag: el('span', { className: 'pk-tag is-me', text: '나' }), line: role || '맡은 일을 적어 두면 동료가 찾기 쉬워', run: () => P.go('me') }),
-      people.length ? allRow('모두에게 물어보기') : null, label(`동료 ${people.length}명`), ...(people.length ? people.map(personRow) : [none('아직 동료 기능을 켠 사람이 없어.')])];
+    const { status, people, role, team } = S.data;
+    const asks = P.allow.asks();
+    const near = people.filter((p) => p.near); // 조직을 나눈 팀이면 나와 같은 조직 사람을 먼저 보인다
+    const groups = near.length && near.length < people.length ? [[`우리 ${team.home.kind} ${near.length}명`, near], [`다른 동료 ${people.length - near.length}명`, people.filter((p) => !p.near)]] : [[`동료 ${people.length}명`, people]];
+    return [row({ id: 'me', face: P.face({ id: 'me', alias: status.alias, look: status.look }), name: status.alias || '나', tag: el('span', { className: 'pk-tag is-me', text: '나' }), n: asks, line: asks ? `보여도 되는지 물어볼 자료가 ${asks}개 있어` : role || '맡은 일을 적어 두면 동료가 찾기 쉬워', run: () => P.go('me') }),
+      people.length ? allRow('모두에게 물어보기') : null, ...(people.length ? groups.flatMap(([text, list]) => [label(text), ...list.map(personRow)]) : [label('동료 0명'), none('아직 동료 기능을 켠 사람이 없어.')])];
   }
   const chatRows = () => (S.rooms.length ? S.rooms.map((r) => roomRow(r)) : [none('아직 나눈 이야기가 없어. 동료를 눌러서 물어봐. 묻고 답한 것은 내 PC에만 30일 동안 남아.')]);
   function foundRows() {
@@ -41,7 +44,7 @@
   }
 
   function make() {
-    const input = el('input', { type: 'search', className: 'input pk-find', placeholder: '별명이나 맡은 일로 찾기', 'aria-label': '동료 찾기', maxlength: '40', autocomplete: 'off' });
+    const input = el('input', { type: 'search', className: 'input pk-find', placeholder: S.data?.team ? '별명, 맡은 일, 파트로 찾기' : '별명이나 맡은 일로 찾기', 'aria-label': '동료 찾기', maxlength: '40', autocomplete: 'off' });
     input.value = word;
     const list = el('div', { className: 'pk-list', role: 'group' });
     const pick = (name) => { tab = name; paint(); };

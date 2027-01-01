@@ -27,6 +27,7 @@ ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 TEMP = re.compile(r'\.[0-9a-f-]{36}\.tmp')
 MARK = 'cemong-store.json'  # 저장 폴더라는 표시. 공유 스토리지가 떨어져 빈 폴더만 남았을 때 거기에 새로 쌓지 않게 한다
 HALFWAY = 'import-unfinished'  # 옮겨 담는 동안 두는 표시. 이것이 있으면 서버는 받지 않는다
+SPLITTING = 'org-unfinished'  # 과제별로 나누는 동안 두는 표시. 뜻은 위와 같고, 되돌리는 방법만 다르다
 BUSY = {errno.EBUSY, errno.EPERM, errno.EACCES, errno.EMFILE, errno.ENFILE}
 RESERVED = re.compile(r'(?:con|prn|aux|nul|com[0-9]|lpt[0-9])')
 
@@ -212,7 +213,7 @@ class Locks:
 
     @contextmanager
     def hold(self, kind, name=''):
-        # id → box·file·info·people 차례로만 겹쳐 잡는다. 같은 종류를 겹쳐 잡으면 서로 기다리다 멈춘다.
+        # id → box·file·info·people·org 차례로만 겹쳐 잡는다. 같은 종류를 겹쳐 잡으면 서로 기다리다 멈춘다.
         key = '%s-%02d' % (kind, zlib.crc32(name.encode()) % self.WIDE) if name else kind
         with self.guard:
             slot = self.slots.setdefault(key, {'lock': threading.Lock(), 'file': None})

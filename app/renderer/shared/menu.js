@@ -59,7 +59,8 @@
       menu.classList.remove('hidden');
       button.setAttribute('aria-expanded', 'true');
       if (button.getBoundingClientRect && menu.style) {
-        const at = spot(button.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight }, { width: root.innerWidth, height: root.innerHeight }, opts.align);
+        const zoom = root.CEmongZoom;
+        const at = spot(zoom ? zoom.rect(button) : button.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight }, zoom ? zoom.view() : { width: root.innerWidth, height: root.innerHeight }, opts.align);
         menu.style.left = at.left + 'px';
         menu.style.top = at.top + 'px';
       }

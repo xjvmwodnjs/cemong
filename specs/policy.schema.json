@@ -287,11 +287,12 @@
         },
         "peers": {
           "description": "동료의 CE몽과 묻고 답하는 기능의 설정. 우편함은 팀 보관함과 같은 곳을 씁니다.",
-          "default": {"reply": "auto", "awake": false},
+          "default": {"reply": "auto", "awake": false, "offer": true},
           "type": "object",
           "properties": {
             "reply": {"description": "동료가 물었을 때. auto는 허락해 둔 주제 안에서 바로 답하고, ask는 매번 나에게 물은 뒤 보냅니다. 주제 밖의 질문은 언제나 나에게 옵니다.", "default": "auto", "type": "string", "enum": ["auto", "ask"]},
-            "awake": {"description": "전원이 꽂혀 있는 동안 PC가 저절로 잠들지 않게 해서 자리를 비워도 답할지 정합니다. 화면은 꺼져도 됩니다.", "default": false, "type": "boolean"}
+            "awake": {"description": "전원이 꽂혀 있는 동안 PC가 저절로 잠들지 않게 해서 자리를 비워도 답할지 정합니다. 화면은 꺼져도 됩니다.", "default": false, "type": "boolean"},
+            "offer": {"description": "팀 모두가 알아도 될 공지나 안내로 보이는 자료가 들어오면 \"다른 담당자들한테 보여도 될까?\"라고 먼저 물어볼지 정합니다. 허락하기 전에는 나가지 않습니다.", "default": true, "type": "boolean"}
           }
         },
         "computer": {
@@ -319,18 +320,25 @@
         },
         "app": {
           "description": "앱 시작과 화면 표시 설정.",
-          "default": {"autostart": false, "firstRunDone": false, "theme": "light", "keepDays": 0},
+          "default": {"autostart": false, "firstRunDone": false, "theme": "light", "keepDays": 0, "textSize": "normal"},
           "type": "object",
           "properties": {
             "autostart": {"description": "Windows에 로그인할 때 앱을 시작할지 정합니다.", "default": false, "type": "boolean"},
             "firstRunDone": {"description": "처음 시작 안내를 마쳤는지 표시합니다.", "default": false, "type": "boolean"},
             "theme": {"description": "밝게, 어둡게 또는 시스템 테마.", "default": "light", "type": "string", "enum": ["light", "dark", "system"]},
-            "keepDays": {"description": "내 PC의 자료, 대화, 끝낸 할 일, 업무 이력을 남겨 두는 날 수. 0이면 지우지 않습니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 3650}}
+            "keepDays": {"description": "내 PC의 자료, 대화, 끝낸 할 일, 업무 이력을 남겨 두는 날 수. 0이면 지우지 않습니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 3650}},
+            "textSize": {"description": "글자 크기. normal 보통, large 크게, xlarge 아주 크게. 창도 그만큼 커집니다.", "default": "normal", "type": "string", "enum": ["normal", "large", "xlarge"]}
           }
+        },
+        "guide": {
+          "description": "처음 쓰는 사람을 위한 안내.",
+          "default": {"seen": []},
+          "type": "object",
+          "properties": {"seen": {"description": "이미 봤거나 안 보겠다고 한 안내의 이름. 둘러보기, 첫걸음, 시작 준비가 다시 나오지 않게 합니다.", "default": [], "type": "array", "items": {"type": "string"}}}
         }
       }
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "c9c369f08358f808e10fd50b75e86d0bee472f01978cf9c447b2b350af172401", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "881cba6e8b41c8fac882a22801d8f2e65bada46f7688209d798550872afc9fa8", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

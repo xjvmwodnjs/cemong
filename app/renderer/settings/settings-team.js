@@ -168,7 +168,7 @@
     return makeCard('team', '팀 보관함', '과제 기록과 이슈를 팀이 함께 보는 곳이야. 업무 내용만 글자로 담아.',
       promise(), aliasRow(ctx, shown), ...storeRow(ctx), line,
       el('div', { className: 'input-row' }, button('팀 보관함 열기', () => ctx.openScreen('team'), 'btn btn-primary btn-sm'), sync),
-      f.textField(ctx, { path: 'ledger.everyMin', label: '팀 기록과 맞추는 간격 (분)', type: 'number', min: 1, max: 1440, step: 1 }),
+      f.radioCardsField(ctx, { path: 'ledger.everyMin', label: '팀 기록과 얼마나 자주 맞출까', compact: true, near: true, now: (n) => `지금 ${n}분마다`, options: [{ value: 3, label: '3분마다' }, { value: 15, label: '15분마다' }, { value: 60, label: '1시간마다' }] }),
       f.toggleField(ctx, { path: 'ledger.collect', defaultValue: true, label: '담을 거리 찾아 주기', desc: '내가 먹인 자료에서 과제에 남길 만한 것을 골라 보여 줘. 내가 고르기 전에는 팀에 올리지 않아.' }),
       autoRow(ctx), admin.box);
   }

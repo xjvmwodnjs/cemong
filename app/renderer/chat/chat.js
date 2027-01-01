@@ -131,7 +131,7 @@
   });
 
   const helpCtrl = window.CEmongChatHelp.createHelpController({
-    ui: ui, overlay: $('helpOverlay'), triggerBtn: btnMore, onPick: fillInput, ownGroups: () => ownCtrl.groups()
+    ui: ui, overlay: $('helpOverlay'), triggerBtn: btnMore, onPick: fillInput, ownGroups: () => ownCtrl.groups(), onTour: startTour
   });
   // 회사에서 붙인 기능과 비서 기능이 메뉴와 찾기에 저절로 나타난다.
   const ownCtrl = window.CEmongChatOwn.createOwnController({
@@ -218,11 +218,14 @@
     onPrompt: fillInput, onAsk: (query) => sendOrQueue(query, undefined, true), onClosed: () => { if (!panels.chat.hidden) chatInput.focus(); }
   });
 
+  const guide = window.CEmongTour.createGuide(api);
+  const tour = window.CEmongTour.createTour({ id: 'chat', ui: ui, guide: guide, steps: () => window.CEmongChatFirst.TOUR });
+  function startTour() { helpCtrl.close(false); findCtrl.close(); switchTab('chat'); tour.start(); }
+  window.CEmongChatFirst.createFirstController({ api: api, ui: ui, guide: guide, slot: $('firstSlot'), home: $('emptyTodaySlot'), list: messageList, drawer: todayDrawer, onSay: (text) => sendOrQueue(text), onFill: fillInput, onPick: () => fileInput.click(), onTour: startTour, onToast: toast, onShown: (on) => $('appShell').classList.toggle('is-first', on) });
   function resetChat() {
     const queued = attachCtrl.cancelQueued(); // 줄 서 있던 말은 버리지 않고 적는 칸에 돌려놓는다
     if (queued && !chatInput.value.trim()) putInput(queued.text);
-    ui.clear(messageList);
-    streamCtrl.reset();
+    ui.clear(messageList); streamCtrl.reset();
     setStreaming(false);
   }
   // 지금 대화는 지난 대화에 들어간다(설정에서 안 남기기로 했으면 지워진다).
@@ -238,8 +241,7 @@
   async function openPast(id, word) {
     const res = await api.past.open(id);
     if (res && res.ok === false) { toast(res.error || '그 대화를 못 열었어.', 'error'); return; }
-    resetChat();
-    switchTab('chat');
+    resetChat(); switchTab('chat');
     await loadHistory(word);
   }
 
@@ -248,8 +250,7 @@
     const text = String(rawText || '').trim();
     if (!text || isStreaming || !api || !api.chat) return;
     inputCtrl.hidePasteSuggest(); suggestCtrl.close();
-    closeTodayDrawer();
-    switchTab('chat');
+    closeTodayDrawer(); switchTab('chat');
     const feedsToSend = explicitFeeds || attachCtrl.takeReadyFeeds();
 
     inputCtrl.pushHistory(text);
@@ -303,8 +304,7 @@
     if (!api || !api.chat || !api.chat.history) return;
     const res = await api.chat.history(sessionId, word);
     if (!res || res.ok === false || !Array.isArray(res.items) || (word && isStreaming)) return; // 찾는 사이에 말을 보냈으면 그 답을 그대로 둔다
-    ui.clear(messageList);
-    streamCtrl.reset();
+    ui.clear(messageList); streamCtrl.reset();
     const userMsgs = []; let spot = null; // 찾은 말이 있는 말풍선
     const lastItem = res.items[res.items.length - 1];
     for (const m of res.items) {
@@ -378,6 +378,7 @@
       }, 40);
     });
     api.on('care:changed', (care) => { syncMascotStage(care); todayCtrl.setCare(care); });
+    api.on('tour:start', startTour);
     api.on('focus:changed', (focus) => todayCtrl.setFocus(focus));
     api.on('settings:changed', (next) => { if (next && next.care) todayCtrl.setCareEnabled(next.care.enabled !== false); });
     // 접어 둔 지 오래됐다. 쓰던 것이 없으면 닫는다
@@ -394,6 +395,5 @@
   prepareBrain(); loadSettingsAndPack().catch(() => {});
   const historyReady = loadHistory().catch(() => {});
   todayCtrl.refresh(); todosCtrl.load(); feedsCtrl.load(); ownCtrl.load();
-  syncEmptyState();
-  syncComposerButtons();
+  syncEmptyState(); syncComposerButtons();
 })();

@@ -87,7 +87,10 @@
     }
     const sayFor = (query) => opts.examples().filter((e) => seek.hits([e.title, e.prompt], query)).slice(0, 4);
     async function showFound(query, mine) {
-      const res = api && api.find ? await api.find.all({ query: query, limit: 5 }) : { ok: true, groups: [] };
+      const [res, setting] = await Promise.all([
+        api?.find ? api.find.all({ query: query, limit: 5 }) : { ok: true, groups: [] },
+        api?.tune?.peek(query)
+      ]);
       if (mine !== round || !isOpen) return;
       reset();
       if (!res || res.ok === false) note((res && res.error) || '지금은 찾지 못했어.');
@@ -99,7 +102,19 @@
       }
       group('기능', opts.features ? opts.features(query).map((f) => ({ icon: ICONS.can, title: f.title, sub: f.sub, run: f.run })) : []);
       group('이렇게 시켜 봐', sayFor(query).map((e) => ({ icon: ICONS.can, title: e.title, sub: e.from || e.prompt, run: () => opts.onPrompt(e.prompt) })));
-      group('설정', places.find(query, 4).map((p) => ({ icon: ICONS.places, title: p.label, sub: p.desc, run: () => api.app.openSettings(p.id, query) })));
+      const settings = places.find(query, 4).map((p) => ({ icon: ICONS.places, title: p.label, sub: p.desc, run: () => api.app.openSettings(p.id, query) }));
+      const tune = setting?.item;
+      if (tune) {
+        const sub = tune.manual ? '설정에서 직접 바꾸기' : tune.locked ? '팀에서 정한 값' : tune.done ? '이미 적용됨' : '적용하기';
+        settings.unshift({ icon: ICONS.places, title: tune.label, sub, run: async () => {
+          if (tune.manual || tune.locked || tune.done) { api.app.openSettings(tune.place); return; }
+          const result = await api.tune.apply(query);
+          if (result.undo || result.ok) ui.toastUndo(toast, result.text, result.undo);
+          else toast(result.error, 'error');
+          if (!result.ok && result.place) api.app.openSettings(result.place);
+        } });
+      }
+      group('설정', settings);
       if (res && res.ok !== false && !rows.length) note('"' + query + '"에 맞는 것이 없어. 짧은 낱말로 다시 찾아볼래?');
       list.appendChild(ui.el('div', { className: 'find-foot' }, ui.el('button', { type: 'button', className: 'link-btn', text: '"' + query.slice(0, 30) + '" 이대로 물어보기', onClick: () => pick(() => opts.onAsk(query)) })));
       if (rows.length) mark(0);

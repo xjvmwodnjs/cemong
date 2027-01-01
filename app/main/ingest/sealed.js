@@ -10,7 +10,7 @@ function createOpener({ getConfig, openCode, useOpenCode }) {
   const no = (error) => ({ ok: false, error });
   return async function openSealed(file, { signal } = {}) {
     if (getConfig().documents.sealed === 'off') return no('회사 설정이 문서 보안(DRM)이 걸린 파일을 읽지 않게 해 두었어. 보안을 푼 파일을 줘.');
-    if (!useOpenCode()) return no('문서 보안(DRM)이 걸린 파일은 사내 OpenCode로만 열 수 있어. 설정의 AI 연결에서 OpenCode를 연결해 줘.');
+    if (!useOpenCode()) return no('문서 보안(DRM)이 걸린 파일은 사내 OpenCode로만 열 수 있어. 설정의 "사내 AI"에서 OpenCode를 연결해 줘.');
     let bytes = null;
     try { bytes = await openCode().openFile(file, { signal, most: MOST }); } catch (e) {
       signal?.throwIfAborted();

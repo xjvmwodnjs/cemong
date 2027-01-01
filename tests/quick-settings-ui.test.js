@@ -10,7 +10,7 @@ const md = require('../app/renderer/chat/markdown');
 const quickHelpers = require('../app/renderer/quick/quick-helpers');
 const quickMod = require('../app/renderer/quick/quick');
 const settingsFields = require('../app/renderer/settings/settings-fields');
-const settingsSections = require('../app/renderer/settings/settings-sections');
+const settingsMe = require('../app/renderer/settings/settings-me');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -208,7 +208,7 @@ test('빠른 창: 버튼 클릭 전에는 클립보드를 읽지 않고, 미리�
 
 test('설정: 단축키 4종·심심할 때·새싹 키우기, 정책 잠금, 등록 실패 안내가 규칙대로 동작한다', async () => {
   const { ui } = createMiniDom();
-  settingsSections.resetShortcutNotice();
+  settingsMe.resetShortcutNotice();
 
   let failSave = true;
   const patches = [];
@@ -235,7 +235,7 @@ test('설정: 단축키 4종·심심할 때·새싹 키우기, 정책 잠금, �
     }
   };
 
-  const shortcutBlock = settingsSections.buildShortcutBlock(ctx);
+  const shortcutBlock = settingsMe.buildShortcutBlock(ctx);
   const toggleEl = shortcutBlock.findAll((n) => n.id === 'toggle-shortcut-enabled')[0];
   const selectEl = shortcutBlock.findAll((n) => n.id === 'select-shortcut-quick')[0];
   assert.equal(toggleEl.disabled, true, '잠긴 단축키 켜기 토글은 비활성화된다');
@@ -261,7 +261,7 @@ test('설정: 단축키 4종·심심할 때·새싹 키우기, 정책 잠금, �
   const prevUI = globalThis.CEmongUI;
   globalThis.CEmongUI = ui;
   try {
-    const petCard = settingsSections.buildPet(ctx);
+    const petCard = settingsMe.buildPet(ctx, (id, title, desc, ...rest) => ui.el('section', null, ...rest));
     const reactToggle = petCard.findAll((n) => n.id === 'toggle-pet-reactions')[0];
     const careToggle = petCard.findAll((n) => n.id === 'toggle-care-enabled')[0];
     assert.equal(reactToggle.checked, true);

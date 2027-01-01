@@ -8,6 +8,7 @@ const { makeKeys, isKeys } = require('./seal');
 const { createShare } = require('./share');
 const { createPeers } = require('./service');
 const { createLeaving } = require('./leave');
+const { createOffers } = require('./offer');
 const { createBox } = require('../features/box');
 const { aliasOf } = require('../team/alias');
 const { josa } = require('../josa');
@@ -19,7 +20,8 @@ const DIGEST = 30 * 60000; // 대신 알려 준 일은 이 사이에 한 번만 
 const short = (v, n = 30) => { const s = [...String(v).replace(/\s+/g, ' ')]; return s.length > n ? `${s.slice(0, n).join('')}…` : s.join(''); };
 
 // secrets: 이 PC의 개인 열쇠를 두는 곳   power: { block(), release(id), onBattery() } 자리를 비운 동안 PC가 잠들지 않게 할 때 쓴다
-function createPeersApp({ store, getConfig, policy = () => ({}), integrations, secrets, bus, notify = () => {}, power = null, watching = () => false, now = () => new Date(), every = EVERY }) {
+// ledger: 과제 장부(ledger/setup.js). 내가 적은 기록과 조직을 여기서 본다
+function createPeersApp({ store, getConfig, policy = () => ({}), integrations, secrets, bus, notify = () => {}, ledger = null, power = null, watching = () => false, now = () => new Date(), every = EVERY, offerWait }) {
   const NONE = { key: '', scope: '', peers: null };
   let current = NONE;
   let keys = null;
@@ -62,7 +64,10 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
 
   // ── 말풍선 ──
   const quiet = () => locked || getConfig().pet.dnd;
+  const team = () => ledger?.org() || null;
+  const offers = createOffers({ share: () => current.peers?.share || null, team, ledger: () => ledger?.get() || null, getConfig, notify, quiet: () => quiet() || watching(), now, wait: offerWait });
   function tell() {
+    if (!quiet()) offers.tell();
     const { gave, ask, answer } = held;
     if (quiet() || (!gave && !ask.length && !answer.length)) return;
     held = { gave: 0, ask: [], answer: [] };
@@ -94,13 +99,15 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     const scope = createHash('sha256').update(want.key).digest('hex').slice(0, 12);
     const post = want.open();
     const kv = { get: (k, d) => store.kv.get(`peers:${scope}:${k}`, d), set: (k, v) => store.kv.set(`peers:${scope}:${k}`, v) };
-    const share = createShare({ store, getConfig, policy, box: createBox({ store, feature: `peers-${scope}`, now }), onChange: () => { current.peers?.restock(); changed(); hurry(1500); } });
+    const share = createShare({ store, getConfig, policy, ledger: () => ledger?.get() || null, team, box: createBox({ store, feature: `peers-${scope}`, now }), onChange: () => { current.peers?.restock(); changed(); hurry(1500); } });
     const spot = spotOf(want);
     current = { key: want.key, scope, spot, peers: createPeers({ getPost: () => post, after: leaving.back(spot), getKeys, kv, share, getConfig, now, onChange: changed, onAnswer, onAsk, onGave }) };
     fails = 0;
     return current;
   }
   const get = () => parts().peers;
+  // 과제 기록이 바뀌면 맡겨 둔 묶음도 다시 만든다
+  bus.on?.('data', (p) => { if (p?.kind === 'ledger' && current.peers?.share.records()) current.peers.restock(); if (p?.kind === 'ledger' && team()?.on()) changed(); });
 
   // 자리를 비워도 답할 수 있게 PC가 저절로 잠들지 않게 한다. 전원이 꽂혀 있을 때만, 화면은 꺼져도 된다.
   function keepAwake() {
@@ -135,7 +142,10 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     start(delay = 9000) { started = true; hurry(delay); leaving.start(); },
     settingsChanged() { if (!closed) { parts().peers?.restock(); keepAwake(); hurry(300); changed(); } },
     // 자료가 들어오거나(feed) 지워지면(없음) 맡겨 둔 묶음을 다시 만든다.
-    fed(feed) { try { const p = current.peers; if (p && (!feed || p.share.touches(feed))) p.restock(); } catch (error) { console.error('[peers]', error.message); } },
+    fed(feed) { try { const p = current.peers; if (p && (!feed || p.share.touches(feed))) p.restock(); if (p && feed) offers.see(feed.id); } catch (error) { console.error('[peers]', error.message); } },
+    made(ids) { try { for (const id of ids) offers.see(`rec:${id}`); } catch (error) { console.error('[peers]', error.message); } }, // 내가 과제 기록을 적었다
+    press: (value) => offers.press(value),
+    team,
     // 절전에서 깨어나면 그물이 이어질 틈을 조금 두고 바로 본다.
     resumed() { fails = 0; hurry(4000); },
     leaving,
@@ -144,7 +154,7 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     unlocked() { locked = false; tell(); },
     // 내 PC의 자료를 모두 지운 바로 다음에 부른다. 부르는 순간 하던 일이 멈춰, 읽는 중이던 질문이 비운 저장소에 도로 적히지 않는다
     async wipe() { const old = current; current = NONE; keys = null; held = { gave: 0, ask: [], answer: [] }; leaving.keep(); if (old.peers) await leaving.leave(old.spot, () => old.peers.withdraw()); },
-    close() { closed = true; leaving.close(); clearTimeout(timer); clearTimeout(soon); if (awake !== null) { power.release(awake); awake = null; } }
+    close() { closed = true; offers.close(); leaving.close(); clearTimeout(timer); clearTimeout(soon); if (awake !== null) { power.release(awake); awake = null; } }
   };
 }
 module.exports = { createPeersApp };

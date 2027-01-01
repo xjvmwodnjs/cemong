@@ -6,13 +6,15 @@ const { OPS, isValidId, isTimestamp } = require('./schema');
 
 const VERSION = 1;
 const MAX_LINE = 64 * 1024;
-const NAME = /^([A-Za-z0-9_-]{1,64})\/(\d{4}-(?:0[1-9]|1[0-2]))\.jsonl$/;
+// 조직별로 나눠 보는 서버에서는 달 뒤에 ~과제 번호가 붙는다(docs/ORG.md). 서버가 이름만 보고 내줄지 정한다
+const NAME = /^([A-Za-z0-9_-]{1,64})\/(\d{4}-(?:0[1-9]|1[0-2]))(?:~([A-Za-z0-9_-]{1,64}))?\.jsonl$/;
 const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 32);
 
-const segmentName = (author, at) => `${author}/${String(at).slice(0, 7)}.jsonl`;
+const segmentName = (author, at, project = '') => `${author}/${String(at).slice(0, 7)}${project ? `~${project}` : ''}.jsonl`;
+const projectOf = (e) => (e.op.startsWith('project.') ? e.on : e.in); // 이 사건이 어느 과제의 것인지
 function parseName(name) {
   const m = NAME.exec(String(name));
-  return m ? { author: m[1], month: m[2] } : null;
+  return m ? { author: m[1], month: m[2], project: m[3] || '' } : null;
 }
 
 // 칸 순서가 달라도 같은 글이 되게 한다.
@@ -90,4 +92,4 @@ function eraseIn(bytes, ids, day, over = new Map()) {
   return { bytes: Buffer.from(lines.join('\n')), count };
 }
 
-module.exports = { VERSION, segmentName, parseName, canonical, newSalt, bodyOf, seed, sumOf, encode, decode, readLines, eraseIn, isTorn, hash };
+module.exports = { VERSION, segmentName, parseName, projectOf, canonical, newSalt, bodyOf, seed, sumOf, encode, decode, readLines, eraseIn, isTorn, hash };

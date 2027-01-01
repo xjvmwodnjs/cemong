@@ -2,11 +2,11 @@
 .wizard-shell {
   max-width: 620px;
   margin: 0 auto;
-  padding: 26px 18px 40px;
+  padding: 14px 18px;
 }
 
 .wizard-card {
-  padding: 24px 24px 22px;
+  padding: 20px 24px;
   border-radius: 22px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -94,3 +94,10 @@
   .settings-body { padding: 12px 12px 32px; }
   .field-grid-2 { grid-template-columns: 1fr; }
 }
+
+/* 마지막 화면: 나를 부르는 세 가지 길 */
+.way-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.way-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); }
+.way-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--mint-mid); color: var(--mint-deep); }
+.way-label { display: block; font-size: 14.5px; }
+.way-desc { font-size: 13px; color: var(--ink-muted); }

@@ -49,7 +49,7 @@ app/main/            Electron 메인 프로세스 (Node)
   proactive/ scheduler.js(먼저 말 걸기) limiter.js(지금 말해도 되나) askFeeds.js(새 자료를 봐 달라고 묻기) habits.js(되풀이하는 일 알아채기)
   team/      schema.js redact.js store.js report.js knowledge.js(팀 지식) shelf.js(팀 폴더에서 바뀐 것만 읽기) shelf-api.js(사내 서버의 게시판) shelf-view.js(둘이 함께 쓰는 내 PC 사본)
   ledger/    팀 보관함(과제 장부): service.js(모든 읽기·쓰기) setup.js(앱에 잇기) storage/(공유 폴더, 사내 API) admin.js(ledger.cmd). 5-1절
-  peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(허락한 자료) seal.js(잠그기, 서명) people.js(동료의 열쇠) history.js(묻고 답한 기록) life.js·leave.js(끌 때 멈추고 거두기) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
+  peers/     동료의 CE몽과 묻고 답하기: service.js(묻기, 답하기) share.js(나가는 것 고르기) allow.js(자료 하나씩의 허락, 말하지 않을 것) papers.js(답에 쓸 수 있는 내 것) offer.js(먼저 묻기) seal.js(잠그기, 서명) people.js(동료의 열쇠) history.js(묻고 답한 기록) life.js·leave.js(끌 때 멈추고 거두기) post/(우편함: 공유 폴더, 서버) setup.js(앱에 잇기). 5-2절
   update/    새 버전을 스스로 받아 갈아입기: service.js(차례) envelope.js(서명 확인) source.js(공유 폴더, 저장 서버) fetch.js(이어 받기) stage.js(옆에 만들기) helper.js(바꿔 끼우는 도우미) proof.js early.js(잘 켜졌나) health.js setup.js(앱에 잇기). 10-1절
   computer/  modes.js index.js windowsAdapter.js helper.ps1 stay.ps1(켜 두고 쓰기) elements.ps1 elements.cs desktop.cs ocr.ps1 openDiveAdapter.js
              task.js guard.js screenText.js taskHelper.js task.ps1 task.cs uia.cs   (창 하나를 맡아 여러 단계 하기)
@@ -217,7 +217,9 @@ issue = { schema:1, id, authorId, authorName, customer, project,
 동료 PC의 CE몽에게 묻고 답을 받습니다. 쓰는 법과 보이는 것은 [동료 안내서](PEERS.md)에 있습니다. 여기에는 코드가 지키는 약속만 적습니다.
 
 - **PC끼리 직접 잇지 않습니다.** 팀 보관함이 쓰는 곳(공유 폴더의 `peers/` 또는 서버의 `mail`)에 쪽지를 두고 10초마다 봅니다. 우편함은 `post/index.js`의 함수들(`cards` `putCard` `put` `names` `read` `drop` `putShelf` `shelf`)만 채우면 갈아 끼울 수 있습니다.
-- **나가는 글은 `share.js`를 지납니다.** 주제가 켜져 있는지, 묻는 사람이 받는 사람인지 보고, 자료를 고르고, 팀용 개인정보 빼기를 다시 합니다. 허락하지 않은 자료는 있다는 것도 알리지 않습니다.
+- **나가는 글은 `share.js`를 지납니다.** 주제나 자료가 열려 있는지(`allow.js`), 묻는 사람이 받는 사람인지, 말하지 않기로 한 것은 아닌지 보고, 자료를 고르고, 팀용 개인정보 빼기를 다시 합니다. 허락하지 않은 자료는 있다는 것도 알리지 않습니다.
+- **과제 기록과 따로입니다.** 기록은 서버가 조직으로 나누고(`docs/ORG.md`), 여기서는 내가 먹인 자료와 내가 적은 기록만 씁니다(`papers.js`).
+- **먼저 묻기**(`offer.js`)는 새로 들어온 글이 모두가 알아도 될 공지나 안내로 보이는지 낱말로 보고 주인에게 묻기만 합니다. 여는 것은 주인의 대답입니다.
 - **답하는 쪽은 AI를 부르지 않습니다.** 질문은 남이 쓴 글이라 낱말로만 찾습니다. 묻는 쪽에서 AI가 답을 읽을 때는 남이 쓴 글을 읽은 것으로 칩니다(7절).
 - **쪽지는 봉합니다.** `seal.js`가 받는 사람의 열쇠로 잠그고 보낸 사람이 서명합니다. 개인 열쇠는 이 PC의 비밀값 보관소에만 있습니다. 열쇠가 바뀐 동료와는 사람이 확인할 때까지 주고받지 않습니다.
 - **꺼진 PC의 답**은 주인이 허락한 주제를 받는 사람마다 잠가 둔 묶음에서 묻는 쪽이 직접 찾습니다. 자료나 허락이 바뀌면 묶음을 새로 만듭니다.
@@ -368,13 +370,15 @@ cemong.team.status() / list(filter) / overview() / draft({text}|{feedId}) / prev
 cemong.ledger.status() / projects(filter) / open(id) / search(filter) / preview(item) / add(items) / set(id,patch) / rewrite(id,patch) / erase(id) / report(id)   // 팀 보관함
 cemong.ledger.complete(글) / parse(줄) / addLine(줄) / basket() / take(items) / brief(id) / weekly({from,to}) / exportFile(o) / mine() / eraseMine() …           // 빠른 창의 #, 담을 거리, 보고
 cemong.peers.status() / all({fresh}) / prepare({text}) / ask({to,text,direct}) / answer({id,said,feeds,peek}) / decline(id) / putNote(p) / putTopic(p) / preview({words}) / accept(id, number) / trial() …   // 동료와 묻고 답하기
-cemong.settings.get() / set(patch) / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()
+cemong.settings.get() / set(patch) / defaults() / setApiKey(key) / testLlm() / pickFolder(purpose) / policy()   // defaults: 팀 정책까지 반영한 처음 값
+cemong.tune.peek(text) / apply(text)   // 적은 말로 설정 바꾸기(care/tune.js). peek → {ok, item:null|{label,place,done,locked,manual}}, apply → {ok, text, undo?, error?, place?}
+cemong.guide.seen(id)                  // 안내를 봤다고 적기: 'tour:chat', 'first:on', 'ready:team'
 cemong.connections.list() / setEnabled(id, on) / setSecret(id, value) / test(id) / login(id, confirm) / logout(id) / openFile() / reload() / syncList() / setSync(id, on)
 cemong.features.list() / setEnabled(id, on) / cards() / news() / press({feature,button,value,news}) / seen(id)   // 비서 기능: 목록, 오늘 화면 카드, 소식, 버튼
 cemong.app.open('chat'|'team'|'settings') / warm(같은 이름)  // 곧 열 창을 보이지 않게 미리 만듦 / info() / exportData() / wipeData() / close() / copy(text)
 cemong.app.diagnose() / openLogs()
 cemong.update.status() / check() / now()   // 새 버전: 지금 어디까지 왔나, 지금 보기, 지금 갈아입기
-cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill'|'chat:tidy', cb) -> unsubscribe
+cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'data:changed'|'chat:prefill'|'chat:tidy'|'tour:start', cb) -> unsubscribe
 ```
 
 - `team.draft` → `{ok, issue, hits, by:'llm'|'rule'}`. `team.preview(issue)` → `{ok, issue, hits, errors}`: **실제 저장될 내용 그대로**. `team.share(issue)`는 화면에서 사람이 버튼을 눌러 부르는 것이라 별도 승인 카드가 없고, 저장 직전에 정규화와 가리기를 한 번 더 합니다.
@@ -397,7 +401,8 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
 {type:'tool', callId, name, label, status:'running'|'done'|'failed'|'denied', summary}
 {type:'approval', id, risk, title, body, confirmLabel, allowSession, offer?, look?:'code'} {type:'approval_closed', id, decision}
 {type:'waiting', message}            // 호출 한도 때문에 기다리는 중
-{type:'final', content} {type:'error', message} {type:'stopped'}
+{type:'final', content, instant?, practice?}   // instant: AI 없이 바로 답함, practice: 연습 모드의 정해진 답
+{type:'error', message} {type:'stopped'}
 ```
 
 ## 10. 설정 `config.js`
@@ -415,7 +420,7 @@ cemong.on('pet:state'|'pet:layout'|'pet:look'|'chat:event'|'settings:changed'|'d
   files:{allowedDirs:[]}, mail:{folder:'', extensions:['.eml'], everyMin:10},
   team:{dir:'', alias:''},                 // 팀 폴더, 팀에 보이는 별명
   ledger:{store:'folder'|'api', everyMin:3, collect:true, auto:[]},   // 저장하는 곳, 맞추는 간격, 담을 거리 찾기, 묻지 않고 담을 과제
-  peers:{reply:'auto'|'ask', awake:false},   // 연 주제에 저절로 답할지 늘 나에게 먼저 물을지, PC가 잠들지 않게 할지. 켜기는 capabilities.peers
+  peers:{reply:'auto'|'ask', awake:false, offer:true},   // 연 것에 저절로 답할지 늘 나에게 먼저 물을지, PC가 잠들지 않게 할지, 모두가 알아도 될 자료를 보면 먼저 물어볼지. 켜기는 capabilities.peers
   folder:{run:true, trust:true},           // 폴더 맡기기: 명령 돌리기, "묻지 않고 고치기"를 고를 수 있게. 맡은 폴더는 저장하지 않음
   computer:{mode:'off'|'guide'|'background'|'drive', adapter:'windows'|'opendive', urlHosts:[], apps:[], tasks:true},
   connections:{disabled:[], enabledMine:[], allowedHosts:[]},

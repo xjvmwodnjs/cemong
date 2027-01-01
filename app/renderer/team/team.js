@@ -49,8 +49,9 @@ const S = {
   sel: null, detailMsg: null, stateMode: null, mascot: null,
   dlg: { open: false, step: 1, by: "llm", base: null, preview: null, clean: false },
 };
-const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"]];
-const L = window.CEmongLedger; // 과제, 주간 보고, 동료 탭은 projects.js, weekly.js, peers.js가 그린다
+const VIEWS = [["projects", "view-projects"], ["today", "view-today"], ["issues", "view-issues"], ["weekly", "view-weekly"], ["peers", "view-peers"], ["org", "view-org"]];
+const OWN = ["projects", "weekly", "peers", "org"]; // 이슈 폴더와 상관없는 탭
+const L = window.CEmongLedger; // 과제, 주간 보고, 동료, 조직 탭은 projects.js, weekly.js, peers.js, org.js가 그린다
 // 공유 창 2단계 칸: [칸 id, 이슈 필드]
 const FORM = [["i-title", "title"], ["i-customer", "customer"], ["i-project", "project"], ["i-category", "category"],
   ["i-severity", "severity"], ["i-due", "due"], ["i-next", "nextAction"], ["i-summary", "summary"]];
@@ -68,9 +69,10 @@ async function boot() { // 시작: 연결 확인 → 과제 탭 → 남의 변�
   wireEvents();
   api.on("data:changed", (p) => { if (p && p.kind === "team") markStale(); });
   api.on("peers:show", (at) => { L.peers.go(at); if (S.booted) void setTab("peers"); else S.first = "peers"; }); // 말풍선의 "볼래"
+  void L.org.load();
   await refreshStatus();
   S.booted = true;
-  await setTab(S.first || "projects");
+  await setTab(S.first || "projects"); L.onReady?.();
 }
 function markStale() { // 자료가 바뀌었다는 소식: 캐시를 버리고 지금 탭을 다시 그린다
   S.stale = { today: true, issues: true };
@@ -95,8 +97,9 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
     $("tab-" + t).tabIndex = now ? 0 : -1;
     $(v).hidden = !now;
   }
-  $("btn-new").hidden = ["projects", "weekly", "peers"].includes(name);
+  $("btn-new").hidden = OWN.includes(name);
   if (name !== "projects") L.projects.hide();
+  if (name !== "org") L.org.hide();
   await loadTab();
 }
 function notice(text = S.broken) { $("notice").hidden = !text; $("notice").textContent = text; }
@@ -104,7 +107,7 @@ const FRESH_MS = 20000; // 이만큼 지난 것은 다시 읽는다. 동료가 �
 const typing = () => { const i = S.tab === "issues" && !$("detail").hidden && $("detail").querySelector("input"); return !!i && i.value !== i.defaultValue; };
 // 지금 탭 자료를 계약 API에서 읽어 그린다. 전에 읽은 것이 있으면 먼저 보여 주고 뒤에서 다시 읽는다. quiet: 사람이 부른 것이 아니라 때가 되어 읽는 것
 async function loadTab(quiet = false) {
-  if (["projects", "weekly", "peers"].includes(S.tab)) { hideState(); notice(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
+  if (OWN.includes(S.tab)) { hideState(); notice(); return L[S.tab].show(); } // 이슈 폴더가 없어도 쓸 수 있다
   if (!S.status) return; // 첫 확인이 실패한 경우: 상태 화면이 이미 떠 있다
   if (!S.status.connected) return showOff();
   const tab = S.tab, key = tab === "today" ? "overview" : "issues", draw = tab === "today" ? renderToday : renderIssues;
@@ -145,7 +148,7 @@ function hideState() { // 자료가 있으면 캐릭터 화면을 치우고 목�
   $("state-view").hidden = true; $("views").hidden = false;
 }
 async function onStateAction() { // 상태 화면의 '다음에 할 일 하나'
-  if (S.stateMode === "off") return api.app.open("settings");
+  if (S.stateMode === "off") return api.app.openSettings("team");
   if (S.stateMode === "empty") return openShare();
   await refreshStatus();
   if (S.status && S.status.connected) { hideState(); loadTab(); }
@@ -242,6 +245,7 @@ function renderDetail(is) { // 상세 표시. 내 것이면 상태·다음 할 �
   const kv = d.appendChild(el("dl", "kv"));
   for (const [k, v] of [[terms.customer, is.customer || "—"], ["프로젝트", is.project || "—"], ["분류", is.category || "—"],
     ["다음 할 일", is.nextAction || "—"], ["담당", is.authorName || "—"], ["마지막 업데이트", fmtDay(is.updatedAt)]]) kvAdd(kv, k, v);
+  void L.org.issue(is, d.appendChild(el("div", "row"))); // 조직별로 나눠 보는 팀에서만 "보이는 곳"이 붙는다
   for (const x of (is.history || []).slice(-3)) d.appendChild(el("p", "hist", fmtDay(x.at) + " · " + x.text));
   const msg = d.appendChild(el("p", "form-msg"));
   const dm = (S.detailMsg && S.detailMsg.id === is.id) ? S.detailMsg : null;

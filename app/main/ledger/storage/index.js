@@ -1,6 +1,6 @@
 'use strict';
 /* 저장소의 약속. 새 저장소(DB, Git, 문서함 …)는 이 여덟 가지만 채우면 붙는다. 틀은 storage/_template.js, 합격 시험은 storage/contract.js.
-   이름은 언제나 `<사람 번호>/<2026-12>.jsonl`, 내용은 UTF-8 글자뿐이다.
+   이름은 언제나 `<사람 번호>/<2026-12>.jsonl`, 내용은 UTF-8 글자뿐이다. 조직별로 나눠 보는 서버면 달 뒤에 `~과제 번호`가 붙고, 목록에 org(보이는 범위의 지문)가 달린다.
      id, where                          어떤 저장소이고 어디인지(화면에 보임)
      check() -> {ok, error}             연결되는지. 던지지 않는다
      list({from}) -> [{name, size, tag}]   from(2026-11) 달 이후의 파일 전부. size는 바이트, tag는 내용이 바뀌면 달라지는 글
@@ -24,7 +24,8 @@ function guarded(storage) {
     async list(options) {
       const items = await storage.list(options);
       if (!Array.isArray(items)) throw new Error('저장소 목록이 올바르지 않아.');
-      return items.filter((s) => s && parseName(s.name) && Number.isInteger(s.size) && s.size >= 0).map((s) => ({ name: s.name, size: s.size, tag: String(s.tag ?? '') }));
+      const out = items.filter((s) => s && parseName(s.name) && Number.isInteger(s.size) && s.size >= 0).map((s) => ({ name: s.name, size: s.size, tag: String(s.tag ?? '') }));
+      return items.org ? Object.assign(out, { org: String(items.org) }) : out;
     },
     async read(name, from = 0) { const r = await storage.read(known(name), from); return Buffer.isBuffer(r) ? r : Buffer.from(r || []); },
     append: (name, bytes, at) => storage.append(known(name), bytes, at),

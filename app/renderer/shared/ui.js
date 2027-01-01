@@ -38,6 +38,12 @@
     minus: ['M5 12H19'],
     heart: ['M12 20L4.5 12.5A4.7 4.7 0 0 1 12 6.8A4.7 4.7 0 0 1 19.5 12.5L12 20Z'],
     bell: ['M6 16V11A6 6 0 0 1 18 11V16L20 18H4L6 16Z', 'M10 21H14'],
+    user: ['M12 4A4 4 0 1 0 12 12A4 4 0 1 0 12 4Z', 'M4 20C4 16.5 7.5 14.5 12 14.5C16.5 14.5 20 16.5 20 20'],
+    paw: ['M12 12C8.8 12 6.5 14.8 6.5 17.2C6.5 19 8 20 9.6 19.6L12 19L14.4 19.6C16 20 17.5 19 17.5 17.2C17.5 14.8 15.2 12 12 12Z', 'M5 9V10.5', 'M9.5 5V7', 'M14.5 5V7', 'M19 9V10.5'],
+    sun: ['M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z', 'M12 2.5V4.5', 'M12 19.5V21.5', 'M2.5 12H4.5', 'M19.5 12H21.5', 'M5.3 5.3L6.7 6.7', 'M17.3 17.3L18.7 18.7', 'M5.3 18.7L6.7 17.3', 'M17.3 6.7L18.7 5.3'],
+    shield: ['M12 3L20 6V11.5C20 16 16.7 19.6 12 21C7.3 19.6 4 16 4 11.5V6L12 3Z', 'M8.8 12L11.2 14.4L15.4 9.8'],
+    briefcase: ['M3 8H21V20H3Z', 'M9 8V4H15V8', 'M3 13H21'],
+    box: ['M4 8L12 4L20 8V16L12 20L4 16Z', 'M4 8L12 12L20 8', 'M12 12V20'],
     link: ['M10 14A4 4 0 0 0 15.7 14L19 10.7A4 4 0 0 0 13.3 5L12 6.3', 'M14 10A4 4 0 0 0 8.3 10L5 13.3A4 4 0 0 0 10.7 19L12 17.7']
   };
 
@@ -150,9 +156,21 @@
   }
 
   // 화면 아래 토스트 알림을 띄우고 일정 시간 뒤 닫는다. action({ label, onClick })이 있으면 단추를 붙이고, 누를 시간을 더 준다.
-  function showToast(slot, message, kind, action) {
+  // "설정에서 …해 줘"라는 글이면 그 자리를 바로 여는 일을 돌려준다. 아니면 null
+  function fixFor(text) {
+    const api = root.cemong; const places = root.CEmongPlaces;
+    const at = places && api && api.app && api.app.openSettings ? places.forProblem(text) : null;
+    return at ? { label: at.id ? '"' + at.label + '" 설정 열기' : '설정 열기', onClick: () => api.app.openSettings(at.id) } : null;
+  }
+  function fixButton(text) {
+    const fix = fixFor(text);
+    return fix ? el('button', { type: 'button', className: 'btn btn-sm fix-btn', text: fix.label, onClick: fix.onClick }) : null;
+  }
+
+  function showToast(slot, message, kind, given) {
     if (!slot || !message) return;
     clear(slot);
+    const action = given || (kind === 'error' ? fixFor(message) : null);
     const cls = kind === 'error' ? 'toast toast-error' : kind === 'warn' ? 'toast toast-warn' : 'toast';
     const box = el('div', { className: cls, role: 'status' }, el('span', { text: message }));
     const wait = (ms) => { clearTimeout(slot._timer); slot._timer = setTimeout(() => clear(slot), ms); };
@@ -206,6 +224,7 @@
     formatShortDate: formatShortDate,
     formatDue: formatDue,
     showToast: showToast,
+    fixButton: fixButton,
     toastUndo: toastUndo,
     stateLabel: stateLabel
   };

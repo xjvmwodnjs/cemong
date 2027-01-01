@@ -1,4 +1,4 @@
-/* 전체 설정 카드 1~5: 나와 말투, 사내 AI, 캐릭터, 먼저 말 걸기, 볼 수 있는 것 */
+/* 설정 자리의 카드: 사내 AI, 허락한 것, 업무 묶음. 그리고 고른 자리를 그리는 곳(renderSection). 나에게 맞추기 네 자리는 settings-me.js */
 (function (root) {
   'use strict';
 
@@ -10,122 +10,18 @@
   const sync = root && root.CEmongSettingsSync;
   const diag = root && root.CEmongSettingsDiagnose;
 
-  const SHORTCUT_OPTIONS = [
-    { value: 'Control+Alt+M', label: 'Ctrl + Alt + M' },
-    { value: 'Control+Alt+Space', label: 'Ctrl + Alt + Space' },
-    { value: 'Control+Shift+Space', label: 'Ctrl + Shift + Space' },
-    { value: 'Alt+Q', label: 'Alt + Q' }
-  ];
-  // 단축키 등록 실패 안내를 다시 그릴 때도 유지한다.
-  let shortcutFailNotice = '';
-
   // 공통 설정 섹션 카드 틀을 만든다.
   function makeCard(id, title, desc, ...children) {
     const u = ui || root.CEmongUI;
+    const place = root.CEmongPlaces && root.CEmongPlaces.of(id);
     return u.el('section', { id: 'sec-' + id, className: 'set-card', 'aria-labelledby': 'title-' + id },
       u.el('div', { className: 'set-card-head' },
-        u.el('h2', { id: 'title-' + id, className: 'set-card-title', text: title }),
-        u.el('p', { className: 'set-card-desc', text: desc })
+        place ? u.el('span', { className: 'place-icon', 'aria-hidden': 'true' }, u.icon(place.icon, 20)) : null,
+        u.el('div', null,
+          u.el('h2', { id: 'title-' + id, className: 'set-card-title', text: title }),
+          u.el('p', { className: 'set-card-desc', text: desc }))
       ),
       u.el('div', { className: 'field-list' }, ...children)
-    );
-  }
-
-  // 빠른 창 단축키 켜기·고르기 칸과 등록 실패 안내를 만든다.
-  function buildShortcutBlock(ctx) {
-    const u = ctx.ui || ui;
-    const fields = ctx.fields || f;
-    const enabled = Boolean(fields.getPath(ctx.settings, 'shortcut.enabled', true));
-    const shortcutObj = fields.getPath(ctx.settings, 'shortcut', {}) || {};
-    const statusBox = u.el('div', { className: 'status-box is-error hidden', role: 'alert', 'aria-live': 'polite' });
-
-    // 설정 값이나 직전 저장 실패로 등록 실패 안내를 표시하거나 숨긴다.
-    function syncShortcutStatus(extraErr) {
-      const msg = extraErr || shortcutFailNotice || (shortcutObj.registered === false
-        ? (shortcutObj.error || '이 단축키는 다른 프로그램이 쓰고 있어서 등록하지 못했어. 아래에서 다른 키를 골라줘.')
-        : (shortcutObj.error || ''));
-      if (enabled && msg) {
-        statusBox.textContent = msg;
-        statusBox.classList.remove('hidden');
-      } else {
-        statusBox.textContent = '';
-        statusBox.classList.add('hidden');
-      }
-    }
-
-    const enabledField = fields.toggleField(ctx, {
-      path: 'shortcut.enabled',
-      defaultValue: true,
-      label: '빠른 창 단축키 켜기',
-      desc: '어느 화면에서나 단축키로 빠른 창을 바로 열어.',
-      onChange: async (nextOn, inputEl) => {
-        const ok = await ctx.savePatch({ shortcut: { enabled: nextOn } }, true);
-        if (!ok) {
-          inputEl.checked = !nextOn;
-          shortcutFailNotice = '단축키를 등록하지 못했어. 다른 프로그램이 쓰고 있을 수 있으니 아래에서 다른 키를 골라줘.';
-          syncShortcutStatus();
-        } else {
-          shortcutFailNotice = '';
-        }
-      }
-    });
-
-    const keyField = fields.selectField(ctx, {
-      path: 'shortcut.quick',
-      defaultValue: 'Control+Alt+M',
-      label: '빠른 창 단축키 고르기',
-      options: SHORTCUT_OPTIONS,
-      disabled: !enabled,
-      help: '다른 프로그램이 같은 키를 쓰고 있으면 등록이 안 될 수 있어. 그때는 다른 키를 골라줘.',
-      onChange: async (nextKey) => {
-        const ok = await ctx.savePatch({ shortcut: { quick: nextKey } });
-        if (!ok) {
-          shortcutFailNotice = '이 단축키는 다른 프로그램이 쓰고 있어서 등록하지 못했어. 다른 키를 골라줘.';
-          syncShortcutStatus();
-        } else {
-          shortcutFailNotice = '';
-          const fresh = fields.getPath(ctx.settings, 'shortcut', {}) || {};
-          syncShortcutStatus(fresh.registered === false ? (fresh.error || '이 단축키는 등록하지 못했어. 다른 키를 골라줘.') : '');
-        }
-      }
-    });
-
-    syncShortcutStatus();
-    return u.el('div', { className: 'field-list' }, enabledField, keyField, statusBox);
-  }
-
-  // 1) 나와 말투 카드
-  function buildProfile(ctx) {
-    const u = ctx.ui || ui;
-    const fields = ctx.fields || f;
-    return makeCard('profile', '나와 말투', '부를 이름, 말투, 화면 색과 빠른 창 단축키를 정해.',
-      u.el('div', { className: 'field-grid-2' },
-        fields.textField(ctx, { path: 'user.name', label: '이름', placeholder: '예: 홍길동' }),
-        fields.textField(ctx, { path: 'user.nickname', label: '별명', placeholder: '예: 동료A' })
-      ),
-      fields.radioCardsField(ctx, {
-        path: 'persona.speech',
-        label: '말투',
-        options: [
-          { value: 'banmal', label: '친근한 반말', desc: '편한 친구처럼 짧게 말해.' },
-          { value: 'jondaemal', label: '부드러운 존댓말', desc: '부드럽고 다정하게 존댓말로 말해.' }
-        ]
-      }),
-      fields.radioCardsField(ctx, {
-        path: 'app.theme',
-        label: '화면 색',
-        options: [
-          { value: 'light', label: '밝게', desc: '캐릭터랑 제일 잘 어울려.' },
-          { value: 'dark', label: '어둡게', desc: '눈이 편한 어두운 색이야.' },
-          { value: 'system', label: 'Windows처럼', desc: 'Windows 설정을 따라가.' }
-        ]
-      }),
-      fields.toggleField(ctx, {
-        path: 'app.autostart',
-        label: 'Windows 켜질 때 함께 시작',
-        desc: 'PC를 켜면 바탕화면에 CE몽이 먼저 나와 인사해.'
-      }),
-      buildShortcutBlock(ctx)
     );
   }
 
@@ -134,12 +30,7 @@
     // engine.kind가 'api'일 때만 고급 구역을 펼쳐 둔다.
     const isApi = f.getPath(ctx.settings, 'engine.kind', 'opencode') === 'api';
 
-    const advanced = ui.el('details', { className: 'adv-box', open: isApi },
-      ui.el('summary', { className: 'adv-summary' },
-        ui.icon('settings', 14),
-        ui.el('span', { text: '고급: 사내 API로 직접 잇기, 모델에 맞추기' })
-      ),
-      ui.el('div', { className: 'adv-body' },
+    const advanced = f.foldBox('고급: 사내 API로 직접 잇기, 모델에 맞추기', [
         f.radioCardsField(ctx, {
           path: 'engine.kind',
           label: 'AI 연결 방식',
@@ -178,11 +69,9 @@
           f.textField(ctx, { path: 'llm.timeoutSec', label: '응답 기다림(초)', type: 'number', min: 10, max: 300, step: 5 }),
           f.textField(ctx, { path: 'llm.maxContextChars', label: '최대 문맥 글자 수', type: 'number', min: 4000, max: 200000, step: 1000 })
         )
-      )
-    );
+    ], true, isApi);
 
-    const byHand = ui.el('details', { className: 'adv-box' }, ui.el('summary', { className: 'adv-summary' }, ui.icon('settings', 14), ui.el('span', { text: '직접 고르기: 위치, 모델, 연결 방식, 횟수' })));
-    byHand.appendChild(ui.el('div', { className: 'adv-body' }, oc.buildOpenCodeBlock(ctx),
+    const byHand = f.adminBox('직접 고르기: 위치, 모델, 연결 방식, 횟수', oc.buildOpenCodeBlock(ctx),
       f.radioCardsField(ctx, {
         path: 'opencode.transport',
         label: 'OpenCode 연결 방식',
@@ -198,67 +87,11 @@
         label: '1분 최대 호출 횟수',
         type: 'number', min: 0, max: 600, step: 1,
         help: '0이면 제한 없어. 낮추면 사내 AI를 팀이 골고루 쓸 수 있어.'
-      })));
-    return makeCard('llm', '사내 AI', '이 PC에 로그인해 둔 OpenCode로 이야기해. 보통은 아래 단추 하나면 끝나.', root.CEmongSettingsAi.buildEasyAi(ctx, true), root.CEmongSettingsSight.buildSight(ctx), byHand, advanced);
+      }));
+    return makeCard('llm', '사내 AI', '내 말에 답하는 AI야. 보통은 아래 단추 하나면 끝나.', root.CEmongSettingsAi.buildEasyAi(ctx, true), root.CEmongSettingsSight.buildSight(ctx), byHand, advanced);
   }
 
-  // 3) 캐릭터 카드
-  function buildPet(ctx) {
-    const u = ctx.ui || ui || root.CEmongUI;
-    const fields = ctx.fields || f || root.CEmongSettingsFields;
-    const lockedSize = fields.isLocked(ctx.policy, 'pet.size');
-    const curSize = Number(fields.getPath(ctx.settings, 'pet.size', 150));
-    const sizeVal = u.el('span', { className: 'badge', text: curSize + 'px' });
-    const range = u.el('input', {
-      id: 'range-pet-size',
-      type: 'range',
-      className: 'range-input',
-      min: '90',
-      max: '220',
-      step: '5',
-      value: String(curSize),
-      disabled: lockedSize,
-      onInput: () => { sizeVal.textContent = range.value + 'px'; },
-      onChange: () => ctx.savePatch({ pet: { size: Number(range.value) } })
-    });
-
-    const sizeRow = u.el('div', { className: 'field-row' },
-      u.el('div', { className: 'field-label-bar' },
-        u.el('label', { className: 'field-label', for: 'range-pet-size', text: '캐릭터 크기' }),
-        sizeVal,
-        lockedSize ? fields.lockBadge(u) : null
-      ),
-      u.el('div', { className: 'range-row' }, range)
-    );
-
-    return makeCard('pet', '캐릭터', '같이 지낼 친구와 모자를 고르고, 크기와 움직임을 맞춰.',
-      root.CEmongSettingsCast ? root.CEmongSettingsCast.buildCastPicker(ctx, { size: 96, wardrobe: true }) : null,
-      sizeRow,
-      fields.toggleField(ctx, { path: 'pet.visible', label: '바탕화면에 보이기', desc: '꺼도 트레이 아이콘에서 다시 부를 수 있어.' }),
-      fields.toggleField(ctx, { path: 'pet.alwaysOnTop', label: '항상 위에 두기', desc: '다른 창 앞쪽에 머물러 있어.' }),
-      fields.toggleField(ctx, { path: 'pet.reactions', defaultValue: true, label: '심심할 때 움직이기', desc: '가만히 있을 때 하품·기지개·콧노래를 하고, 오랜만에 다가가면 먼저 손을 흔들어.' }),
-      fields.toggleField(ctx, { path: 'care.enabled', defaultValue: true, label: '꽃 키우기 보이기', desc: '같이 일한 만큼 머리 위에 봉오리가 맺히고 꽃이 펴. 기록은 내 PC에만 남아.' }),
-      fields.toggleField(ctx, { path: 'pet.lowPower', label: '저전력 모드', desc: '움직임을 멈추고 상태가 바뀔 때만 다시 그려.' }),
-      fields.toggleField(ctx, { path: 'pet.dnd', label: '방해 금지 (쉬는 중)', desc: '먼저 말 걸지 않고 잠옷 모자 쓰고 쉬고 있어.' })
-    );
-  }
-
-  // 4) 먼저 말 걸기 카드
-  function buildProactive(ctx) {
-    return makeCard('proactive', '먼저 말 걸기', '아침 인사, 마감 알림, 퇴근 인사를 언제 할지 정해.',
-      f.toggleField(ctx, { path: 'proactive.enabled', label: '먼저 말 걸기 켜기', desc: '끄면 내가 먼저 말을 걸지 않아.' }),
-      ui.el('div', { className: 'field-grid-2' },
-        f.textField(ctx, { path: 'proactive.morning', label: '아침 인사 시각', type: 'time' }),
-        f.textField(ctx, { path: 'proactive.evening', label: '퇴근 인사 시각', type: 'time' }),
-        f.textField(ctx, { path: 'proactive.quietStart', label: '조용한 시간 시작', type: 'time' }),
-        f.textField(ctx, { path: 'proactive.quietEnd', label: '조용한 시간 끝', type: 'time' })
-      ),
-      f.toggleField(ctx, { path: 'proactive.habits', defaultValue: true, label: '되풀이하는 일 알아채기', desc: '같은 요일이나 시각에 세 번 이상 시킨 일은 "오늘도 해 둘까?" 하고 물어봐. 세 번이 되기 전에는 무슨 말이었는지 알아볼 수 없게 적고, 끄면 적어 둔 것도 지워.' }),
-      f.textField(ctx, { path: 'proactive.maxPerHour', label: '시간당 최대 말 걸기 횟수', type: 'number', min: 0, max: 10, step: 1 })
-    );
-  }
-
-  // 5) 볼 수 있는 것 카드
+  // 허락한 것 카드. 무엇을 보고 무엇을 하는지에 따라 묶어 보여 준다
   function buildCapabilities(ctx) {
     const lockedDirs = f.isLocked(ctx.policy, 'files.allowedDirs');
     const rawDirs = f.getPath(ctx.settings, 'files.allowedDirs', []);
@@ -266,7 +99,7 @@
 
     const dirList = ui.el('div', { className: 'dir-list' });
     if (dirs.length === 0) {
-      dirList.appendChild(ui.el('p', { className: 'field-help', text: '아직 지정한 폴더가 없어. 아래 버튼으로 읽기 허용할 폴더를 골라봐.' }));
+      dirList.appendChild(ui.el('p', { className: 'field-help', text: '아직 고른 폴더가 없어. 고르면 그 안의 파일을 찾아볼 수 있어.' }));
     } else {
       dirs.forEach((dirPath, idx) => {
         dirList.appendChild(ui.el('div', { className: 'dir-item' },
@@ -290,7 +123,7 @@
         const picked = await ctx.pickFolder('allowedDir');
         if (picked && !dirs.includes(picked)) ctx.savePatch({ files: { allowedDirs: dirs.concat(picked) } }, true);
       }
-    }, ui.icon('folder', 14), ui.el('span', { text: '읽기 허용 폴더 추가' }));
+    }, ui.icon('folder', 14), ui.el('span', { text: '폴더 고르기' }));
 
     const dirsBlock = ui.el('div', { className: 'field-row' },
       ui.el('div', { className: 'field-label-bar' },
@@ -301,14 +134,18 @@
       ui.el('div', { className: 'input-row' }, addDirBtn)
     );
 
-    const toggles = f.CAPABILITY_ITEMS.map((cap) => f.toggleField(ctx, {
+    const toggle = (cap) => f.toggleField(ctx, {
       path: 'capabilities.' + cap.key,
       label: cap.label,
       desc: cap.key === 'team' && ctx.packs?.terms.issue && ctx.packs.terms.issue !== '이슈'
         ? `가리기 확인 뒤 팀에 올려. 공유할 항목은 ${ctx.packs.terms.issue} 보드에서 볼 수 있어.` : cap.desc
-    }));
+    });
+    const groups = f.CAPABILITY_GROUPS.map((g) => ui.el('section', { className: 'cap-group' },
+      ui.el('h3', { className: 'cap-title', text: g.label }), ui.el('p', { className: 'field-help', text: g.desc }),
+      ...f.CAPABILITY_ITEMS.filter((c) => c.group === g.id).map(toggle), g.id === 'look' ? dirsBlock : null));
 
-    return makeCard('capabilities', '볼 수 있는 것', '먹인 자료와 직접 허락한 기능만 써. 화면 녹화나 몰래 수집은 안 해.', ...toggles, dirsBlock);
+    return makeCard('capabilities', '허락한 것', '여기서 켠 것만 봐. 화면 녹화나 몰래 모으기는 켜는 칸도 없어.', ...groups,
+      f.resetRow(ctx, f.CAPABILITY_ITEMS.map((c) => 'capabilities.' + c.key)));
   }
 
   function buildPacks(ctx) {
@@ -331,9 +168,9 @@
           ui.el('p', { className: 'field-help', text: [description, version].filter(Boolean).join(' · ') })),
         ui.el('span', { className: 'switch' }, input));
     });
-    return makeCard('packs', '업무 묶음', 'CE몽을 다시 켜면 선택한 묶음이 적용돼.',
+    return makeCard('packs', '업무 묶음', '하는 일에 맞는 말과 양식을 골라. CE몽을 껐다 켜면 바뀌어.',
       locked ? f.lockBadge() : null,
-      ui.el('p', { className: 'field-help', text: active.length ? `지금 사용 중 · ${active.join(', ')}` : '지금은 공통 기능만 켜져 있어.' }),
+      ui.el('p', { className: 'field-help', text: active.length ? `지금 쓰는 중 · ${active.map((id) => items.find((p) => p.id === id)?.label || id).join(', ')}` : '지금은 공통 기능만 켜져 있어.' }),
       ...fields,
       ...issues.map(({ id, reason }) => ui.el('p', { className: 'field-help', text: [id, reason].filter(Boolean).join(' · ') })));
   }
@@ -342,15 +179,17 @@
   function renderSection(container, ctx, id, goTo) {
     ui.clear(container);
     const extra = root.CEmongSettingsSectionsExtra;
+    const me = root.CEmongSettingsMe;
     const builders = {
-      profile: [() => buildProfile(ctx)],
+      profile: [() => me.buildProfile(ctx, makeCard)],
+      look: [() => me.buildLook(ctx, makeCard)],
       update: [() => root.CEmongSettingsUpdate.buildUpdate(ctx, makeCard)],
       llm: [() => buildLlm(ctx)],
       connections: [() => conn.buildConnectionsCard(ctx, makeCard), () => sync.buildSyncCard(ctx, makeCard)],
       packs: [() => buildPacks(ctx)],
       features: [() => feat.buildFeaturesCard(ctx, makeCard)],
-      pet: [() => buildPet(ctx)],
-      proactive: [() => buildProactive(ctx)],
+      pet: [() => me.buildPet(ctx, makeCard)],
+      proactive: [() => me.buildProactive(ctx, makeCard)],
       capabilities: [() => buildCapabilities(ctx)],
       mail: [() => extra.buildMail(ctx, makeCard)],
       team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard), () => root.CEmongSettingsPeers.buildPeers(ctx, makeCard)],
@@ -362,11 +201,8 @@
   }
 
   const exported = {
-    SHORTCUT_OPTIONS: SHORTCUT_OPTIONS,
-    buildShortcutBlock: buildShortcutBlock,
-    buildPet: buildPet,
-    renderSection: renderSection,
-    resetShortcutNotice: () => { shortcutFailNotice = ''; }
+    makeCard: makeCard,
+    renderSection: renderSection
   };
 
   if (root && typeof root === 'object') root.CEmongSettingsSections = exported;

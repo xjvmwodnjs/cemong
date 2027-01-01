@@ -111,9 +111,11 @@
     W.ready = '';
     W.picks = r.items.map((i) => ({ id: i.id, title: i.title, day: i.day, check: el('input', { type: 'checkbox', checked: (r.hints || []).includes(i.id), onChange: undo }) }));
     W.peek = el('div', { className: 'pr-peek hidden', 'aria-live': 'polite' });
+    W.keep = el('input', { type: 'checkbox' });
     W.top.replaceChildren(el('div', { className: 'pk-re' }, icon('back', 14), el('span', { text: g.q }), L.button('', toAsk, { cls: 'btn btn-ghost btn-icon', name: 'close', title: '답하기 그만두기' })),
-      ...(W.picks.length ? [el('div', { className: 'pk-picks' }, el('span', { className: 'field-label', text: '함께 보낼 자료 (이 사람에게 이번만)' }),
-        W.picks.map((p) => el('label', { className: 'check pr-pick' }, p.check, el('span', { text: p.title }), el('span', { className: 'pr-day', text: p.day ? L.monthDay(p.day) : '' }))))] : []), W.peek);
+      ...(W.picks.length ? [el('div', { className: 'pk-picks' }, el('span', { className: 'field-label', text: '함께 보낼 자료' }),
+        W.picks.map((p) => el('label', { className: 'check pr-pick' }, p.check, el('span', { text: p.title }), el('span', { className: 'pr-day', text: p.day ? L.monthDay(p.day) : '' }))),
+        el('label', { className: 'check pk-keep' }, W.keep, el('span', { text: '다음에도 이 사람이 물으면 고른 자료로 바로 답해 줘' })))] : []), W.peek);
     W.node.classList.add('is-reply');
     W.input.maxLength = 3000;
     W.input.placeholder = W.picks.length ? '한마디 적어 줘. 자료만 골라서 보내도 돼' : '한마디 적어 줘';
@@ -122,6 +124,13 @@
     setText(drafts.get(keyOf()) || '');
     paint(P.roomOf(W.room));
     W.input.focus();
+  }
+  function look(p, v) { // 실제로 나갈 글을 보여 준다. 이 글의 표시(mark)를 함께 보내, 그 사이에 자료가 바뀌었으면 메인이 보내지 않는다
+    W.ready = JSON.stringify(v);
+    W.mark = p.mark;
+    W.peek.classList.remove('hidden');
+    W.peek.replaceChildren(el('b', { text: `${W.g.alias}에게 이렇게 보여` }), ...(p.said ? [el('p', null, L.masked(p.said))] : []), ...p.items.map((i) => el('div', { className: 'pr-peek-item' }, el('b', null, L.masked(i.title)), el('p', null, L.masked(i.text)))));
+    word('이대로 보내기');
   }
   function undo() { if (!W.g || !W.ready) return; W.ready = ''; word('보낼 글 보기'); W.peek.classList.add('hidden'); }
   const lock = (at, on) => { at.input.readOnly = on; for (const p of at.picks) p.check.disabled = on; };
@@ -132,19 +141,16 @@
       const p = await P.api().answer({ ...v, peek: true });
       if (W?.g !== g) return;
       if (!p.ok) { L.toast(L.failed(p), 'error'); return; }
-      W.ready = JSON.stringify(v);
-      W.peek.classList.remove('hidden');
-      W.peek.replaceChildren(el('b', { text: `${g.alias}에게 이렇게 보여` }), ...(p.said ? [el('p', null, L.masked(p.said))] : []), ...p.items.map((i) => el('div', { className: 'pr-peek-item' }, el('b', null, L.masked(i.title)), el('p', null, L.masked(i.text)))));
-      word('이대로 보내기');
+      look(p, v);
       return;
     }
     const at = W;
     lock(at, true); // 보내는 동안 고친 글은 나가지도 남지도 않는다
-    const r = await P.api().answer(v).finally(() => { if (at.g === g) lock(at, false); });
-    if (!r.ok) { L.toast(L.failed(r), 'error'); return; }
+    const r = await P.api().answer({ ...v, seen: at.mark, keep: at.keep.checked }).finally(() => { if (at.g === g) lock(at, false); });
+    if (!r.ok) { L.toast(L.failed(r), 'error'); if (W?.g === g) { if (r.changed) look(r, v); else undo(); } return; }
     done(g.id);
     L.act('success');
-    if (r.waiting) L.toast(r.waiting, 'warn');
+    if (r.waiting || r.shut) L.toast(r.waiting || `답은 보냈어. 그런데 다음에도 바로 답하게는 못 했어. ${r.shut}`, 'warn');
     await P.reload();
   }
   function done(id) { drafts.delete(`re:${id}`); if (W?.g?.id === id) { toAsk(); W.input.focus(); } }

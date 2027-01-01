@@ -310,6 +310,8 @@
         const choices = !ev.chips && !ev.instant && answer ? answer.choicesIn(text).map((c) => ({ label: c, say: c })) : [];
         chipsEl = actions.buildChips(ev.chips || choices, opts);
         if (chipsEl) row.appendChild(chipsEl);
+        const fix = (ev.instant || ev.practice) && ui.fixButton ? ui.fixButton(text) : null; // "설정에서 켜 줘"라고 답했으면 그 자리로 가는 단추
+        if (fix) row.appendChild(fix);
       }
       if (answer) for (const view of answer.viewsOf(ev.views, { ui: ui, copy: copy })) row.appendChild(view);
       const srcBar = actions.buildSourcesBar(ev.sources, opts);

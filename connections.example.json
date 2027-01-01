@@ -182,7 +182,8 @@
         {"name": "info", "description": "팀 설정 읽기", "risk": "read", "method": "GET", "path": "/info", "parameters": {"type": "object", "properties": {}}},
         {"name": "save_info", "description": "팀 설정 쓰기", "risk": "external", "method": "POST", "path": "/info", "body": {"text": "{text}"}, "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}},
         {"name": "mail", "description": "동료 우편함(동료 CE몽에게 묻고 답하기). 장부만 쓰면 없어도 됨", "risk": "external", "method": "POST", "path": "/mail", "body": {"do": "{do}", "id": "{id}", "name": "{name}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"do": {"type": "string"}, "id": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string"}}}},
-        {"name": "board", "description": "팀 게시판(팀 폴더 없이 이슈와 팀 지식을 둘 때). 장부만 쓰면 없어도 됨", "risk": "external", "method": "POST", "path": "/board", "body": {"do": "{do}", "shelf": "{shelf}", "name": "{name}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"do": {"type": "string"}, "shelf": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string"}}}}
+        {"name": "board", "description": "팀 게시판(팀 폴더 없이 이슈와 팀 지식을 둘 때). 장부만 쓰면 없어도 됨", "risk": "external", "method": "POST", "path": "/board", "body": {"do": "{do}", "shelf": "{shelf}", "name": "{name}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"do": {"type": "string"}, "shelf": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string"}}}},
+        {"name": "org", "description": "조직별로 나눠 보기(사내 Flask 서버). 쓰지 않으면 없어도 됨", "risk": "external", "method": "POST", "path": "/org", "body": {"do": "{do}", "id": "{id}", "name": "{name}", "text": "{text}"}, "parameters": {"type": "object", "properties": {"do": {"type": "string"}, "id": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string"}}}}
       ]
     }
   ]

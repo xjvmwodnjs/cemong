@@ -1,6 +1,6 @@
 /* 모두 찾기와 지난 대화 */
 .find-overlay { position: absolute; inset: 0; z-index: 70; display: flex; align-items: flex-start; justify-content: center; padding: 12px; background: rgba(18, 31, 30, 0.4); }
-.find-box { display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: calc(100vh - 24px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); box-shadow: var(--shadow-md); overflow: hidden; }
+.find-box { display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: calc(var(--view-h) - 24px); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); box-shadow: var(--shadow-md); overflow: hidden; }
 .find-head { display: flex; align-items: center; gap: 9px; padding: 9px 9px 9px 15px; border-bottom: 1px solid var(--border); }
 .find-head > svg { flex-shrink: 0; color: var(--ink-soft); }
 .find-input { flex: 1 1 auto; min-width: 0; padding: 4px 0; border: 0; background: transparent; font-size: 15px; }

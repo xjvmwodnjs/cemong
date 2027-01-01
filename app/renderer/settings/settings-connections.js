@@ -1,4 +1,4 @@
-/* 설정 "사내 연결 (API · MCP)" 카드: 연결 파일 목록, 개인 연결 동의하고 켜기, 비밀 칸, 연결 확인, 도구 위험 배지 */
+/* 설정 "사내 연결" 카드: 연결 파일 목록, 개인 연결 동의하고 켜기, 비밀 칸, 연결 확인, 도구 위험 배지 */
 (function (root) {
   'use strict';
 
@@ -11,11 +11,11 @@
     off: { cls: 'badge badge-off', text: '꺼짐' }
   };
   const STATUS = {
-    off: { dot: 'conn-dot', text: '꺼짐' },
+    off: { dot: 'conn-dot', text: '꺼 둠' },
     checking: { dot: 'conn-dot is-checking', text: '확인하는 중' },
-    login: { dot: 'conn-dot is-checking', text: '로그인 필요' },
-    ok: { dot: 'conn-dot is-ok', text: '연결됨' },
-    error: { dot: 'conn-dot is-bad', text: '오류 있음' }
+    login: { dot: 'conn-dot is-checking', text: '로그인해 줘' },
+    ok: { dot: 'conn-dot is-ok', text: '잘 이어져 있어' },
+    error: { dot: 'conn-dot is-bad', text: '안 되고 있어' }
   };
 
   // 카드를 다시 그려도 접힌 도구 목록, 열려 있는 동의 상자, 입력 중인 비밀값, 확인·로그인 상태가 사라지지 않게 남긴다.
@@ -105,6 +105,7 @@
   function secretSlotRow(ctx, item, spec, refresh) {
     const slotName = typeof spec.name === 'string' ? spec.name : '';
     const slotLabel = spec.label || slotName || '비밀값';
+    const plain = /^[\x20-\x7e]+$/.test(slotLabel); // 팀이 붙인 우리말 이름이 없으면 영어 칸 이름은 괄호로 물린다
     const isSet = Boolean(spec.set);
     const key = secretKey(item.id, slotName);
     const id = domId('conn-secret-', item.id, slotName);
@@ -117,7 +118,7 @@
       autocomplete: 'new-password',
       value: secretDrafts.get(key) || '',
       dataset: { secretKey: key, focusKey: 'secret:' + key },
-      placeholder: isSet ? '새 값을 넣으면 바뀌어' : (isBasic ? '아이디:비밀번호 형식으로 입력' : '비밀값(키·암호) 입력'),
+      placeholder: isSet ? '새 값을 넣으면 바뀌어' : (isBasic ? '아이디:비밀번호 형식으로 입력' : '담당자에게 받은 값을 붙여넣어 줘'),
       onInput: () => {
         if (input.value) secretDrafts.set(key, input.value);
         else secretDrafts.delete(key);
@@ -133,7 +134,7 @@
     const saveBtn = ui.el('button', {
       type: 'button',
       className: 'btn btn-primary btn-sm',
-      text: '비밀 저장',
+      text: '저장',
       dataset: { focusKey: 'secret-save:' + key },
       onClick: async () => {
         const val = input.value.trim();
@@ -180,10 +181,10 @@
 
     return ui.el('div', { className: 'conn-secret-slot' },
       ui.el('div', { className: 'field-label-bar' },
-        ui.el('label', { className: 'field-label', for: id, text: slotLabel }),
+        ui.el('label', { className: 'field-label', for: id, text: plain ? '받은 키 (' + slotLabel + ')' : slotLabel }),
         isSet
           ? ui.el('span', { className: 'badge', text: '저장됨' })
-          : ui.el('span', { className: 'badge badge-warn', text: '비밀 필요' })
+          : ui.el('span', { className: 'badge badge-warn', text: '아직 없음' })
       ),
       ui.el('div', { className: 'input-row' }, input, saveBtn, isSet ? delBtn : null)
     );
@@ -195,7 +196,7 @@
     if (!specs.length) return null;
     return ui.el('div', { className: 'field-row conn-secrets' },
       ...specs.map((spec) => secretSlotRow(ctx, item, spec, refresh)),
-      ui.el('p', { className: 'field-help', text: '연결 파일에는 진짜 비밀값을 적지 않아. 이 칸으로만 넣고, Windows 암호화 저장소에만 저장돼.' })
+      ui.el('p', { className: 'field-help', text: '값은 이 PC에만 잠가서 보관하고, 다시 보여 주지 않아.' })
     );
   }
 
@@ -296,7 +297,7 @@
   function connItem(ctx, item, refresh) {
     // 아직 넣지 않은 키는 고장이 아니라 할 일이다.
     const lacksKey = item.status === 'error' && secretSpecsOf(item).some((s) => !s.set);
-    const st = lacksKey ? { dot: STATUS.login.dot, text: '키 필요' } : STATUS[item.status] || STATUS.off;
+    const st = lacksKey ? { dot: STATUS.login.dot, text: '받은 키를 넣어 줘' } : STATUS[item.status] || STATUS.off;
     const consent = consentBox(ctx, item, refresh);
     const login = item.login && typeof item.login === 'object' ? item.login : null;
     const loginBusy = Boolean(login && (login.busy || loggingIds.has(item.id)));
@@ -441,28 +442,33 @@
 
     const tools = Array.isArray(item.tools) ? item.tools : [];
     const unclassified = tools.filter((t) => t && t.classified === false).length;
-    let toolsEl;
-    if (tools.length) {
-      toolsEl = ui.el('details', { className: 'conn-tools', open: openTools.has(item.id) },
-        ui.el('summary', { className: 'conn-tools-summary', dataset: { focusKey: 'tools:' + item.id } },
-          ui.el('span', { text: '도구 ' + tools.length + '개' + (unclassified ? ' · 분류 안 됨 ' + unclassified + '개' : '') })
-        ),
-        ...tools.map(toolRow)
-      );
-      toolsEl.addEventListener('toggle', () => {
-        if (toolsEl.open) openTools.add(item.id);
-        else openTools.delete(item.id);
-      });
-    } else {
-      toolsEl = ui.el('p', {
+    // 주소, 종류, 도구 목록은 몰라도 쓸 수 있다. 궁금한 사람만 펼친다
+    const more = ui.el('details', { className: 'conn-tools', open: openTools.has(item.id) },
+      ui.el('summary', { className: 'conn-tools-summary', dataset: { focusKey: 'tools:' + item.id } },
+        ui.el('span', { text: '자세히' + (tools.length ? ' · 도구 ' + tools.length + '개' : '') + (unclassified ? ' · 분류 안 됨 ' + unclassified + '개' : '') })
+      ),
+      ui.el('div', { className: 'conn-kinds' },
+        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
+        ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀이 정한 것' : '내가 더한 것' }),
+        item.purpose ? ui.el('span', { className: 'badge badge-cream', text: { llm: '대화용 AI', vision: '그림 보는 AI' }[item.purpose] || '팀 보관함용' }) : null),
+      ui.el('p', { className: 'conn-target', text: targetLabel(item) }),
+      ...tools.map(toolRow)
+    );
+    more.addEventListener('toggle', () => {
+      if (more.open) openTools.add(item.id);
+      else openTools.delete(item.id);
+    });
+    if (!tools.length) {
+      more.appendChild(ui.el('p', {
         className: 'field-help',
         text: item.purpose === 'vision' ? '그림을 보는 데 쓰는 연결이라 도구는 없어. 잘 되는지는 사내 AI의 "그림 시험"으로 볼 수 있어.' : item.purpose === 'llm' ? '대화에 쓰는 연결이라 도구는 없어. ' + (ctx.settings?.engine?.kind === 'api' ? '지금 이 연결로 대화해.' : '이걸로 대화하려면 사내 AI → 고급에서 "사내 API 직접"을 골라.')
           : login && !login.signedIn ? '회사 계정으로 로그인하면 도구 목록을 불러올 수 있어.'
           : '아직 도구 목록이 없어. 연결을 켜고 "연결 확인"을 눌러봐.'
-      });
+      }));
     }
 
-    const errorEl = item.error
+    // 로그인 단추나 키 칸이 바로 아래에 있으면 같은 말을 두 번 하지 않는다
+    const errorEl = item.error && !(item.enabled && ((login && !login.signedIn && item.status === 'login') || lacksKey))
       ? ui.el('p', {
         className: item.status === 'login' || lacksKey ? 'conn-note' : 'conn-error',
         role: item.status === 'login' || lacksKey ? 'status' : 'alert',
@@ -473,30 +479,27 @@
     return ui.el('div', { className: 'conn-item' },
       ui.el('div', { className: 'conn-head' },
         ui.el('span', { className: st.dot, 'aria-hidden': 'true' }),
-        ui.el('span', { className: 'conn-status', text: st.text }),
         ui.el('span', { className: 'conn-title', text: item.label || item.id }),
-        ui.el('span', { className: 'badge badge-cream', text: item.kind === 'api' ? 'REST API' : item.kind === 'db' ? '데이터베이스' : 'MCP' }),
-        ui.el('span', { className: 'badge', text: item.source === 'team' ? '팀' : '내 것' }),
-        item.purpose ? ui.el('span', { className: 'badge badge-cream', text: { llm: '대화용 AI', vision: '그림 보는 AI' }[item.purpose] || '팀 보관함용' }) : null,
+        ui.el('span', { className: 'conn-status', text: st.text }),
         loginBadge,
         ui.el('span', { className: 'switch' }, toggle)
       ),
-      ui.el('p', { className: 'conn-target', text: targetLabel(item) }),
       errorEl,
       item.note ? ui.el('p', { className: 'conn-note', role: 'note', text: item.note }) : null,
       consent.slot,
       authConsentBox(item, startLogin),
-      secretBlock(ctx, item, refresh),
-      ui.el('div', { className: 'input-row conn-actions' }, ...actionButtons),
-      loginHint,
+      item.enabled ? secretBlock(ctx, item, refresh) : null,
+      item.enabled ? ui.el('div', { className: 'input-row conn-actions' }, ...actionButtons) : null,
+      item.enabled ? loginHint : null,
       testBox,
-      toolsEl
+      more
     );
   }
 
-  // "사내 연결 (API · MCP)" 카드 전체. 목록 다시 읽기는 카드 안쪽만 다시 그린다.
+  // "사내 연결" 카드 전체. 목록 다시 읽기는 카드 안쪽만 다시 그린다.
   function buildConnectionsCard(ctx, makeCard) {
     const errSlot = ui.el('div');
+    const broken = ui.el('p', { className: 'field-help', role: 'status' });
     const listBox = ui.el('div', { className: 'conn-list' });
     const fileHelp = ui.el('p', { className: 'field-help' });
     const loadNote = ui.el('p', { className: 'field-help', text: '연결 목록을 불러오는 중...' });
@@ -567,6 +570,7 @@
           loadNote.classList.add('hidden');
           ui.clear(errSlot);
           ui.clear(listBox);
+          broken.textContent = '';
           fileHelp.textContent = '';
 
           if (!res || res.ok === false) {
@@ -579,6 +583,7 @@
 
           const errors = Array.isArray(res.errors) ? res.errors.filter(Boolean) : [];
           if (errors.length) {
+            broken.textContent = '못 읽은 연결이 ' + errors.length + '개 있어. 팀의 CE몽 담당에게 알려 줘. 나머지는 그대로 쓸 수 있어.';
             errSlot.appendChild(ui.el('div', { className: 'status-box is-error', role: 'alert' },
               ui.el('p', { text: '연결 파일을 읽다가 문제를 찾았어. 이 항목들은 건너뛰고 나머지를 불러왔어.' }),
               ...errors.map((e) => ui.el('p', { className: 'conn-err-line', text: '· ' + e }))
@@ -603,10 +608,12 @@
           if (!items.length) {
             listBox.appendChild(ui.el('p', {
               className: 'field-help',
-              text: '아직 연결이 없어. "연결 파일 열기"를 누르면 내 연결 파일(connections.json)이 만들어져. connections.example.json을 참고해 사내 API나 MCP 주소를 적고 "다시 읽기"를 누르면 바로 떠!'
+              text: '아직 이어 둔 회사 시스템이 없어. 팀에서 CE몽을 맡은 사람이 넣어 주면 여기에 보여.'
             }));
           } else {
-            for (const item of items) listBox.appendChild(connItem(ctx, item, refresh));
+            // 할 일이 있는 것, 쓰는 것, 꺼 둔 것 차례로. 같은 것끼리는 적힌 차례를 지킨다
+            const rank = (x) => (!x.enabled ? 2 : x.status === 'ok' ? 1 : 0);
+            for (const item of [...items].sort((a, b) => rank(a) - rank(b))) listBox.appendChild(connItem(ctx, item, refresh));
           }
 
           fileHelp.textContent = res.file ? '내 연결 파일: ' + res.file : '';
@@ -620,19 +627,17 @@
     activeRefresh = refresh;
     refresh();
 
-    return makeCard('connections', '사내 연결 (API · MCP)',
-      '연결 파일(connections.json)에 적은 사내 API·MCP 도구를 승인 규칙에 따라 써. 비밀값은 파일에 넣지 말고 각 연결의 비밀 칸에!',
-      ui.el('div', { className: 'field-row' },
-        ui.el('div', { className: 'field-label-bar' },
-          ui.el('span', { className: 'field-label', text: '연결 파일' })
-        ),
-        ui.el('div', { className: 'input-row' }, openBtn, reloadBtn),
-        ui.el('p', { className: 'field-help', text: '팀 연결은 policy.json 옆 파일, 내 연결은 앱 데이터 폴더의 connections.json에 적어. 만드는 법은 docs/INTEGRATIONS.md.' })
-      ),
-      errSlot,
+    return makeCard('connections', '사내 연결',
+      '쓰고 싶은 회사 시스템의 스위치를 켜고 로그인해 줘. "내 과제 뭐 있어?" 같은 물음에 바로 답할 수 있어.',
       loadNote,
       listBox,
-      fileHelp
+      broken,
+      ui.el('p', { className: 'field-help', text: '비밀번호와 키는 이 PC에만 잠가서 보관해. 바꾸거나 보내는 일은 늘 먼저 보여 주고 물어봐.' }),
+      root.CEmongSettingsFields.adminBox('연결 늘리기와 고치기 (연결 파일)',
+        ui.el('div', { className: 'input-row' }, openBtn, reloadBtn),
+        ui.el('p', { className: 'field-help', text: '팀 연결은 policy.json 옆 파일, 내 연결은 앱 데이터 폴더의 connections.json에 적어. connections.example.json을 참고해 사내 API나 MCP 주소를 적고 "다시 읽기"를 누르면 바로 떠. 비밀값은 파일에 넣지 말고 각 연결의 비밀 칸에 넣어 줘. 만드는 법은 docs/INTEGRATIONS.md.' }),
+        errSlot,
+        fileHelp)
     );
   }
 

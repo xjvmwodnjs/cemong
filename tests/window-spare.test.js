@@ -106,3 +106,28 @@ test('미리 만들다 실패한 창은 남겨 두지 않아서, 열 때 새로 
   s.made[2].ready();
   assert.deepEqual([s.made.length, s.made[2].shows, s.made[2].sent], [3, 1, [['chat:prefill', { text: '안녕' }]]]);
 });
+
+test('글자를 키우면 창도 그만큼 커지고, 열려 있던 창도 따라 바뀐다. 화면보다 커지지는 않는다', (t) => {
+  const s = setup(t);
+  for (const part of ['isMaximized', 'isMinimized']) Object.getPrototypeOf(s.made[0])[part] = function check() { return Boolean(this[part === 'isMaximized' ? 'max' : 'min']); };
+  Object.getPrototypeOf(s.made[0]).setMinimumSize = function least(w, h) { this.least = [w, h]; };
+  const chat = s.windows.openPage('chat'); const team = s.windows.openPage('team'); team.max = true;
+  s.config.app.textSize = 'xlarge'; s.windows.textChanged('normal');
+  assert.deepEqual([chat.bounds.width, chat.bounds.height, chat.least], [525, 800, [450, 600]]);
+  assert.deepEqual([team.bounds.width, team.least], [1100, [1075, 700]], '꽉 채운 창은 크기를 그대로 둔다');
+  s.config.app.textSize = 'normal'; s.windows.textChanged('xlarge');
+  assert.deepEqual([chat.bounds.width, chat.bounds.height], [420, 640]);
+  // 화면에 막혀 덜 커진 창도 되돌리면 처음 크기가 된다. 사람이 그사이 줄인 창은 그 크기에서 셈한다
+  chat.bounds.height = 800;
+  s.config.app.textSize = 'xlarge'; s.windows.textChanged('normal');
+  assert.equal(chat.bounds.height, 900);
+  s.config.app.textSize = 'normal'; s.windows.textChanged('xlarge');
+  assert.equal(chat.bounds.height, 800);
+  s.config.app.textSize = 'xlarge'; s.windows.textChanged('normal'); chat.bounds.height = 800;
+  s.config.app.textSize = 'normal'; s.windows.textChanged('xlarge');
+  assert.equal(chat.bounds.height, 640);
+  s.config.app.textSize = 'xlarge'; const settings = s.windows.openPage('settings');
+  assert.deepEqual([settings.o.width, settings.o.height, settings.o.minWidth], [775, 900, 650]); // 화면 높이 900을 넘지 않는다
+  s.config.app.textSize = '엉뚱한 값'; s.windows.textChanged('normal');
+  assert.equal(chat.bounds.width, 420);
+});

@@ -1,0 +1,293 @@
+'use strict';
+/* 두 번째 공유 길: 동료가 물었을 때 무엇까지 답해도 되는지. 자료 하나씩의 허락, 말하지 않을 낱말, CE몽이 먼저 묻기, 조직에게만 답하기. 대화로 정하는 것은 peers-allow-talk.test.js.
+   허락하지 않은 것이 한 글자도 나가지 않는지를 진짜 우편함으로 본다. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { makeOffice, two, alpha, only } = require('./helpers/peers');
+const { makeApp } = require('./helpers/ledger');
+const { looksWide, createOffers } = require('../app/main/peers/offer');
+const { ask, rewrite, fakeOrg, wait, NOTICE } = require('./helpers/peers-allow');
+
+test('자료 하나만 연다: 그 자료만, 정한 사람에게만 나가고 나머지는 주인에게 먼저 온다', async (t) => {
+  const { office, a, b } = await two(t);
+  const c = office.pc('uc00000003', { alias: '품질 담당' });
+  await c.tick(); await b.tick({ people: 0 }); await c.tick({ people: 0 });
+  const plan = b.feed('베타 출하 계획', '베타 샘플은 1월 5일에 출하한다. 문의 010-1234-5678');
+  b.feed('베타 원가', '베타 원가는 아직 정하지 않았다.');
+  assert.equal(await ask(a, b, '베타 출하 언제야?'), 'passed', '열기 전에는 주인에게 온다');
+  const { allow } = b.peers.share;
+  assert.equal(allow.yes(plan.id, { to: [] }).ok, false, '누구에게인지 없이는 열리지 않는다');
+  assert.ok(allow.yes(plan.id, { to: ['ua00000001'] }).ok);
+  assert.deepEqual(await ask(a, b, '베타 출하 언제야?'), ['베타 출하 계획']);
+  const got = only(a.peers.sent()[0]);
+  assert.match(got.items[0].text, /1월 5일/);
+  assert.doesNotMatch(JSON.stringify(got), /1234/, '연락처는 빠진다');
+  assert.equal(await ask(a, b, '원가 정했어?'), 'passed', '같은 과제의 다른 자료는 나가지 않는다');
+  assert.equal(await ask(c, b, '베타 출하 언제야?'), 'passed', '고르지 않은 사람에게는 나가지 않는다');
+  assert.ok(allow.yes(plan.id, { all: true }).ok);
+  assert.deepEqual(await ask(c, b, '베타 출하 언제야?'), ['베타 출하 계획']);
+  allow.drop(plan.id);
+  assert.equal(await ask(c, b, '베타 출하 언제야?'), 'passed');
+});
+
+test('"안 돼"라고 한 자료와 말하지 않을 낱말은 열어 둔 주제에 들어도 나가지 않는다', async (t) => {
+  const { a, b } = await two(t);
+  const secret = b.feed('알파 내부 검토', '알파 수율 목표를 낮출지 검토 중이다.');
+  b.feed('알파 주간 보고', `알파 수율이 92%로 올랐다. ${'조건을 바꾼 뒤 편차가 줄었다. '.repeat(40)} 감마와 함께 본다.`);
+  b.feed('알파 일정', '알파 수율 평가는 금요일이다.');
+  alpha(b);
+  const all = ['알파 내부 검토', '알파 일정', '알파 주간 보고'];
+  assert.deepEqual((await ask(a, b, '알파 수율 어때?')).sort(), all);
+  b.peers.share.allow.no(secret.id);
+  assert.deepEqual((await ask(a, b, '알파 수율 어때?')).sort(), ['알파 일정', '알파 주간 보고']);
+  const r = b.peers.share.hush('감마');
+  assert.deepEqual([r.ok, r.notes], [true, []]);
+  assert.deepEqual(await ask(a, b, '알파 수율 어때?'), ['알파 일정'], '본문 뒤쪽에 있는 낱말도 찾아 막는다');
+  const look = b.peers.share.preview({ words: '알파' });
+  assert.deepEqual([look.items.map((i) => i.title), look.total, look.kept], [['알파 일정'], 1, 2], '주인이 보는 목록도 실제로 나가는 것과 같다');
+  assert.equal(b.peers.share.hush('자료').ok, false, '너무 넓은 말로는 막지 않는다');
+  assert.equal(b.peers.share.hush('').ok, false);
+  const gamma = b.feed('감마 안내', '감마 표준이 바뀌었습니다. 모두 확인해 주세요.');
+  assert.match(b.peers.share.allow.yes(gamma.id, { all: true }).error, /'감마'은\(는\) 말하지 않기로 한 낱말/);
+  b.peers.share.allow.unhush(b.peers.share.allow.hushed()[0].id);
+  assert.equal((await ask(a, b, '알파 수율 어때?')).length, 2);
+  // 주인이 그 자리에서 직접 고른 답은 나간다
+  b.peers.share.hush('알파');
+  assert.equal(await ask(a, b, '알파 수율 다시 알려 줘'), 'passed');
+  const g = b.peers.got().find((x) => x.state === 'waiting');
+  assert.ok((await b.peers.answer(g.id, { feeds: [secret.id] })).ok);
+  await a.tick({ people: 0 });
+  assert.equal(only(a.peers.sent()[0]).items[0].title, '알파 내부 검토');
+});
+
+test('허락한 뒤에 글이 바뀌면 다시 보고 허락할 때까지 멈춘다. 사적인 글과 문서 보안 자료는 열리지 않는다', async (t) => {
+  const office = makeOffice(t);
+  const ledgerApp = makeApp(t, { teamDir: office.dir, id: 'ub00000002', alias: '공정 담당' });
+  const a = office.pc('ua00000001', { alias: '설계 담당' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger: ledgerApp.app });
+  await b.tick(); await a.tick({ people: 0 }); await b.tick({ people: 0 });
+  const ledger = ledgerApp.app.get();
+  const project = await ledger.addProject({ name: '알파' });
+  const made = await ledger.addRecord({ project: project.id, kind: 'result', title: '식각 수율 결과', text: '식각 수율이 92%로 올랐다.' });
+  const { allow, look, peek } = b.peers.share;
+  assert.deepEqual(look('식각').map((x) => [x.title, x.record]), [['알파 · 식각 수율 결과', true]]);
+  const id = look('식각')[0].id;
+  assert.ok(allow.yes(id, { all: true }).ok);
+  assert.match(peek(id).text, /92%/);
+  assert.deepEqual(await ask(a, b, '식각 수율 어때?'), ['알파 · 식각 수율 결과']);
+  await ledger.setRecord(made.id, { text: '식각 수율이 92%가 아니라 81%였다. 고객에게는 아직 말하지 않았다.' });
+  assert.equal(await ask(a, b, '식각 수율 어때?'), 'passed', '고친 글은 다시 허락하기 전에는 나가지 않는다');
+  assert.equal(allow.list()[0].changed, true);
+  assert.ok(allow.yes(id, { all: true }).ok);
+  assert.deepEqual(await ask(a, b, '식각 수율 어때?'), ['알파 · 식각 수율 결과']);
+  await ledger.eraseRecord(made.id);
+  assert.equal(await ask(a, b, '식각 수율 어때?'), 'passed', '지운 기록은 나가지 않는다');
+  assert.deepEqual(allow.list(), []);
+  const mine = b.feed('연차 신청', '다음 주에 가족 병원 진료가 있어서 연차를 씁니다.');
+  assert.equal(allow.yes(mine.id, { all: true }).ok, false);
+  const sealed = b.store.feeds.add({ title: '보안 문서', text: '보안이 걸려 있던 표준 안내 글입니다.', meta: { sealed: true } });
+  assert.equal(allow.yes(sealed.id, { all: true }).ok, false);
+  assert.ok(!look('보안').length);
+});
+
+test('남이 적은 과제 기록은 내 것이 아니라 어떤 허락으로도 나가지 않는다. 예전에 연 주제에는 과제 기록이 끼어들지 않는다', async (t) => {
+  const office = makeOffice(t);
+  const [la, lb] = [makeApp(t, { teamDir: office.dir, id: 'ua00000001' }), makeApp(t, { teamDir: office.dir, id: 'ub00000002' })];
+  const a = office.pc('ua00000001', { alias: '설계 담당' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger: lb.app });
+  await b.tick(); await a.tick({ people: 0 }); await b.tick({ people: 0 });
+  const project = await la.app.get().addProject({ name: '알파' });
+  const others = await la.app.get().addRecord({ project: project.id, kind: 'decision', title: '조건 C로 결정', text: '설계 쪽 결정이다.' });
+  await lb.app.get().sync();
+  await lb.app.get().addRecord({ project: project.id, kind: 'result', title: '수율 결과', text: '수율이 92%다.' });
+  b.feed('알파 보고', '알파 보고 본문이다. 수율 이야기.');
+  const { share } = b.peers;
+  assert.deepEqual(share.preview({ words: '알파' }).items.map((i) => i.title), ['알파 보고']);
+  assert.deepEqual(share.preview({ words: '알파', records: true }).items.map((i) => i.title).sort(), ['알파 · 수율 결과', '알파 보고']);
+  assert.equal(share.allow.yes(`rec:${others.id}`, { all: true }).ok, false);
+  const topic = share.putTopic({ words: '알파', all: true }).item;
+  assert.deepEqual(await ask(a, b, '알파 수율 어때?'), ['알파 보고']);
+  assert.ok(share.putTopic({ ...topic, words: '알파', records: true }).ok);
+  assert.deepEqual((await ask(a, b, '알파 수율 어때?')).sort(), ['알파 · 수율 결과', '알파 보고']);
+  assert.equal(await ask(a, b, '조건 C 결정 알려 줘'), 'passed');
+});
+
+test('우리 파트에게만: 조직에 있는 사람에게만 답하고, 자리를 옮기면 바로 막히며, 조직이 꺼지면 아무에게도 나가지 않는다', async (t) => {
+  const office = makeOffice(t);
+  const org = fakeOrg({ ua00000001: 'pa', ub00000002: 'pa', uc00000003: 'pb' });
+  const ledger = { get: () => null, org: () => org };
+  const a = office.pc('ua00000001', { alias: '설계 담당' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger });
+  const c = office.pc('uc00000003', { alias: '품질 담당' });
+  for (const p of [b, a, c, b, a, c]) await p.tick({ people: 0 });
+  b.feed('베타 수율', '베타 수율은 80%다.');
+  assert.match(b.peers.share.putTopic({ words: '베타', unit: 'zz' }).error, /조직을 찾지 못했어/);
+  assert.equal(b.peers.share.putTopic({ words: '베타', unit: 'pa', away: true }).item.away, false, '조직에게 연 것은 꺼져 있을 때 답하게 할 수 없다');
+  assert.deepEqual(await ask(a, b, '베타 수율 어때?'), ['베타 수율']);
+  assert.equal(await ask(c, b, '베타 수율 어때?'), 'passed');
+  assert.equal(office.shelves().length, 0, '자리를 옮긴 사람이 옛 묶음을 계속 열 수 있으므로 맡겨 두지 않는다');
+  // 조직과 그 밖의 한 사람에게 함께 연 것은 그 사람의 것만 맡긴다
+  const plan = b.feed('감마 일정', '감마 평가는 금요일이다.');
+  assert.ok(b.peers.share.allow.yes(plan.id, { unit: 'pa', to: ['uc00000003'] }, { away: true }).ok);
+  assert.deepEqual((await b.peers.share.shelf()).map((g) => [g.all, g.to, g.docs.map((d) => d.title)]), [[false, ['uc00000003'], ['감마 일정']]]);
+  b.peers.share.allow.drop(plan.id);
+  org.seats.ua00000001 = 'pb';
+  b.bus.emit('data', { kind: 'ledger' });
+  await b.tick({ people: 0 });
+  assert.equal(await ask(a, b, '베타 수율은 지금 어때?'), 'passed', '파트를 옮긴 사람에게는 나가지 않는다');
+  org.seats.ua00000001 = 'pa';
+  assert.deepEqual(await ask(a, b, '베타 수율은 오늘 어때?'), ['베타 수율']);
+  org.members = () => [];
+  assert.equal(await ask(a, b, '베타 수율은 이번 주에 어때?'), 'passed', '조직이 꺼지면 아무에게도 나가지 않는다');
+});
+
+test('꺼져 있어도 답하기: 자료 하나도 맡겨 두고, 거두면 묶음에서 사라진다', async (t) => {
+  const { a, b, office } = await two(t);
+  const f = b.feed(...NOTICE);
+  b.peers.share.allow.yes(f.id, { all: true }, { away: true });
+  await b.tick({ people: 0 });
+  b.quit(true);
+  await a.tick({ people: 0 });
+  const r = await a.peers.ask({ to: ['ub00000002'], text: '장비 점검 언제야?' });
+  const t2 = only(a.peers.find(r.item.id));
+  assert.deepEqual([t2.by, t2.items.map((i) => i.title)], ['shelf', ['장비 점검 안내']]);
+  assert.equal(office.shelves().length, 1);
+});
+
+test('무엇을 물어볼 만한가: 공지·안내·표준은 묻고, 고객과 과제의 자료와 대외비는 묻지 않는다', () => {
+  const body = '다음 주부터 새 양식을 씁니다. 자세한 것은 아래를 봐 주세요.';
+  const yes = [['장비 점검 안내', body], ['[공지] 서버 작업', body], ['보고서 양식 v3', body], ['메일', `담당자 여러분께. ${body}`], ['점검', `전 부서 공유 바랍니다. ${body}`]];
+  const no = [['고객A 평가 안내', body], ['알파 절차', body], ['설비 안내', `대외비. ${body}`], ['공지', `공유 금지. ${body}`], ['주간 보고', body], ['안내', '짧다'], ['연봉 안내', body], ['메모', `우리 팀이 할 일. ${body}`]];
+  for (const [title, text] of yes) assert.equal(looksWide({ title, text }, ['알파', '고객A']), true, title);
+  for (const [title, text] of no) assert.equal(looksWide({ title, text }, ['알파', '고객A']), false, title);
+  assert.equal(looksWide({ title: '알파 · 세정 표준', text: body, record: true }), false, '과제 기록은 모두를 부른 말이 있을 때만');
+  assert.equal(looksWide({ title: '알파 · 세정 표준', text: `모든 과제에 적용한다. ${body}`, record: true }), true);
+});
+
+test('CE몽이 먼저 묻는다: 말풍선에서 허락하면 그때부터 나가고, 안 된다고 하면 다시 묻지 않는다', async (t) => {
+  const office = makeOffice(t);
+  const org = fakeOrg({ ua00000001: 'pa', uc00000003: 'pb' });
+  const a = office.pc('ua00000001', { alias: '설계 담당' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger: { get: () => null, org: () => org }, offerWait: 5 });
+  const c = office.pc('uc00000003', { alias: '품질 담당' });
+  for (const p of [b, a, c, b, a, c]) await p.tick({ people: 0 });
+  const f = b.feed(...NOTICE);
+  b.app.fed(f);
+  assert.equal(await ask(a, b, '장비 점검 언제야?'), 'passed', '묻기만 했을 때는 나가지 않는다');
+  await wait(30);
+  const offer = b.said.find((m) => /보여도 될까/.test(m.text));
+  assert.equal(offer.text, '"장비 점검 안내" 이거 다른 담당자들한테 보여도 될까?');
+  assert.deepEqual(offer.actions.map((x) => x.label), ['보여도 돼', '안 돼']);
+  const press = (label, m = b.said.at(-1)) => b.app.press(m.actions.find((x) => x.label === label).id.replace('peer_paper:', ''));
+  press('보여도 돼', offer);
+  assert.match(b.said.at(-1).text, /동료가 물으면 이걸로 답할게/);
+  assert.deepEqual(await ask(c, b, '장비 점검 언제야?'), ['장비 점검 안내']);
+  press('우리 파트만', b.said.findLast((m) => m.actions.some((x) => x.label === '우리 파트만')));
+  assert.match(b.said.at(-1).text, /1그룹 A파트 사람이 물을 때만/);
+  assert.equal(await ask(c, b, '장비 점검은 언제 해?'), 'passed');
+  assert.deepEqual(await ask(a, b, '장비 점검은 언제 해?'), ['장비 점검 안내']);
+  press('되돌리기', b.said.findLast((m) => /사람이 물을 때만/.test(m.text)));
+  assert.equal(b.peers.share.allow.of(f.id), 'ask');
+  assert.equal(await ask(a, b, '장비 점검 시간 알려 줘'), 'passed');
+  press('안 돼', offer);
+  assert.equal(b.peers.share.allow.of(f.id), 'no');
+  press('되돌리기', b.said.findLast((m) => /사람이 물을 때만/.test(m.text)));
+  assert.equal(b.peers.share.allow.of(f.id), 'no', '옛 말풍선의 되돌리기가 나중에 한 "안 돼"를 지우지 않는다');
+  press('보여도 돼', offer);
+  assert.equal(b.peers.share.allow.of(f.id), 'no', '옛 말풍선으로 다시 열리지 않는다');
+  assert.match(b.said.at(-1).text, /그대로 뒀어/);
+  const before = b.said.length;
+  b.app.fed(f);
+  await wait(30);
+  assert.equal(b.said.length, before, '한 번 안 된다고 한 자료는 다시 묻지 않는다');
+});
+
+test('말풍선이 떠 있는 사이에 글이 바뀌거나 내 조직이 바뀌면 옛 단추로 열리지 않는다. 묻기 전에 바뀌면 다시 보고 묻는다', async (t) => {
+  const office = makeOffice(t);
+  const org = fakeOrg({ ua00000001: 'pa' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger: { get: () => null, org: () => org }, offerWait: 5 });
+  await b.tick();
+  const { allow } = b.peers.share;
+  const press = (label, m) => b.app.press(m.actions.find((x) => x.label === label).id.replace('peer_paper:', ''));
+  const f = b.feed(...NOTICE);
+  b.app.fed(f);
+  await wait(30);
+  const offer = b.said.at(-1);
+  rewrite(b, f.id, `${NOTICE[1]} 대외비: 고객 일정 때문이다.`);
+  press('보여도 돼', offer);
+  assert.equal(allow.of(f.id), 'ask', '바뀐 글은 열리지 않는다');
+  assert.deepEqual(b.said.at(-1).actions.map((x) => x.id), ['open_peers:me:']);
+  rewrite(b, f.id, NOTICE[1]);
+  press('보여도 돼', offer);
+  assert.equal(allow.of(f.id), 'yes');
+  const made = b.said.at(-1);
+  org.home = () => ({ id: 'pb', name: '1그룹 B파트', kind: '파트' });
+  press('우리 파트만', made);
+  assert.deepEqual([allow.list()[0].all, allow.list()[0].unit], [true, ''], '그때의 우리 파트가 아니면 받지 않는다');
+  // 묻기로 적어 둔 뒤, 말하기 전에 대외비가 된 글
+  office.clock.minutes(31);
+  const g = b.feed('새 양식 안내', '다음 주부터 새 보고서 양식을 씁니다. 모두 참고해 주세요.');
+  b.app.fed(g);
+  rewrite(b, g.id, '다음 주부터 새 보고서 양식을 씁니다. 대외비이니 공유 금지입니다.');
+  const before = b.said.length;
+  await wait(30);
+  assert.deepEqual([b.said.length, allow.of(g.id)], [before, '']);
+});
+
+test('자료를 먹었을 때의 첫 말이 지나간 뒤에 묻는다: 우편함을 보는 때가 와도 앞당기지 않는다', async (t) => {
+  const { b } = await two(t);
+  const said = [];
+  const offers = createOffers({ share: () => b.peers.share, getConfig: () => b.config, notify: (m) => said.push(m.text), now: () => new Date(), wait: 40 });
+  t.after(() => offers.close());
+  assert.equal(offers.see(b.feed(...NOTICE).id), true);
+  offers.tell();
+  assert.deepEqual(said, []);
+  await wait(70);
+  assert.equal(said.length, 1);
+});
+test('먼저 묻기는 귀찮게 하지 않는다: 모아서 묻고, 조용히 할 때와 꺼 두었을 때는 말하지 않는다', async (t) => {
+  const office = makeOffice(t);
+  const b = office.pc('ub00000002', { alias: '공정 담당', offerWait: 5 });
+  await b.tick();
+  const asked = () => b.said.filter((m) => /보여도 될까/.test(m.text));
+  const feed = (n) => b.app.fed(b.feed(`${n}차 교육 안내`, `${n}차 교육을 엽니다. 회의실에서 열 시에 시작합니다.`));
+  b.config.pet.dnd = true;
+  feed(1); feed(2);
+  await wait(30);
+  assert.equal(asked().length, 0, '방해 금지에는 말하지 않는다');
+  b.config.pet.dnd = false;
+  b.app.unlocked();
+  assert.match(asked()[0].text, /자료가 2개 있어/);
+  assert.deepEqual(asked()[0].actions.map((x) => x.id), ['open_peers:me:']);
+  feed(3);
+  await wait(30);
+  assert.equal(asked().length, 1, '바로 또 묻지 않는다');
+  office.clock.minutes(31);
+  b.app.unlocked();
+  assert.equal(asked().length, 2);
+  assert.equal(b.peers.share.allow.list().filter((x) => x.state === 'ask').length, 3, '답하지 않은 것은 내 프로필에 남아 있다');
+  b.config.peers.offer = false;
+  feed(4);
+  assert.equal(b.peers.share.allow.list().length, 3);
+  b.config.peers.offer = true;
+  b.peers.share.putTopic({ words: '교육', all: true });
+  feed(5);
+  assert.equal(b.peers.share.allow.list().length, 3, '모두에게 연 주제에 이미 들면 묻지 않는다');
+});
+
+test('과제 기록은 조직을 나눈 팀에서만, 모두를 부른 글일 때 묻는다', async (t) => {
+  const office = makeOffice(t);
+  let org = null;
+  const l = makeApp(t, { teamDir: office.dir, id: 'ub00000002' });
+  const b = office.pc('ub00000002', { alias: '공정 담당', ledger: { get: () => l.app.get(), org: () => org } });
+  await b.tick();
+  const p = await l.app.get().addProject({ name: '알파' });
+  const text = '세정 시간을 30초로 바꿉니다. 모든 과제에 똑같이 적용해 주세요.';
+  const one = await l.app.get().addRecord({ project: p.id, kind: 'decision', title: '세정 시간', text });
+  assert.deepEqual(b.peers.share.allow.list(), [], '모두가 이미 보는 팀에서는 묻지 않는다');
+  org = fakeOrg({});
+  b.app.made([one.id]);
+  assert.deepEqual(b.peers.share.allow.list().map((x) => [x.title, x.state, x.record]), [['알파 · 세정 시간', 'ask', true]]);
+  await l.app.get().addRecord({ project: p.id, kind: 'decision', title: '조건 B', text: '다음 주부터 조건 B로 간다. 편차가 작다.' });
+  assert.equal(b.peers.share.allow.list().length, 1);
+});

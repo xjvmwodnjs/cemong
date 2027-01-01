@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { KINDS } = require('./schema');
 const { buildExport, FORMATS } = require('./export');
 const { guessKind, guessDay } = require('./guess');
+const { NO_ORG } = require('./org');
 
 const text = (v, n = 200) => String(v ?? '').slice(0, n);
 const RECORD_KEYS = ['project', 'kind', 'title', 'text', 'day', 'due', 'status', 'tags', 'reply'];
@@ -25,7 +26,7 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
   on('ledger:open', need((l, p) => { const { id, limit } = p && typeof p === 'object' ? p : { id: p }; const r = l.record(String(id)); const view = l.open(r ? r.project : String(id), { limit: Math.min(2000, Math.max(1, Number(limit) || 200)) }); return view ? { ok: true, ...view, ...(r ? { focus: r.id } : {}) } : { ok: false, error: r ? '그 기록이 있던 과제를 찾지 못했어.' : '지워졌거나 없는 기록이야.' }; }));
   on('ledger:search', need((l, f) => ({ ok: true, ...l.search({ ...only(f, ['project', 'kinds', 'status', 'from', 'to', 'sort', 'mine']), query: text(f.query), limit: Math.min(300, Number(f.limit) || 50) }) })));
   on('ledger:addProject', need(async (l, p) => {
-    const r = cheer(await l.addProject(only(p, PROJECT_KEYS)));
+    const r = cheer(await l.addProject(only(p, [...PROJECT_KEYS, 'place'])));
     if (r.ok) r.found = await ledger.basket()?.scan().catch(() => 0); // 먹여 둔 자료에서 이 과제의 것을 찾아 둔다
     return r;
   }));
@@ -82,6 +83,17 @@ function registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show = () =
 
   // 다른 창에서 팀 보관함의 그 자리(과제, 기록, 담을 거리)를 열어 준다.
   on('ledger:reveal', (p) => { show(p.basket === true ? { basket: true } : p.record ? { record: text(p.record, 64) } : p.project ? { project: text(p.project, 64) } : {}); return { ok: true }; });
+
+  // 조직별로 나눠 보기(docs/ORG.md). 누가 무엇을 할 수 있는지는 서버가 정한다
+  const org = (fn) => async (p) => { const o = ledger.org?.(); return o ? fn(o, p && typeof p === 'object' ? p : {}) : { ok: false, off: true, error: ledger.get() ? NO_ORG : ledger.status().why }; };
+  on('org:view', org(async (o, p) => { const r = p.fresh === true ? await o.refresh() : { ok: true }; return { ...o.view(), ...(r.ok ? {} : { stale: r.error }) }; }));
+  on('org:ask', org((o, p) => o.ask(p)));
+  on('org:units', org((o, p) => o.units(p.units)));
+  on('org:answer', org((o, p) => o.answer(p.id, p.yes)));
+  for (const name of ['cancel', 'remove']) on(`org:${name}`, org((o, p) => o[name](p.id)));
+  for (const name of ['asks', 'people']) on(`org:${name}`, org((o) => o[name]()));
+  on('org:place', org((o, p) => ({ ok: true, id: String(p.id), place: o.placeOf(String(p.id)) })));
+  on('org:move', org(async (_o, p) => cheer({ verified: true, ...(await ledger.get().move(String(p.id), String(p.to))) })));
 
   on('ledger:mine', need((l) => ({ ok: true, count: l.mineCount(), alias: l.alias() })));
   on('ledger:eraseMine', need((l) => l.eraseMine()));

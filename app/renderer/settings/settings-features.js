@@ -60,7 +60,7 @@
       masterNoticeEl.classList.remove('hidden');
       const lockedCap = fields.isLocked(ctx.policy, 'capabilities.features');
       masterNoticeEl.appendChild(ui.el('div', { className: 'field-label-bar' },
-        ui.el('span', { text: "'볼 수 있는 것'에서 '비서 기능' 권한이 꺼져 있어서 지금은 비서 기능이 쉬고 있어." }),
+        ui.el('span', { text: "'허락한 것'에서 '비서 기능' 권한이 꺼져 있어서 지금은 비서 기능이 쉬고 있어." }),
         lockedCap ? fields.lockBadge(ui) : null
       ));
     }
@@ -164,22 +164,18 @@
 
     activeRefresh = load;
 
-    const aiLimitField = fields.textField(ctx, {
-      path: 'features.aiPerDay',
-      label: '하루 AI 상한',
-      type: 'number',
-      min: 0,
-      max: 500,
-      step: 1,
-      help: '비서 기능이 하루에 쓸 수 있는 AI 횟수야(0~500).'
+    const aiLimitField = fields.radioCardsField(ctx, {
+      path: 'features.aiPerDay', label: '하루에 AI를 얼마나 쓸까', compact: true, near: true, now: (n) => `지금 ${n}번`,
+      options: [{ value: 0, label: '안 쓰기' }, { value: 10, label: '아껴서' }, { value: 30, label: '보통' }, { value: 100, label: '넉넉히' }],
+      help: '비서 기능이 스스로 쓰는 횟수야. 하루에 0번, 10번, 30번, 100번까지. 네가 묻는 것은 세지 않아.'
     });
 
     const quotaBox = ui.el('div', { className: 'feat-quota-box' }, aiLeftEl, aiLimitField);
     const card = makeCard('features', '비서 기능',
-      '정해진 시각이나 상황에 맞춰 먼저 챙겨 주는 기능이야. 필요한 것만 켜고 끌 수 있어.',
+      '때가 되면 먼저 챙겨 주는 도우미들이야. 필요한 것만 켜 둬.',
       masterNoticeEl,
-      quotaBox,
       listSlot,
+      quotaBox,
       errSlot
     );
 

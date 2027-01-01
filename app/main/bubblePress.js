@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
 
-function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, updateNow = async () => ({}) }) {
+function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, updateNow = async () => ({}) }) {
   const kinds = {
     open_chat: () => windows.openPage('chat'),
     open_settings: () => windows.openPage('settings'),
@@ -17,7 +17,9 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     },
     todo_later(value) { store.todos.update(value, { due: new Date(Date.now() + 600000).toISOString(), remindedAt: null }); say({ text: lines.later(), ttlMs: 4000 }); },
     open_record: (value) => showLedger({ record: value }),
+    open_org: () => showLedger({ org: true }),
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
+    peer_paper: (value) => peers?.press(value), // 이 자료를 동료에게 보여도 되는지 물은 말풍선(peers/offer.js)
     feat: (value) => void features.bubble(value),
     feat_show: (value) => features.open(value),
     async update_now() { say({ text: '옷 갈아입고 올게! 잠깐만 기다려 줘.', ttlMs: 60000 }); const r = await updateNow(); if (r?.error) say({ event: 'task_failed', text: r.error, ttlMs: 12000 }); },

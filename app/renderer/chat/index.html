@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="chat-learned.css">
   <link rel="stylesheet" href="chat-today.css">
   <link rel="stylesheet" href="chat-find.css">
+  <link rel="stylesheet" href="chat-first.css">
+  <link rel="stylesheet" href="../shared/tour.css">
   <link rel="stylesheet" href="chat-features.css">
   <link rel="stylesheet" href="chat-panels.css">
   <link rel="stylesheet" href="chat-cozy.css">
@@ -61,6 +63,7 @@
         <div id="chatScroll" class="chat-scroll">
           <div id="emptyState" class="empty-state">
             <div id="emptyTodaySlot"></div>
+            <div id="firstSlot" class="hidden"></div>
             <div id="emptyFeaturesSlot" class="feat-slot hidden"></div>
           </div>
 
@@ -109,7 +112,7 @@
         <div class="composer-box">
           <button id="btnAdd" type="button" class="btn btn-ghost btn-icon composer-add" aria-label="붙이기와 맡기기" title="파일 붙이기, 창·폴더 맡기기" data-icon="plus" data-size="19"></button>
           <label for="chatInput" class="sr-only" data-pet-name="{이름}에게 보낼 말">CE몽에게 보낼 말</label>
-          <textarea id="chatInput" class="composer-input" rows="1" placeholder="CE몽에게 말 걸기..." data-pet-name="{이름}에게 말 걸기..." data-pet-attr="placeholder"></textarea>
+          <textarea id="chatInput" class="composer-input" rows="1" placeholder="무엇이든 물어보거나 파일을 끌어다 놓아"></textarea>
           <button id="btnQueueSend" type="submit" class="btn btn-sm composer-queue hidden" title="답이 끝나면 바로 보낼게">다음에 보내기</button>
           <button id="btnSend" type="submit" class="btn btn-primary btn-icon composer-send" aria-label="보내기" title="보내기 (Enter)" data-icon="send"></button>
           <button id="btnStop" type="button" class="btn btn-warn btn-sm composer-stop hidden" title="멈추기 (Esc)" data-icon="stop" data-size="13"><span>멈추기</span></button>
@@ -189,7 +192,10 @@
   <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/mock-folder.js"></script>
   <script src="../shared/mock-find.js"></script>
+  <script src="../shared/mock-guide.js"></script>
   <script src="../shared/ui.js"></script>
+  <script src="../shared/zoom.js"></script>
+  <script src="../shared/tour.js"></script>
   <script src="../shared/seek.js"></script>
   <script src="../shared/menu.js"></script>
   <script src="../shared/places.js"></script>
@@ -206,6 +212,7 @@
   <script src="chat-features.js"></script>
   <script src="chat-help.js"></script>
   <script src="chat-starters.js"></script>
+  <script src="chat-first.js"></script>
   <script src="chat-own.js"></script>
   <script src="chat-answer.js"></script>
   <script src="chat-actions.js"></script>

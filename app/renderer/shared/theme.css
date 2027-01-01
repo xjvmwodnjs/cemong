@@ -51,9 +51,18 @@
   --radius-lg: 20px;
   --radius-pill: 999px;
 
+  /* 글자 크기(shared/zoom.js). 키운 화면에서 100vh는 창보다 커져서, 창 높이와 폭은 이 두 값으로 적는다 */
+  --zoom: 1;
+  --view-h: calc(100vh / var(--zoom));
+  --view-w: calc(100vw / var(--zoom));
+
   --font-main: 'Malgun Gothic', system-ui, -apple-system, sans-serif;
   --font-mono: Consolas, 'Malgun Gothic', monospace;
 }
+
+html { zoom: var(--zoom); }
+html[data-text='large'] { --zoom: 1.12; }
+html[data-text='xlarge'] { --zoom: 1.25; }
 
 @media (prefers-color-scheme: dark) {
   :root {
@@ -324,7 +333,7 @@ textarea:disabled {
   z-index: 90;
   pointer-events: none;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(var(--view-w) - 24px);
 }
 
 .toast {
@@ -366,23 +375,15 @@ textarea:disabled {
 .md-quote > :last-child { margin-bottom: 0; }
 
 /* 얇은 스크롤바 */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
 
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: var(--radius-pill);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--mint-deep);
-}
+::-webkit-scrollbar-thumb:hover { background: var(--mint-deep); }
 
 @media (prefers-reduced-motion: reduce) {
   *,

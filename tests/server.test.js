@@ -32,7 +32,7 @@ test('ledger.cmd check는 우편함, 게시판, 새 버전 나눠 주기까지 �
   const spec = Buffer.from(JSON.stringify({ name: 'ledger:check', args: {} })).toString('base64url');
   const r = await look({ integrations: { ledger }, config: { get: () => ({ user: { id: 'u0a1' } }), policy: () => ({}) }, spec });
   assert.equal(r.ok, true);
-  assert.match(r.lines.join('\n'), /약속 14가지[^\n]*\n동료와 묻고 답하기\(우편함\): 됨\n이슈와 팀 지식\(게시판\): 됨\n새 버전 나눠 주기\(자동 업데이트\): 됨$/);
+  assert.match(r.lines.join('\n'), /약속 14가지[^\n]*\n동료와 묻고 답하기\(우편함\): 됨\n이슈와 팀 지식\(게시판\): 됨\n새 버전 나눠 주기\(자동 업데이트\): 됨\n조직별로 나눠 보기: (?:안 됨|꺼짐)\. 모두가 모두의 기록을 봐\./);
 });
 
 test('남의 파일에는 쓸 수 없고, 같은 사람은 다른 PC(다른 번호)에서도 쓴다', async (t) => {

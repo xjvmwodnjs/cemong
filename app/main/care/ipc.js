@@ -5,6 +5,8 @@ const postcard = require('./postcard');
 
 function registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage, dialog, BrowserWindow }) {
   on('undo:run', (id) => { const r = undo.run(String(id)); return r.ok ? { ok: true, text: `${r.did.join('. ')}.` } : { ok: false, error: r.error }; });
+  on('tune:peek', (text) => ({ ok: true, item: cozy.tune.peek(text) }));
+  on('tune:apply', (text) => cozy.tune.apply(text));
   on('wardrobe:get', () => ({ ok: true, item: cozy.wardrobe.get() }));
   on('wardrobe:wear', (id) => cozy.wardrobe.wear(String(id)));
   // 입력 추천의 재료. 외운 일 이름, 되풀이한 말, 이름 붙인 시간대뿐이다.

@@ -1,4 +1,4 @@
-/* 설정 첫 화면: 자리마다 한 줄과 찾기. 그리고 화면 대신 하기를 고르는 세 칸 */
+/* 설정 첫 화면: 찾기(적은 대로 바꾸기), 자리마다 한 줄. 그리고 화면 대신 하기를 고르는 세 칸 */
 (function (root) {
   'use strict';
 
@@ -67,17 +67,17 @@
       patches.includes(null) ? ui.el('p', { className: 'field-help' }, f.lockBadge(), ui.el('span', { text: ' 팀이 정해 둔 것이라 고를 수 없는 칸이 있어.' })) : null);
   }
 
-  // ---- 첫 화면: 자리마다 한 줄. 이름과 지금 상태가 보이고, 누르면 그 자리가 열린다. 자리는 shared/places.js에 한 줄 적으면 늘어난다 ----
+  // ---- 첫 화면: 자리마다 그림, 이름, 한 줄 설명, 지금 상태. 누르면 그 자리가 열린다. 자리는 shared/places.js에 한 줄 적으면 늘어난다 ----
   const short = (model) => String(model || '').slice(String(model || '').indexOf('/') + 1);
   const count = (n, unit, word) => (n ? n + unit + ' ' + word : '');
-  const hasAi = (settings) => f.getPath(settings, 'engine.kind', 'opencode') === 'api' ? Boolean(f.getPath(settings, 'llm.baseUrl', '')) : Boolean(f.getPath(settings, 'opencode.model', ''));
 
-  // 줄 끝에 보일 지금 상태. 글이 없으면 그 자리의 설명이 보인다. need는 사람이 할 일이 있다는 뜻이다.
+  // 줄 끝에 보일 지금 상태. need는 사람이 할 일이 있다는 뜻이다.
   const NOW = {
-    profile: (ctx, get) => [get('persona.speech') === 'jondaemal' ? '존댓말' : '반말', { dark: '어둡게', system: 'Windows처럼' }[get('app.theme')] || '밝게'].join(' · '),
+    profile: (ctx, get) => [get('user.nickname') || get('user.name'), get('persona.speech') === 'jondaemal' ? '존댓말' : '반말'].filter(Boolean).join(' · '),
+    look: (ctx, get) => [{ dark: '어둡게', system: 'Windows처럼' }[get('app.theme')] || '밝게', { large: '크게', xlarge: '아주 크게' }[get('app.textSize')] || '보통 글자'].join(' · '),
     pet: (ctx, get) => (get('pet.visible') === false ? '숨겨 둠' : get('pet.dnd') ? '쉬는 중' : ui.petText('{이름}')),
     proactive: (ctx, get) => (get('proactive.enabled') === false ? '꺼 둠' : [get('proactive.morning'), get('proactive.evening')].filter(Boolean).join(' · ')),
-    llm: (ctx, get) => (hasAi(ctx.settings) ? { text: get('engine.kind') === 'api' ? '사내 API' : short(get('opencode.model')) } : { text: '아직 안 이어짐', need: true }),
+    llm: (ctx, get) => (root.CEmongSettingsReady.hasAi(ctx.settings) ? { text: get('engine.kind') === 'api' ? '사내 API' : short(get('opencode.model')) } : { text: '아직 안 이어짐', need: true }),
     connections: async (ctx) => {
       const items = ((await ctx.connections.list()) || {}).items || [];
       const mine = items.filter((x) => x.purpose !== 'llm' && x.enabled);
@@ -88,7 +88,7 @@
     computer: (ctx) => ({ guide: '말로 안내만', background: '앱 열기까지' })[screenNow(ctx.settings)] || SCREEN.find((o) => o.id === screenNow(ctx.settings))?.label,
     capabilities: (ctx) => count(f.CAPABILITY_ITEMS.filter((c) => f.getPath(ctx.settings, 'capabilities.' + c.key, false) === true).length, '가지', '허용'),
     features: async (ctx) => { const r = await ctx.features.list(); return count(((r && r.items) || []).filter((x) => x.enabled).length, '개', '켜짐'); },
-    packs: (ctx) => ((ctx.packs && ctx.packs.active) || []).join(', '),
+    packs: (ctx) => ((ctx.packs && ctx.packs.active) || []).map((id) => (ctx.packs.items || []).find((p) => p.id === id)?.label || id).join(', '),
     team: (ctx, get) => (get('ledger.store') === 'api' ? '사내 서버' : get('team.dir') ? '공유 폴더' : '아직 안 정함'),
     data: (ctx, get) => (get('chat.keepPast') === false ? '지난 대화 안 남김' : '지난 대화 남김'),
     update: async () => {
@@ -111,58 +111,80 @@
       try { now = NOW[place.id] ? await NOW[place.id](ctx, get) : null; } catch { /* 상태를 못 읽어도 줄은 눌러서 열 수 있다 */ }
       if (mine !== turn) return;
       const s = now && typeof now === 'object' ? now : { text: now || '' };
-      slot.textContent = s.text || place.desc;
+      slot.textContent = s.text || '';
       slot.classList.toggle('is-need', s.need === true);
     }
     const drawStates = () => { turn += 1; for (const p of places.ALL) drawState(p); };
 
-    function row(place, sub, onClick) {
-      const state = ui.el('span', { className: 'place-now', text: sub || '' });
+    function row(place, onClick) {
+      const state = ui.el('span', { className: 'place-now' });
       const at = ui.el('button', { type: 'button', className: 'place-row', dataset: { place: place.id }, onClick: onClick },
-        ui.el('span', { className: 'place-name', text: place.label }), state, ui.icon('next', 14));
+        ui.el('span', { className: 'place-icon', 'aria-hidden': 'true' }, ui.icon(place.icon, 18)),
+        ui.el('span', { className: 'place-text' }, ui.el('span', { className: 'place-name', text: place.label }), ui.el('span', { className: 'place-desc', text: place.desc })),
+        state, ui.icon('next', 14));
       return { at, state };
     }
 
     const groups = ui.el('div', { className: 'place-groups' });
     for (const g of places.GROUPS) {
       const box = ui.el('div', { className: 'place-box' });
-      for (const p of g.items) { const r = row(p, '', () => goTo(p.id)); states.set(p.id, r.state); box.appendChild(r.at); }
+      for (const p of g.items) { const r = row(p, () => goTo(p.id)); states.set(p.id, r.state); box.appendChild(r.at); }
       groups.appendChild(ui.el('section', { className: 'place-group' }, ui.el('h2', { className: 'place-title', text: g.label }), box));
     }
 
-    // 찾기: 적는 대로 맞는 자리만 남는다. 엔터를 누르면 첫 자리로 간다.
+    // 찾기: 적는 대로 맞는 자리만 남는다. "글자 크게"처럼 바꿀 것을 적으면 여기서 바로 바꾼다. 엔터를 누르면 첫 줄이 된다.
     const found = ui.el('div', { className: 'place-found hidden', 'aria-live': 'polite' });
-    const input = ui.el('input', { type: 'search', className: 'input search-input', placeholder: '설정 찾기 (예: 말투, 알림, 모델)', 'aria-label': '설정 찾기' });
+    const input = ui.el('input', { type: 'search', className: 'input search-input', placeholder: '무엇을 바꿀까? (예: 글자 크게, 아침 인사 9시)', 'aria-label': '설정 찾기' });
     let first = null;
-    function search() {
+    let asked = 0;
+    let looking = null; // 아직 알아보는 중에 엔터를 쳐도 지금 적은 것을 한다
+
+    function tuneRow(t) {
+      const now = t.locked ? '팀에서 정한 값이야' : t.done ? '이미 그래' : t.manual ? '직접 켜러 가기' : '바로 바꾸기';
+      const at = ui.el('button', { type: 'button', className: 'place-row is-tune', disabled: Boolean(t.locked || t.done), onClick: () => apply(t) },
+        ui.el('span', { className: 'place-icon', 'aria-hidden': 'true' }, ui.icon('sparkles', 18)),
+        ui.el('span', { className: 'place-text' }, ui.el('span', { className: 'place-name', text: t.label })),
+        ui.el('span', { className: 'place-now' + (t.locked || t.done ? '' : ' is-need'), text: now }));
+      return at;
+    }
+    async function apply(t) {
+      if (t.manual) { goTo(t.place, t.word); return; }
+      const r = await ctx.tune.apply(input.value.trim());
+      if (!r || !r.ok) { ctx.toast((r && r.error) || '바꾸지 못했어.', 'error'); if (r && r.place) goTo(r.place); return; }
+      ctx.toastUndo(r.text, r.undo);
+      input.value = ''; search(); input.focus();
+    }
+    async function search() {
       const word = input.value.trim();
+      const mine = (asked += 1);
       groups.classList.toggle('hidden', Boolean(word));
       found.classList.toggle('hidden', !word);
-      if (start) start.classList.toggle('hidden', Boolean(word));
-      ui.clear(found);
+      ready.classList.toggle('is-away', Boolean(word));
       first = null;
-      if (!word) return;
+      if (!word) { ui.clear(found); return; }
       const hits = places.find(word);
-      if (!hits.length) { found.appendChild(ui.el('p', { className: 'field-help', text: '"' + word + '"에 맞는 설정이 없어. 다른 말로 적어 볼래?' })); return; }
-      first = () => goTo(hits[0].id, word);
-      const box = ui.el('div', { className: 'place-box' });
-      for (const p of hits) box.appendChild(row(p, p.desc, () => goTo(p.id, word)).at);
-      found.appendChild(box);
+      first = hits.length ? () => goTo(hits[0].id, word) : null;
+      const box = ui.el('div', { className: 'place-box' }, ...hits.map((p) => row(p, () => goTo(p.id, word)).at));
+      const none = ui.el('p', { className: 'field-help', text: '"' + word + '"에 맞는 설정이 없어. 다른 말로 적어 볼래?' });
+      ui.clear(found);
+      found.appendChild(hits.length ? box : none);
+      const t = ctx.tune ? await ctx.tune.peek(word) : null;
+      if (mine !== asked || !t) return;
+      if (!hits.length) { ui.clear(found); found.appendChild(box); }
+      box.insertBefore(tuneRow(t), box.children[0] || null);
+      if (!t.locked && !t.done) first = () => apply(t);
     }
-    input.addEventListener('input', search);
+    input.addEventListener('input', () => { looking = search(); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && first && !e.isComposing) { e.preventDefault(); first(); }
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const mine = looking; Promise.resolve(mine).then(() => { if (mine === looking && first) first(); }); }
       if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; search(); }
     });
 
-    // 아직 AI가 없으면 그것부터. 이어져 있으면 줄 하나로만 보인다.
-    const start = hasAi(ctx.settings) ? null : ui.el('section', { className: 'home-card' },
-      ui.el('h2', { className: 'home-title' }, ui.icon('sparkles', 18), ui.el('span', { text: '먼저 AI부터 이어 줘' })), root.CEmongSettingsAi.buildEasyAi(ctx));
-
+    const ready = root.CEmongSettingsReady.buildReady(ctx, goTo);
     drawStates();
     if (ctx.onChange) ctx.onChange(drawStates);
-    return ui.el('div', { className: 'home' }, start,
-      ui.el('label', { className: 'search-box' }, ui.el('span', { className: 'search-icon', 'aria-hidden': 'true' }, ui.icon('search', 15)), input), found, groups);
+    return ui.el('div', { className: 'home' },
+      ui.el('label', { className: 'search-box' }, ui.el('span', { className: 'search-icon', 'aria-hidden': 'true' }, ui.icon('search', 15)), input), ready, found, groups);
   }
 
   root.CEmongSettingsHome = { buildHome: buildHome, buildScreenChoice: buildScreenChoice, screenNow: screenNow, SCREEN: SCREEN };

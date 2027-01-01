@@ -13,9 +13,10 @@
     const due = el('input', { type: 'date', max: '9999-12-31', className: 'input', value: p.due || '' });
     const stage = L.pick(L.STAGES, p.stage);
     const aliases = el('input', { className: 'input', value: p.aliases.join(', '), placeholder: '예: A사 샘플, 에이샘플' });
+    const who = project ? null : L.org?.field(); // 조직별로 나눠 보는 팀에서만
     const msg = el('p', { className: 'form-bad', 'aria-live': 'polite' });
     const save = L.button(project ? '고치기' : '만들기', async () => {
-      const input = { name: name.value, customer: customer.value, goal: goal.value, due: due.value || null, stage: stage.value, aliases: aliases.value.split(',') };
+      const input = { name: name.value, customer: customer.value, goal: goal.value, due: due.value || null, stage: stage.value, aliases: aliases.value.split(','), ...(who?.value() ? { place: who.value() } : {}) };
       const r = project ? await L.api.setProject(project.id, input) : await L.api.addProject(input);
       if (!r.ok) { msg.textContent = L.failed(r); return; }
       s.close();
@@ -23,7 +24,7 @@
       L.toast(r.waiting ? r.note : project ? '과제를 고쳤어.' : r.found ? `새 과제를 만들었어! 먹여 둔 자료에서 담을 거리 ${r.found}개를 찾았어.` : '새 과제를 만들었어!', r.waiting ? 'warn' : undefined);
       done(r.id);
     }, { cls: 'btn btn-primary' });
-    const s = L.sheet({ title: project ? '과제 고치기' : '새 과제', body: [L.field('이름', name), el('div', { className: 'field-row' }, L.field(L.termText('고객'), customer), L.field('기한', due), L.field('단계', stage)),
+    const s = L.sheet({ title: project ? '과제 고치기' : '새 과제', body: [L.field('이름', name), el('div', { className: 'field-row' }, L.field(L.termText('고객'), customer), L.field('기한', due), L.field('단계', stage)), who?.node,
       L.field('목표', goal), L.field('다르게 부르는 이름', aliases, '쉼표로 나눠 적어 두면 메일에서 그 이름이 나와도 이 과제로 알아봐.'), msg], foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save] });
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
   };

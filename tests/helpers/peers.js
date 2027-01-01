@@ -17,7 +17,7 @@ function makeOffice(t, { start = '2026-12-24T09:00:00' } = {}) {
   const clock = { at: new Date(start).getTime(), days(n) { this.at += n * 86400000; }, minutes(n) { this.at += n * 60000; }, now: () => new Date(clock.at) };
   const all = [];
   t.after(() => { for (const p of all) p.quit(); fs.rmSync(dir, { recursive: true, force: true }); });
-  function pc(id, { alias = '', name = '', teamDir = dir, secrets = memorySecrets(), integrations, policy = {}, power, file, watching } = {}) {
+  function pc(id, { alias = '', name = '', teamDir = dir, secrets = memorySecrets(), integrations, policy = {}, power, file, watching, ledger, offerWait } = {}) {
     const home = file ? path.dirname(file) : fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-pc-'));
     const store = openStore(path.join(home, 'cemong.db'), { now: clock.now });
     const config = structuredClone(DEFAULTS);
@@ -26,7 +26,7 @@ function makeOffice(t, { start = '2026-12-24T09:00:00' } = {}) {
     config.capabilities.peers = true;
     const said = [];
     const bus = new EventEmitter();
-    const app = createPeersApp({ store, getConfig: () => config, policy: () => policy, integrations: integrations || { ledger: { info: () => null } }, secrets, bus, notify: (m) => said.push(m), power, watching, now: clock.now });
+    const app = createPeersApp({ store, getConfig: () => config, policy: () => policy, integrations: integrations || { ledger: { info: () => null } }, secrets, bus, notify: (m) => said.push(m), power, watching, ledger, offerWait, now: clock.now });
     let live = true;
     const p = { id, app, store, config, said, bus, secrets, home, feed: (title, text) => store.feeds.add({ title, text }), get peers() { return app.get(); }, tick: (o) => app.get().again(o),
       quit(keep = false) { if (live) { live = false; app.close(); store.close(); } if (!keep) fs.rmSync(home, { recursive: true, force: true }); } };

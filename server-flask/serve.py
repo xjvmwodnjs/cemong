@@ -23,6 +23,11 @@ HELP = """CE몽 과제 저장 서버 (Flask판)
   python serve.py token drop 번호   키 없애기
   python serve.py pair 사람번호 로그인  사람 번호의 주인을 정하기 (로그인을 비우면 풀기)
   python serve.py who 로그인        접속 기록에서 이 사람을 찾을 때 쓰는 번호 보기
+조직별로 나눠 보기 (docs/ORG.md. on과 off는 서버를 끄고 해요)
+  python serve.py org on [팀 이름]   켜기. 쌓인 기록을 과제별로 나눠 담아요
+  python serve.py org people 명단.csv  조직도와 자리를 한 번에 넣기 (로그인, 그룹, 파트, 역할)
+  python serve.py org status        조직과 자리, 기다리는 신청 보기
+  python serve.py org off --yes     끄기. 모두가 모두의 것을 보게 돼요
 옮겨 담기
   python serve.py import 폴더       팀 공유 폴더나 ledger.cmd backup의 사본을 옮겨 담기 (빈 저장 폴더에만)
   python serve.py seal              아직 주인이 없는 번호(떠난 사람)를 잠그기"""
@@ -170,12 +175,50 @@ def check(server, file):
     return 1 if bad else 0
 
 
+def org(server, args, login):
+    from cemong_store import split
+    what, rest = (args[0] if args else ''), args[1:]
+    if what == 'status':
+        v = server.org.data()
+        if v is None:
+            print('조직 기능이 꺼져 있어요. 모두가 모두의 기록을 봐요.')
+            return 0
+        names = {'member': '담당자', 'lead': '조직장', 'staff': '스태프'}
+        tree = server.org.tree(v)
+        for u in sorted(v['units'], key=lambda u: [x['name'] for i in reversed(tree.above(u['id'])) for x in v['units'] if x['id'] == i]):
+            seats = [s for all_ in v['seats'].values() for s in all_ if s['unit'] == u['id']]
+            count = ', '.join('%s %d명' % (names[r], sum(s['role'] == r for s in seats)) for r in names if any(s['role'] == r for s in seats))
+            print('%s%s%s' % ('  ' * (len(tree.above(u['id'])) - 1), u['name'], ': ' + count if count else ''))
+        lone = sum(not s['at'] for s in v['scopes'].values())
+        print('기다리는 신청 %d건 · 과제 %d개%s' % (len(v['asks']), len(v['scopes']), ' (그중 %d개는 만든 사람의 자리가 아직 없어 그 사람과 중앙 담당자만 봐요)' % lone if lone else ''))
+        return 0
+    server.lease.take()
+    if what == 'on' and len(rest) <= 1:
+        r = split.turn_on(server.store, server.org, *rest)
+        print('켰어요. 과제 %d개의 기록을 파일 %d개로 나눠 담았어요.%s\n옛 폴더는 %s에 남겨 뒀어요. 확인이 끝나면 지워요.\n이제 서버를 켜기 전에 python serve.py org people 명단.csv 로 자리를 넣거나, 서버를 켜고 각자 신청하게 해요.' % (
+            r['projects'], r['files'], ' 읽을 수 없는 줄 %d개는 옮기지 못했어요.' % r['lost'] if r['lost'] else '', os.path.join(server.config['dataDir'], split.OLD)))
+        return 0
+    if what == 'people' and len(rest) == 1:
+        r = split.seat_all(server.org, split.read_people(os.path.abspath(rest[0])), lambda v: server.people.mark(login(v)))
+        print('%d명의 자리를 정했어요. 새로 만든 조직 %d개. 명단에는 로그인 이름이 있으니 이제 지워요.' % (r['people'], r['units']))
+        return 0
+    if what == 'off':
+        if rest != ['--yes']:
+            print('끄면 모두가 모두의 기록을 보게 되고, 정해 둔 자리와 보이는 곳이 지워져요. 정말이면 python serve.py org off --yes')
+            return 1
+        split.turn_off(server.store, server.org)
+        print('껐어요. 이제 모두가 모두의 기록을 봐요.')
+        return 0
+    print(HELP)
+    return 1
+
+
 def main(argv):
     option = next((a for a in argv if a.startswith('--config=')), None)
     file = os.path.abspath(option[9:]) if option else os.path.join(HERE, 'config.json')
     args = [a for a in argv if a != option]
     name, args = (args[0] if args else ''), args[1:]
-    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'import', 'seal', '_lock'):
+    if name not in ('init', 'check', 'start', 'status', 'token', 'pair', 'who', 'import', 'seal', 'org', '_lock'):
         print(HELP)
         return 0 if name in ('', 'help') else 1
     if not os.path.exists(file):
@@ -240,6 +283,8 @@ def main(argv):
         who = server.people.mark(login(args[0]))
         print('접속 기록의 번호: %s\n짝지은 사람 번호: %s' % (who[:12], ', '.join(server.people.ids_of(who)) or '(없음)'))
         return 0
+    if name == 'org':
+        return org(server, args, login)
     server.lease.take()  # 여기부터는 적는 일이다
     if name == 'pair' and 1 <= len(args) <= 2:
         server.people.pair(args[0], login(args[1]) if len(args) > 1 else '')

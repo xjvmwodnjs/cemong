@@ -169,6 +169,8 @@
       });
       const chips = root.CEmongChatActions ? root.CEmongChatActions.buildChips(ev && ev.chips, { ui: ui, api: api, onFollowUp: (say) => sendPrompt(say) }) : null;
       if (chips) answerActions.appendChild(chips);
+      const fix = ev && (ev.instant || ev.practice) && ui.fixButton ? ui.fixButton(finalText) : null; // "설정에서 켜 줘"라고 답했으면 그 자리로 가는 단추
+      if (fix) answerActions.appendChild(fix);
       answerActions.appendChild(copyBtn);
       // 엽서는 넓은 대화창에서 고친다.
       if (ev && ev.card) answerActions.appendChild(ui.el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: '대화창에서 꾸미기', onClick: () => btnContinueChat.click() }));
@@ -276,7 +278,7 @@
         setStreaming(false);
         ui.clear(answerBody);
         const retryBtn = lastSentText && !ev.private ? ui.el('button', { type: 'button', className: 'btn btn-sm', text: '다시 해보기', onClick: () => sendPrompt(lastSentText, lastClip) }) : null;
-        answerBody.appendChild(ui.el('div', { className: 'quick-error-box' }, ui.el('span', { text: ev.message || '답변을 못 받았어. 다시 해볼래?' }), retryBtn));
+        answerBody.appendChild(ui.el('div', { className: 'quick-error-box' }, ui.el('span', { text: ev.message || '답변을 못 받았어. 다시 해볼래?' }), retryBtn, ui.fixButton ? ui.fixButton(ev.message) : null));
         answerFoot.classList.add('hidden');
         scheduleResize();
       } else if (ev.type === 'stopped') {

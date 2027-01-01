@@ -11,12 +11,14 @@ function createApiStorage({ call, where = '사내 저장소' }) {
     async list({ from = '' } = {}) {
       const out = [];
       let page = '';
+      let org;
       for (let n = 0; n < 200; n += 1) {
         const r = await call('segments', { from: from || '0000-00', ...(page ? { page } : {}) });
         if (!Array.isArray(r?.items)) throw new Error('저장소가 목록을 약속한 모양(items)으로 주지 않았어.');
         out.push(...r.items);
+        if (typeof r.org === 'string' && r.org) org = r.org;
         page = r.next || '';
-        if (!page) return out;
+        if (!page) return org ? Object.assign(out, { org }) : out;
       }
       throw new Error('저장소 목록의 쪽이 끝나지 않아.');
     },

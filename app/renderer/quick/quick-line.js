@@ -41,7 +41,7 @@
       let line = null;
       try { [found, line] = await Promise.all([ledger.complete(part), ledger.parse(value)]); } catch { found = { ok: false }; }
       if (mine !== turn) return;
-      if (!found || !found.ok) { show(say((found && found.error) || '팀 보관함에 물어보지 못했어.', true), button('설정 열기', () => api.app && api.app.open('settings'))); return; }
+      if (!found || !found.ok) { show(say((found && found.error) || '팀 보관함에 물어보지 못했어.', true), button('설정 열기', () => api.app && api.app.openSettings('team'))); return; }
       const chosen = line && line.project;
       const typing = found.items.length > 0 && !(chosen && /\s$/.test(value));
       if (typing) { picks = found.items; at = 0; drawPicks(); return; }

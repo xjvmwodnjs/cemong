@@ -5,16 +5,22 @@ import os
 import re
 import time
 
-from .disk import (HALFWAY, MARK, TEMP, Fault, digest, each, folder_of, id_of, known, names_in, read_bytes, read_text,
+from .disk import (HALFWAY, MARK, SPLITTING, TEMP, Fault, digest, each, folder_of, id_of, known, names_in, read_bytes, read_text,
                    remove, retry, stamp, swap, sync_folder, to_bytes)
 from .listing import Listing
 
-NAME = re.compile(r'([A-Za-z0-9_-]{1,64})/([0-9]{4}-(?:0[1-9]|1[0-2]))\.jsonl')
-MONTH = re.compile(r'[0-9]{4}-(?:0[1-9]|1[0-2])\.jsonl')
+# 조직 기능을 켜면 달 뒤에 ~과제 번호가 붙는다(docs/ORG.md). 두 모양을 늘 함께 읽는다
+NAME = re.compile(r'([A-Za-z0-9_-]{1,64})/([0-9]{4}-(?:0[1-9]|1[0-2]))(?:~([A-Za-z0-9_-]{1,64}))?\.jsonl')
 FILE_MAX = 8 * 1024 * 1024  # 한 사람의 한 달치. 내용을 지울 때는 파일을 통째로 주고받으므로 한 요청에 담길 만큼만 쌓는다
 PER_PAGE = 1000
 RESCAN = 60  # 서버 담당이 폴더에서 직접 되돌린 파일도 이 안에는 보인다
 OWNED = ('log', 'issues', 'knowledge')  # 사람마다 폴더가 있는 곳
+
+
+def name_on(file):
+    """디스크의 파일 이름을 앱이 쓰는 이름으로. 서버가 만들 수 없는 이름이면 빈 글"""
+    month, _, project = file[:-6].partition('~')
+    return file if not project else '%s~%s.jsonl' % (month, known(project)) if file.endswith('.jsonl') and known(project) else ''
 
 
 class Store:
@@ -32,7 +38,7 @@ class Store:
         """저장 폴더가 제자리에 있는지. 공유 스토리지가 떨어지면 그 자리에 빈 폴더만 남는데, 거기에 새로 쌓으면 기록이 둘로 갈린다"""
         if not os.path.isfile(os.path.join(self.dir, MARK)):
             raise Fault(503, '저장 폴더가 이어져 있지 않음. 공유 스토리지를 확인해야 함')
-        if os.path.exists(os.path.join(self.dir, HALFWAY)):
+        if os.path.exists(os.path.join(self.dir, HALFWAY)) or os.path.exists(os.path.join(self.dir, SPLITTING)):
             raise Fault(503, '기록을 옮겨 담는 중이거나 옮기다 멈춘 저장 폴더')
 
     def init(self):
@@ -56,14 +62,14 @@ class Store:
                         pass
 
     # ── 과제 장부 ──
-    def _file(self, name):
+    def file_of(self, name, log=None):
         m = NAME.fullmatch(name)
         if not m:
             raise Fault(400, '파일 이름이 올바르지 않음')
-        return os.path.join(self.log, folder_of(m.group(1)), m.group(2) + '.jsonl')
+        return os.path.join(log or self.log, folder_of(m.group(1)), m.group(2) + ('~' + folder_of(m.group(3)) if m.group(3) else '') + '.jsonl')
 
     def _describe(self, name):
-        file = self._file(name)
+        file = self.file_of(name)
         s = stamp(file)
         if s is None:
             self.seen.pop(name, None)
@@ -88,7 +94,7 @@ class Store:
             self.seen[name] = (s[0], size, tag)
 
     def _one(self, name):
-        d, s = self.seen.get(name), stamp(self._file(name))
+        d, s = self.seen.get(name), stamp(self.file_of(name))
         if not d or not s or d[0] != s[0]:  # 바뀌지 않은 파일은 줄을 서지 않고 답한다
             with self.locks.hold('file', name):
                 d = self._describe(name)
@@ -98,11 +104,16 @@ class Store:
         folders = [e.name for e in os.scandir(self.log) if e.is_dir() and known(e.name)]  # log가 없으면 빈 목록이 아니라 오류다
 
         def files(folder):
-            return ['%s/%s' % (id_of(folder), f) for f in names_in(os.path.join(self.log, folder)) if MONTH.fullmatch(f)]
+            names = ['%s/%s' % (id_of(folder), name_on(f)) for f in names_in(os.path.join(self.log, folder))]
+            return [n for n in names if NAME.fullmatch(n)]
         return [x for x in each(sorted(n for part in each(folders, files) for n in part), self._one) if x]
 
-    def list(self, since='', page=''):
-        items = [x for x in self.listing.get() if x['name'][-13:-6] >= since]
+    def list(self, since='', page='', see=None):
+        """see(사람, 과제)를 주면 볼 수 있는 파일만"""
+        items = self.listing.get()
+        if since or see:
+            rows = ((x, NAME.fullmatch(x['name'])) for x in items)
+            items = [x for x, m in rows if m.group(2) >= since and (not see or see(m.group(1), m.group(3)))]
         # 쪽 표시는 번호가 아니라 마지막으로 준 이름이다. 읽는 사이에 파일이 늘어도 빠지지 않는다.
         start = bisect.bisect_right([x['name'] for x in items], page) if page else 0
         out = {'items': items[start:start + PER_PAGE]}
@@ -126,7 +137,7 @@ class Store:
             if not d:
                 raise Fault(404, '없는 파일')
             size = max(0, min(limit, d[1] - start))
-            with open(self._file(name), 'rb') as f:
+            with open(self.file_of(name), 'rb') as f:
                 f.seek(start)
                 data = f.read(size + 1)  # 한 바이트 더 읽어 글자 가운데서 잘리는지 본다
         end = min(size, len(data))
@@ -135,7 +146,7 @@ class Store:
         return {'text': data[:end].decode('utf-8', 'replace'), 'size': d[1], 'tag': d[2]}  # tag로 나눠 읽는 사이에 바뀐 것을 알아본다
 
     def append(self, name, at, text):
-        file = self._file(name)
+        file = self.file_of(name)
         data = to_bytes(text)
         with self.locks.hold('file', name):
             d = self._describe(name)
@@ -182,17 +193,17 @@ class Store:
             self.seen.pop(name, None)
             tag = digest(data)
             try:
-                swap(self._file(name), data)  # 예전 내용은 어디에도 남기지 않는다
+                swap(self.file_of(name), data)  # 예전 내용은 어디에도 남기지 않는다
             finally:
                 self.listing.changed()
-            self._note(name, self._file(name), len(data), tag)
+            self._note(name, self.file_of(name), len(data), tag)
         return {'size': len(data), 'tag': tag}
 
     def drop(self, name):
         with self.locks.hold('file', name):
             self.seen.pop(name, None)
             try:
-                remove(self._file(name))
+                remove(self.file_of(name))
             finally:
                 self.listing.changed()
 

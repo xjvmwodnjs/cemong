@@ -123,6 +123,19 @@ test('습관: 그만 물어보라면 그만두고, 끄면 적어 둔 것을 지�
   cozy.settingsChanged(config, { proactive: { habits: false } }); assert.equal(store.kv.get(KEY), null); config.proactive.habits = false; cozy.heard('이번 주 할 일'); assert.equal(store.kv.get(KEY), null);
 });
 
+test('습관: 껐다가 바로 되돌리면 적어 둔 것도 돌아온다. 한참 뒤이거나 모두 지운 뒤에는 돌아오지 않는다', () => {
+  const on = { proactive: { habits: true } }; const off = { proactive: { habits: false } };
+  for (const [later, wiped, back] of [[2, false, 1], [20, false, 0], [2, true, 0]]) {
+    const { cozy, store, set } = makeCozy({ at: new Date(2026, 11, 1, 9, 0) });
+    cozy.heard('이번 주 할 일');
+    cozy.settingsChanged(on, off); assert.equal(store.kv.get(KEY), null, '디스크에서는 바로 지운다');
+    if (wiped) cozy.wipe();
+    set(2026, 12, 1, 9, later); cozy.settingsChanged(off, on);
+    assert.equal(store.kv.get(KEY)?.items.length || 0, back, [later, wiped].join());
+    cozy.settingsChanged(on, on); assert.equal(store.kv.get(KEY)?.items.length || 0, back);
+  }
+});
+
 test('마음 엽서: 종류와 받는 사람을 알아듣고, 다음 말을 하면 잊는다. 정해진 그림 말고는 꺼내지 않는다', async () => {
   const { cozy, tell, store } = makeCozy();
   assert.deepEqual((await tell('고객A 담당자에게 고마워 엽서 만들어 줘')).card, { kind: 'thanks', to: '고객A 담당자' }); assert.deepEqual(cozy.card(), { kind: 'thanks', to: '고객A 담당자' });
@@ -177,9 +190,9 @@ test('되돌리기: 중간에 쓰기가 막히면 전부 남고 같은 묶음을
 
 test('자리 열기: 설정의 자리와 동료 화면을 말로 열고, 모르는 곳은 AI에게 넘긴다', async () => {
   const { tell, instant, opened, config } = makeCozy();
-  assert.match((await tell('단축키 어디서 바꿔?')).content, /"나와 말투" 자리를 열었어/);
+  assert.match((await tell('단축키 어디서 바꿔?')).content, /"화면과 글자" 자리를 열었어/);
   await tell('다크모드 설정 열어 줘'); await tell('설정 열어 줘'); await tell('동료 화면 열어 줘'); await tell('지난 대화는 어디서 꺼요?'); await tell('환경 설정 열어 줘');
-  assert.deepEqual(opened, [['settings', 'profile', '단축키'], ['settings', 'profile', '다크모드'], ['settings'], ['team', undefined, undefined], ['settings', 'data', '지난 대화'], ['settings']]);
+  assert.deepEqual(opened, [['settings', 'look', '단축키'], ['settings', 'look', '다크모드'], ['settings'], ['team', undefined, undefined], ['settings', 'data', '지난 대화'], ['settings']]);
   config.persona.speech = 'jondaemal'; assert.match((await tell('조용한 시간 설정 좀 열어 주세요')).content, /열었어요\.$/);
   for (const text of ['회의실 어디 있어?', '수율 레시피 설정 열어 줘', '고객A 자료 어디서 바꿔?', '설정을 바꿔 줘', '동료한테 물어봐 줘']) assert.equal(instant.match(text), null, text);
 });

@@ -166,3 +166,19 @@ body:has(#view-peers:not([hidden])) .toast-slot { top: 134px; bottom: auto; } /*
 .pr-points span { color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 
 @media (max-width: 940px) { .pk-cols { grid-template-columns: 260px minmax(0, 1fr); } }
+/* 무엇까지 답해도 되는지(peers-allow.js) */
+.pr-asks { margin-bottom: 12px; border-color: var(--mint-border); background: var(--mint-soft); }
+.pr-asks > .pr-help { margin-bottom: 4px; }
+.pr-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; }
+.pr-ask + .pr-ask { border-top: 1px solid var(--mint-border); }
+.pr-ask .pr-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.pr-ask-title { display: flex; flex: 1 1 220px; align-items: center; gap: 8px; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pr-ask-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-ask-title:hover b { text-decoration: underline; }
+.pr-row .pk-tag { display: inline-block; margin-left: 6px; vertical-align: middle; }
+.pr-found.is-tall { max-height: 320px; }
+.pr-choose { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pr-choose:hover, .pr-choose:focus-visible { background: var(--mint-soft); }
+.pr-choose > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-choose .pk-tag { flex: none; }
+.pk-keep { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 7px 4px 0; border-top: 1px dashed var(--border-strong); cursor: pointer; }

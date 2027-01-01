@@ -238,8 +238,8 @@ function start() {
   const teamCopy = path.join(data, 'team-copy'); // 팀 폴더에서 읽은 것의 사본. 다음에 켰을 때 바뀐 것만 읽는다
   const teamService = createTeamService({ getConfig, integrations, getClient, store, packs, policy: config.policy, copyDir: teamCopy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
   const knowledge = createKnowledgeService({ getConfig, integrations, policy: config.policy, copyDir: teamCopy });
-  const ledger = createLedgerApp({ dir: data, store, getConfig, policy: config.policy, integrations, bus, notify, getClient, emit: (name, payload) => features.emit(name, payload) });
-  const peers = createPeersApp({ store, getConfig, policy: config.policy, integrations, secrets, bus, notify, watching: () => windows.focused('team'),
+  const ledger = createLedgerApp({ dir: data, store, getConfig, policy: config.policy, integrations, bus, notify, getClient, emit: (name, payload) => features.emit(name, payload), onMade: (ids) => peers.made(ids) });
+  const peers = createPeersApp({ store, getConfig, policy: config.policy, integrations, secrets, bus, notify, ledger, watching: () => windows.focused('team'),
     power: { block: () => powerSaveBlocker.start('prevent-app-suspension'), release: (id) => powerSaveBlocker.stop(id), onBattery: () => powerMonitor.isOnBatteryPower() } });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
@@ -272,7 +272,7 @@ function start() {
   const scheduler = createScheduler({ getConfig, store, connectors, say, lines, jobs: policyBroken() ? [] : packs.jobs,
     isBusy: agent.busy, isFocused: focus.active, limiter, features, nudge: cozy.nudge });
   const ask = (text, feeds) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true, feeds });
-  const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, updateNow: () => updates.now(), showLedger: (at) => actions.showLedger(at), showPeers: (at) => windows.openWith('team', 'peers:show', at) });
+  const pressBubble = createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, peers, updateNow: () => updates.now(), showLedger: (at) => actions.showLedger(at), showPeers: (at) => windows.openWith('team', 'peers:show', at) });
   const updates = createUpdateApp({ dataDir: data, exe: app.getPath('exe'), packaged: app.isPackaged && !DEMO && !SMOKE && !TRY, version: app.getVersion(), getConfig, policy: config.policy, integrations, windows, notify, bus, quit: () => app.quit(),
     busy: () => agent.busy() || gate.pending() > 0 || focus.active() || tasks.active(), idle: () => powerMonitor.getSystemIdleTime(), quiet: () => focus.active() || getConfig().pet.dnd });
   const daily = createDaily({ store, getConfig, version: app.getVersion(), notify, release: teamService.release, auto: updates.auto, quiet: () => focus.active() || getConfig().pet.dnd, onExpired: () => { ledger.forgetGone(); peers.fed(); bus.emit('data', { kind: 'all' }); } });
@@ -303,7 +303,7 @@ function start() {
       if (['peers', 'team', 'ledger', 'capabilities', 'user'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]))) peers.settingsChanged();
       if (JSON.stringify(before.update) !== JSON.stringify(next.update)) updates.settingsChanged();
       if (!before.app.firstRunDone && next.app.firstRunDone) say({ event: 'greeting', text: lines.welcome(), ttlMs: 9000, actions: [{ id: 'open_chat', label: '대화 열기' }] }); // 첫 안내를 마친 순간. "시작할래"가 남아 있지 않게
-      nativeTheme.themeSource = next.app.theme;
+      nativeTheme.themeSource = next.app.theme; if (before.app.textSize !== next.app.textSize) windows.textChanged(before.app.textSize);
       tray?.refresh();
       windows.send('settings:changed', next);
       return next;

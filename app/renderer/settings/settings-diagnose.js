@@ -7,7 +7,15 @@
   const ICON = { ok: 'check', warn: 'alert', fail: 'close', skip: 'minus' };
   const WORD = { ok: '정상', warn: '주의', fail: '문제', skip: '건너뜀' };
 
-  // 진단 결과를 slot에 그린다. compact면 문제·주의만 보여서 OpenCode 카드 안에서도 짧게 쓴다.
+  // "설정 → 사내 연결에서 …" 같은 해 보기에는 그 자리로 가는 단추를 붙인다. 이름을 외워 찾아가지 않아도 되게.
+  function placeIn(fix) {
+    const from = String(fix || '').indexOf('설정');
+    if (from < 0 || !root.CEmongPlaces) return null;
+    const at = (p) => fix.indexOf(p.label, from);
+    return root.CEmongPlaces.ALL.filter((p) => p.id !== 'diagnose' && at(p) >= 0).sort((a, b) => at(a) - at(b))[0] || null;
+  }
+
+  // 진단 결과를 slot에 그린다. 할 일이 있는 것만 펼쳐 두고 잘 되는 것은 접는다. goTo가 있으면 그 자리로 가는 단추도 단다. compact면 문제·주의만 보여서 OpenCode 카드 안에서도 짧게 쓴다.
   function renderResult(slot, res, opts) {
     ui.clear(slot);
     if (!res || res.ok === false) {
@@ -22,7 +30,9 @@
     const fails = items.filter((it) => it.status === 'fail').length;
     const warns = items.filter((it) => it.status === 'warn').length;
     const compact = Boolean(opts && opts.compact);
-    const shown = compact ? items.filter((it) => it.status === 'fail' || it.status === 'warn') : items;
+    const rank = { fail: 0, warn: 1 };
+    const todo = items.filter((it) => it.status in rank).sort((a, b) => rank[a.status] - rank[b.status]);
+    const fine = compact ? [] : items.filter((it) => !(it.status in rank));
 
     slot.appendChild(ui.el('p', {
       className: 'diag-summary',
@@ -31,16 +41,22 @@
         : warns ? '큰 문제는 없어. 주의 ' + warns + '개만 있어!' : '전부 정상이야! 아픈 데가 없어.'
     }));
 
-    for (const it of shown) {
-      slot.appendChild(ui.el('div', { className: 'diag-item is-' + (it.status || 'skip') },
+    const row = (it) => {
+      const place = opts && opts.goTo ? placeIn(it.fix) : null;
+      return ui.el('div', { className: 'diag-item is-' + (it.status || 'skip') },
         ui.icon(ICON[it.status] || 'minus', 15),
         ui.el('div', null,
           ui.el('p', { className: 'diag-item-head', text: (it.label || it.id) + (compact ? '' : ' · ' + (WORD[it.status] || '건너뜀')) }),
           it.detail ? ui.el('p', { className: 'diag-item-detail', text: it.detail }) : null,
-          it.fix ? ui.el('p', { className: 'diag-item-fix', text: '해 보기: ' + it.fix }) : null
+          it.fix ? ui.el('p', { className: 'diag-item-fix', text: '해 보기: ' + it.fix }) : null,
+          place ? ui.el('button', { type: 'button', className: 'btn btn-sm diag-go', text: '"' + place.label + '" 열기', onClick: () => opts.goTo(place.id) }) : null
         )
-      ));
-    }
+      );
+    };
+    for (const it of todo) slot.appendChild(row(it));
+    if (!fine.length) return;
+    slot.appendChild(ui.el('details', { className: 'adv-box', open: !todo.length }, ui.el('summary', { className: 'adv-summary' }, ui.icon('check', 14), ui.el('span', { text: '잘 되는 것 ' + fine.length + '개' })),
+      ui.el('div', { className: 'adv-body' }, ...fine.map(row))));
   }
 
   // "진단" 카드: 지금 점검 → 결과 목록 → 결과 복사(가림된 보고서) → 기록 폴더.
@@ -61,11 +77,11 @@
       runBtn.disabled = false;
       lastText = res && res.ok ? (res.text || '') : '';
       copyBtn.disabled = !lastText;
-      renderResult(resultSlot, res);
+      renderResult(resultSlot, res, { goTo: ctx.goTo });
     }
 
     const runBtn = ui.el('button', { type: 'button', className: 'btn btn-primary btn-sm', onClick: run },
-      ui.icon('sparkles', 14), ui.el('span', { text: '지금 점검' }));
+      ui.icon('sparkles', 14), ui.el('span', { text: '다시 점검' }));
 
     const copyBtn = ui.el('button', {
       type: 'button',
@@ -87,8 +103,9 @@
       }
     }, ui.icon('folder', 14), ui.el('span', { text: '기록 폴더 열기' }));
 
-    return makeCard('diagnose', '진단',
-      '뭔가 안 될 때 어디가 아픈지 한 번에 보여줘. AI를 부르지 않고 이 PC만 검사해.',
+    void run(); // 여기까지 왔으면 궁금한 것은 하나다. 단추를 찾게 하지 않는다
+    return makeCard('diagnose', '안 될 때 (진단)',
+      '어디가 막혔는지 이 PC만 살펴봐. 모르겠으면 "결과 복사"를 눌러 팀의 CE몽 담당에게 보내면 돼.',
       ui.el('div', { className: 'input-row' }, runBtn, copyBtn, logsBtn),
       resultSlot);
   }

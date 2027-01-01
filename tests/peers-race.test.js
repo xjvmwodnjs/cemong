@@ -203,6 +203,25 @@ test('미리보기에서 본 뒤 저장하기 전에 자료가 지워져도, 본
   assert.equal(share.find({ question: '은하수', who: A }).length > 0, true);
 });
 
+test('답을 보내는 사이에 "안 돼"라고 하면, 늦게 끝난 "다음에도 답해 줘"가 그 말을 덮지 않는다', async (t) => {
+  const { box, a, b } = await two(t);
+  const on = new Map();
+  registerPeersIpc((name, fn) => on.set(name, fn), { peers: b.app, bus: b.bus });
+  const f = b.feed('베타 일정', '베타 평가는 금요일이다.');
+  await a.peers.ask({ to: B, text: '베타 평가 언제야?' });
+  await b.tick({ people: 0 });
+  const v = { id: b.peers.got()[0].id, feeds: [f.id] };
+  const { mark } = await on.get('peers:answer')({ ...v, peek: true });
+  const go = box.hold('put');
+  const sent = on.get('peers:answer')({ ...v, seen: mark, keep: true });
+  await until(() => box.seen.at(-1) === 'put');
+  assert.deepEqual(b.peers.share.allow.list()[0].to, [A], '보내기를 기다리지 않고 바로 적는다');
+  await on.get('peers:paper')({ id: f.id, state: 'no' });
+  go();
+  assert.equal((await sent).ok, true);
+  assert.equal(b.peers.share.allow.of(f.id), 'no');
+});
+
 test('주제 창을 열어 둔 사이에 우편함이 바뀌면, 앞의 팀을 보고 고른 허락을 새 팀에 적지 않는다', async (t) => {
   const { box, b } = await two(t);
   const on = new Map();

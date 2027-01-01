@@ -45,17 +45,16 @@ class Watched:
 
     def __init__(self, file):
         self.file = file
-        self.mark = None
-        self.value = None
+        self.have = (None, None)  # (바뀌었는지 보는 값, 내용). 한 번에 갈아 끼운다. 따로 두면 두 요청이 겹칠 때 옛 내용에 새 표시가 붙는다
 
     def get(self):
-        s = stamp(self.file)
+        s, have = stamp(self.file), self.have
         if s is None:
-            self.mark, self.value = None, None
-        elif s[0] != self.mark:
-            self.value = read_json(self.file)
-            self.mark = s[0]
-        return self.value
+            have = (None, None)
+        elif s[0] != have[0]:
+            have = (s[0], read_json(self.file))
+        self.have = have
+        return have[1]
 
 
 class Tokens:
@@ -117,6 +116,9 @@ class People:
 
     def owner_of(self, person):
         return self._data()['ids'].get(person)
+
+    def pairs(self):
+        return self._data()['ids'].items()
 
     def ids_of(self, who):
         return [i for i, w in self._data()['ids'].items() if w == who]

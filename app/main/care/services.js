@@ -96,8 +96,8 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       }
       const { feedIds, clip } = params;
       const plan = !clip && !params.unattended && !params.screen ? instant.match(params.text, feedIds) : null;
-      // 남이 쓴 글이 섞였을 수 있는 말로는 화면을 바로 만지지 않는다.
-      const isInstant = plan && !(params.outside && /^(?:screen|learned)/.test(plan.kind));
+      // 남이 쓴 글이 섞였을 수 있는 말로는 화면이나 설정을 바로 바꾸지 않는다.
+      const isInstant = plan && !(params.outside && /^(?:screen|learned|tune)/.test(plan.kind));
       let result = null;
       if (isInstant) {
         quick = new AbortController();

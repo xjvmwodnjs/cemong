@@ -64,28 +64,29 @@
       }
     });
 
-    return makeCard('mail', '메일 폴더', '고른 폴더의 최근 14일 메일만 읽기 전용으로 읽어. 원본은 절대 옮기거나 지우지 않아.',
+    return makeCard('mail', '메일 폴더', '메일을 저장해 둔 폴더를 고르면 최근 14일 치를 읽어 둬. 메일은 옮기거나 지우지 않아.',
       ui.el('div', { className: 'field-row' },
         ui.el('div', { className: 'field-label-bar' },
-          ui.el('label', { className: 'field-label', for: 'field-mail-folder', text: '메일 저장 폴더' }),
+          ui.el('label', { className: 'field-label', for: 'field-mail-folder', text: '메일이 저장된 폴더' }),
           lockedFolder ? f.lockBadge() : null
         ),
         ui.el('div', { className: 'input-row' }, folderInput, pickBtn, clearBtn)
       ),
-      ui.el('div', { className: 'field-grid-2' },
-        ui.el('div', { className: 'field-row' },
-          ui.el('div', { className: 'field-label-bar' },
-            ui.el('label', { className: 'field-label', for: 'field-mail-ext', text: '메일 확장자 (쉼표 구분)' }),
-            lockedExt ? f.lockBadge() : null
-          ),
-          extInput
+      f.radioCardsField(ctx, {
+        path: 'mail.everyMin', label: '얼마나 자주 볼까', compact: true, near: true, now: (n) => `지금 ${n}분마다`,
+        options: [{ value: 5, label: '5분마다' }, { value: 10, label: '10분마다' }, { value: 60, label: '1시간마다' }]
+      }),
+      f.adminBox('읽을 파일 종류 (메일 확장자)', ui.el('div', { className: 'field-row' },
+        ui.el('div', { className: 'field-label-bar' },
+          ui.el('label', { className: 'field-label', for: 'field-mail-ext', text: '메일 확장자 (쉼표로 나눠 적기)' }),
+          lockedExt ? f.lockBadge() : null
         ),
-        f.textField(ctx, { path: 'mail.everyMin', label: '확인 간격 (분)', type: 'number', min: 1, max: 120, step: 1 })
-      )
+        extInput
+      ))
     );
   }
 
-  // 7) 화면 대신 하기 카드. 권한("볼 수 있는 것")이 꺼져 있으면 수준을 골라도 안 되니, 여기서 알려 주고 바로 켜게 한다.
+  // 7) 화면 대신 하기 카드. 권한("허락한 것")이 꺼져 있으면 수준을 골라도 안 되니, 여기서 알려 주고 바로 켜게 한다.
   let syncComputer = null;
   if (root.cemong && root.cemong.on) root.cemong.on('settings:changed', (next) => { if (syncComputer) syncComputer(next); });
   function buildComputer(ctx, makeCard) {
@@ -97,15 +98,14 @@
       ui.clear(notice);
       notice.classList.toggle('hidden', allowed || f.getPath(settings, 'computer.mode', 'off') === 'off');
       if (f.isLocked(ctx.policy, 'capabilities.computer')) { notice.appendChild(ui.el('span', { text: '팀 정책으로 화면 대신 하기 권한이 꺼져 있어서 지금은 도와줄 수 없어.' })); return; }
-      notice.appendChild(ui.el('span', { text: "'볼 수 있는 것'에서 '화면 대신 하기' 권한이 꺼져 있어서 지금은 도와줄 수 없어. " }));
+      notice.appendChild(ui.el('span', { text: "'허락한 것'에서 '화면 대신 하기' 권한이 꺼져 있어서 지금은 도와줄 수 없어. " }));
       notice.appendChild(ui.el('button', { type: 'button', className: 'btn btn-sm', text: '권한 켜기', onClick: () => ctx.savePatch({ capabilities: { computer: true } }) }));
     };
     syncComputer(ctx.settings);
     return makeCard('computer', '화면 대신 하기', '채팅으로 시키면 창에서 대신 누르고 적어 줘. 기본은 꺼져 있어.',
       notice,
       root.CEmongSettingsHome.buildScreenChoice(ctx),
-      ui.el('details', { className: 'adv-box' }, ui.el('summary', { className: 'adv-summary' }, ui.icon('settings', 14), ui.el('span', { text: '고급: 어디까지 할지 자세히 고르기' })),
-      ui.el('div', { className: 'adv-body' }, f.radioCardsField(ctx, {
+      f.adminBox('고급: 어디까지 할지 자세히 고르기', f.radioCardsField(ctx, {
         path: 'computer.mode',
         label: '도와주는 범위',
         options: [
@@ -122,7 +122,7 @@
           { value: 'windows', label: 'Windows 기본', desc: '설치 없이 바로 쓰는 내장 어댑터야.' },
           { value: 'opendive', label: 'OpenDive 호환', desc: 'OpenDive 규격 어댑터와 연결해.' }
         ]
-      })))
+      }))
     );
   }
 
@@ -158,7 +158,7 @@
       }
 
       wipeSlot.appendChild(ui.el('div', { className: 'danger-box', role: 'alert' },
-        ui.el('p', { text: '2단계 마지막 확인: 지우면 되돌릴 수 없어. 필요하면 먼저 내보내기를 눌러둬!' }),
+        ui.el('p', { text: '마지막으로 물어볼게. 지우면 되돌릴 수 없어. 남겨 둘 것이 있으면 먼저 아래 "내 데이터 내보내기"를 눌러 줘.' }),
         ui.el('div', { className: 'danger-actions' },
           ui.el('button', {
             type: 'button',
@@ -186,7 +186,7 @@
 
     const p = ctx.privacy || {};
     const removed = Object.values(p.removed || {}).reduce((a, b) => a + b, 0);
-    return makeCard('data', '내 데이터', '내 PC에 저장된 업무 자료를 백업하거나 깨끗하게 비울 수 있어.',
+    return makeCard('data', '내 데이터', '이 PC에만 있는 내 자료야. 따로 저장해 두거나 깨끗하게 비울 수 있어.',
       ui.el('div', { className: 'field-row' },
         ui.el('span', { className: 'field-label', text: '개인정보는 저장하지 않아' }),
         ui.el('p', { className: 'field-help', text: '이름, 연락처, 주소, 각종 번호는 빼고 업무 내용만 글자로 담아. 급여·인사·건강·가족 일 같은 사적인 자료는 아예 받지 않아. 이 보호는 끌 수 없어.' }),
@@ -195,15 +195,16 @@
       f.toggleField(ctx, { path: 'chat.keepPast', defaultValue: true, label: '지난 대화 남기기', desc: '새 대화를 시작하면 하던 대화를 이 PC에만 남겨 둬. 대화창의 돋보기에서 다시 열거나 지울 수 있어. 끄면 새 대화를 시작할 때 하던 대화를 지워.' }),
       root.CEmongSettingsTeam.keepDaysRow(ctx),
       ui.el('div', { className: 'field-row' },
-        ui.el('span', { className: 'field-label', text: '백업 내보내기' }),
+        ui.el('span', { className: 'field-label', text: '파일로 저장해 두기' }),
         ui.el('div', { className: 'input-row' }, exportBtn),
-        ui.el('p', { className: 'field-help', text: '할 일, 먹인 자료, 기억, 대화 기록을 JSON 파일로 저장해.' })
+        ui.el('p', { className: 'field-help', text: '할 일, 먹인 자료, 기억, 대화 기록을 파일 하나에 담아.' })
       ),
-      root.CEmongSettingsTeam.eraseMineRow(ctx),
-      ui.el('div', { className: 'field-row' },
-        ui.el('span', { className: 'field-label', text: '초기화' }),
-        wipeSlot
-      )
+      f.moreBox('지우기: 되돌릴 수 없는 일',
+        root.CEmongSettingsTeam.eraseMineRow(ctx),
+        ui.el('div', { className: 'field-row' },
+          ui.el('span', { className: 'field-label', text: '이 PC의 내 데이터' }),
+          wipeSlot
+        ))
     );
   }
 

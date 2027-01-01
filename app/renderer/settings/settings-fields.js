@@ -4,19 +4,26 @@
 
   const ui = root.CEmongUI;
 
+  // 허락하는 것을 사람이 걱정하는 차례로 묶는다.
+  const CAPABILITY_GROUPS = [
+    { id: 'mine', label: '내가 준 것 챙기기', desc: '네가 적거나 넣어 준 것만 써.' },
+    { id: 'look', label: '내 PC 들여다보기', desc: '꼭 필요할 때만 켜. 켜 둬도 볼 때마다 네가 시킨 일에만 써.' },
+    { id: 'act', label: '대신 해 주기', desc: '보내기, 결재, 삭제는 켜 둬도 늘 네가 눌러.' },
+    { id: 'share', label: '회사와 팀', desc: '바꾸거나 올리는 일은 먼저 보여 주고 물어봐.' }
+  ];
   const CAPABILITY_ITEMS = [
-    { key: 'todo', label: '할 일 관리', desc: '할 일을 추가하고 마감일에 알려줘.' },
-    { key: 'memory', label: '개인 기억', desc: '내 선호나 자주 쓰는 맥락을 기억해 둬.' },
-    { key: 'feed', label: '먹인 자료 검색', desc: '내가 끌어다 놓거나 붙여넣은 자료를 찾아봐.' },
-    { key: 'files', label: '허용 폴더 읽기', desc: '아래에서 직접 고른 폴더 안의 파일만 읽어.' },
-    { key: 'folder', label: '폴더 맡기기', desc: '대화창에서 고른 폴더의 파일을 고치고 명령을 돌려. 명령은 늘 물어보고 해.' },
-    { key: 'clipboard', label: '클립보드 읽기', desc: '복사해 둔 글자를 필요할 때 승인받고 읽어.' },
-    { key: 'window', label: '지금 창 글자 읽기', desc: '열려 있는 창 내용을 승인받고 참고해.' },
-    { key: 'apps', label: '앱 열기', desc: '필요한 프로그램을 승인받고 열어줘.' },
-    { key: 'team', label: '팀 공유 보드', desc: '가리기 확인 뒤 팀에 이슈를 올려.' },
-    { key: 'connections', label: '사내 연결 도구', desc: '연결 파일(connections.json)에 등록한 사내 API·MCP 도구를 승인 규칙대로 써.' },
-    { key: 'computer', label: '화면 대신 하기', desc: '"화면 대신 하기"에서 고른 만큼만 도와줘. 고르면 함께 켜져.' },
-    { key: 'features', label: '비서 기능', desc: '예약 비서처럼 때맞춰 챙겨 주는 기능을 켜고 꺼.' }
+    { key: 'todo', group: 'mine', label: '할 일 적고 알려 주기', desc: '할 일을 적어 두고 때가 되면 알려 줘.' },
+    { key: 'memory', group: 'mine', label: '내가 한 말 기억하기', desc: '기억해 달라고 한 것과 자주 쓰는 일을 기억해.' },
+    { key: 'feed', group: 'mine', label: '먹인 자료 찾아보기', desc: '끌어다 놓거나 붙여넣은 자료에서 답을 찾아.' },
+    { key: 'files', group: 'look', label: '고른 폴더의 파일 읽기', desc: '아래에서 고른 폴더 안의 파일만 읽어.' },
+    { key: 'clipboard', group: 'look', label: '복사해 둔 글 읽기', desc: '물어보고 나서 읽어.' },
+    { key: 'window', group: 'look', label: '열려 있는 창의 글 읽기', desc: '물어보고 나서 읽어.' },
+    { key: 'apps', group: 'act', label: '앱 열기', desc: '물어보고 나서 필요한 프로그램을 열어.' },
+    { key: 'computer', group: 'act', label: '화면 대신 하기', desc: '"화면 대신 하기"에서 고른 만큼만 해. 거기서 고르면 함께 켜져.' },
+    { key: 'folder', group: 'act', label: '폴더 맡기기', desc: '대화창에서 맡긴 폴더의 파일을 고쳐. 명령은 늘 물어보고 돌려.' },
+    { key: 'features', group: 'act', label: '비서 기능', desc: '아침 정리나 마감 챙기기처럼 때맞춰 도와.' },
+    { key: 'connections', group: 'share', label: '회사 시스템 쓰기', desc: '"사내 연결"에서 이어 둔 시스템에서 찾아보고 적어.' },
+    { key: 'team', group: 'share', label: '팀 보드에 올리기', desc: '개인정보를 가린 글을 보여 주고, 좋다고 하면 올려.' }
   ];
 
   // 점 표기 경로(예: 'llm.baseUrl')로 중첩 객체 값을 안전하게 읽는다.
@@ -174,13 +181,19 @@
   }
 
   // 카드형 라디오 선택 그룹을 만든다.
+  // near: 숫자를 말로 고르게 할 때, 목록에 없는 값이면 가장 가까운 칸이 골라진 것으로 보인다. now(값)를 함께 주면 지금 값을 한 칸으로 보여 준다. compact: 설명 없는 짧은 칸을 한 줄에
   function radioCardsField(ctx, opts) {
+    const ui = ctx.ui || root.CEmongUI;
     const locked = isLocked(ctx.policy, opts.path);
-    const current = getPath(ctx.settings, opts.path, opts.options[0].value);
+    const value = getPath(ctx.settings, opts.path, opts.options[0].value);
+    if (opts.now && typeof value === 'number' && !opts.options.some((o) => o.value === value)) opts = { ...opts, options: [...opts.options, { value, label: opts.now(value) }].sort((a, b) => a.value - b.value) };
+    const current = opts.near ? opts.options.reduce((a, b) => (Math.abs(b.value - value) < Math.abs(a.value - value) ? b : a)).value : value;
     const name = 'radio-' + opts.path.replace(/\./g, '-');
     const cards = [];
+    let kept = current;
+    const mark = (v) => { kept = v; for (const c of cards) { c.el.classList.toggle('is-selected', c.value === v); c.radio.checked = c.value === v; } };
 
-    const grid = ui.el('div', { className: 'radio-grid', role: 'radiogroup', 'aria-label': opts.label });
+    const grid = ui.el('div', { className: 'radio-grid' + (opts.compact ? ' is-compact' : ''), role: 'radiogroup', 'aria-label': opts.label });
 
     for (const item of opts.options) {
       const selected = current === item.value;
@@ -190,9 +203,13 @@
         value: item.value,
         checked: selected,
         disabled: locked,
-        onChange: () => {
-          for (const c of cards) c.el.classList.toggle('is-selected', c.value === item.value);
-          ctx.savePatch(makePatch(opts.path, item.value));
+        onChange: async () => {
+          const was = kept;
+          mark(item.value);
+          if (opts.onPick) opts.onPick(item.value);
+          if (await ctx.savePatch(makePatch(opts.path, item.value)) !== false) return;
+          mark(was); // 저장하지 못했으면 고르기 전으로
+          if (opts.onPick) opts.onPick(was);
         }
       });
 
@@ -205,18 +222,42 @@
           item.desc ? ui.el('span', { className: 'radio-desc', text: item.desc }) : null
         )
       );
-      cards.push({ value: item.value, el: cardEl });
+      cards.push({ value: item.value, el: cardEl, radio: radio });
       grid.appendChild(cardEl);
     }
 
     return ui.el('div', { className: 'field-row' },
       ui.el('div', { className: 'field-label-bar' },
         ui.el('span', { className: 'field-label', text: opts.label }),
-        locked ? lockBadge() : null
+        locked ? lockBadge(ui) : null
       ),
       grid,
       opts.help ? ui.el('p', { className: 'field-help', text: opts.help }) : null
     );
+  }
+
+  // 몰라도 되는 것은 접어 둔다. admin이면 팀에서 CE몽을 맡은 사람이 보는 칸이라고 적는다.
+  function foldBox(title, children, admin, open) {
+    const ui = root.CEmongUI;
+    return ui.el('details', { className: 'adv-box', open: open === true },
+      ui.el('summary', { className: 'adv-summary' }, ui.icon('settings', 14), ui.el('span', { text: title }), admin ? ui.el('em', { className: 'adv-who', text: '담당자용' }) : null),
+      ui.el('div', { className: 'adv-body' }, ...children));
+  }
+  const moreBox = (title, ...children) => foldBox(title, children, false);
+  const adminBox = (title, ...children) => foldBox(title, children, true);
+
+  // 잘못 만진 것 같을 때 이 화면만 처음 값으로. 바꾼 뒤에는 위의 "되돌리기"로 물릴 수 있다.
+  function resetRow(ctx, paths) {
+    const ui = ctx.ui || root.CEmongUI;
+    if (!ctx.defaults) return null;
+    const open = paths.filter((p) => !isLocked(ctx.policy, p));
+    return ui.el('div', { className: 'reset-row' }, ui.el('button', { type: 'button', className: 'link-btn', text: '이 화면을 처음 값으로', onClick: async () => {
+      const start = await ctx.defaults();
+      if (!start) { ctx.toast('지금은 처음 값을 읽지 못했어.', 'error'); return; }
+      const patch = {};
+      for (const p of open) { const [a, b] = p.split('.'); const v = getPath(start, p, undefined); if (v !== undefined) (patch[a] = patch[a] || {})[b] = v; }
+      await ctx.savePatch(patch, true);
+    } }));
   }
 
   // 비밀번호 형식 API 키 칸을 만든다(저장 후 값은 다시 보여주지 않고 '저장돼 있어'만 표시).
@@ -311,6 +352,7 @@
 
   const exported = {
     CAPABILITY_ITEMS: CAPABILITY_ITEMS,
+    CAPABILITY_GROUPS: CAPABILITY_GROUPS,
     getPath: getPath,
     makePatch: makePatch,
     isLocked: isLocked,
@@ -319,6 +361,10 @@
     toggleField: toggleField,
     selectField: selectField,
     radioCardsField: radioCardsField,
+    moreBox: moreBox,
+    adminBox: adminBox,
+    foldBox: foldBox,
+    resetRow: resetRow,
     apiKeyField: apiKeyField,
     llmTestControl: llmTestControl,
     llmLinkNote: llmLinkNote

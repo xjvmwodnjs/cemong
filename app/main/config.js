@@ -23,16 +23,17 @@ const DEFAULTS = {
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
   mail: { folder: '', extensions: ['.eml'], everyMin: 10 },
-  team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false }, // peers: 동료 CE몽의 물음에 답하는 방법
+  team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false, offer: true }, // peers: 동료 CE몽의 물음에 답하는 방법
   computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
   update: { auto: true, early: false, key: '' }, // 새 판을 스스로 받아 갈아입기(update/). key는 배포 담당의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
-  app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0 }
+  app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0, textSize: 'normal' },
+  guide: { seen: [] } // 이미 봤거나 안 보겠다고 한 안내(둘러보기, 첫걸음, 시작 준비). 이름만 적는다
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
   'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'], 'documents.sealed': ['off', 'mine', 'team'],
   'opencode.transport': ['auto', 'server', 'cli'],
-  'app.theme': ['light', 'dark', 'system'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
+  'app.theme': ['light', 'dark', 'system'], 'app.textSize': ['normal', 'large', 'xlarge'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],
   'computer.mode': ['off', 'guide', 'background', 'drive'],
   'computer.adapter': ['windows', 'opendive']
@@ -318,6 +319,7 @@ function createConfig({
       save();
       return current;
     },
+    defaults: () => structuredClone(mergeValid(start, policy.locked)), // 아무것도 안 바꿨을 때의 값("처음 값으로")
     policy: () => policy,
     status: () => ({
       settingsNotice,

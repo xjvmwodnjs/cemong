@@ -1,0 +1,29 @@
+/* 화면 둘러보기(tour.js): 짚은 곳만 밝게 두고 나머지는 어둡게. 처음 한 번 묻는 띠 */
+.tour { position: fixed; inset: 0; z-index: 120; }
+.tour-hole { position: fixed; border-radius: var(--radius-md); box-shadow: 0 0 0 3px var(--mint-bright), 0 0 0 4000px rgba(12, 26, 24, 0.62); pointer-events: none; transition: left 0.18s ease, top 0.18s ease, width 0.18s ease, height 0.18s ease; }
+.tour-talk {
+  position: fixed;
+  width: 300px;
+  max-width: calc(var(--view-w) - 24px);
+  padding: 14px 16px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+.tour-title { margin: 0 0 4px; font-size: 15px; font-weight: 800; }
+.tour-text { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-muted); }
+.tour-foot { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.tour-count { margin-right: auto; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+
+.tour-offer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 8px 14px;
+  background: var(--cream);
+  border-bottom: 1px solid var(--cream-border);
+  font-size: 13px;
+}
+.tour-offer-text { flex: 1 1 200px; font-weight: 600; }

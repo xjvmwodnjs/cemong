@@ -15,13 +15,23 @@ const PAGES = {
 // 곧 열 것 같으면 안 보이게 미리 만들어 둔다. 이만큼 안 열면 버린다(메모리를 오래 잡지 않게).
 const SPARE_MS = { chat: 180000, settings: 60000, team: 60000 };
 const FOLD_MS = 600000; // 접어 둔 대화창을 이만큼 안 펴면, 쓰던 글이 없을 때 닫는다
+const ZOOM = { normal: 1, large: 1.12, xlarge: 1.25 }; // 글자 크기에 맞춰 창도 함께 키운다. 배율은 renderer/shared/theme.css의 --zoom과 같아야 한다
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function createWindows({ BrowserWindow, screen, app = null, power = null, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
   onQuickOpen = () => {}, onSessionEnd = () => {} }) {
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
+  const textSize = () => (Object.hasOwn(ZOOM, getConfig().app?.textSize) ? getConfig().app.textSize : 'normal');
+  const asText = () => ({ query: { text: textSize() } });
+  // 글자 크기만큼 키운 창 크기. 화면보다 커지지는 않는다.
+  function sized(size) {
+    const zoom = ZOOM[textSize()]; if (zoom === 1) return size;
+    const { width, height } = screen.getPrimaryDisplay().workArea;
+    return Object.fromEntries(Object.entries(size).map(([k, v]) => [k, typeof v === 'number' ? Math.min(Math.round(v * zoom), /width/i.test(k) ? width : height) : v]));
+  }
   const open = new Map();
+  const wished = new WeakMap(); // 글자 크기에 맞춰 바꾼 창 → 바꾼 뒤의 크기와 커지려던 크기
   const spare = new Map(); // 미리 만들어 두고 아직 보여 주지 않은 창 → 버릴 시각을 재는 타이머
   const painted = new WeakSet();
   let pet = null;
@@ -162,10 +172,10 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
   }
   function build(name) {
     const { file, ...size } = PAGES[name];
-    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
+    const win = new BrowserWindow({ ...sized(size), show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
     harden(win);
     if (name === 'chat') win.on('focus', prepare);
-    win.loadFile(page(file)).catch((e) => { if (quitting || win.isDestroyed()) return; console.error(`[${name}]`, e.message); win.destroy(); }); // 못 뜬 창을 남겨 두면 다음에 열 때도 안 보인다
+    win.loadFile(page(file), asText()).catch((e) => { if (quitting || win.isDestroyed()) return; console.error(`[${name}]`, e.message); win.destroy(); }); // 못 뜬 창을 남겨 두면 다음에 열 때도 안 보인다
     win.once('ready-to-show', () => { painted.add(win); if (!spare.has(name)) win.show(); });
     win.on('closed', () => { if (open.get(name) !== win) return; if (name === 'chat') unfold(null); open.delete(name); clearTimeout(spare.get(name)); spare.delete(name); });
     open.set(name, win);
@@ -247,7 +257,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
   function prewarmQuick() {
     if (open.has('quick')) return open.get('quick');
     const { file, ...size } = PAGES.quick;
-    const win = new BrowserWindow({ ...size, show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
+    const win = new BrowserWindow({ ...sized(size), show: false, backgroundColor: '#f6fbf8', title: 'CE몽', icon, webPreferences: prefs });
     harden(win);
     win.setAlwaysOnTop(true, 'pop-up-menu');
     open.set('quick', win);
@@ -256,7 +266,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
     win.on('close', (e) => { if (!quitting) { e.preventDefault(); hideQuick(); } });
     win.on('closed', () => { quickLoaded = false; quickSource = null; open.delete('quick'); });
     win.webContents.on('did-finish-load', () => { quickLoaded = true; revealQuick(win); });
-    win.loadFile(page(file)).catch((e) => { if (!quitting) console.error('[quick]', e.message); if (!win.isDestroyed()) win.destroy(); });
+    win.loadFile(page(file), asText()).catch((e) => { if (!quitting) console.error('[quick]', e.message); if (!win.isDestroyed()) win.destroy(); });
     return win;
   }
   function openQuick(source) {
@@ -272,14 +282,32 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
     focused: (name) => { const w = open.get(name); return Boolean(w && !w.isDestroyed() && w.isFocused()); },
     createPet, openPage, toggleChat, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
-    resizeQuick(height) {
+    resizeQuick(asked) {
       const win = open.get('quick');
       if (!win) return false;
       const { x, y } = win.getBounds();
       const area = screen.getDisplayNearestPoint({ x, y }).workArea;
       // setSize는 크기를 못 바꾸게 만든 창을 늘리기만 하고 줄이지 못한다. 폭도 잴 때마다 1씩 늘어나 정해 둔 값을 쓴다.
-      win.setBounds({ x, y: win.isVisible() ? clamp(y, area.y, area.y + area.height - height) : y, width: PAGES.quick.width, height });
+      const { width, height } = sized({ width: PAGES.quick.width, height: asked });
+      win.setBounds({ x, y: win.isVisible() ? clamp(y, area.y, area.y + area.height - height) : y, width, height });
       return true;
+    },
+    // 글자 크기를 바꾸면 열려 있는 창도 그만큼 키우거나 줄인다. 그대로 두면 키운 글이 좁은 창에 갇힌다. 꽉 채운 창은 두고 본다.
+    textChanged(before) {
+      const ratio = ZOOM[textSize()] / (ZOOM[before] || 1);
+      for (const [name, win] of open) {
+        if (win.isDestroyed() || spare.has(name)) continue;
+        const least = sized({ width: PAGES[name].minWidth || PAGES[name].width, height: PAGES[name].minHeight });
+        win.setMinimumSize(least.width, least.height);
+        if (win.isMaximized() || win.isMinimized()) continue;
+        const { x, y, ...now } = win.getBounds(); const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+        const last = wished.get(win); // 화면에 막혀 덜 커졌으면 커지려던 크기에서 셈한다. 그사이 사람이 크기를 바꿨으면 그 크기에서
+        const from = last && Math.abs(last.width - now.width) < 3 && Math.abs(last.height - now.height) < 3 ? last.wish : now;
+        const wish = { width: from.width * ratio, height: from.height * ratio };
+        const next = { width: Math.round(clamp(wish.width, least.width, area.width)), height: Math.round(clamp(wish.height, least.height, area.height)) };
+        wished.set(win, { ...next, wish });
+        win.setBounds({ x: Math.round(clamp(x, area.x, area.x + area.width - next.width)), y: Math.round(clamp(y, area.y, area.y + area.height - next.height)), ...next });
+      }
     },
     pet: () => pet,
     showing: () => [...open].some(([name, w]) => !w.isDestroyed() && !spare.has(name) && (name !== 'quick' || w.isVisible())), // 사람이 열어 둔 창이 있는가
@@ -323,4 +351,4 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
     destroy() { quitting = true; keeper.close(); clearInterval(folded?.timer); for (const name of [...spare.keys()]) cool(name); clearTimeout(poll); clearInterval(glide); open.get('quick')?.destroy(); }
   };
 }
-module.exports = { createWindows, PET, PAGES };
+module.exports = { createWindows, PET, PAGES, ZOOM };

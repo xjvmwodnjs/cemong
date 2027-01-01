@@ -207,7 +207,9 @@ test('새 판의 파일을 조각으로 나눠 주고, 그 폴더 밖의 것은 
   assert.equal((await s.ask('', 'POST /board', { do: 'part', shelf: '', name: sha, text: '0' })).status, 401, '로그인하지 않은 사람에게는 주지 않는다');
   assert.equal(await real.latest(), '');
   // ledger.cmd check가 서버 담당에게 알려 준다. 옛 서버는 모르는 일을 400으로 답한다
-  assert.deepEqual((await beside(call)).slice(1), ['이슈와 팀 지식(게시판): 됨', '새 버전 나눠 주기(자동 업데이트): 됨']);
+  assert.deepEqual((await beside(call)).slice(1), ['이슈와 팀 지식(게시판): 됨', '새 버전 나눠 주기(자동 업데이트): 됨', '조직별로 나눠 보기: 안 됨. 모두가 모두의 기록을 봐. 나누려면 사내 Flask 서버의 새 판과 새로 만든 연결이 있어야 해.']);
+  const split = async (name, args) => (name === 'org' ? { on: true, units: [{}, {}] } : call(name, args));
+  assert.match((await beside(split))[3], /나눠 보기: 켜짐\(조직 2개\)/);
   const old = async (name, args) => { if (args.do === 'part') throw Object.assign(new Error('모르는 일'), { status: 400 }); return call(name, args); };
   assert.match((await beside(old))[2], /자동 업데이트\): 아직 안 됨\. 서버가 옛 판이야\. .*이것 없이도/);
 });

@@ -376,6 +376,7 @@ test('설정 화면: Windows 자동 로그인 배지와 안내를 표시하고 �
   const textOf = (n) => !n ? '' : typeof n === 'string' ? n : (n.textContent ?? n.attrs?.text ?? '') + (n.children || []).map(textOf).join(' ');
   const sandbox = {
     document: { activeElement: null, querySelectorAll: () => [] },
+    CEmongSettingsFields: { adminBox: (title, ...rest) => makeNode('details', { text: title }, rest), foldBox: (title, ...rest) => makeNode('details', { text: title }, rest), moreBox: (title, ...rest) => makeNode('details', { text: title }, rest) },
     CEmongUI: { el: makeNode, clear: (n) => { n.children = []; }, icon: () => makeNode('svg'), formatTime: () => '10:00', formatShortDate: () => '12/24' },
     cemong: { on: () => () => {} }
   };

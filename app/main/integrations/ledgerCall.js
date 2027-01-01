@@ -12,7 +12,7 @@ const only = (ledger, key) => async (name, args) => {
   return ledger.call(name, args);
 };
 
-const LATER = { mail: NO_TOOL, board: NO_BOARD }; // 예전 판의 연결에는 우편함과 게시판이 없다
+const LATER = { mail: NO_TOOL, board: NO_BOARD }; // 예전 판의 연결에는 우편함, 게시판, 조직이 없다
 
 function createLedgerCaller({ states, enabled, ready, build }) {
   const find = () => [...states().values()].find((s) => s.entry.purpose === 'ledger') || null;

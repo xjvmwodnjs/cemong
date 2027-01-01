@@ -37,8 +37,9 @@ def name_of(v):
 
 
 class Board:
-    def __init__(self, data_dir, locks):
-        self.dir = data_dir
+    def __init__(self, data_dir, locks, org):
+        self.dir, self.org = data_dir, org
+        self.views = {}  # 조직별로 나눠 볼 때, 사람마다 골라 둔 목록
         self.seen = {}  # 선반 → 이름 → (바뀌었는지 보는 값, 지문). 바뀌지 않은 글은 다시 읽지 않는다
         self.shelves = {s: Listing(locks, s, lambda s=s: self._scan(s), RESCAN) for s in SHELVES}
         self.routes = {'list': self._list, 'read': self._read, 'put': self._put, 'drop': self._drop, 'about': self._about, 'part': self._part}
@@ -70,9 +71,25 @@ class Board:
         items = [[name, files[name][1]] for name in sorted(files)]
         return {'items': items, 'names': [x[0] for x in items], 'mark': digest('\n'.join(' '.join(x) for x in items).encode())}
 
-    def _list(self, body, _who):
+    def _view(self, shelf, who):
+        s, see = self.shelves[shelf].get(), self.org.post_sight(who.mark)
+        if not see:
+            return s
+        names = [n for n in s['names'] if see(shelf, n)]
+        key = digest('\n'.join([s['mark']] + names).encode())
+        have = self.views.get((shelf, who.mark))
+        if not have or have[0] != key:
+            ok = set(names)
+            items = [x for x in s['items'] if x[0] in ok]
+            have = key, {'items': items, 'names': names, 'mark': digest('\n'.join(' '.join(x) for x in items).encode())}
+            if len(self.views) > 500:
+                self.views.clear()
+            self.views[(shelf, who.mark)] = have
+        return have[1]
+
+    def _list(self, body, who):
         """text에 전에 받은 mark를 적어 보내면, 그대로일 때 목록 대신 same만 준다"""
-        s = self.shelves[shelf_of(body.get('shelf'))].get()
+        s = self._view(shelf_of(body.get('shelf')), who)
         after, text = body.get('name') or '', body.get('text') or ''
         if not after and text and text == s['mark']:
             return {'mark': s['mark'], 'same': True}
@@ -82,7 +99,7 @@ class Board:
             out['next'] = out['items'][-1][0]
         return out
 
-    def _read(self, body, _who):
+    def _read(self, body, who):
         """text는 이름 목록(JSON). 앞에서부터 한 번에 담길 만큼만 주므로 나머지는 다시 묻는다. 없는 글은 빈 글로 준다"""
         shelf = shelf_of(body.get('shelf'))
         try:
@@ -91,10 +108,10 @@ class Board:
             names = None
         if not isinstance(names, list) or not 0 < len(names) <= ASK:
             raise Fault(400, '이름 목록이 올바르지 않음')
-        files = [(n, self._file(shelf, name_of(n))) for n in names]
+        files, see = [(n, self._file(shelf, name_of(n))) for n in names], self.org.post_sight(who.mark)
         items, size = [], 0
         for at in range(0, len(files), 16):
-            for name, text in each(files[at:at + 16], lambda x: (x[0], read_text(x[1]))):
+            for name, text in each(files[at:at + 16], lambda x: (x[0], read_text(x[1]) if not see or see(shelf, x[0]) else '')):
                 size += len(text.encode('utf-8'))
                 if items and size > PAGE:
                     return {'items': items}
@@ -116,6 +133,7 @@ class Board:
             if len(there) >= MOST and os.path.basename(file) not in there:
                 raise Fault(409, '올려 둔 글이 너무 많음')
             os.makedirs(os.path.dirname(file), exist_ok=True)
+            self.org.posted(who.mark, body['shelf'], body['name'])  # 적기 전에. 먼저 적으면 잠깐 아무 데도 속하지 않는다
             try:
                 swap(file, data)
             finally:
@@ -130,6 +148,7 @@ class Board:
         def run():
             try:
                 remove(file)
+                self.org.unposted(body['shelf'], body['name'])
             finally:
                 self.shelves[body['shelf']].changed()
             return {'ok': True}

@@ -22,7 +22,7 @@ function ledgerEventSchema() {
   const other = { into: { type: 'string' }, why: { enum: ['privacy', ''] }, of: { ...id, description: '신고한 사람이 본 글(record.add)의 번호. 그 뒤에 고쳐 쓴 글에는 이 신고가 걸리지 않는다.' } };
   const all = { ...project, ...record, ...other };
   return {
-    description: '과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고 자기 파일에만 덧붙입니다.',
+    description: '과제 장부 저장소에 한 줄에 하나씩 쌓이는 사건의 형식을 정합니다. 파일은 <사람 번호>/<YYYY-MM>.jsonl이고(조직별로 나눠 보는 서버에서는 달 뒤에 ~<과제 번호>) 자기 파일에만 덧붙입니다.',
     type: 'object',
     required: ['v', 'id', 'clock', 'at', 'op', 'on', 'body', 'sum'],
     properties: {
@@ -43,15 +43,15 @@ function ledgerEventSchema() {
 
 function ledgerStorageSpec() {
   const names = find('app/main/integrations/schema.js', /const LEDGER_TOOLS = \[(.+)\];/).match(/'[^']+'/g).map((s) => s.slice(1, -1));
-  const name = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}/\\d{4}-(?:0[1-9]|1[0-2])\\.jsonl$', description: '파일 이름. <사람 번호>/<YYYY-MM>.jsonl' };
+  const name = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}/\\d{4}-(?:0[1-9]|1[0-2])(?:~[A-Za-z0-9_-]{1,64})?\\.jsonl$', description: '파일 이름. <사람 번호>/<YYYY-MM>.jsonl. 조직별로 나눠 보는 서버에서만 달 뒤에 ~<과제 번호>' };
   const size = { type: 'integer', minimum: 0, description: '파일 전체의 바이트 수(UTF-8). 글자 수가 아님' };
   const tag = { type: 'string', minLength: 1, description: '내용이 바뀌면 반드시 달라지는 글(번호나 지문)' };
   const op = (description, args, required, response, rules, errors = {}) => ({ description, arguments: { type: 'object', properties: args, required }, response: { type: 'object', ...response }, rules, errors });
   const changed = { properties: { size, tag }, required: ['size', 'tag'] };
   const operations = {
     segments: op('파일 목록', { from: { type: 'string', pattern: '^\\d{4}-\\d{2}$', description: '이 달부터의 파일만' }, page: { type: 'string', description: '앞 응답의 next' } }, ['from'],
-      { properties: { items: { type: 'array', items: { type: 'object', properties: { name, size, tag }, required: ['name', 'size', 'tag'] } }, next: { type: 'string', description: '다음 쪽이 있을 때만' } }, required: ['items'] },
-      ['모든 사람의 파일을 돌려준다.', '파일이 없으면 items는 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
+      { properties: { items: { type: 'array', items: { type: 'object', properties: { name, size, tag }, required: ['name', 'size', 'tag'] } }, next: { type: 'string', description: '다음 쪽이 있을 때만' }, org: { type: 'string', minLength: 1, description: '조직별로 나눠 볼 때만. 지금 보이는 범위의 지문' } }, required: ['items'] },
+      ['모든 사람의 파일을 돌려준다. 조직별로 나눠 볼 때는 이 사람이 볼 수 있는 것만 주고 org를 함께 준다.', '파일이 없으면 items는 빈 목록이다. 오류를 빈 목록으로 바꾸지 않는다.']),
     read: op('파일을 from 바이트부터 읽기', { name, from: size, limit: { type: 'integer', minimum: 1, maximum: PAGE } }, ['name', 'from', 'limit'],
       { properties: { text: { type: 'string' }, size, tag: { ...tag, description: '목록의 tag와 같은 값. 없어도 되지만, 주면 나눠 읽는 사이에 파일이 바뀐 것을 앱이 알아보고 처음부터 다시 읽는다' } }, required: ['text', 'size'] },
       ['text는 limit 바이트를 넘지 않는다.', '글자(UTF-8) 가운데서 자르지 않는다. 잘릴 것 같으면 그 글자 앞에서 멈춘다.', 'size는 자른 길이가 아니라 파일 전체의 바이트 수다.'], { 404: '없는 파일' }),
@@ -107,12 +107,32 @@ function ledgerStorageSpec() {
         ['로그인한 누구나 읽는다.', '한 번에 700,000바이트까지 준다. 더 적게 줘도 앱이 이어서 묻는다.', '파일은 담당자가 release.cmd로 서명해 둔 것이라 서버는 고치지 않고 그대로 준다.', '누가 무엇을 받았는지 적거나 세지 않는다.', '자동 업데이트에만 쓴다. 없으면 새 버전을 스스로 받지 못할 뿐 나머지는 그대로 된다.'])
     }
   };
+  // 조직별로 나눠 보기. 사내 Flask 서버에만 있다. 없으면 모두가 모두의 것을 본다.
+  const list = (description) => ({ type: 'array', description, items: { type: 'object' } });
+  const org = {
+    description: '조직별로 나눠 보기. 요청은 {do, id, name, text} 하나이고, 쓰지 않는 값은 빈 글로 온다. 규칙은 docs/ORG.md.',
+    tool: 'org', reference: 'server-flask/cemong_store/org.py', source: base + 'org.js',
+    do: {
+      me: way('내 자리와 조직도', { name: '지금 쓰는 별명' }, { properties: { on: { type: 'boolean', description: '조직 기능을 켰는지. false면 나머지가 없다' }, boss: { type: 'boolean', description: '중앙 담당자인지' }, units: list('조직도 [{id, name, up}]. up은 위 조직의 id이고 팀이면 빈 글'), seats: list('내 자리 [{id, unit, role}]. role은 member, lead, staff'), asks: list('내가 낸 신청. seats와 같은 모양'), leads: { type: 'array', items: person }, waiting: { type: 'integer', minimum: 0, description: '내가 답할 신청의 수' } }, required: ['on'] }, ['로그인한 누구나.']),
+      ask: way('자리 신청', { text: 'JSON {unit, role, alias, word, also}' }, {}, ['로그인 이름은 답할 때까지만 둔다.']),
+      cancel: way('내 신청 거두기', { id: '신청 번호' }, {}, ['본인만.']),
+      asks: way('내가 답할 신청', {}, items({ type: 'object' }), ['담당자 자리는 그 위의 조직장과 중앙 담당자, 조직장과 스태프 자리는 중앙 담당자에게만.', '내 신청은 내가 답하지 못한다.']),
+      answer: way('확인하거나 거절하기', { id: '신청 번호', text: { enum: ['yes', 'no'] } }, {}, ['asks와 같은 사람만.']),
+      people: way('내가 거둘 수 있는 자리', {}, items({ type: 'object' }), ['asks와 같은 범위만.']),
+      remove: way('자리 거두기', { id: '자리 번호' }, {}, ['people에 보이는 것과 내 자리만.']),
+      units: way('조직도 고치기', { text: 'units의 JSON 전체' }, {}, ['중앙 담당자만.', '사람이나 과제가 남아 있는 조직은 지우지 못한다(409).', '팀 하나 아래로 세 층까지.']),
+      scopes: way('볼 수 있는 과제와 글이 어디까지 보이는지', { name: '앞쪽의 마지막 이름. 처음이면 빈 글' }, { properties: { items: { type: 'array', items: { type: 'array', description: '[과제 번호나 글 이름, 조직의 id, 내가 바꿀 수 있는지]', minItems: 3, maxItems: 3 } }, next: { type: 'string' } }, required: ['items'] }, ['볼 수 있는 것만.']),
+      scope: way('보이는 곳 바꾸기', { id: '과제 번호나 선반/사람/글 번호', name: '곧 만들 과제면 내 사람 번호', text: '조직의 id' }, {}, ['만든 사람, 그 위의 조직장, 중앙 담당자만.', '내 자리와 이어진 조직으로만.']),
+      roster: way('사람 번호마다 어느 조직인지', {}, items({ type: 'array', minItems: 3, maxItems: 3 }), ['로그인한 누구나 읽는다. 별명과 로그인 이름은 없다.'])
+    }
+  };
   return {
     description: '과제 장부를 사내 서버에 둘 때 서버가 지켜야 할 약속입니다. 주소, 인증, 값 이름은 connections.json의 연결 하나(for: "ledger")가 정합니다.',
     transport: { encoding: 'JSON, UTF-8', maxRequestBytes: 2 * 1024 * 1024, maxReplaceBytes: 16 * 1024 * 1024 + 4096, maxResponseBytes: 2 * 1024 * 1024, auth: ['none', 'bearer', 'header', 'basic', 'oauth', 'windows'] },
     operations,
     mail,
     board,
+    org,
     check: { command: 'ledger.cmd check', source: base + 'storage/contract.js', note: '빈 저장소면 약속을 하나씩 모두 확인하고, 이미 쓰는 저장소면 읽기만 확인합니다.' },
     alternatives: { folder: base + 'storage/folder.js', template: base + 'storage/_template.js' },
     sources: revisions(base + 'storage/api.js', base + 'storage/contract.js')

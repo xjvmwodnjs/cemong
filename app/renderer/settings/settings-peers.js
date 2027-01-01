@@ -36,6 +36,7 @@
       el('span', null, el('span', { className: 'radio-title', text: title }), el('span', { className: 'radio-desc', text: desc })))));
     more.append(
       el('div', { className: 'field-row' }, el('div', { className: 'field-label-bar' }, el('span', { className: 'field-label', text: '동료가 물었을 때' }), locked ? f.lockBadge() : null), grid),
+      f.toggleField(ctx, { path: 'peers.offer', label: '모두가 알아도 될 자료를 보면 먼저 물어보기', desc: '공지나 안내처럼 보이는 자료가 들어오면 "다른 담당자들한테 보여도 될까?"라고 물어봐. 허락하기 전에는 아무에게도 안 보여.' }),
       f.toggleField(ctx, { path: 'peers.awake', label: '자리를 비운 동안 PC가 잠들지 않게 하기', desc: 'PC가 켜져 있으면 자리에 없어도 답하지만, 절전에 들어가면 깰 때까지 못 해. 켜 두면 전원이 꽂혀 있는 동안 저절로 잠들지 않아. 화면은 꺼지고, 덮개를 닫거나 전원 단추를 누르면 잠들어.' }));
     void refresh();
     return makeCard('peers', '동료와 묻고 답하기', '동료 PC에 있는 CE몽과 묻고 답해. 팀 보관함과 같은 곳을 우편함으로 쓰고, 쪽지는 받는 사람만 열 수 있게 잠가서 보내.',

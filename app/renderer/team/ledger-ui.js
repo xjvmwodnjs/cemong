@@ -82,9 +82,9 @@
     };
     for (const it of list) box.appendChild(it);
     document.body.appendChild(box);
-    const at = anchor.getBoundingClientRect();
-    box.style.left = `${Math.max(8, Math.min(at.right - box.offsetWidth, root.innerWidth - box.offsetWidth - 8))}px`;
-    box.style.top = `${at.bottom + box.offsetHeight + 8 > root.innerHeight ? Math.max(8, at.top - box.offsetHeight - 4) : at.bottom + 4}px`;
+    const at = root.CEmongZoom.rect(anchor); const view = root.CEmongZoom.view();
+    box.style.left = `${Math.max(8, Math.min(at.right - box.offsetWidth, view.width - box.offsetWidth - 8))}px`;
+    box.style.top = `${at.bottom + box.offsetHeight + 8 > view.height ? Math.max(8, at.top - box.offsetHeight - 4) : at.bottom + 4}px`;
     document.addEventListener('mousedown', out, true); document.addEventListener('keydown', keys, true);
     list[0]?.focus();
   }

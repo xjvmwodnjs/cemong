@@ -41,7 +41,7 @@
   function card(p) {
     const open = of(p.id).filter((r) => r.status === 'open');
     const next = open.filter((r) => r.kind === 'milestone').sort((a, b) => a.due.localeCompare(b.due))[0];
-    return { ...p, count: of(p.id).length, signal: signal(p, open), next: next ? { title: next.title, due: next.due, left: left(next.due) } : null };
+    return { ...p, place: root.cemong.org?.placeOf(p.id) || null, count: of(p.id).length, signal: signal(p, open), next: next ? { title: next.title, due: next.due, left: left(next.due) } : null };
   }
   // 진짜 앱의 개인정보 빼기(app/main/team/redact.js)를 흉내만 낸 것
   function hide(text) {

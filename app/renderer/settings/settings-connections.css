@@ -34,7 +34,8 @@
 .conn-dot.is-checking { background: var(--warn-border); }
 .conn-dot.is-bad { background: var(--danger-border); }
 
-.conn-target { margin: 0; font-size: 12.5px; color: var(--ink-muted); word-break: break-all; }
+.conn-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.conn-target { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-muted); word-break: break-all; }
 .conn-error { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--danger-ink); }
 .conn-note {
   margin: 0;
@@ -61,6 +62,8 @@
 }
 
 .badge-off { background: var(--bg-subtle); color: var(--ink-muted); border-color: var(--border-strong); }
+
+.diag-go { margin-top: 7px; }
 
 /* 접히는 도구 목록 */
 .conn-tools { border-top: 1px dashed var(--border-strong); padding-top: 8px; }

@@ -81,6 +81,8 @@ def _wipe(store):
 def bring(store, folder):
     folder = os.path.abspath(folder)
     halfway = os.path.join(store.dir, HALFWAY)
+    if os.path.exists(os.path.join(store.dir, 'org.json')):
+        raise ValueError('조직 기능을 켠 서버예요. org off를 하고 옮겨 담은 뒤 다시 켜요.')
     log, info, sums = _source(folder)
     if os.path.exists(halfway):
         _wipe(store)

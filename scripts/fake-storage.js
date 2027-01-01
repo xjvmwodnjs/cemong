@@ -90,7 +90,8 @@ function ledgerConnection(baseUrl, auth = { type: 'none' }) {
       tool('info', '팀 설정 읽기', 'read', 'GET', '/info', {}),
       tool('save_info', '팀 설정 쓰기', 'external', 'POST', '/info', { text: string }, { body: same(['text']) }),
       tool('mail', '동료 우편함', 'external', 'POST', '/mail', { do: string, id: string, name: string, text: string }, { body: same(['do', 'id', 'name', 'text']) }),
-      tool('board', '팀 게시판', 'external', 'POST', '/board', { do: string, shelf: string, name: string, text: string }, { body: same(['do', 'shelf', 'name', 'text']) })
+      tool('board', '팀 게시판', 'external', 'POST', '/board', { do: string, shelf: string, name: string, text: string }, { body: same(['do', 'shelf', 'name', 'text']) }),
+      tool('org', '조직별로 나눠 보기', 'external', 'POST', '/org', { do: string, id: string, name: string, text: string }, { body: same(['do', 'id', 'name', 'text']) })
     ]
   };
 }

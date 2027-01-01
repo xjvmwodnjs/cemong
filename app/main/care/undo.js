@@ -68,7 +68,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
 
   // 한 단계를 되돌린다. 그 뒤에 또 바뀐 칸은 건드리지 않는다. 돌려주는 말은 한 일, 실패면 { skipped }.
   function back(step) {
-    if (step.kind === 'file' || step.kind === 'chat') return step.back();
+    if (step.kind === 'file' || step.kind === 'chat' || step.kind === 'setting') return step.back();
     const box = { todo: store.todos, feed: store.feeds, memory: store.memories }[step.kind]; const noun = { todo: '할 일', feed: '자료', memory: '기억' }[step.kind];
     const name = `${noun} "${short(step.title)}"`; const row = box.get(step.id);
     if (step.verb === 'add' && row && PARTS[step.kind].some((f) => (row[f] ?? '') !== (step.after[f] ?? ''))) return { skipped: `${name}${josa(step.title, '은', '는')} 그 뒤에 고쳐서 그대로 뒀어` };
@@ -123,7 +123,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
     if (r.code === 'beyond' && r.beyond === 'folder') return { ok: false, more, content: say('방금은 명령을 돌리거나 파일을 옮긴 일이라 내가 되돌릴 수 없어. 버린 파일은 휴지통에 있어.', '방금은 명령을 돌리거나 파일을 옮긴 일이라 제가 되돌릴 수 없어요. 버린 파일은 휴지통에 있어요.') };
     if (r.code === 'beyond') return { ok: false, more, content: r.beyond === 'screen' ? say('방금은 창에서 한 일이라 내가 되돌릴 수 없어. 그 창을 누르고 Ctrl+Z를 눌러 봐.', '방금은 창에서 한 일이라 제가 되돌릴 수 없어요. 그 창을 누르고 Ctrl+Z를 눌러 보세요.')
       : say('방금은 다른 시스템에 보낸 일이라 내가 되돌릴 수 없어. 그 시스템에서 고쳐 줘.', '방금은 다른 시스템에 보낸 일이라 제가 되돌릴 수 없어요. 그 시스템에서 고쳐 주세요.') };
-    if (r.code === 'none') return { ok: false, content: say('지금은 되돌릴 게 없어. 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어.', '지금은 되돌릴 게 없어요. 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어요.') };
+    if (r.code === 'none') return { ok: false, content: say('지금은 되돌릴 게 없어. 설정, 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어.', '지금은 되돌릴 게 없어요. 설정, 할 일, 먹인 자료, 기억을 바꾼 것은 30분 안에 되돌릴 수 있어요.') };
     return { ok: false, content: formal(r.error) };
   }
 

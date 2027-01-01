@@ -64,8 +64,8 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 42px;
-  padding: 8px 12px 8px 16px;
+  min-height: 56px;
+  padding: 9px 12px;
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -77,8 +77,25 @@
 .place-row:hover { background: var(--mint-soft); }
 .place-row:focus-visible { outline: 2px solid var(--mint-deep); outline-offset: -2px; }
 .place-row > svg { flex-shrink: 0; color: var(--ink-soft); }
-.place-name { flex-shrink: 0; font-size: 13.5px; font-weight: 700; }
-.place-now { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 12.5px; color: var(--ink-muted); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.place-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 12px; background: var(--mint-soft); color: var(--mint-deep); }
+.place-row:hover .place-icon { background: var(--mint-mid); }
+.place-text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.place-name { font-size: 14px; font-weight: 700; }
+.place-desc { overflow: hidden; font-size: 12px; color: var(--ink-soft); text-overflow: ellipsis; white-space: nowrap; }
+.place-now { flex: 0 1 auto; max-width: 42%; overflow: hidden; font-size: 12.5px; color: var(--ink-muted); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.place-row.is-tune { background: var(--mint-soft); }
+.place-row.is-tune .place-icon { background: var(--bg-surface); }
+.place-row.is-tune:disabled { cursor: default; opacity: 0.75; }
+
+/* 시작 준비: 다음에 할 일 하나 */
+.ready.is-away { display: none; }
+.ready-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ready-count { font-size: 12px; font-weight: 800; color: var(--mint-deep); }
+.ready-dots { display: inline-flex; gap: 4px; }
+.ready-dots i { width: 18px; height: 5px; border-radius: 3px; background: var(--border); }
+.ready-dots i.is-on { background: var(--mint-btn); }
+.ready .home-title { margin-bottom: 6px; }
+.ready-go { margin-top: 12px; }
 .place-now.is-need { color: var(--mint-deep); font-weight: 700; }
 .place-now.is-need::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--mint-btn); }
 .is-found { box-shadow: 0 0 0 3px var(--mint-btn); border-radius: var(--radius-md); }

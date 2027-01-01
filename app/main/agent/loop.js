@@ -88,7 +88,8 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         if (ctx.computer?.tasks?.active?.(session)) most = MAX_SCREEN_STEPS; else if (ctx.folder?.active()) most = MAX_FOLDER_STEPS;
         bus.emit('reasoning_started');
         const lastChance = step === most - 1; // 마지막에는 도구를 빼서 반드시 말로 끝나게 한다
-        const reply = await getClient().chat({
+        const client = getClient();
+        const reply = await client.chat({
           messages, tools: lastChance ? [] : registry.specs(), signal: controller.signal, asText: registry.level?.() === 'text',
           onEvent: (e) => send(e.type === 'reasoning' ? { type: 'reasoning' } : e)
         });
@@ -101,7 +102,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
           const content = reply.content || emptyAnswer(lastChance);
           const details = turn.details(sources);
           const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
-          send({ type: 'final', content, ...details, ...(saved?.extra?.views && { views: saved.extra.views }) });
+          send({ type: 'final', content, ...details, ...(client.mock && { practice: true }), ...(saved?.extra?.views && { views: saved.extra.views }) });
           bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };
         }

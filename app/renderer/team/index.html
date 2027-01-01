@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="projects.css">
 <link rel="stylesheet" href="record.css">
 <link rel="stylesheet" href="peers.css">
+<link rel="stylesheet" href="org.css">
+<link rel="stylesheet" href="../shared/tour.css">
 </head>
 <body>
 <div id="app">
@@ -27,12 +29,16 @@
       <button id="tab-issues" class="tab" role="tab" aria-selected="false" aria-controls="view-issues" tabindex="-1" data-pack-text>전체 이슈</button>
       <button id="tab-weekly" class="tab" role="tab" aria-selected="false" aria-controls="view-weekly" tabindex="-1">주간 보고</button>
       <button id="tab-peers" class="tab" role="tab" aria-selected="false" aria-controls="view-peers" tabindex="-1">동료</button>
+      <button id="tab-org" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-org" tabindex="-1">조직<span id="org-count"></span></button>
     </nav>
     <div class="topbar-end">
       <button id="sync-chip" class="sync-chip hidden" type="button"><i aria-hidden="true"></i><span id="sync-text" aria-live="polite"></span></button>
       <button id="btn-new" class="primary" data-pack-text hidden>이슈 올리기</button>
+      <button id="btn-guide" type="button" class="btn btn-ghost btn-icon" aria-label="둘러보기" title="어디에 무엇이 있는지 보기"></button>
     </div>
   </header>
+  <div id="guide-offer"></div>
+  <div id="org-band" class="hidden" role="status"></div>
   <p id="notice" hidden></p>
 
   <div id="state-view" hidden>
@@ -125,6 +131,7 @@
     </section>
 
     <section id="view-peers" role="tabpanel" aria-labelledby="tab-peers" hidden><div id="peers"></div></section>
+    <section id="view-org" role="tabpanel" aria-labelledby="tab-org" hidden><div id="org"></div></section>
   </main>
 </div>
 
@@ -196,16 +203,22 @@
   <script src="../../assets/characters/effects.js"></script>
   <script src="../../assets/characters/puppet.js"></script>
 <script src="mock.js"></script>
+<script src="mock-org.js"></script>
 <script src="mock-ledger.js"></script>
 <script src="mock-peers.js"></script>
+<script src="../shared/mock-guide.js"></script>
 <script src="../shared/ui.js"></script>
+<script src="../shared/zoom.js"></script>
 <script src="../shared/seek.js"></script>
+<script src="../shared/places.js"></script>
+<script src="../shared/tour.js"></script>
 <script src="../shared/mascot.js"></script>
 <script src="../chat/markdown.js"></script>
 <script src="ledger-ui.js"></script>
 <script src="record-form.js"></script>
 <script src="record-list.js"></script>
 <script src="project-road.js"></script>
+<script src="org.js"></script>
 <script src="review.js"></script>
 <script src="project-forms.js"></script>
 <script src="project-view.js"></script>
@@ -216,7 +229,9 @@
 <script src="peers-list.js"></script>
 <script src="peers-write.js"></script>
 <script src="peers-room.js"></script>
+<script src="peers-allow.js"></script>
 <script src="peers-me.js"></script>
+<script src="team-guide.js"></script>
 <script src="team.js"></script>
 </body>
 </html>

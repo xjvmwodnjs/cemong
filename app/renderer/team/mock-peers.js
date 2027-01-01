@@ -29,6 +29,16 @@
   let role = '';
   let notes = [];
   let topics = [{ id: 't1', words: ['알파'], all: false, to: ['u-b', 'u-c'], away: true, on: true, hidden: [] }];
+  // ?org=member 등을 함께 붙이면 조직을 나눈 팀처럼 보인다
+  const org = ['member', 'lead', 'boss'].includes(new URLSearchParams(root.location?.search || '').get('org'));
+  const seat = { 'u-b': ['1그룹 A파트', true], 'u-c': ['2그룹 C파트', false], 'u-d': ['1그룹 A파트 파트장', true], 'u-e': ['1그룹 B파트', false] };
+  const team = org ? { home: { id: 'pa', name: '1그룹 A파트', kind: '파트' }, units: [{ id: 'pa', name: '1그룹 A파트', kind: '파트' }, { id: 'g1', name: '1그룹', kind: '그룹' }, { id: 'team', name: '공정팀', kind: '팀' }] } : null;
+  if (org) for (const p of people) { const [where, near] = seat[p.id] || ['2그룹 D파트', false]; Object.assign(p, { where, near }); }
+  let papers = how === 'plain' ? [] : [
+    { id: 'd1', title: '3번 장비 점검 안내', day: day(0), state: 'ask' }, { id: 'rec:r1', title: '알파 · 세정 시간 표준', day: day(-1), state: 'ask', record: true },
+    { id: 'd2', title: '보고서 양식 v3', day: day(-9), state: 'yes', all: true, to: [], unit: '', away: true }, { id: 'd3', title: '알파 내부 검토', day: day(-4), state: 'no' }
+  ];
+  let hushed = how === 'plain' ? [] : [{ id: 'h1', word: '감마' }];
   const files = [{ id: 'f1', title: '알파 주간 보고', day: day(-3) }, { id: 'f2', title: '알파 출하 계획', day: day(-6) }];
   const listeners = [];
   const real = root.cemong.on;
@@ -39,7 +49,7 @@
 
   root.cemong.peers = {
     status: async () => now(),
-    all: async () => (status.on ? { ok: true, status: now(), people, sent, got, notes, topics, role } : { ok: true, status: now() }),
+    all: async () => (status.on ? { ok: true, status: now(), people, sent, got, notes, topics, role, team, papers, hushed } : { ok: true, status: now() }),
     prepare: async ({ text }) => ({ ok: true, q: text, hits: [] }),
     ask({ to, text, direct }) {
       const list = to === 'all' ? people.filter((p) => !p.changed) : people.filter((p) => to.includes(p.id));
@@ -64,11 +74,17 @@
     putNote(n) { if (!n.text.trim()) return Promise.resolve({ ok: false, error: '알려 둘 글을 적어 줘.' }); notes = put(notes, { ...n, title: n.title || n.text.slice(0, 20) }); return ok(); },
     dropNote(id) { notes = notes.filter((n) => n.id !== id); return ok(); },
     preview: async ({ words, hidden }) => { const list = String(words).split(',').map((w) => w.trim()).filter(Boolean); const items = list.some((w) => '알파'.includes(w)) ? files.map((f) => ({ ...f, off: hidden.includes(f.id) })) : []; return { ok: true, words: list, total: items.filter((i) => !i.off).length, more: false, items }; },
-    putTopic(t) { if (!t.all && !t.to.length) return Promise.resolve({ ok: false, error: '누구에게 알려 줄지 골라 줘.' }); topics = put(topics, { ...t, words: String(t.words).split(',').map((w) => w.trim()).filter(Boolean) }); return ok(); },
+    putTopic(t) { if (!t.all && !t.unit && !t.to.length) return Promise.resolve({ ok: false, error: '누구에게 알려 줄지 골라 줘.' }); topics = put(topics, { ...t, words: String(t.words).split(',').map((w) => w.trim()).filter(Boolean) }); return ok(); },
+    look: async ({ query }) => ({ ok: true, items: [...papers, ...files].filter((f) => f.title.includes(query.trim())) }),
+    peek: async ({ id }) => ({ ok: true, item: { title: [...papers, ...files].find((f) => f.id === id).title, text: '다음 주 화요일 오전 9시부터 12시까지 3번 장비를 점검합니다.\n그 시간에는 예약을 받지 않습니다. 궁금한 것은 [이름]에게 물어봐 주세요.', day: day(0) } }),
+    paper({ id, state, all = false, to = [], unit = '', away = false }) { const old = papers.find((f) => f.id === id) || files.find((f) => f.id === id); papers = [...papers.filter((f) => f.id !== id), ...(state ? [{ ...old, state, all, to, unit, away }] : [])]; return ok(); },
+    hush({ id, words = '' }) { if (id) hushed = hushed.filter((h) => h.id !== id); else { if (!words.trim()) return Promise.resolve({ ok: false, error: '말하지 않을 낱말을 적어 줘.' }); hushed = [...hushed, ...words.split(',').map((w) => ({ id: `h${Math.random()}`, word: w.trim() }))]; } return ok({ notes: [] }); },
     dropTopic(id) { topics = topics.filter((t) => t.id !== id); return ok(); },
     accept(id) { const p = people.find((x) => x.id === id); Object.assign(p, { changed: false, number: p.newNumber }); return ok(); },
     letGo: () => { status.stranded = 0; return ok(); }, takeOver: () => { status.conflict = false; return ok(); }, trial: async () => ({ ok: true, ms: 240 }), open: async () => ({ ok: true })
   };
-  root.cemong.settings = { ...root.cemong.settings, get: async () => ({ ok: true, item: { team: { alias: status.alias }, pet: { character: status.look } } }),
-    set: async (p) => { if (p.capabilities?.peers !== undefined) Object.assign(status, { on: p.capabilities.peers, off: !p.capabilities.peers }); if (p.team?.alias !== undefined) status.alias = p.team.alias || '팀원 A1B2'; return ok({ item: { team: { alias: p.team?.alias ?? status.alias } } }); } };
+  // 설정 창에서는 설정 전체가 있어야 한다. 별명과 얼굴만 이쪽 것으로 바꿔 넣는다
+  const base = root.cemong.settings;
+  root.cemong.settings = { ...base, get: async () => { const r = base?.get ? await base.get() : { ok: true, item: {} }; return { ...r, item: { ...r.item, team: { ...r.item.team, alias: status.alias }, pet: { ...r.item.pet, character: status.look } } }; },
+    set: async (p) => { if (p.capabilities?.peers !== undefined) Object.assign(status, { on: p.capabilities.peers, off: !p.capabilities.peers }); if (p.team?.alias !== undefined) status.alias = p.team.alias || '팀원 A1B2'; if (base?.set) return base.set(p); return ok({ item: { team: { alias: p.team?.alias ?? status.alias } } }); } };
 })(window);

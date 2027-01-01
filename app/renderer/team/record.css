@@ -42,6 +42,7 @@
 .form-text { border: 0; padding: 4px 6px; background: transparent; resize: none; font-size: 14px; }
 .form-text:focus, .form-text:focus-visible { box-shadow: none; outline: none; }
 .form-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.rec-form:not(.is-open) .form-row { display: none; }
 .kind-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
 .form-row .btn { flex: none; }
 .form-due-box { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 12px; font-weight: 700; color: var(--ink-muted); }
@@ -92,7 +93,7 @@
 
 /* 작은 창 */
 .sheet-cover { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; background: rgba(18, 38, 36, 0.46); }
-.sheet { display: flex; flex-direction: column; width: 520px; max-width: 100%; max-height: calc(100vh - 48px); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-md); animation: sheet-in 0.18s ease-out; }
+.sheet { display: flex; flex-direction: column; width: 520px; max-width: 100%; max-height: calc(var(--view-h) - 48px); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--shadow-md); animation: sheet-in 0.18s ease-out; }
 .sheet.is-wide { width: 720px; }
 @keyframes sheet-in { from { transform: translateY(10px) scale(0.985); opacity: 0; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 4px 20px; }

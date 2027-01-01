@@ -3,6 +3,7 @@
 const { createWardrobe } = require('./wardrobe');
 const { createPlay } = require('./play');
 const { createJump } = require('./jump');
+const { createTune } = require('./tune');
 const { createZones } = require('../agent/instant/zones');
 const { createHabits } = require('../proactive/habits');
 const postcard = require('./postcard');
@@ -21,7 +22,8 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
   const play = createPlay({ store, breathe: startBreath });
   let card = null; // 방금 만든 엽서. 대화창을 나중에 열어도 이어서 꾸밀 수 있게, 다음 말을 하기 전까지만 들고 있는다
   const cards = { ...postcard, run(intent, how) { const r = postcard.run(intent, how); card = r.more?.card ?? null; return r; } };
-  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards, createJump({ windows })];
+  const tune = createTune({ getConfig, isLocked, applySettings, undo, windows });
+  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards, tune, createJump({ windows })];
 
   // 1분 같이 쉬기. 캐릭터가 커졌다 작아졌다 하는 대로 따라 쉬면 된다. 캐릭터가 안 보이면 말로만 안내한다.
   function startBreath() {
@@ -61,6 +63,6 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
     return false;
   }
 
-  return { kits, nudge, press, wardrobe, habits, zones, selection, heard(text) { card = null; habits.heard(text); }, card: () => card && restore(card), quickOpened: () => selection.warm(), settingsChanged(before, next) { if (before.proactive.habits && !next.proactive.habits) habits.forget(); }, clipboardLocked, wipe() { undo.clear(); card = null; }, close: () => clearTimeout(breath) };
+  return { kits, tune, nudge, press, wardrobe, habits, zones, selection, heard(text) { card = null; habits.heard(text); }, card: () => card && restore(card), quickOpened: () => selection.warm(), settingsChanged(before, next) { if (before.proactive.habits !== next.proactive.habits) habits.switched(next.proactive.habits !== false); }, clipboardLocked, wipe() { undo.clear(); habits.wipe(); card = null; }, close: () => clearTimeout(breath) };
 }
 module.exports = { createCozy };

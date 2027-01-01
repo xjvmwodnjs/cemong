@@ -6,12 +6,12 @@
   const TINTS = 6;
   const { squash, wordsOf, has } = (typeof require === 'function' && require('../shared/seek')) || root.CEmongSeek;
 
-  // 별명, 맡은 일, 알려 둔 것, 확인 번호에서 찾는다. 별명에 맞은 사람이 먼저
+  // 별명, 맡은 일과 조직, 알려 둔 것, 확인 번호에서 찾는다. 별명에 맞은 사람이 먼저
   function findPeople(people, query) {
     const words = wordsOf(query);
     if (!words.length) return people;
     const at = (p) => {
-      const parts = [p.alias, p.role, [...(p.notes || []).flatMap((n) => [n.title, n.text]), p.number].join(' ')];
+      const parts = [p.alias, [p.role, p.where].filter(Boolean).join(' '), [...(p.notes || []).flatMap((n) => [n.title, n.text]), p.number].join(' ')];
       return words.every((w) => has(parts[0], w)) ? 0 : words.every((w) => parts.slice(0, 2).some((t) => has(t, w))) ? 1 : words.every((w) => parts.some((t) => has(t, w))) ? 2 : 9;
     };
     return people.map((p) => ({ p, rank: at(p) })).filter((x) => x.rank < 9).sort((a, b) => a.rank - b.rank).map((x) => x.p);
@@ -65,7 +65,7 @@
   }
 
   const tintOf = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % TINTS; // 사람마다 늘 같은 색
-  const lineOf = (p) => p.role || p.notes?.[0]?.title || '';
+  const lineOf = (p) => [p.where, p.role].filter(Boolean).join(' · ') || p.notes?.[0]?.title || '';
 
   const exported = { ALL, findPeople, roomsOf, lastText, findTalks, tintOf, lineOf, answered };
   if (root && typeof root === 'object') root.CEmongRooms = exported;

@@ -115,7 +115,7 @@
         ui.el('ol', { className: 'ai-steps' }, ui.el('li', { text: '회사가 나눠 주는 OpenCode를 설치해 줘.' }), ui.el('li', { text: '한 번 켜서 로그인해 줘.' }), ui.el('li', { text: '돌아와서 "다시 찾기"를 눌러줘. 나머지는 내가 할게.' }))
       ], [again, button('설치했는데 못 찾아', async () => { const r = await ctx.opencode.pick(); if (r && r.ok && r.path && await ctx.savePatch({ opencode: { path: r.path } })) find(); }, 'ghost')]);
       else if (f.state === 'login') draw('bad', 'OpenCode에 로그인이 필요해', [f.error], [button('로그인 창 열기', login, 'primary'), button('로그인했어', () => find())]);
-      else if (f.state === 'demo') draw('ok', '지금은 체험 모드야', ['가짜 자료로 답하는 중이라 AI를 잇지 않아.']);
+      else if (f.state === 'demo') draw('ok', '지금은 연습 모드야', ['가짜 자료로 답하는 중이라 AI를 잇지 않아.']);
       else if (f.state === 'api') { const slot = ui.el('div', { className: 'ai-fit' }); draw('', '사내 API로 이야기해', [root.CEmongSettingsFields.llmTestControl(ctx), slot]); fitLine(slot, false); ctx.onFit(() => fitLine(slot, false)); }
       else draw('bad', '지금은 연결할 수 없어', [f.error || '잠깐 막혔어.'], [again], diagnosis());
     }

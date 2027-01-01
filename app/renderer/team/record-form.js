@@ -25,6 +25,7 @@
     function paint() {
       const k = now();
       const empty = !input.value.trim();
+      if (!empty || kind) node.classList.add('is-open');
       for (const c of chips) { const on = !empty && c.dataset.kind === k; c.setAttribute('aria-pressed', String(on)); c.classList.toggle('is-guess', on && !kind); }
       const track = Boolean(L.KINDS[k].track) && !empty;
       dueBox.classList.toggle('hidden', !track);
@@ -55,11 +56,12 @@
       L.act('munch', 1800);
       const r = await L.api.add([{ project: project(), kind: k, text, due: track ? due.value || null : null, ...(reply ? { reply } : {}) }]);
       if (!r.ok) { L.act('error'); L.fill(note, el('span', { className: 'form-bad', text: L.failed(r) })); return; }
-      input.value = ''; kind = ''; dueTouched = false; due.value = '';
+      input.value = ''; kind = ''; if (!reply) node.classList.remove('is-open'); dueTouched = false; due.value = '';
       await look();
       L.toast(r.waiting ? r.note : r.removed ? `넣었어! 개인정보 ${r.removed}곳은 가렸어.` : '냠! 보관함에 잘 넣었어.', r.waiting ? 'warn' : undefined);
       onSaved(r);
     }
+    input.addEventListener('focus', () => node.classList.add('is-open')); // 처음에는 적는 칸만 보인다. 한 번 펴지면 누르려던 것이 움직이지 않게 그대로 둔다
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 220); paint(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save.click(); } });
     due.addEventListener('input', () => { dueTouched = true; });
