@@ -8,6 +8,7 @@ const { redact, privateError } = require('../team/redact');
 const { staysHere, HERE } = require('../ingest/sealed');
 
 const KEEP = 200; // 기다리는 것과 지난 것을 남기는 수
+const SLOW = 3 * 60000; // 답을 못 들은 등록이 그쪽에서 늦게 끝날 수 있는 동안
 const mark = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 const fail = (error, more) => ({ ok: false, error, ...more });
 const keyOf = (kind, ref) => `${kind}:${ref}`;
@@ -130,8 +131,8 @@ function createCrm({ table, work, kv, ledger = () => null, issues = async () => 
       if (link?.id) { const r = await remote.get(item.kind, link.id); if (r.ok) base = merge(link, r); else trouble = r.error; } else if (!link && first[t.title]) { const r = await remote.find(item.kind, { name: first[t.title], customer: first.customer, key: `cemong-${item.ref}` }); if (r.ok) found = r.items; else trouble = r.error; }
     }
     const fields = wanted(t, item, src, link, base);
-    write('items', items().map((x) => (x.key === key ? { ...x, src: clean(only(t, src.fields)), lines: src.lines } : x))); // 사람이 본 것이 무엇에서 나왔는지
-    const rows = t.fields.filter((f) => f.key !== 'key' && !Object.hasOwn(f, 'value')).map((f) => { const [to, from] = [fields[f.key] || '', link ? text(base[f.key]) : '']; return { key: f.key, label: f.label, value: to, text: show(f, to), before: link ? show(f, from) : '', changed: link ? !same(f, to, from) : Boolean(to), need: f.need, options: f.options || null, long: f.long, day: f.key === 'due' || ['date', 'date8', 'datetime'].includes(f.as) }; });
+    write('items', items().map((x) => (x.key === key ? { ...x, src: clean(only(t, src.fields)), lines: src.lines, shown: fields } : x))); // 사람이 본 것과, 그것이 무엇에서 나왔는지
+    const rows = t.fields.filter((f) => f.key !== 'key' && !Object.hasOwn(f, 'value')).map((f) => { const [to, from] = [fields[f.key] || '', link ? text(base[f.key]) : '']; return { key: f.key, label: f.label, value: to, text: show(f, to), before: link ? show(f, from) : '', changed: link ? !same(f, to, from) : Boolean(to), need: f.need, options: f.options ? Object.entries(f.options).map(([value, label]) => ({ value, label })) : null, long: f.long, day: f.key === 'due' || ['date', 'date8', 'datetime'].includes(f.as) }; });
     const note = freshLines(t, key, src.lines).map(wash);
     return { ok: true, same: Boolean(link) && !note.length && !rows.some((r) => r.changed), item: { key, kind: item.kind, label: t.label, op: link ? 'update' : 'create', title: fields[t.title] || item.title, from: item.from, error: item.error || '', unsure: item.unsure === true }, rows, note,
       missing: rows.filter((r) => r.need && !r.value).map((r) => r.key), found, trouble, direct: t.direct, ready: direct(t), why: t.direct ? work.why(table().connection) : '', open: openUrl(t, link?.id), base: mark(rows.map((r) => r.before)), name: table().name };
@@ -139,14 +140,15 @@ function createCrm({ table, work, kv, ledger = () => null, issues = async () => 
   const merge = (link, r) => ({ ...link?.sent, ...Object.fromEntries(Object.entries(r.fields).filter(([k]) => r.has.has(k))) }); // 그쪽이 안 준 칸은 마지막으로 올린 값으로 본다
   const openUrl = (t, id) => (id ? t.openUrl.replace('{id}', encodeURIComponent(id)) : t.newUrl) || table().site;
 
-  // 화면에서 고친 값을 적어 둔다. 창을 닫아도 남는다
-  function edit(key, patch) {
+  // 사람이 바꾼 칸만. 카드에 보여 준 그대로인 칸까지 적어 두면, 나중에 그쪽에서 고친 값을 옛 값으로 덮는다
+  const own = (item, fields) => ({ ...item.edits, ...Object.fromEntries(Object.entries(fields).filter(([k, v]) => !item.shown || Object.hasOwn(item.edits || {}, k) || v !== text(item.shown[k]))) });
+  // 고친 값을 적어 둔다. 창을 닫아도 남는다. seen: 카드의 칸을 모두 보낸 것이라 사람이 바꾼 칸만 가려낸다
+  function edit(key, patch, { seen = false } = {}) {
     const item = items().find((x) => x.key === key);
     const t = item && kindOf(item.kind);
     if (!t) return fail('이미 올렸거나 거둔 것이야.');
-    const edits = { ...(item.edits || {}) };
-    for (const f of t.fields) if (typeof patch?.[f.key] === 'string') edits[f.key] = patch[f.key].slice(0, 8000).trim();
-    put({ ...item, edits });
+    const given = Object.fromEntries(t.fields.filter((f) => typeof patch?.[f.key] === 'string').map((f) => [f.key, patch[f.key].slice(0, 8000).trim()]));
+    put({ ...item, edits: seen ? own(item, given) : { ...item.edits, ...given } });
     return { ok: true };
   }
 
@@ -167,15 +169,19 @@ function createCrm({ table, work, kv, ledger = () => null, issues = async () => 
     const refused = Object.values(raw).map((v) => privateError('', v)).find(Boolean);
     if (refused) return fail(refused.replace('팀 폴더에', `${table().name}에`));
     const fields = clean(raw);
-    if (JSON.stringify(fields) !== JSON.stringify(raw)) { edit(key, fields); return fail('이름이나 연락처 같은 것을 가렸어. 다시 보고 눌러 줘.', { again: true }); }
+    if (JSON.stringify(fields) !== JSON.stringify(raw)) { edit(key, fields, { seen: true }); return fail('이름이나 연락처 같은 것을 가렸어. 다시 보고 눌러 줘.', { again: true }); }
     const empty = allowed.filter((f) => f.need && !fields[f.key]);
-    if (empty.length) { edit(key, fields); return fail(`꼭 적어야 하는 칸이 비었어: ${empty.map((f) => f.label).join(', ')}`, { missing: empty.map((f) => f.key) }); }
+    if (empty.length) { edit(key, fields, { seen: true }); return fail(`꼭 적어야 하는 칸이 비었어: ${empty.map((f) => f.label).join(', ')}`, { missing: empty.map((f) => f.key) }); }
     const wrong = allowed.find((f) => fields[f.key] && f.as === 'number' && !Number.isFinite(Number(fields[f.key])));
     if (wrong) return fail(`${wrong.label}에는 숫자를 적어 줘.`, { missing: [wrong.key] });
     if (!t.direct || hand) return { ok: true, copy: paper(t, fields), open: openUrl(t, links()[key]?.id) }; // 사람이 옮겨 적는다
     const off = work.why(table().connection);
     if (off) return fail(off);
-    const stuck = (r) => { put({ ...item, edits: { ...item.edits, ...fields }, state: 'failed', error: r.error, unsure: r.unsure === true }); return fail(r.error, { unsure: r.unsure === true }); };
+    const stuck = (r) => { // 답을 못 들은 적이 있으면, 들어갔는지 알게 될 때까지 그 표시를 지우지 않는다
+      const unsure = r.unsure === true || item.unsure === true;
+      put({ ...item, edits: own(item, fields), state: 'failed', error: r.error, unsure, unsureAt: r.unsure === true ? now().toISOString() : item.unsureAt || '' });
+      return fail(r.error, { unsure });
+    };
 
     const link = links()[key];
     const id = link?.id || String(as || '');
@@ -185,6 +191,7 @@ function createCrm({ table, work, kv, ledger = () => null, issues = async () => 
         if (!r.ok) return stuck(r);
         const twin = r.items.filter((x) => x.exact);
         if (twin.length && !(fresh && !item.unsure)) { if (item.unsure) put({ ...item, unsure: false }); return fail(`${table().name}에 같은 이름의 ${t.label}이(가) 이미 있어.`, { found: r.items }); }
+        if (item.unsure && now() - new Date(item.unsureAt || 0) < SLOW) return fail(`조금 전에 보낸 것이 아직 들어가는 중일 수 있어. ${table().name}에서는 아직 안 보여. 둘이 되지 않게 3분쯤 뒤에 다시 눌러 줘.`);
       }
       const r = await remote.create(item.kind, t.fields.some((f) => f.key === 'key') ? { ...fields, key: `cemong-${item.ref}` } : fields);
       if (!r.ok) return stuck(r);
@@ -214,13 +221,15 @@ function createCrm({ table, work, kv, ledger = () => null, issues = async () => 
     const noted = news.length ? await remote.note(item.kind, id, news.join('\n')) : { ok: true };
     remember(item.key, { lines: noted.ok ? lines : links()[item.key].lines || [] });
     const back = await remote.get(item.kind, id);
-    const off = back.ok ? t.fields.filter((f) => f.key !== 'key' && !Object.hasOwn(f, 'value') && fields[f.key] && back.has.has(f.key) && !same(f, fields[f.key], back.fields[f.key])) : [];
-    const verified = back.ok && !off.length && noted.ok;
+    const touched = t.fields.filter((f) => f.key !== 'key' && !Object.hasOwn(f, 'value') && (op === 'update' ? changes.some((c) => c.key === f.key) : fields[f.key])); // 비운 칸도 비었는지 본다
+    const off = back.ok ? touched.filter((f) => back.has.has(f.key) && !same(f, fields[f.key], back.fields[f.key])) : [];
+    const blind = back.ok ? touched.filter((f) => !back.has.has(f.key)) : []; // 그쪽이 돌려주지 않아 맞는지 모르는 칸
+    const verified = back.ok && !off.length && !blind.length && noted.ok;
     const last = Object.fromEntries(t.fields.filter((f) => f.same && fields[f.key]).map((f) => [f.key, fields[f.key]]));
     if (Object.keys(last).length) write('last', { ...read('last', {}), [item.kind]: { ...read('last', {})[item.kind], ...last } });
     log({ key: item.key, kind: item.kind, op, id, title: fields[t.title], changes: [...changes, ...(news.length ? [{ label: '덧붙인 기록', from: '', to: news.join('\n') }] : [])] });
     drop(item.key);
-    const warn = !back.ok ? '올렸는데 다시 읽어 보지 못했어. 그쪽 화면에서 한 번 봐 줘.' : off.length ? `올렸는데 다시 읽어 보니 다른 칸이 있어: ${off.map((f) => f.label).join(', ')}. 그쪽 화면에서 봐 줘.` : noted.ok ? '' : `칸은 고쳤는데 기록을 덧붙이지 못했어: ${noted.error}`;
+    const warn = !back.ok ? '올렸는데 다시 읽어 보지 못했어. 그쪽 화면에서 한 번 봐 줘.' : off.length ? `올렸는데 다시 읽어 보니 다른 칸이 있어: ${off.map((f) => f.label).join(', ')}. 그쪽 화면에서 봐 줘.` : !noted.ok ? `칸은 고쳤는데 기록을 덧붙이지 못했어: ${noted.error}` : blind.length ? `올렸어. 다만 그쪽이 돌려주지 않아서 맞는지 못 본 칸이 있어: ${blind.map((f) => f.label).join(', ')}.` : '';
     onDone({ kind: item.kind, op, id, title: fields[t.title], verified });
     return { ok: true, verified, id, op, warn, open: openUrl(t, id) };
   }

@@ -39,12 +39,12 @@ const asksOf = (rows) => rows.map(([label, prompt]) => ({ label, prompt }));
 
 function kindOf({ title = '', source = '', kind = '' }, text, lines) {
   const name = `${title} ${source}`; const top = lines.slice(0, 12).join('\n'); const some = lines.filter((l) => l.trim()).slice(0, 200);
-  const share = (rx) => (some.length ? some.filter((l) => rx.test(l)).length / some.length : 0);
+  const share = (rx) => (some.length ? some.filter((l) => rx.test(l.trimEnd())).length / some.length : 0); // 줄 끝의 빈칸은 떼고 본다
   const letters = (text.slice(0, 4000).match(/[A-Za-z]/g) || []).length; const korean = (text.slice(0, 4000).match(/[가-힣]/g) || []).length;
   const mail = kind === 'mail' || /\.(?:eml|msg)\b/i.test(name) || lines.slice(0, 8).filter((l) => HEADER.test(l)).length >= 2;
   if (!mail && letters > 200 && korean < letters * 0.05 && !/\.(?:xlsx?|xlsm|xlsb|csv|tsv|log)\b/i.test(name) && share(/\t/) < 0.4) return 'english';
   if (mail) return 'mail';
-  if (/\.(?:xlsx?|xlsm|xlsb|csv|tsv|ods)\b/i.test(name) || (some.length >= 4 && share(/\t.*\S|^\s*\|.+\|/) > 0.6)) return 'table';
+  if (/\.(?:xlsx?|xlsm|xlsb|csv|tsv|ods)\b/i.test(name) || (some.length >= 4 && share(/\t|^\s*\|.+\|/) > 0.6)) return 'table';
   if (/\.log\b/i.test(name) || (some.length >= 5 && share(/^\W{0,3}(?:\d{4}[-/.]\d\d[-/.]\d\d[ T]|\d\d:\d\d:\d\d)|\b(?:ERROR|WARN|INFO|FAIL(?:ED)?)\b/) > 0.5)) return 'log';
   if (/회의\s?(?:록|메모|기록|결과)|minutes/i.test(title) || /(?:^|\n)\W{0,3}(?:참석자|안건|회의\s?일시)\s*[:：]/.test(top)) return 'minutes';
   if (/\.(?:pptx?|pptm|odp)\b/i.test(name)) return 'slides';

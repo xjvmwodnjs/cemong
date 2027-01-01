@@ -52,6 +52,11 @@
           shown.remove();
           dialog = null;
           if (doc.activeElement === doc.body) back?.focus();
+        });
+        doc.body.append(shown);
+        shown.showModal();
+        shown.querySelector('h2').focus();
+        {  // 보여 준 바로 뒤에 적는다. 대화창째로 닫아도 같은 소식이 또 뜨지 않는다
           const unread = new Set(data.unread);
           const ids = data.releases.map((r) => r.id).filter((id) => unread.has(id));
           const marks = data.features.filter((n) => !n.seen).map((n) => api.features.seen(n.id));
@@ -59,10 +64,7 @@
           void Promise.all(marks).then((results) => {
             if (results.some((r) => r?.ok === false)) onError?.('소식을 본 것으로 저장하지 못했어.');
           }).catch(() => onError?.('소식을 본 것으로 저장하지 못했어.'));
-        });
-        doc.body.append(shown);
-        shown.showModal();
-        shown.querySelector('h2').focus();
+        }
       } catch (_) {
         if (!auto) onError?.('새 소식을 열지 못했어. 다시 눌러 줘.');
       } finally {

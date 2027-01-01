@@ -38,10 +38,10 @@ function world({ raw = TABLE, project = {} } = {}) {
   const kv = { get: (k, d) => structuredClone(store.has(k) ? store.get(k) : d), set: (k, v) => store.set(k, structuredClone(v)) };
   const feeds = { f1: { id: 'f1', title: '고객 요청', text: '고객이 불량 원인 분석을 요청함. 확인 부탁' } };
   let issues = [];
-  const done = [];
-  const crm = createCrm({ table: () => table, work, kv, ledger: () => ledger, issues: async () => issues, draft: async () => ({ ok: true, issue: { title: '불량 원인 분석 요청', summary: '고객이 물었다', severity: 'high' } }), feedOf: (id) => feeds[id], getConfig: () => ({ user: { name: '' }, capabilities: {}, privacy: {} }), onDone: (r) => done.push(r), now: () => new Date('2027-01-05T10:00:00') });
+  const done = []; let clock = +new Date('2027-01-05T10:00:00');
+  const crm = createCrm({ table: () => table, work, kv, ledger: () => ledger, issues: async () => issues, draft: async () => ({ ok: true, issue: { title: '불량 원인 분석 요청', summary: '고객이 물었다', severity: 'high' } }), feedOf: (id) => feeds[id], getConfig: () => ({ user: { name: '' }, capabilities: {}, privacy: {} }), onDone: (r) => done.push(r), now: () => new Date(clock) });
   const values = (v) => Object.fromEntries(v.rows.map((r) => [r.key, r.value]));
-  return { crm, db, calls, p, records, kv, done, values, setFault: (f) => { fault = f; }, setIssues: (v) => { issues = v; }, feeds, writes: () => calls.filter((c) => c[2]).map((c) => c[0]) };
+  return { later: (min) => { clock += min * 60000; }, crm, db, calls, p, records, kv, done, values, setFault: (f) => { fault = f; }, setIssues: (v) => { issues = v; }, feeds, writes: () => calls.filter((c) => c[2]).map((c) => c[0]) };
 }
 
 test('맞춤표: 없으면 꺼져 있고, 틀린 곳을 사람 말로 알려 준다', () => {
@@ -116,6 +116,42 @@ test('이미 같은 이름이 있으면 새로 만들지 않고, 이으면 무�
   assert.equal(v2.item.op, 'update');
   assert.equal((await w.crm.send('project:p1', { values: w.values(v2), base: v2.base })).ok, true);
   assert.equal(w.db.size, 1);
+});
+test('답을 못 들은 등록이 아직 안 보이면 바로 또 만들지 않고, 중간에 찾기가 막혀도 그 표시를 잊지 않는다', async () => {
+  const w = world();
+  await w.crm.made(['p1']); const v = await w.crm.view('project:p1'); const again = () => w.crm.send('project:p1', { values: w.values(v), base: v.base, fresh: true });
+  w.setFault({ create: { unsure: true } }); await again();
+  w.setFault({ find: {} }); assert.equal((await again()).unsure, true);
+  w.setFault(null); const n = w.writes().length;
+  const r = await again(); assert.equal(r.ok, false); assert.match(r.error, /들어가는 중/); assert.equal(w.writes().length, n);
+  w.later(4); assert.equal((await again()).ok, true); assert.equal(w.db.size, 1);
+});
+test('그쪽에서 남이 고친 칸은, 막혔다가 다시 눌러도 카드에 보이던 옛 값으로 덮지 않는다', async () => {
+  const w = world();
+  await w.crm.made(['p1']); const v = await w.crm.view('project:p1'); await w.crm.send('project:p1', { values: w.values(v), base: v.base });
+  const id = [...w.db.keys()][0]; w.p.stage = 'done'; await w.crm.made(['p1']);
+  const card = await w.crm.view('project:p1');
+  w.db.get(id).Account = '고객B';
+  const r = await w.crm.send('project:p1', { values: w.values(card), base: card.base }); assert.equal(r.again, true);
+  w.crm.edit('project:p1', w.values(card), { seen: true }); // 화면은 보이던 칸을 모두 돌려준다
+  const next = await w.crm.view('project:p1');
+  assert.deepEqual(next.rows.filter((x) => x.changed).map((x) => x.key), ['stage']);
+  assert.equal((await w.crm.send('project:p1', { values: w.values(next), base: next.base })).ok, true);
+  assert.equal(w.db.get(id).Account, '고객B');
+});
+test('비운 칸이 그쪽에 남아 있거나 돌려주지 않는 칸이 있으면 맞다고 하지 않는다', async () => {
+  const w = world();
+  await w.crm.made(['p1']); const v = await w.crm.view('project:p1'); await w.crm.send('project:p1', { values: w.values(v), base: v.base });
+  const id = [...w.db.keys()][0]; const row = w.db.get(id);
+  w.db.set(id, new Proxy(row, { set: (o, k, x) => { if (k !== 'Account') o[k] = x; return true; } })); // 비워도 안 비워지는 곳
+  await w.crm.add({ kind: 'project', id: 'p1' }); w.crm.edit('project:p1', { customer: '' });
+  const card = await w.crm.view('project:p1'); const r = await w.crm.send('project:p1', { values: w.values(card), base: card.base });
+  assert.deepEqual([r.ok, r.verified], [true, false]); assert.match(r.warn, /고객/);
+});
+test('고를 것이 있는 칸은 화면이 그대로 그릴 수 있는 모양으로 준다', async () => {
+  const w = world(); await w.crm.made(['p1']); const v = await w.crm.view('project:p1');
+  const stage = v.rows.find((r) => r.key === 'stage');
+  assert.ok(Array.isArray(stage.options) && stage.options.some((o) => o.value === stage.value && o.label));
 });
 test('보냈는데 답을 못 들으면, 다시 누를 때 이미 만들어졌는지 먼저 찾는다', async () => {
   const w = world();

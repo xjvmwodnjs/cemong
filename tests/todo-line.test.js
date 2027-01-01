@@ -34,6 +34,12 @@ test('날짜인지 알 수 없는 말은 건드리지 않는다', () => {
   assert.equal(readTodoLine('').title, ''); assert.equal(readTodoLine(null).title, '');
 });
 
+test('이번 달에 없는 날은 그 날이 있는 가장 가까운 달로 읽는다', () => {
+  const on = (day, line) => { const d = readTodoLine(line, { now: new Date(day) }).due; return d && new Date(d).toLocaleDateString('sv'); };
+  assert.equal(on('2027-02-28T10:00:00', '31일까지 견적 회신'), '2027-03-31'); assert.equal(on('2027-01-31T10:00:00', '30일까지 회신'), '2027-03-30');
+  assert.equal(on('2026-12-31T10:00:00', '3일까지 회신'), '2027-01-03'); assert.equal(on('2027-01-05T10:00:00', '32일까지 회신'), null);
+});
+
 test('고객은 아는 이름만, 긴 이름부터 읽는다', () => {
   assert.equal(read('고객A2 회신')[2], '고객A2'); assert.equal(read('고객A에 회신')[2], '고객A'); assert.equal(read('비고객A 정리')[2], ''); assert.equal(read('고객C 회신')[2], '');
 });

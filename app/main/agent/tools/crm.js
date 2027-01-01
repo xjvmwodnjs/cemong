@@ -53,7 +53,7 @@ module.exports = [
       const v = await ctx.crm.view(key);
       if (!v.ok) throw oops(v.error);
       if (v.same) { ctx.crm.skip(key); throw oops(`${v.name}에 이미 같은 내용으로 있다. 올릴 것이 없다고 말할 것.`); }
-      if (v.missing.length) throw oops(`꼭 필요한 값이 비어 있다: ${v.rows.filter((r) => v.missing.includes(r.key)).map((r) => (r.options ? `${r.label}(${Object.values(r.options).slice(0, 12).join('|')})` : r.label)).join(', ')}. 지어내지 말고 사용자에게 물어본 뒤 fields에 넣어 다시 부를 것.`);
+      if (v.missing.length) throw oops(`꼭 필요한 값이 비어 있다: ${v.rows.filter((r) => v.missing.includes(r.key)).map((r) => (r.options ? `${r.label}(${r.options.slice(0, 12).map((o) => o.label).join('|')})` : r.label)).join(', ')}. 지어내지 말고 사용자에게 물어본 뒤 fields에 넣어 다시 부를 것.`);
       const twin = v.found.find((x) => x.exact);
       if (twin) throw oops(`${v.name}에 "${twin.name}"이(가) 이미 있다. 이어서 고칠지 새로 만들지는 팀 보관함의 "${v.name}" 탭에서 사용자가 고르게 안내할 것.`);
       const rows = v.rows.filter((r) => r.changed);

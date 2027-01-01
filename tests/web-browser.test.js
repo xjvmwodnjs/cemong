@@ -34,6 +34,15 @@ test('찾아보고, 기억하고, 다음에는 값만 바꿔 그대로 한다', 
   assert.equal(w.web.routes.list()[0].count, 2);
   assert.equal((await w.web.ahead({ text: '오늘 점심 뭐 먹지', session: 'main' })), null);
 });
+test('누르고 한참 뒤에 바뀌는 화면: 앞의 결과를 이번 결과로 읽지 않는다', { skip, timeout: 90000 }, async (t) => {
+  const w = await start(t); const at = `${w.base}/slow`; const said = `${at} 에서 라인 A 결과 찾아 줘`;
+  await w.web.open(at, { said });
+  let r = await w.run(['type', '검색어', '라인 A'], ['click', '조회']); assert.equal(r.ok, true, r.problem);
+  if (r.stale) await w.run(['wait', undefined, '결과: 라인 A']);
+  assert.ok(w.web.settled({ said, ok: true }));
+  r = await w.web.ahead({ text: said.replace('라인 A', '라인 B'), session: 'main' });
+  assert.equal(r.ok, true, r.problem); assert.equal(r.stale, false); assert.match(w.text(), /결과: 라인 B/);
+});
 test('신청은 물어본 뒤에만 누르고, 승인은 사람에게 넘긴다', { skip, timeout: 90000 }, async (t) => {
   const w = await start(t); const said = `${w.base}/form 열어서 복사 용지 신청해 줘`; await w.web.open(`${w.base}/form`, { said });
   let r = await w.run(['type', '품명', '복사 용지'], ['type', '수량', '3'], ['type', '필요한 날', '2027-01-09'], ['choose', '부서', '공정'], ['check', '긴급'], ['click', '신청']);

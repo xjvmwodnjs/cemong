@@ -12,9 +12,10 @@
   let done = how ? [{ n: 'd1', key: 'project:p0', kind: 'project', label: '과제', op: 'update', title: '베타 신뢰성 평가', at: ago(26), open: true, undo: true, changes: [{ key: 'stage', label: '단계', from: '준비', to: '진행' }] }] : [];
   let quiet = false;
   const row = (key, label, value, before = '', more = {}) => ({ key, label, value, text: value, before, changed: value !== before, need: false, options: null, long: false, day: false, ...more });
+  const pick = (...list) => list.map((x) => ({ value: x, label: x })); // 진짜와 같은 모양
   const rows = {
-    'project:p1': () => [row('name', '과제 이름', '알파 수율 개선', '알파 수율 개선'), row('stage', '단계', '진행', '준비', { options: ['준비', '진행', '멈춤', '끝'] }), row('due', '기한', '2027-02-26', '2027-01-29', { day: true }), row('next', '다음 할 일', '조건 B로 3로트 더 돌려 확인', '', { long: true })],
-    'voc:v1': () => [row('title', '제목', '고객A 야간 재부팅 문의', '', { need: true }), row('customer', '고객', '고객A', '', { need: true }), row('severity', '중요도', '보통', '', { options: ['높음', '보통', '낮음'] }), row('product', '제품', '', '', { need: true }), row('body', '내용', '밤 11시 이후 장비가 두 번 다시 켜졌다고 함. 로그는 받았고 전원부를 먼저 확인하기로 함. [이름]에게 회신 예정.', '', { long: true })],
+    'project:p1': () => [row('name', '과제 이름', '알파 수율 개선', '알파 수율 개선'), row('stage', '단계', '진행', '준비', { options: pick('준비', '진행', '멈춤', '끝') }), row('due', '기한', '2027-02-26', '2027-01-29', { day: true }), row('next', '다음 할 일', '조건 B로 3로트 더 돌려 확인', '', { long: true })],
+    'voc:v1': () => [row('title', '제목', '고객A 야간 재부팅 문의', '', { need: true }), row('customer', '고객', '고객A', '', { need: true }), row('severity', '중요도', '보통', '', { options: pick('높음', '보통', '낮음') }), row('product', '제품', '', '', { need: true }), row('body', '내용', '밤 11시 이후 장비가 두 번 다시 켜졌다고 함. 로그는 받았고 전원부를 먼저 확인하기로 함. [이름]에게 회신 예정.', '', { long: true })],
     'voc:v2': () => [row('title', '제목', '고객B 측정값 차이', '', { need: true }), row('customer', '고객', '고객B', '', { need: true }), row('body', '내용', '같은 시료인데 측정값이 2% 다르다고 함.', '', { long: true })]
   };
   const wait = (v) => new Promise((r) => setTimeout(() => r(v), 60));

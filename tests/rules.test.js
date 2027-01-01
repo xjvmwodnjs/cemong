@@ -258,3 +258,9 @@ test('실행 파일은 창을 띄우고 끝나거나, 멈춤 없이 돌릴 수 �
   }
   show(errors, '다른 실행 파일(landing.cmd)의 끝부분을 그대로 따라 줘.');
 });
+
+test('화면이 부르는 캐릭터 몸짓은 모두 있는 것이다', () => {
+  const { states } = require('../app/assets/characters/motion');
+  const wrong = fs.readdirSync(path.join(root, 'app/renderer'), { recursive: true }).map((f) => `app/renderer/${String(f).replaceAll('\\', '/')}`).filter((f) => f.endsWith('.js')).flatMap((f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/(?:\.empty|\bact|petAct|setState)\(\s*['"]([a-z]+)['"]|\bpet: ['"]([a-z]+)['"]/g)].map((m) => m[1] || m[2]).filter((n) => !states[n]).map((n) => `${f}: ${n}`));
+  assert.deepEqual(wrong, [], '없는 몸짓을 부르면 그 화면이 그려지다 멈춘다. 있는 이름은 app/assets/characters/motion.js에 있다.');
+});

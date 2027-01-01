@@ -38,12 +38,13 @@ function dayOf(raw, now) {
   text = text.replace(/^(\d{1,2})\/(\d{1,2})(?:\s*\([일월화수목금토]\))?/, '$1월 $2일').replace(/^((?:\d{1,2}월\s*)?\d{1,2}일)\s*\([일월화수목금토]\)/, '$1');
   const thisWeek = /^이번\s*주\s*/.test(text);
   text = text.replace(/^이번\s*주\s*/, '');
-  let at = parseAt(text, now);
-  if (!at) return null;
-  if (thisWeek && at - midnight(now) >= 7 * 86400000 - ((midnight(now).getDay() + 6) % 7) * 86400000) at = shiftDay(at, -7); // 이미 지난 요일
-  // 31일에 적은 "3일까지"는 다음 달 3일이다.
   const bare = text.match(/^(\d{1,2})일/);
-  if (bare && at < midnight(now)) at = parseAt(`${((now.getMonth() + 1) % 12) + 1}월 ${text}`, now);
+  let at = parseAt(text, now);
+  if (!at && !bare) return null;
+  if (at && thisWeek && at - midnight(now) >= 7 * 86400000 - ((midnight(now).getDay() + 6) % 7) * 86400000) at = shiftDay(at, -7); // 이미 지난 요일
+  // 31일에 적은 "3일까지"는 다음 달 3일이다.
+  // 2월 28일에 적은 "31일까지"는 그 날이 있는 가장 가까운 달이다.
+  for (let k = 1; bare && k <= 2 && (!at || at < midnight(now)); k += 1) at = parseAt(`${((now.getMonth() + k) % 12) + 1}월 ${text}`, now);
   // 때만 적었는데 이미 지났으면 무슨 날인지 알 수 없다.
   if (at && at < now && !DATE_ONLY.test(text) && !new RegExp(`^${dayPattern}`).test(text)) return null;
   return at;

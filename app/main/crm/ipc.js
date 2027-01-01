@@ -7,7 +7,7 @@ function registerCrmIpc(on, { crm, ask, openUrl }) {
   on('crm:status', () => ({ ok: true, ...crm.status(), quiet: crm.quiet() }));
   on('crm:list', () => crm.list());
   on('crm:view', (p) => crm.view(s(p.key)));
-  on('crm:edit', (p) => crm.edit(s(p.key), values(p.values)));
+  on('crm:edit', (p) => crm.edit(s(p.key), values(p.values), { seen: true }));
   on('crm:send', (p) => crm.send(s(p.key), { values: values(p.values), base: s(p.base, 40), as: s(p.as), fresh: p.fresh === true, hand: p.hand === true }));
   on('crm:byHand', (p) => crm.byHand(s(p.key), { values: values(p.values), id: s(p.id) }));
   on('crm:add', (p) => crm.add({ kind: p.kind === 'voc' ? 'voc' : 'project', id: s(p.id), feedId: p.feedId ? s(p.feedId) : '', blank: p.blank === true }));

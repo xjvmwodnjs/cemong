@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('../app/main/web/rules');
-const { createRoutes } = require('../app/main/web/route');
+const { createRoutes, spot } = require('../app/main/web/route');
 const { tell } = require('../app/main/web/say');
 const { webAhead } = require('../app/main/agent/webAhead');
 const tools = Object.fromEntries(require('../app/main/agent/tools/web').map((t) => [t.name, t]));
@@ -74,6 +74,24 @@ test('web_do는 저장과 신청만 카드로 묻고, 적어 둔 것과 누를 �
   const card = await tools.web_do.preview({ steps: [{ do: 'click', target: '신청' }] }, ctx);
   assert.match(card.title, /"신청"을\(를\) 눌러도 될까/); assert.match(card.body, /검색어: 라인 A/); assert.equal(done.length, 0);
   const r = await tools.web_do.run({ steps: [{ do: 'click', target: '신청' }] }, { ...ctx, approved: card.bind }); assert.equal(given, ask); assert.equal(r.ok, true); assert.match(r.data, /접수했습니다/);
+});
+test('기억한 길: 값이 같던 두 칸은 말 속의 자리대로 나누고, 같은 말이 둘인데 서로 다르면 따라가지 않는다', () => {
+  const r = createRoutes({ kv: memory() }); const box = (name, text) => ({ do: 'type', target: { type: 'Edit', name }, text, at: PORTAL, title: '포털' });
+  const open = { do: 'open', url: PORTAL, at: PORTAL, title: '포털', moved: true };
+  const go = r.learn({ said: '서울에서 서울까지 차편 찾아 줘', trail: [open, box('출발', '서울'), box('도착', '서울')] }).route;
+  const m = r.match('부산에서 서울까지 차편 찾아 줘'); assert.deepEqual(go.steps.slice(1).map((s) => r.fill(s, m.values).text), ['부산', '서울']);
+  r.wipe(); r.learn({ said: '라인 A 1월 실적 찾아 줘', trail: [open, box('라인', '라인 A'), box('달', '1월')] }); assert.equal(r.match('라인 B 2월 실적 찾아 줘'), null); assert.equal(r.like('라인 B 2월 실적 찾아 줘').length, 1);
+  r.wipe(); r.learn({ said: '서울 지사에서 서울 자료 찾아 줘', trail: [open, box('검색어', '서울')] });
+  assert.equal(r.match('부산 지사에서 서울 자료 찾아 줘'), null); assert.equal(r.match('부산 지사에서 부산 자료 찾아 줘').values[1], '부산');
+});
+test('기억한 자리: 줄마다 있는 단추는 그 줄이 사라지면 남은 다른 줄의 것을 누르지 않는다', () => {
+  const at = { type: 'Button', name: '상세', nth: 0, row: 'E-101 라인 A' }; const b = (id, row, code) => ({ id, type: 'Button', name: '상세', row, code });
+  assert.equal(spot([b('1', 'E-101 라인 A'), b('2', 'E-202 라인 B')], at).id, '1'); assert.equal(spot([b('1', 'E-101 라인 A')], at).id, '1');
+  assert.equal(spot([b('2', 'E-202 라인 B')], at), null); assert.equal(spot([b('2', 'E-202 라인 B', 'btn0')], { ...at, code: 'btn0' }), null);
+});
+test('미리 다녀오기: 마지막에 누른 뒤 화면이 그대로면 바로 답하라고 하지 않는다', async () => {
+  const go = (stale) => webAhead({ asked: '요청 찾아 줘', session: 'main', web: { words: () => '', ahead: async () => ({ done: true, ok: true, stale, lines: ['조회 누르기'], page: page({ lines: ['모두 2건'] }), left: [] }) } });
+  assert.match((await go(true)).guide, /전의 결과가 남아/); assert.doesNotMatch((await go(true)).guide, /바로 답할 것/); assert.match((await go(false)).guide, /바로 답할 것/);
 });
 test('예약한 일: 기억한 길은 되지만 창을 기다리지 않고, 안 한 걸음을 알려 준다', async () => {
   let how; const web = fake({ again: async (id, h) => { how = h; return { ok: true, lines: ['조회 누르기'], page: page(), left: [{ do: 'click', target: { name: '신청' } }] }; } });

@@ -13,6 +13,7 @@ const flat = (v) => squeeze(v).toLowerCase().replace(/[\s,.?!~"'“”‘’()]/
 // 끝의 부탁하는 말은 달라도 같은 부탁이다
 const TAIL = '(?:(?:좀|한번|다시|빨리|지금)?(?:해|봐|알려|보여|찾아|정리해|확인해|가져와|열어)?(?:줘|주세요|줄래|주라|줄수있어|줄수있나요|부탁해|부탁드려요|부탁드립니다|봐)?(?:요)?)';
 const PARTICLE = /^(?:으로|은|는|이|가|을|를|과|와|로|의|에서|에|도)(?![가-힣])/;
+const PAIR = { 을: '을|를', 를: '을|를', 은: '은|는', 는: '은|는', 이: '이|가', 가: '이|가', 과: '과|와', 와: '과|와', 으로: '으로|로', 로: '으로|로' };
 const literal = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const counted = (v) => squeeze(v).replace(/\s*[([]?\d[\d,]*\+?[)\]]?\s*$/, '').toLowerCase(); // "받은 편지함 (12)"는 수가 바뀌어도 같은 것이다
 const SESSION = /[;?&](?:jsessionid|phpsessid|sid|ssid|token|ticket|code|state|nonce|samlrequest|samlresponse|_csrf)=/i;
@@ -30,8 +31,10 @@ function pattern(say) {
   for (const [i, bit] of bits.entries()) {
     const slot = /^\{(\d)\}$/.exec(bit);
     if (slot) { names.push(Number(slot[1])); out += '(.{1,60}?)'; continue; }
-    let rest = bit;
-    if (i && PARTICLE.test(rest)) { rest = rest.replace(PARTICLE, ''); out += '(?:으로|은|는|이|가|을|를|과|와|로|의|에서|에|도)?'; }
+    let rest = bit; const middle = i > 0 && i < bits.length - 1;
+    if (middle && !flat(bit)) throw new Error('빈칸 둘이 붙어 있어 어디서 나눌지 모른다'); // 이런 길은 AI에게 있다고만 알려 준다
+    const tail = i ? PARTICLE.exec(rest)?.[0] : '';
+    if (tail) { rest = rest.replace(PARTICLE, ''); out += middle && !flat(rest) ? `(?:${PAIR[tail] || tail})` : '(?:으로|은|는|이|가|을|를|과|와|로|의|에서|에|도)?'; } // 조사 하나로만 나뉜 두 빈칸이면 그 조사가 꼭 있어야 한다
     for (const ch of i === bits.length - 1 ? bare(rest) : flat(rest)) out += `[\\s,.?!~"'()]*${literal(ch)}`;
   }
   return { re: new RegExp(`${out}[\\s,.?!~"'()]*${TAIL.replace(/\(\?:/g, '(?:\\s*(?:').replace(/\)/g, '))')}[\\s,.?!~]*$`, 'i'), names };
@@ -70,12 +73,13 @@ function createRoutes({ kv, mask = (v) => v, now = () => new Date() }) {
       const text = squeeze(s.text); const label = s.target?.name || '적을 글';
       const at = flat(text).length >= 2 ? say.toLowerCase().indexOf(text.toLowerCase()) : -1;
       const had = slots.find((x) => x.value.toLowerCase() === text.toLowerCase());
-      if (had) return { ...step, text: `{${had.n}}` };
+      if (had && at < 0) return { ...step, text: `{${had.n}}` };
       if (at >= 0 && slots.length < 5) { const n = slots.length + 1; say = `${say.slice(0, at)}{${n}}${say.slice(at + text.length)}`; slots.push({ n, label, value: text }); return { ...step, text: `{${n}}` }; }
       const day = stamp(s.text, now());
       if (mask(s.text) !== s.text || s.text.length > MOST.text || (s.do !== 'choose' && OTHER_DAY.test(unstamp(day, null, '')))) return { ...step, ask: label }; // 그때마다 다른 값이다. 다시 할 때 AI나 사람이 정한다
       return { ...step, text: day };
     });
+    for (const x of slots) for (let at; (at = say.toLowerCase().indexOf(x.value.toLowerCase())) >= 0;) say = `${say.slice(0, at)}{${x.n}}${say.slice(at + x.value.length)}`; // 같은 말이 더 나오면 같은 빈칸이다. 다시 할 때 둘이 다르면 어느 쪽인지 모르니 따라가지 않는다
     if (mask(say) !== say || /\[[^\]]{1,12} \d+\]/.test(say) || core(say).length < 2) return null;
     const safe = (v) => !SESSION.test(v || '') && mask(v || '') === (v || '');
     if (!safe(steps[0].url)) return null;
@@ -94,7 +98,8 @@ function createRoutes({ kv, mask = (v) => v, now = () => new Date() }) {
     for (const r of all()) {
       let p; try { p = pattern(r.say); } catch { continue; }
       const m = p.re.exec(said); if (!m) continue;
-      const values = Object.fromEntries(p.names.map((n, i) => [n, noun(squeeze(m[i + 1]).replace(/^["'“‘]|["'”’]$/g, ''))]));
+      const got = p.names.map((n, i) => [n, noun(squeeze(m[i + 1]).replace(/^["'“‘]|["'”’]$/g, ''))]); const values = Object.fromEntries(got);
+      if (got.some(([n, v]) => flat(v) !== flat(values[n]))) continue;
       return { route: r, values, ready: !r.steps.some((s) => s.ask) };
     }
     return null;
@@ -114,8 +119,9 @@ function createRoutes({ kv, mask = (v) => v, now = () => new Date() }) {
 function spot(items, t) {
   const one = (l) => (l.length === 1 ? l[0] : null);
   const same = items.filter((i) => i.type === t.type && counted(i.name) === counted(t.name || ''));
+  if (t.row) return one(same.filter((i) => squeeze(i.row) === t.row)); // 줄마다 있는 단추는 그 줄이 그대로 있을 때만. 하나만 남았다고 다른 줄의 것을 누르지 않는다
   if (same.length === 1) return same[0];
-  if (same.length > 1) return (t.row && one(same.filter((i) => squeeze(i.row) === t.row))) || (t.code && one(same.filter((i) => i.code === t.code))) || (t.row ? null : same[t.nth || 0] || null);
+  if (same.length > 1) return (t.code && one(same.filter((i) => i.code === t.code))) || same[t.nth || 0] || null;
   return (t.code && one(items.filter((i) => i.type === t.type && i.code === t.code))) || one(items.filter((i) => counted(i.name) === counted(t.name || '') && t.name)) || null;
 }
 const sign = (items, i) => { const twins = items.filter((x) => x.type === i.type && counted(x.name) === counted(i.name)); return { type: i.type, name: i.name, ...(i.code ? { code: i.code } : {}), ...(twins.length > 1 ? { nth: twins.indexOf(i), ...(i.row ? { row: squeeze(i.row) } : {}) } : {}) }; };

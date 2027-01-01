@@ -33,7 +33,7 @@
           : el('span', { className: 'crm-value' }, L.masked(row.text))), value: () => row.value };
     }
     const common = { 'aria-label': row.label, 'data-field': row.key, ...(need ? { 'data-first': true } : {}) };
-    const input = row.options ? L.pick({ '': '고르기', ...Object.fromEntries(row.options.map((o) => (typeof o === 'string' ? [o, o] : [o.value, o.label]))) }, row.value, common)
+    const input = row.options ? L.pick({ '': '고르기', ...Object.fromEntries(row.options.map((o) => [o.value, o.label])) }, row.value, common)
       : row.long ? el('textarea', { className: 'textarea', rows: 4, maxlength: 8000, value: row.value, ...common })
         : el('input', { className: 'input', type: row.day ? 'date' : 'text', ...(row.day ? { max: '9999-12-31' } : { maxlength: 1000 }), value: row.value, ...common });
     return { node: el('label', { className: `crm-row is-edit${need ? ' is-need' : ''}` }, el('span', { className: 'crm-label', text: row.label + (row.need ? ' *' : '') }), input), value: () => input.value, input };
@@ -142,7 +142,7 @@
     const r = await api.list();
     if (mine !== S.painted || !S.page) return;
     const box = $('crm'); const top = box.querySelector('.og-page')?.scrollTop || 0;
-    if (!r.ok) { L.fill(box, L.empty('confused', '지금은 못 보여 줘', L.failed(r), L.button('다시 해보기', draw, { cls: 'btn btn-primary' }))); return; }
+    if (!r.ok) { L.fill(box, L.empty('think', '지금은 못 보여 줘', L.failed(r), L.button('다시 해보기', draw, { cls: 'btn btn-primary' }))); return; }
     if (S.want === 'first' || (!S.open && r.items.length === 1)) S.open = r.items[0]?.key || '';
     S.want = '';
     if (S.open && !r.items.some((x) => x.key === S.open)) S.open = '';
@@ -154,7 +154,7 @@
           { label: S.quiet ? '먼저 물어보기 켜기' : '먼저 물어보지 않기', run: async () => { await api.quiet(!S.quiet); L.toast(S.quiet ? '올릴 것이 생기면 먼저 물어볼게.' : '이제 먼저 말 걸지 않을게. 올릴 것은 여기 모아 둬.'); await draw(); } }]), { cls: 'btn btn-ghost btn-icon', name: 'more', title: '더 보기' })));
     const past = r.done || [];
     L.fill(box, el('div', { className: 'og-page' }, bar,
-      ...(r.items.length ? r.items.map(waitCard) : [el('div', { className: 'crm-none' }, L.empty('happy', '올릴 것이 없어', past.length ? '다 올렸어! 새로 바뀌면 물어볼게.' : '과제 기록이나 팀 이슈를 남기면 여기에 모여.'))]),
+      ...(r.items.length ? r.items.map(waitCard) : [el('div', { className: 'crm-none' }, L.empty('cheer', '올릴 것이 없어', past.length ? '다 올렸어! 새로 바뀌면 물어볼게.' : '과제 기록이나 팀 이슈를 남기면 여기에 모여.'))]),
       r.later ? help(`나중에 하기로 한 것이 ${r.later}개 있어. 내일 아침에 다시 보여 줄게.`) : null,
       past.length ? card('올린 것', past.length > 5 ? L.button(S.all ? '조금만 보기' : `모두 보기 (${past.length})`, async () => { S.all = !S.all; await draw(); }, { cls: 'btn btn-ghost btn-sm' }) : null, el('ul', { className: 'crm-pasts' }, past.slice(0, S.all ? 50 : 5).map(doneRow))) : null));
     box.querySelector('.og-page').scrollTop = top;

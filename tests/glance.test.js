@@ -63,6 +63,11 @@ test('연습용 메일은 이 PC 밖으로 나가지 않는다', () => {
   for (const ask of feed.text.match(/\d+월 \d+일\((.)\)/g)) assert.doesNotMatch(ask, /[토일]\)/, '주말을 기한으로 적지 않는다');
 });
 
+test('탭이 수만 개 이어진 줄이 있어도 멈추지 않는다', () => {
+  const from = Date.now(); glance({ id: 'x', title: '메모', text: Array.from({ length: 4 }, () => `가${'\t'.repeat(14000)}`).join('\n'), meta: {} });
+  assert.ok(Date.now() - from < 1000);
+});
+
 test('먹인 직후 말풍선에서 할 일을 한 번에 담게 권한다', () => {
   const lines = createLines({ getConfig: () => ({ persona: { speech: 'banmal' } }) });
   const feed = { id: 'f1', ...practiceMail(new Date()) };

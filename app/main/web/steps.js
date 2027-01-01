@@ -60,7 +60,7 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
     const all = AbortSignal.any([signal, j.stop.signal].filter(Boolean));
     return busy(j, async () => {
       if (tabOf(j).shown()) { await hide(); await read(j); } // 사람이 보던 창이면 도로 뒤로 보내고 이어 한다
-      j.need = null; const before = j.page; const lines = []; const said = [];
+      j.need = null; j.replay = replay; const before = j.page; const lines = []; const said = []; let stale = false;
       const out = (more) => { j.page.said = said; return { lines, page: j.page, before, ...more }; };
       for (const s of list.slice(0, replay ? MOST.steps : MOST.batch)) {
         all.throwIfAborted();
@@ -68,9 +68,9 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
         let r; try { r = await step(j, s, { signal: all, replay }); } catch (e) { if (all.aborted || !e.friendly) throw e; r = { problem: e.message }; }
         said.push(...j.page.said); j.page.said = [];
         if (r.problem) return out({ ok: false, problem: r.problem, hand: r.hand === true, ask: r.ask === true });
-        if (r.line) lines.push(r.same ? `${r.line}(화면이 그대로임)` : r.line);
+        if (r.line) { lines.push(r.same ? `${r.line}(화면이 그대로임)` : r.line); stale = r.same === true; }
       }
-      return out({ ok: true });
+      return out({ ok: true, stale }); // stale: 마지막 걸음 뒤에 화면이 안 바뀌었다. 앞의 결과가 남아 있는 것일 수 있다
     });
   }
 
@@ -158,9 +158,11 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
     }
     if (locked(page) && !locked(was)) { await signIn(j, was.url, signal); page = j.page; }
     for (let n = 0; n < 60 && j.files.slice(files).some((f) => f.state === 'going'); n += 1) await sleep(250, signal);
+    const like = () => page.url === was.url && j.tabs.length === count && !page.said.length && page.lines.join('\n') === was.lines.join('\n');
+    for (const end = Date.now() + (!['click', 'double', 'key'].includes(s.do) ? 0 : j.replay ? 3000 : 900); like() && j.files.length === files && Date.now() < end;) { await sleep(250, signal); page = await read(j); } // 누르고 한참 뒤에 바뀌는 화면
     const moved = page.url !== was.url || j.tabs.length !== count; push(j, s, target, moved);
     const got = j.files.slice(files).map((f) => ({ done: `파일 받음(다운로드 폴더): ${f.name}`, refused: `"${f.name}"은(는) 실행되는 파일이라 받지 않음`, failed: `"${f.name}"을(를) 받지 못함`, going: `"${f.name}" 받는 중` })[f.state]);
-    return { line: [line, ...got].join(', '), same: !moved && !got.length && !page.said.length && page.lines.join('\n') === was.lines.join('\n') };
+    return { line: [line, ...got].join(', '), same: like() && !got.length };
   }
   return { run, asks, approve, written, push };
 }

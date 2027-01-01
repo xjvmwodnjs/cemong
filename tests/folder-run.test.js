@@ -59,14 +59,15 @@ test('긴 결과는 가린 뒤에 줄이고, 뒤에 남은 프로그램이 있�
 
 test('오래 걸리는 명령과 입력을 기다리는 명령은 멈추고, 딸린 프로그램도 함께 끝낸다', windows, async (t) => {
   const p = place(t, { 'child.js': "require('node:fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000);" });
-  const alive = () => { try { process.kill(Number(fs.readFileSync(p.at('pid'), 'utf8')), 0); return true; } catch { return false; } };
+  const pid = () => { try { return Number(fs.readFileSync(p.at('pid'), 'utf8')); } catch { return 0; } }; // 막 만들어져 아직 빈 파일이면 0
+  const alive = () => { if (!pid()) return false; try { process.kill(pid(), 0); return true; } catch { return false; } };
   const gone = async () => { for (let i = 0; i < 60 && alive(); i += 1) await new Promise((r) => setTimeout(r, 50)); return !alive(); };
   const node = `"${process.execPath}"`;
   const late = await run({ command: `${node} child.js`, cwd: p.root, env, timeoutMs: 1500 });
   assert.deepEqual([late.late, late.stopped, await gone()], [true, false, true]);
   fs.rmSync(p.at('pid')); const ctl = new AbortController();
   const job = run({ command: `${node} child.js`, cwd: p.root, env, signal: ctl.signal });
-  for (let i = 0; i < 100 && !fs.existsSync(p.at('pid')); i += 1) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 100 && !pid(); i += 1) await new Promise((r) => setTimeout(r, 50));
   ctl.abort(); assert.deepEqual([(await job).stopped, await gone()], [true, true]);
   const ask = await run({ command: 'set /p x=이름?', cwd: p.root, timeoutMs: 20000 }); // 입력은 바로 끝난 것으로 준다
   assert.ok(!ask.late && ask.seconds < 10);
