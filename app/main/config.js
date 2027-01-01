@@ -26,7 +26,7 @@ const DEFAULTS = {
   team: { dir: '', alias: '' }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: [] }, peers: { reply: 'auto', awake: false, offer: true }, // peers: 동료 CE몽의 물음에 답하는 방법
   web: { browser: 'auto', remember: true }, // 뒤에서 하는 웹(web/). browser: 어느 브라우저로 할지, remember: 해낸 길을 이 PC에 기억할지
   computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true, direct: false },
-  update: { auto: true, early: false, key: '' }, // 새 판을 스스로 받아 갈아입기(update/). key는 배포 담당의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
+  update: { auto: true, early: false, key: '', keys: [] }, // 새 판을 스스로 받아 갈아입기(update/). key와 keys는 배포 담당들의 공개 열쇠이고 정책(locked)에 적힌 것만 믿는다
   app: { autostart: false, firstRunDone: false, theme: 'light', keepDays: 0, textSize: 'normal' },
   guide: { seen: [] } // 이미 봤거나 안 보겠다고 한 안내(둘러보기, 첫걸음, 시작 준비). 이름만 적는다
 };

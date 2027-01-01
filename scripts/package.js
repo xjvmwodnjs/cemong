@@ -185,7 +185,7 @@ function buildKit({
   const serverPrivate = new Set(['config.json', 'data'].map((f) => path.join(root, 'server', f)));
   if (fs.existsSync(path.join(root, 'server'))) copy(path.join(root, 'server'), path.join(out, 'server'), (src) => !serverPrivate.has(path.normalize(src)));
   const flask = path.join(root, 'server-flask');
-  if (fs.existsSync(flask)) copy(flask, path.join(out, 'server-flask'), (src) => !/^(?:config\.json|data|run|\.?venv|__pycache__)$/.test(path.basename(src)));
+  if (fs.existsSync(flask)) copy(flask, path.join(out, 'server-flask'), (src) => !/^(?:config\.json|systems\.json|keys|data|run|\.?venv|__pycache__)$/.test(path.basename(src)));
 
   const kitFiles = [
     'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
@@ -196,7 +196,7 @@ function buildKit({
     fs.copyFileSync(path.join(root, f), path.join(out, f));
   }
   // 선택 파일(soak.cmd, eval.cmd 등): 있을 때만 포함한다.
-  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd', 'core.cmd', 'setup.cmd', 'release.cmd']) {
+  for (const optionalFile of ['soak.cmd', 'eval.cmd', 'work.cmd', 'align.cmd', 'scout.cmd', 'practice.cmd', 'server.cmd', 'core.cmd', 'setup.cmd', 'release.cmd', 'handover.cmd']) {
     const src = path.join(root, optionalFile);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(out, optionalFile));
   }

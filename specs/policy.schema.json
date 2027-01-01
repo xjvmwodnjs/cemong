@@ -322,12 +322,18 @@
         },
         "update": {
           "description": "새 버전을 스스로 받아 갈아입는 설정. 안내서는 docs/UPDATE.md.",
-          "default": {"auto": true, "early": false, "key": ""},
+          "default": {"auto": true, "early": false, "key": "", "keys": []},
           "type": "object",
           "properties": {
             "auto": {"description": "새 버전이 나오면 스스로 받아 두었다가 자리를 비웠을 때 갈아입을지 정합니다.", "default": true, "type": "boolean"},
             "early": {"description": "나눠서 내보낼 때 먼저 받아 볼지 정합니다.", "default": false, "type": "boolean"},
-            "key": {"description": "새 버전의 서명을 확인하는 공개 열쇠. release.cmd key가 팀 정책의 고정값(locked)에 적습니다. 고정값에 없으면 자동 업데이트를 하지 않으며, 기본값이나 내 설정에 적은 것은 믿지 않습니다.", "default": "", "type": "string"}
+            "key": {"description": "새 버전의 서명을 확인하는 공개 열쇠. release.cmd key가 팀 정책의 고정값(locked)에 적습니다. 고정값에 없으면 자동 업데이트를 하지 않으며, 기본값이나 내 설정에 적은 것은 믿지 않습니다.", "default": "", "type": "string"},
+            "keys": {
+              "description": "배포를 함께 맡은 사람들의 공개 열쇠(\"이름표: 열쇠\", 열 개까지). release.cmd trust가 팀 정책의 고정값(locked)에 적습니다. 한 사람이 자리를 비워도 다른 사람이 새 버전을 내보낼 수 있게 합니다.",
+              "default": [],
+              "type": "array",
+              "items": {"type": "string"}
+            }
           }
         },
         "app": {
@@ -352,5 +358,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "a7422017ea2bd5b9a53ef123db1975d5564fff848bd2fab38974a8427d6962aa", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "4dc0b6a26ed55e5bb5152ccca820b3cd7de4b59e5c13903159cc85410a207340", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }
