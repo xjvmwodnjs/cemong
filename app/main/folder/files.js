@@ -24,14 +24,16 @@ const PICTURE = /\.(?:png|jpe?g|gif|bmp|tiff?|webp|heic|ico)$/i;
 const DOCUMENT = /\.(?:docx?|xlsx?|xlsm|xlsb|pptx?|hwpx?|pdf|rtf|msg|eml)$/i;
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 const no = (summary) => ({ ok: false, verified: false, summary });
-const SEALED_NO = '문서 보안(DRM)이 걸린 파일이라 고치지 않아. 여기서 고치면 보안이 풀린 채로 저장돼. 그 프로그램에서 직접 고쳐 달라고 할 것.';
+const SEALED_NO = '문서 보안(DRM)이 걸린 파일이라 그 자리에서 고치지 않아. 고친 내용을 옆에 새 파일로 만들 수 있어(보안이 없는 파일이 되니 사용자에게 알리고 folder_write나 doc_start로 할 것).';
+const PAPER_NO = '워드·엑셀·파워포인트·한글 문서는 여기서 못 고쳐. doc_open으로 열어 고칠 것. 그 도구가 없으면 화면에서 대신 하거나(screen_start), 파이썬 스크립트를 만들어 folder_run으로 할 것.';
 const SECRET_NO = '비밀번호나 열쇠를 적어 두는 파일이라 열지 않아.';
+const headOf = async (file) => { const f = await fs.open(file, 'r'); try { const b = Buffer.alloc(4096); const { bytesRead } = await f.read(b, 0, b.length, 0); return b.subarray(0, bytesRead); } finally { await f.close(); } };
 const glob = (shape) => new RegExp(`^${shape.toLowerCase().replaceAll('\\', '/').split('').map((c, i, a) => (c === '*' ? (a[i - 1] === '*' ? '' : a[i + 1] === '*' ? '.*' : '[^/]*') : c === '?' ? '[^/]' : c.replace(/[.+^${}()|[\]\\]/, '\\$&'))).join('')}$`);
 
-// 문서(워드·엑셀·한글·PDF·메일)는 먹인 자료와 같은 방법으로 읽는다. 따로 돌려서 화면이 멈추지 않고, 담지는 않는다.
+// 글 파일이 아닌 것(워드·엑셀·한글·PDF·메일·압축 파일 등)은 먹인 자료와 같은 방법으로 읽는다. 따로 돌려서 화면이 멈추지 않고, 담지는 않는다.
 async function readAsText(file, { signal, privacy = {}, open } = {}) {
   const job = { file, read: {}, privacy }; let made = await aside(job, signal);
-  if (made.error && made.sealed) made = await unseal({ made, file, open, signal, again: (bytes) => aside({ ...job, bytes }, signal) });
+  if (made.error && made.sealed) made = await unseal({ made, file, open, signal, again: (bytes, plain) => aside({ ...job, bytes, plain }, signal) });
   if (made.private) return { ok: false, error: '업무가 아닌 사적인 자료 같아서 읽지 않아.' };
   if (made.error) return { ok: false, error: made.error };
   const sealed = made.looks ? made.raw.sealed === true : made.feed.meta.sealed === true;
@@ -115,15 +117,17 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
     const s = await fs.stat(p.file);
     if (s.isDirectory()) return find({ where: p.rel }, signal);
     if (PICTURE.test(p.rel)) return no('그림은 여기서 못 읽어. 대화창에 끌어다 놓아 달라고 할 것.');
-    let text; let edit = true; let sealed = false;
-    if (DOCUMENT.test(p.rel)) {
+    let text; let edit = true; let sealed = false; let got = null; let buf = null;
+    const known = DOCUMENT.test(p.rel); const large = s.size > MOST;
+    if (!known && large && !(await headOf(p.file)).includes(0)) return no('파일이 너무 커(2MB 넘음). folder_run으로 필요한 줄만 뽑아 볼 것.');
+    if (!known && !large) { buf = await fs.readFile(p.file); got = decode(buf); }
+    // 글로 안 읽히는 파일은 확장자를 몰라도 속을 보고 읽어 본다(압축, 도면 정보, 옛 형식 등)
+    if (known || large || (!got.ok && !hasSeal(buf))) {
       const doc = await readDocument(p.file, { signal, privacy: privacy(), open: openSealed }).catch((e) => ({ ok: false, error: e.message }));
       if (typeof doc?.text !== 'string' || doc.ok === false) return no(doc?.error || '이 문서는 읽지 못했어.');
       text = doc.text; edit = false; sealed = doc.sealed === true;
     } else {
-      if (s.size > MOST) return no('파일이 너무 커(2MB 넘음). folder_run으로 필요한 줄만 뽑아 볼 것.');
-      const buf = await fs.readFile(p.file); let got = decode(buf);
-      if (!got.ok && hasSeal(buf) && openSealed) { // 코드나 글 파일에도 문서 보안을 거는 회사가 있다
+      if (!got.ok && openSealed) { // 코드나 글 파일에도 문서 보안을 거는 회사가 있다
         const opened = await openSealed(p.file, { signal });
         if (!opened.ok) return no(opened.error);
         got = decode(opened.bytes); sealed = true; edit = false;
@@ -137,7 +141,7 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
     let end = start - 1; let size = 0;
     while (end < lines.length && (end === start - 1 || size + lines[end].length + 1 <= PAGE)) { size += lines[end].length + 1; end += 1; }
     const body = lines.slice(start - 1, end).join('\n');
-    return { ok: true, verified: true, outside: true, ...(sealed ? { sealed } : {}), summary: `${p.rel} ${start}~${end}줄을 봤어.${sealed ? ' 문서 보안이 걸린 파일이라 사내 OpenCode로 열었어. 이 내용으로 파일을 만들면 보안이 없는 파일이 되니, 만들기 전에 사용자에게 그렇게 알릴 것.' : ''}${end < lines.length ? ` 뒤가 더 있어. from=${end + 1}로 이어 볼 것.` : ''}${edit ? '' : ' 문서라 글자만 읽었고 여기서 고칠 수는 없어.'}`,
+    return { ok: true, verified: true, outside: true, ...(sealed ? { sealed } : {}), summary: `${p.rel} ${start}~${end}줄을 봤어.${sealed ? ' 문서 보안이 걸린 파일이라 사내 OpenCode로 열었어. 이 내용으로 파일을 만들면 보안이 없는 파일이 되니, 만들기 전에 사용자에게 그렇게 알릴 것.' : ''}${end < lines.length ? ` 뒤가 더 있어. from=${end + 1}로 이어 볼 것.` : ''}${edit ? '' : ' 글자만 뽑아 읽었어. 워드·엑셀·파워포인트·한글 문서를 고치려면 doc_open으로 할 것.'}`,
       data: { path: p.rel, lines: `${start}-${end}/${lines.length}`, text: size > PAGE ? `${body.slice(0, PAGE)}...(이 줄은 길어서 잘렸음)` : body } };
   }
 
@@ -152,7 +156,7 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
   async function current(p) {
     if (!p.exists) return { ok: true, buf: null, text: null, how: {} };
     if (!(await fs.stat(p.file)).isFile()) return { ok: false, error: '파일이 아니야.' };
-    if (DOCUMENT.test(p.rel)) return { ok: false, error: '워드·엑셀 같은 문서는 여기서 못 고쳐. 화면에서 대신 하거나(screen_start), 파이썬 스크립트를 만들어 folder_run으로 할 것.' };
+    if (DOCUMENT.test(p.rel)) return { ok: false, error: PAPER_NO };
     const buf = await fs.readFile(p.file); const got = decode(buf);
     if (!got.ok) return hasSeal(buf) ? { ok: false, error: SEALED_NO } : got;
     // 읽은 글을 그대로 되써서 같은 파일이 나올 때만 고친다. 아니면 부탁받지 않은 곳의 글자가 말없이 바뀐다.
@@ -192,7 +196,8 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
   async function planWrite({ path: given, content }) {
     const p = await target(given);
     if (!p.ok) return p;
-    if (/\.(?:docx?|xlsx?|xlsm|xlsb|pptx?|hwpx?|pdf|png|jpe?g|gif|zip|exe|dll)$/i.test(p.rel)) return { ok: false, error: '글 파일이 아니라 이렇게 만들 수 없어. 파이썬 같은 스크립트를 만들어 folder_run으로 할 것.' };
+    if (/\.(?:docx|xlsx|pptx)$/i.test(p.rel)) return { ok: false, error: '워드·엑셀·파워포인트 문서는 doc_start로 만들 것.' };
+    if (/\.(?:doc|xls|xlsm|xlsb|ppt|hwpx?|pdf|png|jpe?g|gif|zip|exe|dll)$/i.test(p.rel)) return { ok: false, error: '글 파일이 아니라 이렇게 만들 수 없어. 파이썬 같은 스크립트를 만들어 folder_run으로 할 것.' };
     const now = await current(p);
     if (!now.ok) return now;
     if (now.text !== null && !seal.exact(now.text)) return { ok: false, error: '보일 때 뺀 글자가 있는 파일이라 통째로 바꾸면 그 부분이 사라져. folder_edit로 필요한 곳만 고칠 것.' };

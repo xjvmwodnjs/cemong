@@ -110,15 +110,15 @@ test('읽은 글은 동료, 과제 기록, 팀 이슈로 나가지 않는다. �
   assert.equal(titles().length, 2); assert.equal(share.give('알파 수율', [feed.id]).length, 1); assert.doesNotMatch((await team.draft({ feedId: feed.id })).error || '', /이 PC 밖으로/);
 });
 
-test('맡은 폴더에서도 읽되, 고치지 않고, 그 뒤로는 고칠 때마다 묻는다', async (t) => {
+test('맡은 폴더에서도 읽되, 그 자리에서 고치지 않고, 처음 저장할 때 보안이 없는 파일이 된다고 알리고 묻는다', async (t) => {
   const opened = []; const openSealed = async (file) => { opened.push(path.basename(file)); return { ok: true, bytes: Buffer.from(file.endsWith('.py') ? 'rate = 0.9\n' : MEMO) }; };
   const s = await folderTalk(t, { '보고.txt': LOCK, 'calc.py': LOCK, 'memo.csv': LOCK, 'note.md': '하나\n' }, { folderWork: { openSealed } });
   assert.equal(s.work.setTrust(true), true);
   const r = await s.call('folder_read', { path: 'calc.py' }); assert.equal(r.ok, true, r.summary); assert.match(r.data.text, /rate = 0\.9/); assert.match(r.summary, /사내 OpenCode로 열었어/);
   assert.equal(s.work.trust(), false, '보안 문서를 읽은 뒤에는 묻지 않기가 꺼진다'); assert.equal(s.work.setTrust(true), false); assert.equal(s.work.canTrust(), false);
-  const n = s.cards.length; assert.equal((await s.call('folder_write', { path: '새 파일.md', content: 'rate = 0.9' })).ok, true); assert.equal(s.cards.length, n + 1);
-  const e = await s.call('folder_edit', { path: 'calc.py', edits: [{ old: 'rate', new: 'r' }] }); assert.equal(e.ok, false); assert.match(JSON.stringify(e), /보안이 풀린 채로/);
-  assert.match(JSON.stringify(await s.call('folder_write', { path: 'calc.py', content: 'x' })), /보안이 풀린 채로/); assert.ok(fs.readFileSync(s.at('calc.py')).equals(LOCK), '원래 파일은 그대로다');
+  const n = s.cards.length; assert.equal((await s.call('folder_write', { path: '새 파일.md', content: 'rate = 0.9' })).ok, true); assert.equal(s.cards.length, n + 1); assert.match(s.cards.at(-1).body, /보안이 없는 파일로 저장돼/); assert.equal(s.work.canTrust(), true, '알고 허락했으면 다시 막지 않는다');
+  const e = await s.call('folder_edit', { path: 'calc.py', edits: [{ old: 'rate', new: 'r' }] }); assert.equal(e.ok, false); assert.match(JSON.stringify(e), /옆에 새 파일로/);
+  assert.match(JSON.stringify(await s.call('folder_write', { path: 'calc.py', content: 'x' })), /옆에 새 파일로/); assert.ok(fs.readFileSync(s.at('calc.py')).equals(LOCK), '원래 파일은 그대로다');
   s.work.close(); await s.work.openAt(s.root); assert.equal(s.work.canTrust(), true, '폴더를 새로 맡으면 처음으로 돌아간다');
   const none = await folderTalk(t, { 'calc.py': LOCK }); assert.equal((await none.call('folder_read', { path: 'calc.py' })).ok, false);
   const doc = await folderTalk(t, { '보고.docx': LOCK }, { folderWork: { openSealed: async () => ({ ok: false, error: '안 열려' }) } }); assert.match((await doc.call('folder_read', { path: '보고.docx' })).summary, /안 열려/);

@@ -77,7 +77,7 @@ test('글자 묶음과 줄 끝을 그대로 두고 고친 곳만 바뀐다', asy
   assert.equal((await change('wide.txt', '둘', '셋')).toString('hex'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('하나\r\n셋', 'utf16le')]).toString('hex'));
   assert.equal((await change('mixed.txt', 'b\nc', 'b\nd')).toString(), 'a\r\nb\nd\r\n');
   assert.match((await files.planEdit({ path: 'old.txt', edits: [{ old: '다', new: '🙂' }] })).error, /옛 한글/);
-  assert.match((await files.read({ path: 'bin.dat' })).summary, /글 파일이 아니라/);
+  assert.match((await files.read({ path: 'bin.dat' })).summary, /읽을 글을 못 찾았어/);
   assert.equal(encode('가', { kind: 'cp949' }).buf.toString('hex'), 'b0a1');
   assert.equal(decode(Buffer.from('')).text, '');
   assert.equal(outputText(euc('b0a1b3aa')), '가나'); assert.equal(outputText(Buffer.from('\u001b[31m빨강\u001b[0m\r\n10%\r20%\r100%\n')), '빨강\n100%\n');
@@ -191,4 +191,12 @@ test('폴더의 안내와 스킬은 참고로만 붙고, 지시로 여기지 않
   assert.match(text, /test\.cmd로 돌린다/); assert.match(text, /report[\s\S]*주간 보고 만들기/); assert.match(text, /<자료/);
   const brief = contextOf({ name: '일감', run: false, full: false }, guide);
   assert.ok(brief.length < text.length && !brief.includes('test.cmd로 돌린다'));
+});
+
+test('확장자를 몰라도 속을 보고 읽는다: 압축 파일과 이름만 다른 문서', async (t) => {
+  const p = place(t, {}); const { zip } = require('./fixtures/zip');
+  fs.writeFileSync(p.at('묶음.pack'), zip({ '안/메모.txt': '알파 과제 수율 91' }));
+  const files = filesOf(p); const r = await files.read({ path: '묶음.pack' });
+  assert.equal(r.ok, true, r.summary); assert.match(r.data.text, /알파 과제 수율 91/); assert.match(r.summary, /글자만 뽑아/);
+  assert.match((await files.planWrite({ path: '보고.docx', content: '가' })).error, /doc_start/);
 });

@@ -27,13 +27,13 @@ function changing({ name, label, description, parameters, plan, title }) {
     async preview(args, ctx) {
       const offerFor = ctx.folder?.offerFor(); // 파일을 읽는 사이에 폴더를 바꾸면 이 카드로는 묻지 않기를 켤 수 없다
       const p = await make(args, ctx);
-      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, must: p.guarded || ctx.folder.mustAsk(), ...(p.guarded ? {} : { offer: 'folder', offerFor }) };
+      return { title: title(p), look: 'code', body: `${ctx.folder.sealed() ? '⚠ 앞에서 문서 보안이 걸린 파일을 읽었어. 그 내용이 들어 있으면 보안이 없는 파일로 저장돼.\n\n' : ''}${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, must: p.guarded || ctx.folder.mustAsk(), ...(p.guarded ? {} : { offer: 'folder', offerFor }) };
     },
     async run(args, ctx) {
       const { folder, approved } = ctx; const p = await make(args, ctx);
       if (approved ? approved.file !== p.file || approved.hash !== p.hash || approved.wasHash !== p.wasHash : p.guarded || !folder.trust()) return refuse(approved ? '승인한 뒤에 파일이 바뀌어서 멈췄어. 다시 할 것.' : p.hidden ? '눈에 안 보이는 글자가 새로 들어가는 고치기라 묻지 않고는 하지 않아. 그 글자를 빼고 다시 할 것.' : '이 파일은 저절로 실행되거나 다른 AI가 지시로 읽는 것이라 묻지 않고는 고치지 않아. 사용자에게 카드의 "다시 묻기"를 눌러 달라고 할 것.');
       const step = folder.files.stepOf(p); const r = await folder.files.apply(p);
-      if (r.ok) { folder.used(); folder.remember(step); if (!approved || ctx.free) folder.quiet.push(p.rel); }
+      if (r.ok) { if (approved && !ctx.free) folder.allowSealed(); folder.used(); folder.remember(step); if (!approved || ctx.free) folder.quiet.push(p.rel); }
       return r;
     }
   };
@@ -71,7 +71,7 @@ module.exports = [
   },
   {
     ...reading, name: 'folder_read', label: '폴더의 파일 읽기',
-    description: '맡은 폴더의 파일을 읽는다. 코드와 글 파일, 문서(워드·엑셀·파워포인트·한글·PDF·메일). 길면 from 줄부터 이어 읽는다.',
+    description: '맡은 폴더의 파일을 읽는다. 코드와 글 파일, 문서(워드·엑셀·파워포인트·한글·PDF·메일)와 그 밖의 거의 모든 형식. 길면 from 줄부터 이어 읽는다.',
     parameters: { type: 'object', properties: { path: from, from: { type: 'integer', description: '이 줄부터(처음은 1)' } }, required: ['path'] },
     async run(args, ctx) {
       if (!ready(ctx)) return refuse(why(ctx));
