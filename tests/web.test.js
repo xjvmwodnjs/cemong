@@ -75,6 +75,11 @@ test('web_do는 저장과 신청만 카드로 묻고, 적어 둔 것과 누를 �
   assert.match(card.title, /"신청"을\(를\) 눌러도 될까/); assert.match(card.body, /검색어: 라인 A/); assert.equal(done.length, 0);
   const r = await tools.web_do.run({ steps: [{ do: 'click', target: '신청' }] }, { ...ctx, approved: card.bind }); assert.equal(given, ask); assert.equal(r.ok, true); assert.match(r.data, /접수했습니다/);
 });
+test('예약한 일: 기억한 길은 되지만 창을 기다리지 않고, 안 한 걸음을 알려 준다', async () => {
+  let how; const web = fake({ again: async (id, h) => { how = h; return { ok: true, lines: ['조회 누르기'], page: page(), left: [{ do: 'click', target: { name: '신청' } }] }; } });
+  const r = await tools.web_again.run({ id: 'r1' }, { web, asked: '요청 찾아 줘', session: 'task', unattended: true });
+  assert.equal(how.alone, true); assert.match(r.summary, /아직 안 한 걸음: click 신청/); assert.equal(tools.web_open.risk, 'control'); assert.equal(tools.web_do.risk, 'control'); // 읽기가 아니라서 turn.js가 혼자서는 못 하게 막는다
+});
 test('미리 다녀오기: 같은 부탁이면 페이지를 싣고, 비슷하면 안내만 하고, 아니면 아무것도 붙이지 않는다', async () => {
   const route = { id: 'r1', host: 'portal.example.internal', steps: [{}, {}], slots: [{ n: 1, label: '검색어' }] }; const ctx = (ahead) => ({ asked: '요청 찾아 줘', session: 'main', web: { ahead: async () => ahead, words: () => '요청 찾아 줘' } });
   const went = await webAhead(ctx({ done: true, ok: true, lines: ['조회 누르기'], page: page({ lines: ['모두 2건'] }), left: [] }));

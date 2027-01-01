@@ -7,11 +7,11 @@
 CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx.json`). 런타임 npm 의존성은 0개이고 Electron과 Node 기본 모듈만 씁니다(`specs/sbom.cdx.json`, `docs/ARCHITECTURE.md` 0절). 바탕화면 캐릭터·대화창으로 일을 돕고, AI 호출은 각자 PC에 설치된 사내 OpenCode가 맡습니다(`app/main/opencode/engine.js`, `docs/ARCHITECTURE.md` 6절). OpenCode를 쓸 수 없는 팀은 사내 LLM API 하나를 정해 그것으로 바꿀 수 있습니다(`app/main/integrations/llmCall.js`).
 
 - **데이터 흐름**: 내 PC → 내 PC의 사내 OpenCode → 회사가 허용한 사내 AI 제공자. 사내 LLM API를 고른 팀은 OpenCode 자리에 그 API가 들어갑니다. 여기에 켠 사내 REST·MCP 연결, 로그인 서버, 토큰 서버, 팀 공유 폴더가 더해집니다(`specs/network.json`).
-- **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② OpenCode 대신 쓰기로 한 사내 LLM API 주소 하나와, 이미지 모델의 주소가 따로면 그것 하나, ③ 켠 사내 REST·MCP 연결, ④ 연결에 적힌 로그인 서버와 토큰 서버뿐입니다. ②~④의 주소는 모두 정책 `connections.allowedHosts`로 묶을 수 있습니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
+- **인터넷 접속**: 화면(렌더러)은 네트워크를 전혀 못 씁니다(`app/main/main.js`). 나가는 통신은 ① 사내 OpenCode가 부르는 AI 제공자(허용 목록은 정책 `opencode.allowedProviders`), ② OpenCode 대신 쓰기로 한 사내 LLM API 주소 하나와, 이미지 모델의 주소가 따로면 그것 하나, ③ 켠 사내 REST·MCP 연결, ④ 연결에 적힌 로그인 서버와 토큰 서버, ⑤ 웹 대신 보기(처음에 켜져 있음)가 CE몽 전용 브라우저로 여는 사이트뿐입니다. ⑤는 사용자가 말했거나 허락한 곳이고, 정책 `computer.urlHosts`로 회사 사이트만 열게 묶거나 `capabilities.web: false`로 끌 수 있습니다(2-3절). ②~④의 주소는 모두 정책 `connections.allowedHosts`로 묶을 수 있습니다(`specs/network.json`, `app/main/netGuard.js`). CDN·웹폰트·추적 없음(`docs/ARCHITECTURE.md` 0절). PC 도구로 여는 웹 주소는 설정 목록(`computer.urlHosts`)에 있는 주소를 기본 브라우저로 여는 것뿐입니다(`specs/network.json` open-url).
 - **관리자 권한**: 필요 없습니다. `%LOCALAPPDATA%\Programs\CEmong` 사용자 폴더에 설치합니다. 시스템 폴더와 시스템 레지스트리는 건드리지 않고, 사용자가 자동 시작을 켠 때만 내 계정의 로그인 항목 1개를 씁니다(`app/main/install.js`, `docs/DEPLOY.md` 6절).
-- **로컬 포트**: 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 로그인 서버가 포트까지 등록하라고 할 때만 OAuth 콜백이 연결에 적은 포트를 씁니다. 개발용 가짜 서버와 연습 회사, 둘러보기 도구는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
-- **과제 저장 서버(고른 팀만)**: 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켭니다. 팀원에게 나눠주는 앱에는 들어가지 않습니다. 로그인 없이, 또는 암호화 없이 다른 PC에 여는 설정이면 켜지지 않고, 자기 파일에만 쓸 수 있으며, 요청 내용과 로그인 이름을 로그에 남기지 않습니다(`docs/SERVER.md`, `server/config.js`, `server/people.js`, `tests/server.test.js`, `tests/server-move.test.js`). 사내 Flask 서버에 끼우는 판도 같은 약속과 같은 시험을 지킵니다(`docs/FLASK.md`, `server-flask/cemong_store/web.py`, `tests/server-flask.test.js`).
-- **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작·명령 실행은 사람 승인 카드를 통과합니다. 예외는 사용자가 스스로 고른 둘뿐입니다: 맡은 폴더의 "묻지 않고 고치기"와 화면의 "바로 하기"(4절). 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
+- **로컬 포트**: 웹 대신 보기는 포트를 열지 않습니다(프로세스끼리 이어진 관만 씀, `app/main/web/browser.js`). 내 PC(127.0.0.1)의 임의 포트 3종만 엽니다(OpenCode 전용 서버, CE몽 도구 MCP 서버, OAuth 콜백, `specs/network.json`). 로그인 서버가 포트까지 등록하라고 할 때만 OAuth 콜백이 연결에 적은 포트를 씁니다. 개발용 가짜 서버와 연습 회사, 둘러보기 도구는 `scripts/`의 시험 도구에만 있고 팀 배포본에는 들어가지 않습니다(`specs/network.json` developmentOnly, `scripts/package.js`).
+- **과제 저장 서버(고른 팀만)**: 팀 보관함을 사내 서버에 둘 때만 서버 담당자가 따로 켭니다. 팀원에게 나눠주는 앱에는 들어가지 않습니다. 로그인 없이, 또는 암호화 없이 다른 PC에 여는 설정이면 켜지지 않고, 자기 파일에만 쓸 수 있으며, 요청 내용과 로그인 이름을 로그에 남기지 않습니다(`docs/SERVER.md`, `server/config.js`, `server/people.js`, `tests/server.test.js`, `tests/server-move.test.js`). 사내 Flask 서버에 끼우는 판도 같은 약속과 같은 시험을 지킵니다(`docs/FLASK.md`, `server-flask/cemong_store/web.py`, `tests/server-flask.test.js`). Flask판에는 회사 시스템을 한 번 이어 모두에게 주는 기능이 있으며, 담당자가 `systems.json`을 만들 때만 켜집니다(2-4절).
+- **AI 도구 실행**: 파일 쓰기·팀 공유·PC 조작·명령 실행은 사람 승인 카드를 통과합니다. 예외는 사용자가 스스로 고른 둘(맡은 폴더의 "묻지 않고 고치기"와 화면의 "바로 하기", 4절)과, 사용자가 말한 사이트를 여는 웹 대신 보기(2-3절. 적은 것을 넘기는 단추는 카드로 묻고, 보내기·결재·삭제는 사람이 누름)입니다. 승인 판단은 코드가 하며 AI나 자료 속 문장으로 건너뛸 수 없습니다(`app/main/agent/gate.js`, `docs/ARCHITECTURE.md` 0절).
 - **폴더 맡기기(명령 실행 포함)**: 사용자가 폴더 하나를 고르면 그 안의 파일을 고치고 명령을 돌립니다. 사내 OpenCode에서 하던 일을 CE몽의 승인 카드와 개인정보 가림을 거쳐 하는 것입니다. **명령은 예외 없이 매번 묻습니다.** 원하지 않으면 정책 한 줄로 전부 또는 명령만 끕니다(`docs/FOLDER.md`, 6절).
 - **비밀값**: API 키·연결 비밀·로그인 토큰은 Windows 계정 암호화(DPAPI)로 저장합니다(`app/main/secrets.js`).
 
@@ -38,8 +38,12 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 웹 로그인(SAML·포털) | 사용자가 로그인 단추를 눌렀을 때. 그 뒤 조회할 때 | 앱 안의 로그인 창 → 그 시스템과 연결에 적힌 로그인 서버만 | 단추 클릭. 읽기(GET)만 | `app/main/integrations/webLogin.js`, `app/main/integrations/webSessions.js`, 2-2절 |
 | Windows 자동 로그인(Kerberos/NTLM) | `auth.type: "windows"` 연결 호출 시 | 비저장 전용 세션 → 켜지고 정책 통과한 호스트만 | 팀 정책 허용 목록·개인 연결 동의 | `app/main/main.js`, `app/main/integrations/windowsAuth.js` |
 | 팀 이슈·지식 | 공유 도구 실행 또는 화면 버튼 | 팀 공유 폴더. 팀 폴더를 비우고 팀 보관함을 사내 서버에 둔 팀은 그 서버 | 도구는 매번, 화면은 저장 직전 가림·정규화 | `specs/tools.json`, `app/main/team/store.js` |
+| 웹 대신 보기: 열 주소, 사용자가 시킨 대로 칸에 적는 글. 읽은 페이지의 글자는 개인정보를 가리고 AI에게 | 사용자가 사이트에서 무언가를 시켰을 때 | 그 사이트. CE몽 전용 프로필의 엣지나 크롬 | 사용자가 말한 주소와 전에 가 본 곳은 바로, 처음 보는 곳은 물음. 저장·등록·신청은 적은 것을 카드로 보여 주고, 보내기·결재·삭제·결제·비밀번호는 창을 꺼내 사람이 함 | `app/main/web/rules.js`, `app/main/web/index.js`, `docs/WEB.md`, `tests/web.test.js`, 2-3절 |
+| 업무 시스템에 올리는 과제와 VOC(정해 둔 칸만) | 팀이 `site/crm.json`과 연결을 채웠고, 사용자가 카드에서 내용을 보고 누를 때 | 연결에 적힌 업무 시스템 | **항상 매번.** 보낸 뒤 다시 읽어 확인하고, 고친 것은 되돌릴 수 있음. 지우는 기능은 없음 | `app/main/crm/service.js`, `docs/CRM.md`, `tests/crm.test.js` |
+| 서버에서 이은 회사 시스템의 호출 | 담당자가 서버의 `systems.json`에 적은 도구를 팀원이 쓸 때 | 내 PC → 사내 Flask 서버 → 그 시스템 | 다른 연결과 같음. 바꾸는 도구는 매번 | `server-flask/cemong_store/relay.py`, `docs/RELAY.md`, `tests/relay.test.js`, 2-4절 |
+| 초대 코드(무작위 글자, 어느 조직인지, 남은 횟수) | 조직장이나 관리자가 "초대하기"를 누를 때 | 사내 Flask 서버. 코드는 보낸 사람이 직접 전함 | 누르는 것이 허락. 초대로는 담당자 자리만 얻고, 기한과 횟수가 있으며 거둘 수 있음 | `server-flask/cemong_store/lead.py`, `docs/ORG.md`, `tests/org-lead.test.js` |
 | 팀 보관함의 과제 기록(업무 글자, 별명, 앱이 만든 사람 번호) | 사용자가 저장될 글을 보고 넣을 때. 사용자가 "묻지 않고 담을 과제"로 고른 과제는 그 이름이 적힌 자료를 먹일 때 | 팀 공유 폴더 또는 `connections.json`에 적힌 사내 서버 하나 | 도구는 매번, 화면은 미리보기 뒤 버튼. 어느 길이든 저장 직전에 가림 | `app/main/ledger/service.js`, `specs/ledger-storage.json`, `docs/LEDGER.md` |
-| 조직 안의 자리 신청(고른 조직과 역할, 별명, 한마디, 로그인 이름). 조직을 나눈 팀만 | 사용자가 조직 탭에서 "신청하기"를 누를 때 | 사내 Flask 서버. 로그인 이름은 확인하는 사람에게만 보이고, 답하면 지움 | 조직장 자리는 중앙 담당자만 확인. 볼 수 없는 기록은 서버가 내주지 않음 | `server-flask/cemong_store/org.py`, `app/main/ledger/org.js`, `docs/ORG.md`, `tests/org-server.test.js` |
+| 조직 안의 자리 신청(고른 조직과 역할, 별명, 한마디, 로그인 이름). 조직을 나눈 팀만 | 사용자가 조직 탭에서 "신청하기"를 누를 때 | 사내 Flask 서버. 로그인 이름은 확인하는 사람에게만 보이고, 답하면 지움 | 조직장 자리는 관리자만 확인. 볼 수 없는 기록은 서버가 내주지 않음 | `server-flask/cemong_store/org.py`, `app/main/ledger/org.js`, `docs/ORG.md`, `tests/org-server.test.js` |
 | 동료와 묻고 답하기(질문, 허락한 자료의 맞는 부분, 맡은 일 한 줄과 미리 알려 둔 것, 별명, 고른 캐릭터, 앱이 만든 사람 번호). 처음에는 꺼져 있음 | 사용자가 카드에서 받는 사람과 글을 보고 물을 때. 답은 주인이 열어 둔 주제와 자료 안에서 저절로, 그 밖에는 주인이 보낼 글을 보고 누를 때. CE몽이 먼저 "보여도 될까?"라고 묻는 것은 허락이 아니며, 답하기 전에는 나가지 않음 | 팀 보관함과 같은 곳(팀 공유 폴더 또는 사내 서버 하나)의 우편함. PC끼리 직접 잇지 않고 포트도 열지 않음 | 켜기, 주제 열기, 받는 사람 고르기는 모두 주인이 함. 나가기 직전에 팀용 개인정보 빼기를 다시 지나고, 받는 사람의 열쇠로 잠그고 서명함(X25519·AES-256-GCM·Ed25519, Node에 든 것). 답하는 쪽은 AI를 쓰지 않음. 정책으로 끌 수 있음 | `app/main/peers/service.js`, `app/main/peers/seal.js`, `app/main/peers/share.js`, `docs/PEERS.md`, `tests/peers.test.js`, `tests/peers-change.test.js` |
 | PC 조작(클릭·입력·앱 열기) | 사용자가 요청할 때 | 내 PC의 다른 프로그램 | 매번 | `specs/tools.json`, `app/main/computer/index.js` |
 | 창 하나를 맡아 이어서 하기(읽기·누르기·적기). 그 창의 글자는 개인정보를 가리고 AI에게 | 사용자가 요청할 때(클릭·입력까지 켠 경우) | 맡은 창 하나. "바로 하기"면 사용자가 시킨 창들 | 맡길 때 한 번(창 하나, 대화 한 번, 5분, 40단계까지). 사용자가 "바로 하기"를 켰으면 채팅으로 시킨 말이 허락이고 카드는 없음(말 한 번에 10분, 100단계까지. 4절). 보내기·결재·삭제 단추와 비밀번호 칸은 승인해도 하지 않음 | `app/main/computer/task.js`, `app/main/computer/guard.js`, `tests/screen-task.test.js` |
@@ -98,6 +102,32 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 근거: `app/main/integrations/webSessions.js`, `app/main/integrations/webLogin.js`, `app/main/integrations/webConfig.js`, `tests/integrations-logins.test.js`
 
+### 2-3. 웹 대신 보기
+
+사용자가 말한 사이트에 CE몽이 대신 다녀오는 기능입니다. 처음에 켜져 있습니다. 회사의 어느 사이트든 열 수 있다는 것이 편한 점이자 걱정거리라, AI의 판단이 아니라 `app/main/web/rules.js`의 규칙이 막습니다.
+
+| 걱정 | 막는 방법 |
+|---|---|
+| 평소 브라우저의 로그인과 기록을 보는 것 | CE몽만 쓰는 프로필 폴더(`%APPDATA%\CEmong\web`)로 따로 켭니다. 쓰던 창, 탭, 기록, 저장된 비밀번호에는 닿지 않습니다 |
+| 다른 프로그램이 그 브라우저를 조종하는 것 | 조종하는 길이 포트가 아니라 프로세스끼리 이어진 관입니다 |
+| AI나 페이지 속 글이 엉뚱한 사이트로 보내는 것 | 바로 여는 것은 사용자가 말한 주소, 그 사이트 안, 전에 가 본 곳뿐입니다. 나머지는 묻습니다. 가 본 곳이라도 주소에 긴 글을 실어 보내는 것은 묻습니다. 이 PC 안의 주소(127.0.0.1)는 직접 말한 것만 엽니다 |
+| 저절로 보내거나 결재하는 것 | 보내기·결재·승인·삭제·결제와 파일 고르기는 누르지 않고 창을 꺼내 사람에게 넘깁니다. 저장·등록·신청·제출은 무엇을 적었는지 카드로 보여 준 뒤에만 누릅니다. 이름 없는 단추와 모르는 확인 상자도 넘깁니다 |
+| 비밀번호를 아는 것 | 로그인은 사람이 그 창에서 합니다. 비밀번호 칸은 읽지도 적지도 않습니다 |
+| 기억한 길이 새는 것 | 기억하는 것은 부탁한 말, 주소, 누른 순서이고 개인정보 문을 지나 이 PC에만 있습니다. 페이지의 내용은 적지 않습니다 |
+| 예약한 일이 몰래 하는 것 | 사람이 없을 때는 새 주소를 열지 않습니다. 전에 해 본 길을 조회와 검색까지만 따라가고, 저장이나 신청 앞에서 멈춥니다 |
+
+**남는 위험**: 전용 프로필에는 로그인 쿠키가 남습니다(앱을 꺼도). 평소 브라우저와 같은 수준의 보호를 받으며, 설정 → 내 데이터의 전체 삭제로 지웁니다. 쿠키를 남기지 않아야 하는 회사면 `locked.capabilities.web: false`로 끕니다. 이름과 다른 일을 하는 단추("다음"을 누르면 제출되는 화면)는 알아볼 수 없습니다. 회사가 브라우저의 원격 조종을 정책으로 막았다면 돌아가지 않고, 앱 안의 창으로 하거나 못 한다고 말합니다.
+
+### 2-4. 서버에서 한 번 이어 모두에게 주는 연결
+
+Flask판 서버에 열쇠 하나를 두고 모두가 씁니다. 담당자가 `systems.json`을 만들지 않으면 꺼져 있습니다.
+
+- 적어 둔 주소, 도구, 값의 모양만 지나갑니다. 사용자의 PC는 시스템의 주소도 열쇠도 모릅니다. 다른 주소로 보내는 답은 따라가지 않습니다(`server-flask/cemong_store/relay.py`).
+- 바꾸는 도구는 그 시스템에 `"write": true`를 적어야 나가고, 그래도 각자의 CE몽이 매번 묻습니다.
+- 오간 내용은 저장하지 않고, 서버 기록에는 누가 어느 도구로 무엇을 바꿨는지(내용 없이)와 실패만 남습니다.
+
+**남는 위험**: 그 열쇠로 볼 수 있는 것은 서버에 들어오는 사람 모두가 봅니다. 사람마다 권한이 다른 시스템을 여기에 이으면 그 권한이 사라집니다. 어느 시스템을 넣을지는 그 시스템의 담당자가 정하게 합니다(`docs/RELAY.md`).
+
 ## 3. 신뢰 경계와 위협별 대응 표
 
 경계는 (1) 렌더러 ↔ 메인, (2) AI(OpenCode·사내 연결) ↔ 로컬 도구·개인 데이터, (3) 내 PC ↔ 사내망, (4) 개인 ↔ 팀 공유 폴더입니다.
@@ -127,12 +157,12 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 
 | 분류 | 승인 시점 | 개수 | 예 |
 |---|---|---|---|
-| read | 없음 | 20 | 먹은 자료 찾기, 할 일 보기, 팀 이슈와 과제 보기, 맡은 폴더의 파일 읽기 |
+| read | 없음 | 22 | 먹은 자료 찾기, 할 일 보기, 팀 이슈와 과제 보기, 맡은 폴더의 파일 읽기, 전에 가 본 길로 사이트에서 다시 읽어 오기 |
 | personal | 없음. 남이 쓴 글을 읽은 뒤에는 확인 | 7 | 할 일 추가, 기억 저장, 동료에게 말하지 않을 것 정하기, 폴더 고르는 창 띄우기 |
 | sensitive | 매번 또는 "이번 대화 동안"(매번 강제 도구도 있음) | 5 | 클립보드 읽기, 지금 창 글자, 화면 글자 인식, 파일 읽기 |
 | write | 항상 매번. 맡은 폴더의 고치기는 아래 설명 | 5 | 파일 저장, 초안 복사, 맡은 폴더의 파일 고치기·만들기·옮기기 |
-| external | 항상 매번 | 7 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기, 동료에게 묻기, 동료에게 답해도 되는 것 열기 |
-| control | 항상 매번(사용자가 "바로 하기"를 켠 창 맡기는 아래 설명) | 4 | 화면 대신 하기(클릭·입력·앱 열기), 맡은 폴더에서 명령 돌리기 |
+| external | 항상 매번 | 7 | 팀 지식 공유, 팀 이슈 공유, 과제 만들기·남기기·고치기, 업무 시스템에 올리기, 동료에게 묻기, 동료에게 답해도 되는 것 열기 |
+| control | 항상 매번(사용자가 "바로 하기"를 켠 창 맡기는 아래 설명, 웹 대신 보기는 2-3절) | 6 | 화면 대신 하기(클릭·입력·앱 열기), 맡은 폴더에서 명령 돌리기, 웹 대신 보기 |
 
 동적 도구(사내 연결)는 연결 파일에 적은 위험 분류를 따릅니다. read는 남이 쓴 글을 읽은 뒤에 다른 곳에서 온 값을 넘길 때만 확인(`app/main/agent/known.js`, `tests/known.test.js`), write·external은 매번 승인이고, 분류 안 된 MCP 도구는 무조건 external, API 도구는 read를 명시해야 읽기입니다. `off`는 도구를 숨깁니다(`specs/tools.json` dynamic, `app/main/integrations/index.js`).
 
@@ -160,6 +190,7 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `cemong.db`의 지난 대화 | "새 대화"를 누를 때 남긴 앞 대화. 최근 200개까지이고 넘치면 오래된 것부터 지움. 답 아래의 "펼쳐 보기" 목록도 개인정보를 가린 채 함께 있음. AI에게 다시 보내지 않고, 사람이 그 대화를 열어 이어 말할 때만 이어짐. `chat.keepPast`를 `false`로 잠그면(맞춤표의 "지난 대화"를 `안 남김`) 남기지 않음 | 하나씩, 모두, 전체 삭제 때 함께 |
 | `ledger/` | 팀 보관함의 내 PC 사본, 아직 못 보낸 내 기록 | 지움 |
 | `team-copy/` | 팀 폴더나 사내 서버에서 읽은 이슈·지식의 사본(다음에 켰을 때 바뀐 것만 읽는 데 씀) | 지움(팀 저장소 설정을 비워도 지움) |
+| `web/` | 웹 대신 보기의 전용 브라우저 프로필(로그인 쿠키, 캐시) | 지움 |
 | `cemong.db.checked` | 잘 닫은 저장소의 크기와 시각(다음에 빨리 켜는 데 씀) | 남김(글 없음) |
 | `key.bin` | 직접 연결 AI의 암호화된 키 | 지움 |
 | `key.bin.connections`(.tmp·.broken 포함) | 연결·로그인 비밀값 | 지움 |
@@ -192,7 +223,9 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | `engine.kind` | `"opencode"` (사내 LLM API를 쓰기로 한 팀은 `"api"`) | AI를 부르는 길을 하나로 고정(`specs/policy.schema.json`) |
 | `llm.baseUrl` | `https://llm.example.internal/v1` | 설정 화면에서 AI 주소를 바꾸지 못하게(`app/main/netGuard.js`). 연결 파일의 `for: "llm"`을 쓰면 `connections.allowedHosts`가 이 일을 합니다 |
 | `computer.mode` | `"off"` | PC 조작 잠금(`app/main/computer/index.js`) |
-| `computer.urlHosts` | `["portal.example.internal"]` | PC 도구로 열고 맡을 사이트 한정(`app/main/computer/modes.js`, `app/main/computer/guard.js`) |
+| `computer.urlHosts` | `["portal.example.internal"]` | 화면 대신 하기와 웹 대신 보기가 열 사이트 한정(`app/main/computer/modes.js`, `app/main/computer/guard.js`, `app/main/web/rules.js`) |
+| `capabilities.web` | `false`(쓰지 않을 팀) | 웹 대신 보기를 없앰(`app/main/web/rules.js`, 2-3절) |
+| `web.remember` | `false`(길을 남기지 않을 팀) | 가 본 길을 기억하지 않음(`docs/WEB.md`) |
 | `computer.apps` | `["excel", "chrome"]` | 맡을 수 있는 프로그램 한정(`app/main/computer/guard.js`) |
 | `computer.tasks` | `false` | 창 맡기를 끄고 한 동작마다 승인(`app/main/computer/task.js`) |
 | `capabilities.clipboard` `window` `files` `computer` | `false` | 민감 도구를 사용자가 못 켜게(`specs/policy.schema.json`) |
@@ -219,7 +252,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - **사용 기록 중앙 수집 없음**: 로그는 개인 PC에만 있고 7일 뒤 지워집니다(`app/main/log.js`). 감사 기록이 필요하면 별도 절차를 정해야 합니다.
 - **개인 DB 암호화 없음**: `cemong.db`는 Windows 계정 권한으로만 보호됩니다(`docs/PRIVACY.md`). 노트북 분실 등에는 디스크 암호화가 전제여야 합니다.
 - **팀 폴더 권한**: "본인 것만 수정"은 앱의 규칙입니다. 확실히 막으려면 공유 폴더 권한을 사람별로 설정해야 합니다(`docs/PRIVACY.md`).
-- **조직별로 나눠 보기**: 서버의 저장 폴더를 직접 열 수 있는 사람과 중앙 담당자(`managers`)는 모든 기록을 봅니다. 누구를 중앙 담당자로 둘지 회사가 정합니다. 보이는 곳을 좁혀도 그 전에 본 사람의 기억과 내보낸 엑셀은 거두지 못합니다. 공유 폴더와 Node판 서버에서는 나눠 볼 수 없습니다(`docs/ORG.md` 4절).
+- **조직별로 나눠 보기**: 서버의 저장 폴더를 직접 열 수 있는 사람과 관리자는 모든 기록을 봅니다. 누구를 관리자로 둘지 회사가 정하고, 관리자가 다른 관리자를 더하거나 내립니다(바꾼 기록은 서버에 남음). 서버에 들어갈 수 있는 사람은 `python serve.py admin code`로 관리자를 만들 수 있습니다. 보이는 곳을 좁혀도 그 전에 본 사람의 기억과 내보낸 엑셀은 거두지 못합니다. 공유 폴더와 Node판 서버에서는 나눠 볼 수 없습니다(`docs/ORG.md` 4절).
+- **배포 열쇠가 여럿일 때**: 새 버전에는 배포 담당의 서명이 있어야 깔립니다. 담당을 여럿 두면 그중 누구의 열쇠로든 새 버전을 낼 수 있으므로, 떠난 사람의 열쇠는 `release.cmd untrust`로 바로 뺍니다(`docs/UPDATE.md` 6절, `docs/HANDOVER.md`).
 - **동료 우편함**: 처음 만나는 동료의 열쇠는 그대로 믿으므로, 팀 폴더에 쓸 수 있는 사람이 별명을 흉내 낼 수 있습니다. 확인 번호를 서로 맞춰 봐야 막힙니다. 쪽지 내용은 잠겨 있지만 누가 누구에게 언제 보냈는지는 폴더에서 보입니다. 꺼진 PC를 대신해 맡겨 둔 자료는 누가 읽었는지 남지 않습니다. 사내망이 끊긴 채 기능을 끄거나 전체 삭제를 하면 맡겨 둔 자료는 다시 이어질 때 거둡니다. 그 전에 앱을 지우면 남으므로, 폴더나 서버 담당이 그 사람의 `peers/shelf`·`peers/cards`(서버는 `post/`) 파일을 지웁니다. 주제는 낱말로 고르므로 서로 보면 안 되는 고객의 자료가 섞이지 않게 주인이 확인해야 합니다(`docs/PEERS.md` 4·5절).
 - **과제 기록의 보존 기간과 사본**: 처음 값은 "지우지 않음"입니다. 관리자가 정하고, `ledger.cmd backup`의 사본과 파일 서버의 이전 버전은 언제 지울지 따로 정해야 합니다(`docs/LEDGER.md` 5·7절).
 - **정책·연결 파일 무결성**: `policy.json`·`connections.json`은 설치 검사에서 제외되므로 배포 폴더·팀 폴더의 쓰기 권한을 통제해야 합니다(`app/main/install.js`).
@@ -237,6 +271,8 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 - [ ] **로컬 포트**: 앱 사용 중 `netstat -ano`로 127.0.0.1 대역 포트만 여는지(`specs/network.json`).
 - [ ] **연결 파일에 비밀 없음**: `connections.json`을 열어 값 자리에 `{secret}` 표기만 있는지(`app/main/integrations/schema.js`, `connections.example.json`).
 - [ ] **웹 로그인(쓸 때만)**: 로그인 창의 제목에 회사 주소가 보이는지, 앱을 껐다 켜면 다시 로그인하라고 하는지(`app/main/integrations/webSessions.js`).
+- [ ] **웹 대신 보기**: 회사 사이트만 열게 할지(`computer.urlHosts`), 끌지(`capabilities.web`) 정했는지. 켠 채 쓰면 전용 프로필 폴더가 평소 브라우저와 따로인지(2-3절).
+- [ ] **서버에서 이은 시스템(쓸 때만)**: `systems.json`에 열쇠 값이 없고, 사람마다 권한이 다른 시스템이 들어 있지 않은지(2-4절).
 - [ ] **키 암호화**: `%APPDATA%\CEmong\key.bin*` 파일이 존재하고, 암호화 저장을 못 쓰는 PC에서는 키 저장이 거부되는지(`app/main/secrets.js`).
 - [ ] **로그 가림**: `%APPDATA%\CEmong\logs\cemong-<날짜>.log`를 열어 사용자 경로가 `%USERPROFILE%`로 가려졌는지, 대화 내용·비밀값이 없는지(`app/main/log.js`).
 - [ ] **승인 카드**: 시범 PC에서 파일 저장·팀 공유·PC 조작을 시도해 매번 승인 카드가 뜨는지, 거절하면 실행되지 않는지(`app/main/agent/gate.js`, `tests/approval.test.js`).

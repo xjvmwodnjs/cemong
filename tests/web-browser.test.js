@@ -35,13 +35,17 @@ test('찾아보고, 기억하고, 다음에는 값만 바꿔 그대로 한다', 
   assert.equal((await w.web.ahead({ text: '오늘 점심 뭐 먹지', session: 'main' })), null);
 });
 test('신청은 물어본 뒤에만 누르고, 승인은 사람에게 넘긴다', { skip, timeout: 90000 }, async (t) => {
-  const w = await start(t); await w.web.open(`${w.base}/form`, { said: w.base });
+  const w = await start(t); const said = `${w.base}/form 열어서 복사 용지 신청해 줘`; await w.web.open(`${w.base}/form`, { said });
   let r = await w.run(['type', '품명', '복사 용지'], ['type', '수량', '3'], ['type', '필요한 날', '2027-01-09'], ['choose', '부서', '공정'], ['check', '긴급'], ['click', '신청']);
   assert.equal(r.ok, false); assert.equal(r.ask, true); assert.equal(w.site.posts.length, 0);
   const a = w.web.asks([{ do: 'click', target: '신청' }]); assert.equal(a.kind, 'press');
   assert.deepEqual(w.web.written(), ['품명: 복사 용지', '수량: 3', '필요한 날: 2027-01-09', '부서: 공정', '긴급: 켜짐']);
   w.web.approve(a); r = await w.run(['click', '신청']);
   assert.equal(r.ok, true, r.problem); assert.deepEqual(w.site.posts, [{ item: '복사 용지', count: '3', day: '2027-01-09', team: '2', fast: 'on', why: '' }]); assert.match(w.text(), /접수했습니다/);
+  // 예약한 일처럼 혼자 다시 할 때도 신청 앞에서 멈춘다
+  const made = w.web.settled({ said, ok: true }); assert.equal((await w.web.ahead({ text: said, session: 'main', alone: true })).done, false); // 날짜는 그때마다 다르다
+  r = await w.web.again(made.route.id, { values: { 품명: '연필', '필요한 날': '2027-01-12' }, said, alone: true });
+  assert.equal(r.ok, true, r.problem); assert.equal(r.left[0].target.name, '신청'); assert.equal(w.site.posts.length, 1);
   await w.web.open(`${w.base}/item?id=E-202`, { said: w.base });
   r = await w.run(['click', '승인']); assert.equal(r.hand, true); assert.equal(w.needs.at(-1).why, 'press');
   // 저장은 물어보고, 그때만 페이지의 확인 상자에 예라고 답한다

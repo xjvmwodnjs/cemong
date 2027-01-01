@@ -56,6 +56,12 @@
         "wipe": "keep",
         "sources": ["app/main/update/setup.js", "app/main/update/helper.js", "app/main/update/proof.js"]
       },
+      {
+        "path": "web/",
+        "description": "웹 대신 보기가 쓰는 전용 브라우저 프로필(로그인 쿠키와 캐시). 평소 쓰는 브라우저의 것과 따로임.",
+        "wipe": "remove",
+        "sources": ["app/main/web/browser.js", "app/main/web/setup.js", "app/main/web/index.js"]
+      },
       {"path": "doctor-report.txt", "description": "실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.", "wipe": "keep", "sources": ["app/main/diagnose.js"]},
       {"path": "Electron 기본 프로필 캐시", "description": "Electron이 관리하는 기본 세션과 실행 캐시.", "wipe": "keep", "sources": ["app/main/main.js"]}
     ],
