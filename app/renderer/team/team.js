@@ -95,7 +95,7 @@ async function setTab(name) { // 탭 전환: 표시만 바꾸고 자료 읽기�
     const now = t === name;
     $("tab-" + t).setAttribute("aria-selected", now ? "true" : "false");
     $("tab-" + t).tabIndex = now ? 0 : -1;
-    $(v).hidden = !now;
+    $(v).hidden = !now; if (now) $("tab-" + t).scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   $("btn-new").hidden = OWN.includes(name);
   if (name !== "projects") L.projects.hide();

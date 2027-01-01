@@ -37,9 +37,10 @@ button { font: inherit; }
 
 /* ===== 위쪽 바 ===== */
 #topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
-#brand { display: flex; align-items: center; gap: 8px; min-width: 190px; }
-#brand h1 { font-size: 16px; font-weight: 800; line-height: 1.2; margin: 0; }
+#brand { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 190px; }
+#brand h1 { font-size: 16px; font-weight: 800; line-height: 1.2; margin: 0; white-space: nowrap; }
 #brand p { margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--mint-deep); white-space: nowrap; }
+@media (max-width: 900px) { #brand { min-width: 0; } #brand > div { display: none; } .tab { padding: 5px 10px; } } /* 탭이 잘리지 않게 글자는 접는다 */
 .mini-pet { width: 44px; height: 44px; flex: none; }
 #tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: var(--radius-pill); background: var(--bg-subtle); }
 .tab { min-height: 32px; padding: 5px 13px; white-space: nowrap; border-radius: var(--radius-pill); background: none; border: 0; color: var(--ink-muted); font-size: 13px; font-weight: 700; }

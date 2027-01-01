@@ -6,7 +6,7 @@
   const L = root.CEmongLedger;
   const api = () => root.cemong.org;
   const $ = (id) => document.getElementById(id);
-  const S = { view: null, asks: [], people: [], open: false, turn: 0 };
+  const S = { view: null, asks: [], people: [], projects: [], open: false, turn: 0 };
   const HEAD = { 팀: '팀장', 그룹: '그룹장', 파트: '파트장' };
   const help = (text) => el('p', { className: 'pr-help', text });
 
@@ -42,8 +42,9 @@
     const view = await api().view(fresh);
     const answers = view.ok && view.on && (view.boss || view.leads?.length);
     const [asks, people] = answers && (S.open || fresh) ? await Promise.all([api().asks(), api().people()]) : [null, null];
+    const all = S.open && L.orgGlance.topOf(view) ? await L.api.projects({ all: true }) : null; // 조직장과 관리자의 "한눈에"
     if (turn !== S.turn) return;
-    S.view = view;
+    S.view = view; if (all?.ok) S.projects = all.items;
     if (!answers) { S.asks = []; S.people = []; } else { if (asks?.ok) S.asks = asks.items; if (people?.ok) S.people = people.items; }
     const show = view.ok && (view.on || view.boss);
     $('tab-org').classList.toggle('hidden', !show);
@@ -134,6 +135,7 @@
     L.fill(box, el('div', { className: 'og-page' }, v.stale ? el('p', { className: 'og-stale', text: '서버에 이어지지 않아서 마지막으로 본 모습이야.' }) : null,
       bare && v.boss ? el('div', { className: 'og-first' }, el('div', null, el('b', { text: '먼저 그룹과 파트를 만들어 줘' }), el('p', { text: '만들어 두면 팀원이 자기 자리를 신청할 수 있어.' })), L.button('조직도 만들기', editTree, { cls: 'btn btn-primary', name: 'plus' })) : null,
       answers && S.asks.length ? card(now.length ? `답할 신청 ${now.length}건` : '들어온 신청', null, now.map(askRow), rest || []) : null,
+      L.orgGlance.card(v, S.projects),
       el('div', { className: 'og-cols' }, el('div', null, mine, answers ? card(v.boss ? '모든 사람' : '우리 조직 사람', null, K.peopleCard()) : null),
         card('조직도', v.boss && !bare ? L.button('조직도 고치기', editTree, { name: 'pencil' }) : null, tree(), help('✓가 있는 곳의 과제가 나에게 보여.')))));
     box.querySelector('.og-page').scrollTop = top;

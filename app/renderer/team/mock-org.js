@@ -27,7 +27,7 @@
   let admins = [{ id: 'a1', alias: '공정 담당', at: '', from: 'config', me: true }, ...(how === 'boss' ? [{ id: 'a2', alias: '기획 담당', at: '2027-01-02', from: 'app', me: false }] : [])];
   let codes = [], keys = [{ id: 'k1', label: '공정 담당', at: '2027-01-02T00:00:00Z', me: true }, { id: 'k2', label: '설비 담당', at: '2027-01-03T00:00:00Z', me: false }];
   const marks = { server: true };
-  const places = {};
+  const places = how === 'boss' || how === 'lead' ? { p1: 'pa', p2: 'pb', p3: how === 'boss' ? 'pc' : 'g1', p4: 'pb' } : {};
   const choices = () => { const out = new Map(); for (const s of seats) for (const u of [...above(s.unit), ...(s.role === 'member' ? [] : units.filter((x) => above(x.id).some((y) => y.id === s.unit)))]) out.set(u.id, u); return (out.size || !boss ? [...out.values()] : units).map((u) => ({ id: u.id, name: label(u.id), kind: KIND[above(u.id).length - 1] })); };
   root.cemong.org = {
     async view() {

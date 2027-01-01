@@ -127,3 +127,23 @@
 .og-steps code { padding: 2px 7px; border-radius: 6px; background: var(--bg-subtle); font-family: var(--font-mono); font-size: 12.5px; user-select: text; }
 
 @media (max-width: 820px) { .og-cols { grid-template-columns: 1fr; } }
+
+/* 조직 한눈에(org-glance.js) */
+.ob-sum { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+.ob-rows { display: flex; flex-direction: column; margin: 0 -8px; }
+.ob-row { display: grid; grid-template-columns: minmax(84px, 150px) minmax(60px, 1fr) minmax(0, 2.2fr) auto; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 10px; background: none; text-align: left; }
+.ob-row:hover { background: var(--mint-soft); }
+.ob-row b { overflow-wrap: anywhere; }
+.ob-row span:not(.ob-bar) { color: var(--ink-muted); font-size: 12.5px; }
+.ob-row > svg { color: var(--ink-soft); }
+.ob-bar { display: flex; gap: 2px; height: 8px; border-radius: var(--radius-pill); background: var(--bg-subtle); overflow: hidden; }
+.ob-bar i { flex: 1 1 0; min-width: 4px; }
+.ob-bar .tone-red { background: #d9475a; }
+.ob-bar .tone-yellow { background: #e39a2d; }
+.ob-bar .tone-green { background: #3ea586; }
+.ob-care { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ob-care h3 { margin: 0 0 2px; font-size: 13px; }
+.ob-care .care { margin: 0 -8px; width: calc(100% + 16px); }
+#pj-unit:empty { display: none; }
+#pj-unit .chip { max-width: 100%; }
+@media (max-width: 680px) { .ob-row { grid-template-columns: 1fr auto; gap: 4px 10px; } .ob-row .ob-bar { grid-column: 1 / -1; grid-row: 2; } .ob-row span:not(.ob-bar) { grid-column: 1 / -1; } .ob-row > svg { grid-row: 1; grid-column: 2; } }

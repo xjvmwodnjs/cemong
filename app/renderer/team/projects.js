@@ -9,6 +9,7 @@
   let status = null;
   let filter = 'all';
   let query = '';
+  let unit = ''; // 조직 한 곳만 볼 때 그 조직(org-glance.js)
   let view = null;
   let active = false; // 과제 탭이 보이는가
   let first = true;
@@ -24,14 +25,17 @@
   }
   function paintList() {
     const words = query;
-    const rows = projects.filter((p) => (words ? root.CEmongSeek.hits([p.name, ...p.aliases, p.customer, ...p.tags], words) : FILTERS[filter][1](p)));
-    for (const b of $('pj-filters').children) { const [label, test] = FILTERS[b.dataset.filter]; const n = projects.filter(test).length; b.textContent = n ? `${label} ${n}` : label; const on = b.dataset.filter === filter && !words; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
+    const mine = unit ? new Set(L.orgGlance.idsOf(L.orgKit.S.view, projects, unit)) : null;
+    const seen = mine ? projects.filter((p) => mine.has(p.id)) : projects;
+    L.fill($('pj-unit'), unit ? L.button(`${L.orgKit.label(unit) || '아직 안 정한 과제'}만 보는 중`, () => { unit = ''; paintList(); }, { cls: 'chip is-on', name: 'close', title: '모두 보기' }) : null);
+    const rows = seen.filter((p) => (words ? root.CEmongSeek.hits([p.name, ...p.aliases, p.customer, ...p.tags], words) : FILTERS[filter][1](p)));
+    for (const b of $('pj-filters').children) { const [label, test] = FILTERS[b.dataset.filter]; const n = seen.filter(test).length; b.textContent = n ? `${label} ${n}` : label; const on = b.dataset.filter === filter && !words; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
     const none = { all: '진행 중인 과제가 없어.', follow: '별을 누르면 관심 과제로 모아 볼 수 있어.', care: '지금은 챙길 게 없어!', done: '아직 끝난 과제가 없어.' }[filter];
     L.fill($('pj-list'), rows.length ? rows.map(card) : el('p', { className: 'pj-none', text: words ? '그런 이름의 과제가 없어.' : none }));
     const n = status?.basket || 0;
     $('pj-basket').classList.toggle('hidden', !n);
     $('pj-basket-text').textContent = `담을 거리 ${n}개`;
-    $('pj-foot').textContent = `과제 ${projects.length}개 · 기록 ${projects.reduce((s, p) => s + p.count, 0)}건`;
+    $('pj-foot').textContent = `과제 ${seen.length}개 · 기록 ${seen.reduce((s, p) => s + p.count, 0)}건`;
   }
   // 맞춤 상태: 언제 맞췄는지, 못 보낸 것이 있는지
   function paintStatus() {
@@ -116,6 +120,8 @@
       if (first) { first = false; L.act('greet', 2400); void L.api.sync(); } // 창을 열 때 한 번 맞춘다. 바뀐 것이 있으면 알림이 온다
     },
     hide() { active = false; },
+    open: select, // 과제 하나 열기
+    only(id) { unit = id; filter = 'all'; query = ''; $('pj-search').value = ''; paintList(); }, // 조직 한 곳의 과제만. ''이면 모두
     // "오늘 챙길 것" 탭 위의 과제 카드. 보여 줄 것이 있으면 true
     async today(box) {
       const r = await L.api.projects({});
