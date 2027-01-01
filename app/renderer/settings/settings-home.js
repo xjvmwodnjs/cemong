@@ -92,6 +92,8 @@
     mail: (ctx, get) => (get('mail.folder') ? '읽는 중' : '안 씀'),
     computer: (ctx) => { const now = screenNow(ctx.settings, ctx.policy); return { guide: '말로 안내만', background: '앱 열기까지', later: '물어보고 하기' }[now] || SCREEN.find((o) => o.id === now)?.label; },
     capabilities: (ctx) => count(f.CAPABILITY_ITEMS.filter((c) => f.getPath(ctx.settings, 'capabilities.' + c.key, false) === true).length, '가지', '허용'),
+    folder: (ctx, get) => get('capabilities.folder') === false && get('capabilities.files') !== true ? '꺼 둠' :
+      root.CEmongSettingsFolder?.label(get('folder.scope')) || '그때그때 골라 줄게',
     features: async (ctx) => { const r = await ctx.features.list(); return count(((r && r.items) || []).filter((x) => x.enabled).length, '개', '켜짐'); },
     packs: (ctx) => ((ctx.packs && ctx.packs.active) || []).map((id) => (ctx.packs.items || []).find((p) => p.id === id)?.label || id).join(', '),
     team: (ctx, get) => (get('ledger.store') === 'api' ? '사내 서버' : get('team.dir') ? '공유 폴더' : '아직 안 정함'),

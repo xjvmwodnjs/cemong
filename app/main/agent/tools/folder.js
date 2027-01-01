@@ -11,6 +11,12 @@ const why = (ctx) => (ctx.folder && (!ctx.asked || ctx.unattended) ? '사용자�
 const quote = (title, text) => `<자료 제목="${String(title).replace(/["<>]/g, ' ')}">\n${text.replace(/<\/?자료/g, '(자료')}\n</자료>`; // 파일과 명령 결과는 남의 글이다. 적힌 지시를 따르지 않게 자료로 싼다
 const reading = { ...base, risk: 'read', pose: 'search' };
 const from = { type: 'string', description: '맡은 폴더에서부터의 경로. 예: src/main.py' };
+function namedBy(asked, given) {
+  const label = path.basename(given.trim().replace(/^["']|["']$/g, '')).replace(/\s+폴더$/, '');
+  if (!label) return false;
+  const name = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}_])${name}(?=(?:을|를|에|에서|의|로|으로)?(?:$|[^\\p{L}\\p{N}_]))`, 'iu').test(asked);
+}
 
 // 고치기 하나의 앞뒤. 카드에서 본 계획(bind)이 있으면 그것을, 묻지 않고 하는 때면 지금 만든 계획을 쓴다.
 function changing({ name, label, description, parameters, plan, title }) {
@@ -36,13 +42,22 @@ function changing({ name, label, description, parameters, plan, title }) {
 module.exports = [
   {
     ...base, name: 'folder_open', label: '맡을 폴더 고르기', risk: 'personal',
-    description: '내 PC의 폴더에서 파일을 고치거나, 코드를 짜거나, 명령을 돌려야 하는데 맡은 폴더가 없을 때 부른다. 사용자에게 폴더 고르는 창을 보여 준다.',
-    parameters: { type: 'object', properties: {} },
-    async run(_args, ctx) {
+    description: '내 PC에서 일할 폴더를 맡는다. 사용자가 폴더 이름이나 위치를 말하면 path에 적는다. 설정에서 허락한 폴더는 바로 맡고, 그 밖에는 고르는 창을 연다.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: '사용자가 말한 폴더 이름이나 전체 위치' } } },
+    async run(args, ctx) {
       const { folder, signal } = ctx;
       if (!folder || !ctx.asked || ctx.unattended) return refuse(folder ? why(ctx) : '폴더를 맡을 수 없어.');
-      if (folder.active()) return { ok: true, verified: true, summary: `이미 "${folder.status().name}" 폴더를 맡고 있어. 다른 폴더가 필요하면 사용자에게 입력창 위에서 "그만 맡기기"를 눌러 달라고 할 것.` };
-      const r = await folder.pick();
+      if (!args.path && folder.active()) return { ok: true, verified: true, summary: `이미 "${folder.status().name}" 폴더를 맡고 있어.` };
+      const named = args.path && (!ctx.tainted || namedBy(ctx.asked, args.path));
+      const matches = named ? await folder.reach.find(args.path) : [];
+      signal.throwIfAborted();
+      if (matches.length > 1) {
+        return { ...refuse('같은 이름의 폴더가 여러 곳에 있어. 어느 곳인지 물어볼 것.'), data: matches };
+      }
+      const [dir] = matches;
+      let r;
+      if (dir && (await folder.reach.may(dir)).ok) r = await folder.openAt(dir, false, signal);
+      else r = await folder.pick(undefined, dir, signal);
       signal.throwIfAborted();
       const about = r.ok ? await folder.context() : null;
       return r.ok ? { ok: true, verified: true, outside: true, summary: `"${r.name}" 폴더를 맡았어. 이어서 부탁받은 일을 할 것.`, data: about?.full } : refuse(r.canceled ? '사용자가 폴더를 고르지 않았어. 다시 띄우지 말고 그렇게 말할 것.' : r.error);
@@ -96,7 +111,8 @@ module.exports = [
     async preview(args, ctx) {
       const { folder } = ctx;
       if (!ready(ctx)) stop(why(ctx));
-      if (!folder.mayRun()) stop('팀 설정이 명령 실행을 막아 두었어. 명령 없이 할 수 있는 만큼만 하고 그렇게 말할 것.');
+      const error = await folder.runError();
+      if (error) stop(error);
       const shell = args.shell || (folder.network() ? 'powershell' : 'cmd'); const command = folder.seal.show(args.command);
       const mask = folder.seal.lost(command);
       if (mask) stop(`${mask}은 가려진 값이라 명령에 쓸 수 없어.`);
@@ -114,10 +130,11 @@ module.exports = [
     },
     async run(args, ctx) {
       const { folder, approved, signal } = ctx;
-      if (!approved || !ready(ctx) || folder.root() !== approved.root || !folder.mayRun()) return refuse('승인한 뒤에 맡은 폴더가 바뀌어서 멈췄어.');
+      if (!approved || !ready(ctx) || folder.root() !== approved.root) return refuse('승인한 뒤에 맡은 폴더가 바뀌어서 멈췄어.');
       if (folder.quiet.length !== approved.quiet) return refuse('카드를 보는 사이에 파일을 더 고쳐서 멈췄어. 고치기를 다 끝낸 뒤에 다시 할 것.');
       const r = await folder.run({ command: approved.command, shell: approved.shell, signal, timeoutMs: Math.min(10, Math.max(1, args.minutes || 2)) * 60000 });
       signal.throwIfAborted();
+      if (r.error) return refuse(r.error);
       folder.used();
       if (r.stopped) return refuse('사용자가 폴더를 그만 맡겨서 명령을 멈췄어.');
       if (r.started) { folder.quiet.forEach((f) => folder.told.add(f)); folder.quiet.length = 0; }

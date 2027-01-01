@@ -59,6 +59,7 @@
     features: { off: [], on: [], aiPerDay: 30 }, ledger: { store: 'folder', everyMin: 3, collect: true, auto: ['p1'] },
     packs: { enabled: ['ce'] },
     files: { allowedDirs: ['C:\\work\\고객A_자료'] },
+    folder: { run: true, trust: true, scope: 'pick', places: [] },
     mail: { folder: 'C:\\work\\메일함', extensions: ['.eml'], everyMin: 10 },
     team: { dir: '\\\\share.example.internal\\ce-team' },
     computer: { mode: 'off', adapter: 'windows', urlHosts: [], apps: [], tasks: true },

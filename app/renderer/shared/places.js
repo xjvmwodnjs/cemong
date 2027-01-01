@@ -24,7 +24,8 @@
     { label: '허락과 안전', items: [
       { id: 'approval', icon: 'shield', label: '물어보는 정도', desc: '시킨 일을 할 때 언제 먼저 물어볼지', words: '승인 묻기 바꾸는 일마다 매번 중요한 것만 알아서 그만 물어봐' },
       { id: 'computer', icon: 'screen', label: '화면 대신 하기', desc: '창에서 대신 누르고 적게 할지', words: '마우스 키보드 클릭 입력 화면 제어 앱 열기 Esc 외운 일' },
-      { id: 'capabilities', icon: 'shield', label: '허락한 것', desc: '무엇을 봐도 되는지 하나씩', words: '볼 수 있는 것 권한 허용 폴더 파일 클립보드 복사한 글 창 글자 기억 폴더 맡기기 동료 절전' },
+      { id: 'folder', icon: 'folder', label: '내 PC 폴더', desc: '어떤 폴더를 열고 고쳐도 될지', words: '허용한 폴더 파일 찾기 읽기 저장 폴더 맡기기 폴더 권한 아래 폴더 명령 돌리기 묻지 않고 고치기' },
+      { id: 'capabilities', icon: 'shield', label: '허락한 것', desc: '무엇을 봐도 되는지 하나씩', words: '볼 수 있는 것 권한 허용 클립보드 복사한 글 창 글자 기억 동료 절전' },
       { id: 'data', icon: 'box', label: '내 데이터', desc: '따로 저장하기, 지난 대화, 모두 지우기', words: '백업 내보내기 삭제 지우기 보관 기간 지난 대화 남기기 개인정보' }
     ] },
     { label: '도움', items: [
@@ -44,7 +45,7 @@
 
   // "설정에서 …해 줘"라고 말하는 글이 어느 자리를 말하는지. 막힌 사람이 찾아다니지 않게 그 옆에 단추를 놓는다(ui.fixButton).
   // 자리 이름이 그대로 적혀 있으면 그 자리, 아니면 아래에서 먼저 맞는 것. Windows 설정 이야기는 아니다.
-  const TOPICS = [[/폴더 맡기기|권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
+  const TOPICS = [[/폴더 맡기기|폴더 권한|폴더를 골라/, 'folder'], [/권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
     [/이 연결의|비밀값|비밀 칸/, 'connections'], [/메일/, 'mail'], [/AI|OpenCode|모델|API|연결 방식|어댑터/, 'llm']];
   function forProblem(text) {
     const s = String(text || '');

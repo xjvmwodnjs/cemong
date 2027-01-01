@@ -15,7 +15,7 @@
     { key: 'todo', group: 'mine', label: '할 일 적고 알려 주기', desc: '할 일을 적어 두고 때가 되면 알려 줘.' },
     { key: 'memory', group: 'mine', label: '내가 한 말 기억하기', desc: '기억해 달라고 한 것과 자주 쓰는 일을 기억해.' },
     { key: 'feed', group: 'mine', label: '먹인 자료 찾아보기', desc: '끌어다 놓거나 붙여넣은 자료에서 답을 찾아.' },
-    { key: 'files', group: 'look', label: '고른 폴더의 파일 읽기', desc: '아래에서 고른 폴더 안의 파일만 읽어.' },
+    { key: 'files', group: 'look', label: '파일 찾고 읽고 저장하기', desc: '허락한 폴더에서 파일을 찾고 열고 저장해.' },
     { key: 'clipboard', group: 'look', label: '복사해 둔 글 읽기', desc: '물어보고 나서 읽어.' },
     { key: 'window', group: 'look', label: '열려 있는 창의 글 읽기', desc: '물어보고 나서 읽어.' },
     { key: 'apps', group: 'act', label: '앱 열기', desc: '물어보고 나서 필요한 프로그램을 열어.' },

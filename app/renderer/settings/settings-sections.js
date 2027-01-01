@@ -92,59 +92,19 @@
 
   // 허락한 것 카드. 무엇을 보고 무엇을 하는지에 따라 묶어 보여 준다
   function buildCapabilities(ctx) {
-    const lockedDirs = f.isLocked(ctx.policy, 'files.allowedDirs');
-    const rawDirs = f.getPath(ctx.settings, 'files.allowedDirs', []);
-    const dirs = Array.isArray(rawDirs) ? rawDirs : [];
-
-    const dirList = ui.el('div', { className: 'dir-list' });
-    if (dirs.length === 0) {
-      dirList.appendChild(ui.el('p', { className: 'field-help', text: '아직 고른 폴더가 없어. 고르면 그 안의 파일을 찾아볼 수 있어.' }));
-    } else {
-      dirs.forEach((dirPath, idx) => {
-        dirList.appendChild(ui.el('div', { className: 'dir-item' },
-          ui.el('span', { text: dirPath }),
-          ui.el('button', {
-            type: 'button',
-            className: 'btn btn-ghost btn-sm',
-            text: '빼기',
-            disabled: lockedDirs,
-            onClick: () => ctx.savePatch({ files: { allowedDirs: dirs.filter((_, i) => i !== idx) } }, true)
-          })
-        ));
-      });
-    }
-
-    const addDirBtn = ui.el('button', {
-      type: 'button',
-      className: 'btn btn-sm',
-      disabled: lockedDirs,
-      onClick: async () => {
-        const picked = await ctx.pickFolder('allowedDir');
-        if (picked && !dirs.includes(picked)) ctx.savePatch({ files: { allowedDirs: dirs.concat(picked) } }, true);
-      }
-    }, ui.icon('folder', 14), ui.el('span', { text: '폴더 고르기' }));
-
-    const dirsBlock = ui.el('div', { className: 'field-row' },
-      ui.el('div', { className: 'field-label-bar' },
-        ui.el('span', { className: 'field-label', text: '읽어도 되는 폴더' }),
-        lockedDirs ? f.lockBadge() : null
-      ),
-      dirList,
-      ui.el('div', { className: 'input-row' }, addDirBtn)
-    );
-
     const toggle = (cap) => f.toggleField(ctx, {
       path: 'capabilities.' + cap.key,
       label: cap.label,
       desc: cap.key === 'team' && ctx.packs?.terms.issue && ctx.packs.terms.issue !== '이슈'
         ? `가리기 확인 뒤 팀에 올려. 공유할 항목은 ${ctx.packs.terms.issue} 보드에서 볼 수 있어.` : cap.desc
     });
+    const items = f.CAPABILITY_ITEMS.filter((c) => !['files', 'folder'].includes(c.key));
     const groups = f.CAPABILITY_GROUPS.map((g) => ui.el('section', { className: 'cap-group' },
       ui.el('h3', { className: 'cap-title', text: g.label }), ui.el('p', { className: 'field-help', text: g.desc }),
-      ...f.CAPABILITY_ITEMS.filter((c) => c.group === g.id).map(toggle), g.id === 'look' ? dirsBlock : null));
+      ...items.filter((c) => c.group === g.id).map(toggle)));
 
     return makeCard('capabilities', '허락한 것', '여기서 켠 것만 봐. 화면 녹화나 몰래 모으기는 켜는 칸도 없어.', ...groups,
-      f.resetRow(ctx, f.CAPABILITY_ITEMS.map((c) => 'capabilities.' + c.key)));
+      f.resetRow(ctx, items.map((c) => 'capabilities.' + c.key)));
   }
 
   function buildPacks(ctx) {
@@ -191,6 +151,7 @@
       pet: [() => me.buildPet(ctx, makeCard)],
       proactive: [() => me.buildProactive(ctx, makeCard)],
       approval: [() => root.CEmongSettingsApproval.buildApproval(ctx, makeCard)],
+      folder: [() => root.CEmongSettingsFolder.buildFolder(ctx, makeCard)],
       capabilities: [() => buildCapabilities(ctx)],
       mail: [() => extra.buildMail(ctx, makeCard)],
       team: [() => root.CEmongSettingsTeam.buildTeam(ctx, makeCard), () => root.CEmongSettingsPeers.buildPeers(ctx, makeCard)],

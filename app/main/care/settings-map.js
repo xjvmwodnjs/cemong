@@ -2,6 +2,7 @@
 
 const { DEFAULTS, ENUMS, RANGES, TIMES } = require('../config');
 const { CAST, WARDROBE } = require('../../assets/characters/catalog');
+const { opens } = require('../folder/reach');
 
 const valueAt = (cfg, key) => { const [group, field] = key.split('.'); return cfg[group]?.[field]; };
 const never = () => false;
@@ -90,16 +91,17 @@ section('llm', [
 ]);
 section('capabilities', [
   ['capabilities.todo', '할 일 챙기기'], ['capabilities.memory', '나에 대한 기억'], ['capabilities.feed', '먹인 자료 읽기'],
-  ['capabilities.files', '파일 읽고 고치기'], ['capabilities.clipboard', '복사한 글 읽기'], ['capabilities.window', '창 글자 읽기'],
+  ['capabilities.clipboard', '복사한 글 읽기'], ['capabilities.window', '창 글자 읽기'],
   ['capabilities.apps', '앱 열기'], ['capabilities.team', '팀과 나누기'], ['capabilities.computer', '화면 대신 하기 허용'],
   ['capabilities.connections', '사내 연결 쓰기'], ['capabilities.features', '비서 기능 쓰기'], ['capabilities.peers', '동료 CE몽과 잇기'],
-  ['capabilities.folder', '폴더 맡기기'], ['capabilities.web', '웹 대신 보기']
+  ['capabilities.web', '웹 대신 보기']
 ].map(([key, name]) => [key, name, enabling]));
-section('capabilities', [
-  ['files.allowedDirs', '파일을 읽고 고칠 수 있는 폴더', adding],
-  ['folder.run', '맡은 폴더에서 명령 돌리기', enabling], ['folder.trust', '맡은 폴더를 묻지 않고 고치게 하기', enabling],
-  ['folder.scope', '맡을 수 있는 폴더 범위', { values: { pick: '그때 골라 준 폴더만', list: '목록에 적은 폴더도', all: '이 PC의 모든 폴더' }, widens: order('pick', 'list', 'all'), effect: '내가 맡을 수 있는 폴더가 늘어나.' }],
-  ['folder.places', '추가로 맡을 수 있는 폴더', adding]
+section('folder', [
+  ['folder.scope', '폴더를 어디까지 열지', { say: ['폴더 권한', '모든 폴더', '컴퓨터 전체'], values: { pick: '그때그때 골라 줄게', list: '정해 둔 폴더만', all: '이 PC의 모든 폴더' }, widens: order('pick', 'list', 'all'), effect: '묻지 않고 열 수 있는 폴더가 늘어나.' }],
+  ['folder.places', '정해 둔 폴더', { say: ['폴더 권한', '하위 폴더', '읽기만'], values: '폴더 주소 한 줄씩. 그냥 적으면 아래 폴더까지 고칠 수 있고, 뒤에 |only를 붙이면 그 폴더만, |read를 붙이면 읽기만. 같은 폴더를 다시 더하면 바뀐다. folder.scope가 list나 all일 때 쓰인다', widens: opens, effect: '내가 열거나 고칠 수 있는 폴더가 늘어나.' }],
+  ['files.allowedDirs', '전에 골라 둔 폴더', adding],
+  ['capabilities.folder', '대화에서 폴더 맡기기', enabling], ['capabilities.files', '파일 찾고 읽고 저장하기', enabling],
+  ['folder.run', '맡은 폴더에서 명령 돌리기', enabling], ['folder.trust', '맡은 폴더를 묻지 않고 고치게 하기', enabling]
 ]);
 section('features', [
   ['features.off', '꺼 둔 비서 기능', { widens: removes, effect: '꺼 둔 비서 기능이 다시 켜질 수 있어.' }],

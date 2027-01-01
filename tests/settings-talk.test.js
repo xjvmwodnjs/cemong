@@ -139,6 +139,28 @@ test('목록은 한 항목씩 더하고 빼며 중간 변경 없이 되돌린다
   assert.deepEqual(config.get().files.allowedDirs, []);
 });
 
+test('폴더는 주소와 범위를 함께 적고, 같은 폴더를 다시 적으면 바뀌며, 넓어질 때만 꼭 묻는다', (t) => {
+  const { ctx, config, apply } = setup(t);
+  const key = 'folder.places';
+  const places = () => config.get().folder.places;
+  assert.throws(() => change.preview({ key, add: 'work|read' }, ctx), /폴더 주소/);
+  assert.throws(() => change.preview({ key, add: 'C:\\work|write' }, ctx), /폴더 주소/);
+  const card = change.preview({ key, add: 'C:\\work|read' }, ctx);
+  assert.equal(card.must, true);
+  assert.match(card.body, /C:\\work \(아래 폴더까지, 읽기만\)/);
+  assert.match(apply({ key, add: 'C:\\work|read' }).data.note, /folder\.scope/);
+  assert.equal(change.preview({ key, add: 'c:\\WORK|only|read' }, ctx).light, true, '좁히는 것은 가볍게 묻는다');
+  assert.equal(change.preview({ key, add: 'C:\\work' }, ctx).must, true, '읽기만에서 고치기까지');
+  assert.equal(change.preview({ key, remove: 'C:\\work' }, ctx).must, true, '읽기만 줄을 빼면 그 폴더가 다시 열릴 수 있다');
+  apply({ key, add: 'c:\\WORK' });
+  assert.deepEqual(places(), ['c:\\WORK']);
+  assert.equal(change.preview({ key, remove: 'C:\\work' }, ctx).light, true);
+  const wide = { key: 'folder.scope', value: 'all' };
+  assert.match(change.preview(wide, ctx).body, /그때그때 골라 줄게 → 이 PC의 모든 폴더[\s\S]*파일 찾고 읽고 저장하기도 함께 켜/);
+  assert.equal(apply(wide).verified, true);
+  assert.deepEqual([config.get().folder.scope, config.get().capabilities.files], ['all', true]);
+});
+
 test('화면 권한을 함께 바꿀 때 두 값을 카드와 되돌리기에 묶는다', (t) => {
   const { ctx, config, apply, undo, end } = setup(t);
   const args = { key: 'computer.mode', value: 'drive' };

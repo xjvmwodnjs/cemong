@@ -1,6 +1,7 @@
 'use strict';
 // 맡겨도 되는 폴더인가, 그 안의 어느 파일인가. 맡은 폴더 밖으로 나가는 길은 모두 여기서 막는다(..과 바로가기, 이어진 폴더, 숨은 흐름).
 const fs = require('node:fs/promises');
+const realpath = require('node:util').promisify(require('node:fs').realpath.native);
 const path = require('node:path');
 
 const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(?:\.|$)/i;
@@ -20,15 +21,27 @@ function protectedDirs(env = process.env, more = []) {
   return [env.SystemRoot || 'C:\\Windows', env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramData, home && path.join(home, 'AppData'), env.APPDATA, env.LOCALAPPDATA,
     ...['.ssh', '.aws', '.azure', '.kube', '.gnupg', '.config', '.local', '.opencode', '.claude', '.codex'].map((d) => home && path.join(home, d)), ...more].filter(Boolean).map((d) => path.resolve(d));
 }
-async function checkRoot(dir, guarded = protectedDirs()) {
+async function checkRoot(dir, guarded = protectedDirs(), { missing = false, resolvedGuards = false } = {}) {
   if (typeof dir !== 'string' || !dir.trim() || !path.isAbsolute(dir)) return { ok: false, error: '폴더를 다시 골라 줘.' };
+  const unsafe = (p) => /^\\\\(?:[?.]\\|[^\\]+\\(?:[a-z]|admin)\$(?:\\|$))/i.test(p.replaceAll('/', '\\'));
+  if (unsafe(dir)) return { ok: false, error: '관리용 주소라 열지 않아. 일할 폴더를 골라 줘.' };
   let real;
-  try { real = await fs.realpath(dir); if (!(await fs.stat(real)).isDirectory()) throw new Error('not a folder'); } catch { return { ok: false, error: '그 폴더를 열 수 없어. 다시 골라 줘.' }; }
+  try {
+    if (missing) {
+      const found = await locate(path.parse(dir).root, dir);
+      if (!found.ok) return found;
+      real = found.file;
+      if (found.exists && !(await fs.stat(real)).isDirectory()) throw new Error('not a folder');
+    } else {
+      real = await realpath(dir);
+      if (!(await fs.stat(real)).isDirectory()) throw new Error('not a folder');
+    }
+  } catch { return { ok: false, error: '그 폴더를 열 수 없어. 다시 골라 줘.' }; }
   const low = real.toLowerCase();
   if (path.parse(real).root.toLowerCase() === low) return { ok: false, error: '드라이브 전체는 맡지 않아. 일할 폴더 하나만 골라 줘.' };
-  if (/^\\\\[^\\]+\\(?:[a-z]|admin)\$(?:\\|$)/.test(low)) return { ok: false, error: '드라이브 전체를 여는 관리용 주소라 맡지 않아. 일할 폴더를 골라 줘.' }; // \\PC이름\C$로 돌아 들어오는 길
-  for (const d of guarded) {
-    const at = (await fs.realpath(d).catch(() => d)).toLowerCase();
+  if (unsafe(real) || isSecret(real)) return { ok: false, error: '관리용 주소나 로그인 정보가 있는 폴더는 열지 않아.' };
+  for (const d of typeof guarded === 'function' ? guarded(real) : guarded) {
+    const at = (resolvedGuards ? d : await realpath(d).catch(() => d)).toLowerCase();
     if (inside(at, low)) return { ok: false, error: 'Windows나 프로그램이 쓰는 폴더라 맡지 않아. 일할 폴더를 골라 줘.' };
     if (inside(low, at)) return { ok: false, error: '너무 넓은 폴더라 맡지 않아. 그 안에서 일할 폴더 하나만 골라 줘.' };
   }
@@ -47,7 +60,7 @@ async function locate(root, given) {
   let have = full; const rest = [];
   let real = null;
   while (!real) {
-    try { real = await fs.realpath(have); } catch (e) {
+    try { real = await realpath(have); } catch (e) {
       if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') return no('그 파일을 열 수 없어.');
       // 가리키는 곳이 없는 바로가기는 "없는 파일"이 아니다. 거기에 쓰면 폴더 밖에 생긴다.
       if (await fs.lstat(have).then(() => true, () => false)) return no('다른 곳으로 이어진 파일이라 건드리지 않아.');
@@ -65,4 +78,4 @@ const isSecret = (rel) => parts(rel).some((p, i, all) => (i === all.length - 1 &
 const isGit = (rel) => parts(rel)[0]?.toLowerCase() === '.git' || parts(rel).some((p) => p.toLowerCase() === '.git');
 const isGuarded = (rel) => parts(rel).some((p, i, all) => p.startsWith('.') || (i === all.length - 1 && GUARDED.test(p)));
 
-module.exports = { checkRoot, protectedDirs, locate, isSecret, isGit, isGuarded, inside, SKIP };
+module.exports = { checkRoot, protectedDirs, locate, realpath, isSecret, isGit, isGuarded, inside, SKIP };

@@ -169,6 +169,9 @@ body {
 }
 
 .radio-card.is-selected { border-color: var(--mint-deep); background: var(--mint-soft); }
+.folder-choice { text-align: left; font-family: inherit; color: var(--ink); }
+.folder-choice:disabled { cursor: default; opacity: .65; }
+.folder-path { overflow-wrap: anywhere; }
 .radio-card.is-warn.is-selected { border-color: var(--warn-border); background: var(--warn-bg); }
 .radio-card input { margin-top: 3px; accent-color: var(--mint-btn); }
 .radio-title { display: block; font-size: 13.5px; font-weight: 800; }
