@@ -3,14 +3,15 @@
 // who는 물어볼 곳, help는 표에 적히는 설명, q는 담당자에게 보낼 질문이다. 칸을 더하면 build.js에서 어디에 쓸지도 함께 정한다.
 const field = (key, type, help, more = {}) => ({ key, type, help, ...more });
 
-const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '토큰 발급', '웹 로그인', '아이디와 비밀번호', '없음'];
+const SERVER_LOGIN = '저장 서버'; // 과제 저장 서버가 회사 로그인을 맡는다(docs/LOGIN.md). 팀 보관함에만
+const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '토큰 발급', '웹 로그인', '아이디와 비밀번호', SERVER_LOGIN, '없음'];
 const WAYS = ['API', 'MCP', 'Microsoft Graph', 'Confluence', 'Jira', '안 씀'];
 const connect = (section, id, label, kind, more = {}) => ({ name: `연결 ${section}`, id, label, sync: kind, connection: true, ...more });
 
 const CONNECT_FIELDS = [
   field('방식', ['choice', WAYS], 'API(문서 파일로 만들기), MCP, 또는 바로 쓰는 본보기 Microsoft Graph · Confluence · Jira. 안 쓸 거면 "안 씀"'),
   field('주소', 'url', '그 시스템의 https 주소. 키나 물음표(?) 뒤의 값은 빼고 적어요'),
-  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 토큰 발급(아이디와 비밀값으로 토큰을 받아 씀) / 웹 로그인(브라우저 화면으로만 들어가는 옛 시스템. 읽기만) / 아이디와 비밀번호 / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요. 모르면 scout.cmd에 주소를 줘 봐요'),
+  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 토큰 발급(아이디와 비밀값으로 토큰을 받아 씀) / 웹 로그인(브라우저 화면으로만 들어가는 옛 시스템. 읽기만) / 아이디와 비밀번호 / 저장 서버([연결 팀 보관함]에만. 서버가 회사 로그인을 맡고 허용한 사람만 들임) / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요. 모르면 scout.cmd에 주소를 줘 봐요'),
   field('키 헤더', 'header', '키를 싣는 헤더 이름. 비워 두면 Authorization: Bearer'),
   field('고정 헤더', 'headers', '늘 함께 보내야 하는 헤더. "X-System-Id: 값"처럼 적고 쉼표로 나눠요. 키처럼 비밀인 것은 이름만 적어요. 요청마다 달라야 하는 번호는 {uuid}라고 적어요(예: X-Request-Id: {uuid})'),
   field('로그인 서버', 'urls', '회사 로그인이면 담당자가 주는 issuer 주소. 웹 로그인이면 로그인하면서 거치는 서버 주소(여럿이면 쉼표)'),
@@ -110,4 +111,4 @@ const SECTIONS = [
 const sectionOf = (name) => SECTIONS.find((s) => s.name === name);
 // '사내 AI/모델'처럼 적은 자리가 진짜 있는 칸인지. 카드와 점검 보고서가 이 자리로 답을 찾는다.
 const fieldAt = (place) => { const i = place.lastIndexOf('/'); return sectionOf(place.slice(0, i))?.fields.find((f) => f.key === place.slice(i + 1)); };
-module.exports = { SECTIONS, CONNECT_FIELDS, OWN_ID, LOGIN, WAYS, sectionOf, fieldAt };
+module.exports = { SECTIONS, CONNECT_FIELDS, OWN_ID, LOGIN, SERVER_LOGIN, WAYS, sectionOf, fieldAt };

@@ -273,6 +273,7 @@
   const listeners = {};
   function on(type, cb) {
     (listeners[type] = listeners[type] || []).push(cb);
+    if (type === 'peers:show' && new URLSearchParams(root.window?.location?.search).get('show') === 'peers') cb({});
     return () => {
       const l = listeners[type] || [];
       const i = l.indexOf(cb);
@@ -311,6 +312,6 @@
   };
 
   // 브라우저(진짜 preload가 없을 때)에만 붙인다. Node에서는 require로 검증할 수 있게 export.
-  if (typeof root.window !== "undefined") root.window.cemong = api;
+  if (typeof root.window !== "undefined") { root.window.cemong = api; root.window.CEmongTeamMock = true; }
   else if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

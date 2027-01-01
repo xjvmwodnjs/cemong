@@ -176,6 +176,7 @@ body {
 .radio-card input { margin-top: 3px; accent-color: var(--mint-btn); }
 .radio-title { display: block; font-size: 13.5px; font-weight: 800; }
 .radio-desc { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-muted); }
+#sec-approval .radio-desc { white-space: pre-line; }
 
 /* 짧은 칸 셋을 한 줄에 */
 .radio-grid.is-compact { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }

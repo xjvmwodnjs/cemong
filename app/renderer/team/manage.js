@@ -11,7 +11,7 @@
   const HOW = { bad: ['alert', '먼저 할 것'], warn: ['alert', '챙길 것'], hand: ['help', '눈으로 확인'], ok: ['check', ''] };
   const ORDER = ['bad', 'warn', 'hand'];
   const NEWS = 8; // 최근 바뀐 일을 처음에 보이는 만큼
-  const S = { open: false, turn: 0, seen: false };
+  const S = { open: false, turn: 0, seen: false, entryBoss: false };
   const nameOf = (p) => p.alias || '별명을 아직 안 정한 사람';
   const say = (r, text) => { L.toast(r.ok ? text : L.failed(r), r.ok ? undefined : 'error'); return r.ok; };
   const done = async (r, text) => { if (say(r, text)) { await K.load(true); await draw(); } return r.ok; };
@@ -134,26 +134,33 @@
   async function draw(state) {
     if (!S.open) return;
     const turn = S.turn += 1;
-    const [check, admins, log] = await Promise.all([state || lead().state(), lead().admins(), lead().log()]);
+    const [check, admins, log] = await Promise.all([state || lead().state(), lead().admins(), lead().log(), L.manageEntry?.update(true)]);
     const keys = check.auth === 'token' ? await lead().keys() : null;
     if (turn !== S.turn || !S.open) return;
     const box = $('manage');
     const top = box.querySelector('.og-page')?.scrollTop || 0;
     const rows = admins.ok ? admins.items : [];
-    L.fill(box, el('div', { className: 'og-page' }, checklist(check), el('div', { className: 'og-cols' },
+    L.fill(box, el('div', { className: 'og-page' }, L.manageEntry?.panel, checklist(check), el('div', { className: 'og-cols' },
       el('div', null, card('관리자', L.button('관리자 더하기', addAdmin, { name: 'plus' }), el('div', { className: 'og-people' }, admins.ok ? rows.map((a) => adminRow(a, rows.length < 2)) : help(L.failed(admins)))),
         K.S.view?.on ? card('자리를 옮기거나 떠날 때', null, help('관리자와 내가 맡은 조직장 자리를 후임에게 한 번에 넘겨.'), el('div', { className: 'og-acts' }, L.button('후임에게 넘기기', handover, { cls: 'btn', name: 'next' }))) : null, keys?.ok ? keyCard(keys.items) : null),
       newsCard(log.ok ? log.items : []))));
     box.querySelector('.og-page').scrollTop = top;
   }
+  function showTab() {
+    const visible = S.seen || S.entryBoss;
+    $('tab-manage').classList.toggle('hidden', !visible);
+    if (S.open && !visible) void L.goTab('projects');
+  }
   L.manage = {
     // 조직을 읽을 때마다 org.js가 부른다. 관리자이고 서버가 새 판일 때만 탭이 보인다
     seen(view) {
       S.seen = Boolean(view?.ok && view.boss && view.modern && lead());
-      $('tab-manage').classList.toggle('hidden', !S.seen);
-      if (S.open && !S.seen) void L.goTab('projects');
+      showTab();
     },
+    entrySeen(boss) { S.entryBoss = boss; showTab(); },
+    isOpen: () => S.open,
     async show() { S.open = true; if (!$('manage').querySelector('.og-page')) $('manage').replaceChildren(help('읽는 중이야.')); await draw(); },
     hide() { S.open = false; }
   };
+  void L.manageEntry?.update(false);
 })(window);

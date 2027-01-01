@@ -80,6 +80,7 @@ const coverage = {
   screen_read: ['tests/ocr.test.js', 'screen_read는 승인한 창만 찍고'],
   files_read: ['tests/desktop-tools.test.js', '파일 읽기는'],
   files_save: ['tests/approval.test.js', '파일 저장: 카드에 실제 위치를 보여주고'],
+  settings_change: ['tests/settings-talk.test.js', 'settings_change는 알아서 하기에서도 넓히기 카드를 띄운다'],
   folder_edit: ['tests/folder-tools.test.js', '고치기(folder_edit)는 바뀔 줄을 카드에 보이고'],
   folder_write: ['tests/folder-tools.test.js', '만들기(folder_write)는'],
   folder_move: ['tests/folder-tools.test.js', '옮기기와 버리기(folder_move)는'],
@@ -140,7 +141,8 @@ test('자료는 feeder로만 넣고, 저장 파일은 저장소만 열고, 방�
   const only = (pattern, allowed) => app.filter((file) => !allowed.includes(file) && pattern.test(codeOnly(source(file))));
   show(only(/\bfeeds\.add\(/, ['app/main/ingest/feed.js', 'work/lib/scenario.js']), '자료는 feeder.addText나 feeder.addFile로 넣어 줘. 그래야 개인정보를 빼고 사적인 자료를 거른다.');
   // install은 버전만, dbWorker는 연결한 사내 자료만 읽기 전용으로 연다. ledger/cache는 팀 장부의 사본이라 팀용 문(ledger/service.js)이 이미 개인정보를 뺀 글만 들어간다.
-  show(only(/node:sqlite/, ['app/main/store/db.js', 'app/main/store/backup.js', 'app/main/install.js', 'app/main/integrations/dbWorker.js', 'app/main/ledger/cache.js']), '저장 파일은 store를 통해서만 써 줘. 직접 열면 개인정보가 그대로 남는다.');
+  // ingest/sqlite는 사용자가 준 .db 파일을 읽기 전용으로 열어 글로 옮긴다. 그 글은 다른 자료와 똑같이 feeder를 지나며 개인정보가 빠진다.
+  show(only(/node:sqlite/, ['app/main/store/db.js', 'app/main/store/backup.js', 'app/main/install.js', 'app/main/integrations/dbWorker.js', 'app/main/ledger/cache.js', 'app/main/ingest/sqlite.js']), '저장 파일은 store를 통해서만 써 줘. 직접 열면 개인정보가 그대로 남는다.');
   const { DEFAULTS } = require('../app/main/config');
   assert.doesNotMatch(JSON.stringify(Object.keys(DEFAULTS)), /privacy|redact/i, '개인정보 방어선을 끄거나 느슨하게 하는 설정은 만들지 않는다.');
 });

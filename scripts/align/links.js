@@ -9,6 +9,7 @@ const { readRule } = require('../../app/main/sync/rules');
 const { readApi, chooseTools, testPath } = require('./openapi');
 const { recipeFor, LEDGER } = require('./recipes');
 const { decode, DIR } = require('./sheet');
+const { SERVER_LOGIN } = require('./fields');
 
 const EVERY = { mail: 10, event: 30, chat: 10, text: 30 };
 const DAY = { mail: 1, chat: 1, text: 7 };
@@ -21,7 +22,7 @@ function readFileIn(root, name, what) {
 }
 
 // { auth } 또는 { lack: 더 필요한 것 }
-function authOf(v, { mcp, hint = {} }) {
+function authOf(v, { mcp, ledger, hint = {} }) {
   const login = v.로그인 || hint.login;
   const header = v['키 헤더'] || (v.로그인 ? '' : hint.header);
   if (!login) return { lack: '로그인 방식' };
@@ -29,6 +30,7 @@ function authOf(v, { mcp, hint = {} }) {
   if (login === '키') return { auth: header && !/^authorization$/i.test(header) ? { type: 'header', header } : { type: 'bearer' } };
   if (login === '아이디와 비밀번호') return { auth: { type: 'basic' } };
   if (login === '없음') return { auth: { type: 'none' } };
+  if (login === SERVER_LOGIN) return ledger ? { auth: { type: 'sso' } } : { lack: `로그인 방식("${SERVER_LOGIN}"는 [연결 팀 보관함]에만 쓸 수 있어요)` };
   if (login === '토큰 발급') {
     const tokenUrl = v['토큰 주소'] || hint.token;
     if (!tokenUrl) return { lack: '토큰 주소(토큰을 받는 주소)' };
@@ -184,7 +186,7 @@ function linkOf(root, section, v, { writeOk = false } = {}) {
   if (section.own && !v['영문 이름']) return { lack: '영문 이름', notes };
   if (section.ledger) {
     if (!v.주소) return { lack: '주소', notes };
-    const { auth, lack } = authOf(v, {});
+    const { auth, lack } = authOf(v, { ledger: true });
     return done(lack ? { lack } : { entry: { id: section.id, label: section.label, for: 'ledger', baseUrl: v.주소, timeoutSec: 30, auth, tools: LEDGER } });
   }
   if (section.llm) {

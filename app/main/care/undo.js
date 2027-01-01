@@ -60,7 +60,7 @@ function createUndo({ riskOf = () => 'read', onChange = () => {}, now = Date.now
   }
   // 되돌릴 수 없는 일도 했다고 적어 둔다. 그래야 "방금 거 취소해 줘"에 엉뚱한 것을 되돌리지 않는다.
   const touched = (what) => { if (open) open.beyond ||= what; };
-  function saw(e) { if (/^folder_(?:edit|write|open)$/.test(e?.name || '')) return; // 고친 파일은 아래 back이 되돌린다
+  function saw(e) { if (e?.name === 'settings_change' || /^folder_(?:edit|write|open)$/.test(e?.name || '')) return; // 설정과 고친 파일은 아래 back이 되돌린다
     if (e?.type === 'tool' && ['done', 'sent'].includes(e.status) && !['read', 'personal'].includes(riskOf(e.name) || 'read')) touched(/^screen_/.test(e.name) ? 'screen' : /^folder_/.test(e.name) ? 'folder' : 'outside'); }
 
   // 외운 일처럼 도구를 거치지 않고 화면에서 한 것도 알아챈다.

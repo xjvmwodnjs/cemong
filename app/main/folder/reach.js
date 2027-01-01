@@ -5,9 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { checkRoot, inside, realpath, protectedDirs } = require('./place');
 
-const READ_ONLY = '이 폴더는 읽기만 하기로 했어. 설정의 폴더 권한에서 바꿀 수 있어.';
-const SHALLOW = '이 폴더만 보기로 했어. 아래 폴더까지 보려면 설정의 폴더 권한에서 바꿔 줘.';
-const OUTSIDE = '내가 볼 수 있는 폴더가 아니야. 설정에서 폴더를 골라 줘.';
+const READ_ONLY = '이 폴더는 읽기만 하기로 했어. 설정의 내 PC 폴더에서 바꿀 수 있어.';
+const SHALLOW = '이 폴더만 보기로 했어. 아래 폴더까지 보려면 설정의 내 PC 폴더에서 바꿔 줘.';
+const OUTSIDE = '내가 볼 수 있는 폴더가 아니야. 설정의 내 PC 폴더에서 더해 줘.';
 const key = (p) => process.platform === 'win32' ? p.toLowerCase() : p;
 const contains = (a, b) => inside(key(a), key(b));
 
@@ -100,4 +100,12 @@ function createReach({ getConfig, protectedBy = protectedDirs, homeDirs = () => 
   return { may, inspect, find, roots, snapshot, version };
 }
 
-module.exports = { parsePlace, formatPlace, createReach, contains, READ_ONLY, SHALLOW, OUTSIDE };
+// 폴더 줄이 바뀌면서 볼 수 있는 것이 느는지. "읽기만" 줄을 빼면 그 폴더를 고칠 수 있게 되므로 빼는 것도 본다.
+function opens(from, to) {
+  const was = new Map(from.map(parsePlace).filter(Boolean).map((p) => [key(p.path), p]));
+  const now = new Map(to.map(parsePlace).filter(Boolean).map((p) => [key(p.path), p]));
+  return [...now].some(([k, p]) => { const w = was.get(k); return !w || (p.deep && !w.deep) || (p.edit && !w.edit); })
+    || [...was].some(([k, w]) => !now.has(k) && !(w.deep && w.edit));
+}
+
+module.exports = { parsePlace, opens, formatPlace, createReach, contains, READ_ONLY, SHALLOW, OUTSIDE };

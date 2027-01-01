@@ -74,6 +74,10 @@
 
   // 줄 끝에 보일 지금 상태. need는 사람이 할 일이 있다는 뜻이다.
   const NOW = {
+    approval: (_ctx, get) => {
+      const options = root.CEmongSettingsApproval.OPTIONS;
+      return (options.find((item) => item.value === get('approval.mode')) || options[0]).label;
+    },
     profile: (ctx, get) => [get('user.nickname') || get('user.name'), get('persona.speech') === 'jondaemal' ? '존댓말' : '반말'].filter(Boolean).join(' · '),
     look: (ctx, get) => [{ dark: '어둡게', system: 'Windows처럼' }[get('app.theme')] || '밝게', { large: '크게', xlarge: '아주 크게' }[get('app.textSize')] || '보통 글자'].join(' · '),
     pet: (ctx, get) => (get('pet.visible') === false ? '숨겨 둠' : get('pet.dnd') ? '쉬는 중' : ui.petText('{이름}')),
