@@ -51,7 +51,7 @@ function createAi({ feature, getClient, look, store, getConfig, now, allowed, si
     `답은 ${maxChars}자 이내로, 부탁한 내용만 쓴다. 인사말과 설명을 덧붙이지 않는다.`, extra, '',
     ...materials.slice(0, 10).map((m) => quote(m.title, m.text)), '', `할 일: ${ask}`
   ].filter((x) => x !== null).join('\n');
-  const send = async (content) => (await getClient().chat({ messages: [{ role: 'user', content }], signal })).content || '';
+  const send = async (content) => (await getClient().chat({ messages: [{ role: 'user', content }], signal, quick: true })).content || '';
 
   return {
     // 글 한 덩어리. {ok, text}

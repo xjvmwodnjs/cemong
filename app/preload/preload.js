@@ -95,6 +95,7 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   sight: { status: () => call('sight:status'), test: () => call('sight:test') },
   fit: { status: () => call('fit:status'), measure: () => call('fit:measure') },
+  models: { list: (force) => call('models:list', force), use: (id) => call('models:use', id) },
   opencode: { inspect: () => call('opencode:inspect'), models: () => call('opencode:models'), stats: () => call('opencode:stats'), pick: () => call('opencode:pick'),
     find: () => call('opencode:find'), connect: (model) => call('opencode:connect', model), login: () => call('opencode:login') },
   guide: { seen: (id) => call('guide:seen', id) },

@@ -29,7 +29,7 @@ function buildInlineConfig({ model, imageModel = '', allowedProviders, persona, 
   return {
     share: 'disabled', autoupdate: false, snapshot: false, model, small_model: model,
     ...(major >= 2 ? { plugins: OFF, policies: POLICIES, compaction: { background: false } } : {}),
-    enabled_providers: allowedProviders.filter((p) => p === providerID || p === eye?.providerID),
+    enabled_providers: [...new Set([providerID, eye?.providerID, ...allowedProviders])].filter((p) => p && allowedProviders.includes(p)), // 모델을 바꿔도 다시 켜지 않게 허용된 곳은 모두
     // 사내 모델은 그림을 볼 수 있다는 표시가 빠져 있을 때가 많다. 그러면 OpenCode가 그림을 빼고 보내므로, 사람이 정한 이미지 모델에는 표시를 붙인다.
     ...(eye ? { provider: { [eye.providerID]: { models: { [eye.modelID]: { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } } } } } : {}),
     // 명령 실행, 파일 수정, 웹 접속 같은 OpenCode 기본 도구는 전부 끈다. CE몽 도구만 승인 장치를 지나 실행된다.

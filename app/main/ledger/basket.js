@@ -114,7 +114,7 @@ function createBasket({ cache, ledger, store, getConfig, getClient = () => ({ mo
     const client = getClient();
     if (!client.mock) {
       try {
-        const r = await client.chat({ messages: [{ role: 'system', content: `${DISTILL}\n오늘은 ${today}이다.` }, { role: 'user', content: `<자료>\n${source}\n</자료>` }], signal });
+        const r = await client.chat({ messages: [{ role: 'system', content: `${DISTILL}\n오늘은 ${today}이다.` }, { role: 'user', content: `<자료>\n${source}\n</자료>` }], signal, quick: true });
         const made = parseJson(r.content);
         if (Array.isArray(made?.items) && made.items.length) { items = made.items; by = 'llm'; }
       } catch (error) { console.error('[ledger] 나누기', error.message); }

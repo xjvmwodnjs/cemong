@@ -175,7 +175,7 @@ function start() {
   const fetch = createGuardedFetch({ fetch: (url, o) => llmSession.fetch(url, o), getBaseUrl: () => getConfig().llm.baseUrl });
   const real = createClient({ fetch, getConfig, getApiKey: () => secrets.getApiKey(), getLink: () => integrations.llm.link(), vault });
   const policyBroken = () => Boolean(config.policy().broken);
-  const brain = createBrain({ getConfig, broken: policyBroken, blocked: POLICY_BLOCKED, demo: DEMO, real, link: () => integrations.llm.link(), openCode: () => openCode, registry: () => registry, packs, kv: store.kv, onChange: () => bus.emit('data', { kind: 'fit' }) });
+  const brain = createBrain({ getConfig, broken: policyBroken, blocked: POLICY_BLOCKED, demo: DEMO, real, link: () => integrations.llm.link(), openCode: () => openCode, registry: () => registry, packs, kv: store.kv, policy: config.policy, onChange: () => bus.emit('data', { kind: 'fit' }) });
   const { isMock, getClient, fit } = brain;
   let tray = null;
   const pushPet = () => { const w = windows.pet(); if (w && !w.isDestroyed()) w.webContents.send('pet:state', {
@@ -189,13 +189,13 @@ function start() {
   const { today, focus, care, pat, lines, reset } = createCareServices({ store, bus, getConfig, notify, onFocusDone: (item) => features.emit('focus_done', { minutes: item.minutes }) });
   const looking = (name) => { const w = windows.get(name); return Boolean(w && !w.isDestroyed() && w.isVisible() && (name === 'quick' || w.isFocused())); };
   function chatEvent(given) {
-    const e = vault.reveal(given); windows.send('chat:event', e);
+    const e = brain.models.dress(vault.reveal(given)); if (!e) return; windows.send('chat:event', e);
     if (e.type === 'approval_closed' && bubble.kind() === 'approval') hush();
     // 대화창을 안 보고 있을 때만 캐릭터가 대신 알려준다. 승인 카드는 빠른 창에 없으므로 빠른 창만 떠 있으면 알린다.
     if (looking('chat') || (looking('quick') && e.type !== 'approval')) return;
     if (e.type === 'approval') say({ kind: 'approval', text: lines.approval(e.title), ttlMs: 600000, actions: [{ id: 'open_chat', label: '볼래' }] });
     else if (e.type === 'final') say({ kind: 'reply', text: e.content.replace(/[*`#|]/g, '').slice(0, 70) + (e.content.length > 70 ? '...' : ''), ttlMs: 20000, actions: [{ id: 'open_chat', label: '볼래' }] });
-    else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000 });
+    else if (e.type === 'error') say({ kind: 'reply', text: e.message, ttlMs: 12000, ...(e.swap && { actions: [{ id: 'open_chat', label: '볼래' }] }) });
   }
   const sight = createSight({ getConfig, integrations: () => integrations, openCode: () => openCode, useOpenCode: brain.useOpenCode, blocked: () => DEMO || policyBroken(), kv: store.kv, say });
   const openSealed = createOpener({ getConfig, openCode: () => openCode, useOpenCode: () => !DEMO && !policyBroken() && brain.useOpenCode() });
@@ -249,7 +249,7 @@ function start() {
   const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level, hot: (t) => t.capability === 'folder' && folder.active() });
   const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, crm, web, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
-  const openCode = createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
+  const openCode = createOpenCodeEngine({ ...brain.watch, getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
   const cozy = createCozy({ store, undo, care, getConfig, isLocked, applySettings: (p) => actions.applySettings(p), say, bubble, bus, windows, ask: (text) => ask(text), match: (t) => instant.match(t), selection, restore: vault.restoreDeep });
@@ -332,7 +332,7 @@ function start() {
       bus.emit('data', { kind: 'all' });
       if (secretError) throw secretError;
     },
-    testLlm: brain.test, fit, easy, sight
+    testLlm: brain.test, models: brain.models, fit, easy, sight
   };
   bus.on('data', (p) => windows.send('data:changed', p));
   bus.on('focus:changed', (item) => { windows.send('focus:changed', item); tray?.refresh(); });

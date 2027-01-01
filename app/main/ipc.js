@@ -290,6 +290,9 @@ function registerIpc(d) {
   // OpenCode: 설치 확인과 모델 목록. 둘 다 AI를 부르지 않는다.
   on('opencode:inspect', async () => { const { exe, ...r } = await actions.openCode.inspect(); return { ...r, path: exe || '' }; });
   on('opencode:models', () => actions.openCode.models());
+  // 고를 수 있는 모델과 바꾸기(opencode/choices.js). 이름은 늘 OpenCode가 알려 준 것에서만 온다
+  on('models:list', (force) => actions.models.list(force === true));
+  on('models:use', (id) => { const r = actions.models.use(String(id || '')); if (r.ok) actions.applySettings(r.patch); return r.ok ? { ok: true, name: r.name } : r; });
   on('opencode:stats', () => ({ ok: true, ...actions.openCode.stats() }));
   // 누르기 한 번으로 잇기(opencode/easy.js). connect만 AI를 부른다.
   on('opencode:find', () => actions.easy.find());

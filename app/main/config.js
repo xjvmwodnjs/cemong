@@ -12,7 +12,7 @@ const DEFAULTS = {
   user: { id: '', name: '', nickname: '' },
   persona: { speech: 'banmal' },
   engine: { kind: 'opencode', level: 'auto' }, // opencode: 내 PC의 OpenCode | api: 사내 LLM API 직접 호출(예비). level은 모델에 맞춘 정도(agent/fit.js)
-  opencode: { path: '', model: '', imageModel: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
+  opencode: { path: '', model: '', imageModel: '', fastModel: '', allowedProviders: [], transport: 'auto', maxCallsPerMinute: 0, timeoutSec: 180 },
   llm: { baseUrl: '', model: '', temperature: 0.4, maxTokens: 4096, timeoutSec: 180, maxContextChars: 60000, toolMode: 'auto' },
   pet: { character: 'sprout', name: '', dress: 'auto', x: null, y: null, size: 150, alwaysOnTop: true, lowPower: false, dnd: false, visible: true, reactions: true },
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },

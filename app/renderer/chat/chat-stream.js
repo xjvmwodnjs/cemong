@@ -22,6 +22,7 @@
     let currentTurn = null;
     let lastActionsEl = null;
     let chipsEl = null;
+    let swapping = null; // 답하던 중에 AI를 바꿨다. 멈추고 나면 같은 말을 다시 한다
     const approvalCards = new Map();
 
     // 움직이는 점 3개와 상태 문구가 담긴 표시줄을 만든다.
@@ -43,6 +44,20 @@
       if (turn.rafId !== null) { caf(turn.rafId); turn.rafId = null; }
       turn.rafPending = false;
       if (turn.slowTimer !== null) { clearTimeout(turn.slowTimer); turn.slowTimer = null; }
+      clearSwap(turn);
+    }
+    function clearSwap(turn) { if (turn.swapEl && turn.swapEl.parentNode) turn.swapEl.parentNode.removeChild(turn.swapEl); turn.swapEl = null; }
+
+    // 답이 늦다. 기다려도 되고, 바꾸면 멈춘 뒤 같은 말을 새 AI에게 한다.
+    function offerSwap(turn, ev) {
+      if (turn.writingStarted || turn.swapEl || !root.CEmongModels) return;
+      const payload = turn.sentPayload || (opts.getLastSent ? opts.getLastSent() : null);
+      const row = payload && payload.text ? root.CEmongModels.swapRow({ ui: ui, api: api, ev: ev, ask: ev.message, onToast: opts.onToast, onUsed: (name) => { if (currentTurn !== turn) return; swapping = { payload: payload, name: name }; api.chat.stop(); } }) : null;
+      if (!row) return;
+      if (turn.slowTimer !== null) { clearTimeout(turn.slowTimer); turn.slowTimer = null; }
+      turn.slowShown = true; turn.slowHint.classList.add('hidden');
+      turn.swapEl = row; turn.bubble.appendChild(row);
+      if (opts.onScroll) opts.onScroll();
     }
 
     // 이전 마지막 답변 아래 버튼 줄을 치워 마지막 답변에만 버튼이 남게 한다.
@@ -82,7 +97,7 @@
         row: row, toolStack: toolStack, approvalSlot: approvalSlot, bubble: bubble, contentEl: contentEl,
         statusBar: status.bar, statusLabel: status.label, slowHint: status.slowHint,
         text: '', settled: 0, tail: [], phase: 'think', writingStarted: false, dirty: false,
-        rafId: null, rafPending: false, slowTimer: null, slowShown: false,
+        rafId: null, rafPending: false, slowTimer: null, slowShown: false, swapEl: null,
         pending: Boolean(pending), sentPayload: sentPayload || null, tools: new Map()
       };
 
@@ -243,6 +258,8 @@
         if (!turn.writingStarted) setPhase(turn, 'think');
       } else if (ev.type === 'waiting') {
         setPhase(ensureTurn(), 'wait', ev.message || '차례를 기다리는 중...');
+      } else if (ev.type === 'slow') {
+        offerSwap(ensureTurn(), ev);
       } else if (ev.type === 'tool') {
         upsertToolChip(ev);
       } else if (ev.type === 'approval') {
@@ -252,7 +269,7 @@
       } else if (ev.type === 'delta') {
         const turn = ensureTurn();
         turn.text += ev.text || '';
-        if (!turn.writingStarted) { turn.writingStarted = true; setPhase(turn, 'write'); }
+        if (!turn.writingStarted) { turn.writingStarted = true; clearSwap(turn); setPhase(turn, 'write'); }
         turn.dirty = true;
         if (!turn.rafPending) {
           turn.rafPending = true;
@@ -260,7 +277,7 @@
           if (turn.rafPending) turn.rafId = id;
         }
       } else if (ev.type === 'final') {
-        const turn = ensureTurn();
+        const turn = ensureTurn(); swapping = null; // 바꾸는 사이에 답이 왔으면 그 답이면 된다
         clearTurnTimers(turn);
         if (turn.statusBar && turn.statusBar.parentNode) turn.statusBar.parentNode.removeChild(turn.statusBar);
         const finalText = typeof ev.content === 'string' && ev.content ? ev.content : turn.text;
@@ -282,7 +299,7 @@
         clearTurnTimers(turn);
         if (turn.statusBar && turn.statusBar.parentNode) turn.statusBar.parentNode.removeChild(turn.statusBar);
         const retryPayload = turn.sentPayload || (opts.getLastSent ? opts.getLastSent() : null);
-        turn.bubble.appendChild(actions.buildErrorBlock(ev.message, ev.private ? null : retryPayload, opts));
+        turn.bubble.appendChild(actions.buildErrorBlock(ev.message, ev.private ? null : retryPayload, Object.assign({}, opts, { swap: ev.swap })));
         currentTurn = null;
         if (opts.onStreaming) opts.onStreaming(false);
         if (opts.onScroll) opts.onScroll();
@@ -291,12 +308,14 @@
         if (currentTurn) {
           clearTurnTimers(currentTurn);
           if (currentTurn.statusBar && currentTurn.statusBar.parentNode) currentTurn.statusBar.parentNode.removeChild(currentTurn.statusBar);
-          currentTurn.bubble.appendChild(ui.el('p', { className: 'msg-stopped', text: '여기서 멈췄어.' }));
+          currentTurn.bubble.appendChild(ui.el('p', { className: 'msg-stopped', text: swapping ? swapping.name + '(으)로 바꿔서 이어 할게.' : '여기서 멈췄어.' }));
           currentTurn = null;
         }
         if (opts.onStreaming) opts.onStreaming(false);
         if (opts.onScroll) opts.onScroll();
         if (opts.onTurnFinished) opts.onTurnFinished('stopped');
+        const again = swapping; swapping = null;
+        if (again && opts.onRetry) setTimeout(() => opts.onRetry(again.payload), 0);
       }
     }
 

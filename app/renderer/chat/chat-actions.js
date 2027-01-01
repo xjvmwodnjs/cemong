@@ -143,6 +143,8 @@
       })
     );
     if (retryPayload && retryPayload.text && opts.onRetry) {
+      const swap = root.CEmongModels ? root.CEmongModels.swapRow({ ui: ui, api: opts.api, ev: opts, onToast: opts.onToast, onUsed: () => opts.onRetry(retryPayload) }) : null;
+      if (swap) wrap.appendChild(swap);
       const retryBtn = ui.el('button', {
         type: 'button',
         className: 'btn btn-sm retry-btn',

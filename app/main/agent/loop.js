@@ -122,7 +122,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       const known = ['LlmError', 'NetBlockedError'].includes(e.name);
       if (!known) console.error('[agent]', e);
       const message = known ? e.message : '앗, 하다가 막혔어. 다시 한번 해볼까?';
-      send({ type: 'error', message });
+      send({ type: 'error', message, ...(e.kind && { kind: e.kind }) });
       bus.emit('task_failed');
       return { ok: false, error: message };
     } finally {

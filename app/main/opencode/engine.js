@@ -15,7 +15,8 @@ const { createMcpServer } = require('./mcpServer');
 const { createCliTransport } = require('./cli');
 const { createServerTransport, reapOrphan } = require('./server');
 const { createPacer } = require('./pacer');
-const { EngineError, classify, TEXT } = require('./errors');
+const { EngineError, TEXT } = require('./errors');
+const { watchAnswer } = require('./patience');
 const { orAbort } = require('./abort');
 const { createModelTools } = require('./models');
 const { canonicalTools, hash } = require('../integrations/schema');
@@ -27,7 +28,7 @@ const RESULT_LIMIT = 12000;
 const TURNS_PER_SESSION = 20; // 이보다 길어지면 새 세션에 최근 대화만 옮긴다. 길수록 느리고 한도를 많이 쓴다.
 const COOL_MS = 60000;
 
-function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, baseCtx, dir, instant, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan, inline = {} }) {
+function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = () => {}, getConfig, registry, gate, store, bus, packs, baseCtx, dir, instant, now = () => new Date(), locate = find, run: runCommand = exec, transports = { cli: createCliTransport, server: createServerTransport }, reap = reapOrphan, inline = {} }) {
   const work = path.join(dir, 'opencode');       // 빈 폴더에서 돌려 다른 프로젝트의 지침이나 파일이 섞이지 않게 한다
   // 이름을 opencode.json으로 두면 OpenCode가 자기 설정으로 읽어 버린다.
   const stateFile = path.join(dir, 'engine-state.json');
@@ -107,17 +108,15 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const tools = specs.map((s) => s.name);
     const model = checkModel(cfg);
     if (!model.ok) throw new EngineError(model.error, 'setup');
-    const next = hash([cfg.path, cfg.model, cfg.imageModel, cfg.allowedProviders, cfg.transport, persona, specs]);
-    if (transport?.alive() && signature === next) return transport;
+    // 서버 방식은 물을 때마다 모델을 함께 보낸다. 모델만 바꿨으면 다시 켜지 않는다
+    const sign = (kind) => hash([cfg.path, kind === 'cli' ? cfg.model : '', cfg.imageModel, cfg.allowedProviders, cfg.transport, persona, specs]);
+    if (transport?.alive() && signature === sign(transport.kind)) return transport;
     if (transport?.alive() && active > 1) throw new EngineError('설정이 바뀌었어. 지금 하던 일이 끝나면 다시 해줘!', 'busy'); // 다른 답을 끊지 않는다
     starting = Promise.resolve().then(async () => {
       checkClosed();
-      if (transport) {
-        await transport.close();
-        transport = null;
-        checkClosed();
-      }
-      if (signature && signature !== next) retireAll(); // 예전 모델로 만든 세션을 이어 쓰지 않는다
+      const changed = signature && signature !== sign(transport?.kind);
+      if (transport) { await transport.close(); transport = null; checkClosed(); }
+      if (changed) retireAll(); // 예전 지침으로 만든 세션을 이어 쓰지 않는다
       const found = await inspect();
       checkClosed();
       if (!found.ok) throw new EngineError(found.error, 'missing');
@@ -159,9 +158,9 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
         throw e;
       }
       transport = made;
-      signature = next;
+      signature = sign(made.kind);
       saveState();
-      sweep();
+      sweep(); void onReady();
       return made;
     }).finally(() => { starting = null; opening = null; });
     return starting;
@@ -199,7 +198,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     try { return await askNow(p); } finally { active -= 1; }
   }
   function checkCool() {
-    const cool = pacer.coolLeft();
+    const cool = pacer.coolLeft(getConfig().opencode.model);
     if (cool) throw new EngineError(`${TEXT.limit} (${Math.ceil(cool / 1000)}초 뒤)`, 'limit');
   }
   async function askNow({ agent, compose, controller, slot }) {
@@ -213,34 +212,25 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     if (!t.alive()) throw new EngineError('OpenCode와 연결이 끊겼어. 다시 한번 말해줘!', 'lost');
     const { sessionId, text, ...picture } = compose(); // picture: 그림을 보여 줄 때만 { files, model }
     slot.active = Date.now();
-    const quietMs = Math.round(getConfig().opencode.timeoutSec * 1000);
     const inner = new AbortController();
     const signal = AbortSignal.any([controller.signal, inner.signal]);
-    slot.halt = (e) => inner.abort(e);
-    const watch = setInterval(() => { if (!slot.waiting && Date.now() - slot.active > quietMs) inner.abort(new EngineError('답이 너무 오래 걸려서 멈췄어. 질문을 조금 줄여볼까?', 'timeout')); }, 1000);
+    slot.halt = (e) => inner.abort(e); const model = picture.model || getConfig().opencode.model;
+    const watch = watchAnswer({ slot, pacer, halt: slot.halt, quietMs: Math.round(getConfig().opencode.timeoutSec * 1000), usualMs: usual(model) });
     try {
       return await t.prompt({
-        agent, sessionId, signal, ...picture, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
+        agent, sessionId, signal, ...picture, model, text: vault.hideText(text), // 사내 AI로 나가는 글은 모두 여기서 개인정보를 가린다
         onEvent(e) {
           slot.active = Date.now();
           if (e.sessionId && slot.sessionId !== e.sessionId) { slot.sessionId = e.sessionId; saveState(); }
           if (e.type === 'step') pacer.count();
-          if (e.type === 'retry') {
-            pacer.count();
-            const why = classify(e.raw);
-            if (why === 'auth' || why === 'model') return; // 기다려도 안 풀린다. 곧 오류로 끝난다.
-            const limited = why === 'limit';
-            const wait = Number.isFinite(e.at) ? e.at - Date.now() : 0;
-            if (limited && (e.attempt > 3 || wait > 90000)) inner.abort(new EngineError(TEXT.limit, 'limit'));
-            else slot.send({ type: 'waiting', message: limited ? '사내 AI가 붐벼서 차례를 기다리고 있어...' : '연결이 잠깐 끊겨서 다시 해보는 중이야...' });
-          }
+          if (e.type === 'retry') watch.retry(e);
           slot.onEvent?.(e);
         }
       });
     } catch (e) {
-      if (e.kind === 'limit') pacer.cool(COOL_MS);
+      if (e.kind === 'limit') pacer.cool(COOL_MS, model);
       throw e;
-    } finally { clearInterval(watch); }
+    } finally { watch.close(); }
   }
 
   async function run({ text, session = 'main', send, feedIds, clip: copied, screen, unattended = false, watched = false, outside = false }) {
@@ -253,7 +243,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
     const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
     const most = () => (ctx.folder?.active() ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
     const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: most });
-    let known = null;
+    let known = null; let failedKind = ''; const model = getConfig().opencode.model;
     const started = performance.now();
     const measured = { readyMs: 0, firstTextMs: 0, totalMs: 0, toolCalls: 0 };
     let firstText = false;
@@ -273,7 +263,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       } });
       if (local) return local;
       controller.signal.throwIfAborted();
-      current = slot;
+      current = slot; void ensure().catch(() => {}); // 자료를 모으는 동안 OpenCode를 켜 둔다
       send({ type: 'start', session, text: clean });
       bus.emit('reasoning_started');
       const budget = config.llm.maxContextChars;
@@ -293,7 +283,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       });
       // 이어 쓸 세션이 있는지는 OpenCode가 준비된 뒤에 정한다. 설정이 바뀌면 옛 세션은 버려진다.
       const compose = () => {
-        known = sessions.get(session) || null;
+        known = sessions.get(session) || null; if (known && known.model !== getConfig().opencode.model) { retire(known.id); sessions.delete(session); known = null; } // 모델을 바꿨다. 새 세션에 지난 대화를 옮긴다
         if (getConfig().capabilities.feed !== true) attached = { ...attached, context: attached.pasted, sources: [] };
         const historyBudget = Math.floor((budget - attached.context.length) * 0.3);
         slot.sessionId = known?.id || null;
@@ -316,7 +306,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       const details = turn.details(attached.sources);
       const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
       if (turns >= TURNS_PER_SESSION) { sessions.delete(session); retire(reply.sessionId); sweep(); }
-      else sessions.set(session, { id: reply.sessionId, turns, lastMessageId: saved?.id, tainted: ctx.tainted, folder: folder?.root });
+      else sessions.set(session, { id: reply.sessionId, turns, model: getConfig().opencode.model, lastMessageId: saved?.id, tainted: ctx.tainted, folder: folder?.root });
       saveState();
       send({ type: 'final', content, ...details, ...(saved?.extra?.views && { views: saved.extra.views }) });
       bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
@@ -330,22 +320,24 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
       if (controller.signal.aborted) { send({ type: 'stopped' }); bus.emit('idle'); return { ok: true, stopped: true }; }
       if (e.name !== 'LlmError') console.error('[opencode]', e);
       const message = e.name === 'LlmError' ? e.message : TEXT.other;
-      send({ type: 'error', message });
+      failedKind = e.kind || 'other'; send({ type: 'error', message, kind: failedKind });
       bus.emit('task_failed');
       return { ok: false, error: message };
     } finally {
       controller.abort(new Error('finished')); // 늦게 도착한 승인이나 도구가 실행되지 않게 닫는다
       timing = { ...measured, totalMs: Math.round(performance.now() - started), toolCalls: slot.calls };
+      if (firstText || failedKind) onTimed({ model, ok: !failedKind, kind: failedKind, firstMs: Math.max(0, timing.firstTextMs - timing.readyMs), totalMs: timing.totalMs });
       current = null;
       running = null;
     }
   }
+  const fastModel = () => { const { fastModel: m, allowedProviders } = getConfig().opencode; return m && transport?.kind !== 'cli' && checkModel({ model: m, allowedProviders }).ok ? m : ''; };
   // 도구 없이 글만 정리할 때(팀 이슈 초안 등). 기존 LLM 클라이언트와 같은 모양이다. turn을 주면 도구 부르기를 그쪽이 받는다(모델 맞추기).
-  async function chat({ messages, signal, turn, files, model }) {
+  async function chat({ messages, signal, turn, files, model, quick = false }) {
     const slot = { agent: turn ? AGENT : TEXT_AGENT, turn, most: () => MAX_TOOL_CALLS, ctx: { signal: signal || new AbortController().signal }, send() {}, waiting: 0, calls: 0 };
     if (turn) current = slot;
     const text = messages.map((m) => m.content).join('\n\n');
-    const reply = await ask({ agent: slot.agent, compose: () => ({ text, ...(files ? { files, model } : {}) }), controller: { signal: slot.ctx.signal }, slot })
+    const reply = await ask({ agent: slot.agent, compose: () => ({ text, ...(files ? { files, model } : quick && !turn && fastModel() ? { model: fastModel() } : {}) }), controller: { signal: slot.ctx.signal }, slot })
       .catch((e) => { if (e?.sessionId) retire(e.sessionId); throw e; }).finally(() => { if (current === slot) current = null; });
     retire(reply.sessionId);
     sweep();

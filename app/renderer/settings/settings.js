@@ -149,6 +149,7 @@
         },
         login: async () => (api && api.opencode && api.opencode.login ? api.opencode.login() : { ok: false, error: '이 실행에서는 창을 열 수 없어.' })
       },
+      models: { list: async (force) => (api && api.models ? api.models.list(force) : { ok: false }) },
       sight: {
         status: async () => (api && api.sight ? api.sight.status() : { ok: false }),
         test: async () => (api && api.sight ? api.sight.test() : { ok: false, error: '이 실행에서는 시험할 수 없어.' })

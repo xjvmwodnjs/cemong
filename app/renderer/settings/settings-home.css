@@ -24,6 +24,8 @@
 .ai-warn.hidden { display: none; }
 .ai-steps { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.8; }
 .ai-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-roles { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.ai-roles.hidden { display: none; }
 .ai-fit { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ai-fit:empty { display: none; }
 

@@ -43,3 +43,9 @@
 /* 대화창에서는 입력창 위에 뜬다 */
 .composer-wrap { position: relative; flex-shrink: 0; }
 .composer-wrap .suggest { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); z-index: 30; }
+
+/* 다른 AI로 바꿔서 이어 하기(models.js) */
+.swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-md); border: 1px solid var(--cream-border); background: var(--cream); }
+.swap-ask { flex-basis: 100%; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.swap-btn { gap: 5px; }
+.swap-pace { font-size: 11px; font-weight: 500; color: var(--ink-muted); }

@@ -166,7 +166,8 @@ test('같은 세션을 이어 쓰다가 20번이 되면 새로 바꾸고 옛것�
 
 test('OpenCode에 주는 설정: 기본 도구는 끄고, 상태 파일은 설정으로 오해받지 않는다', async (t) => {
   const c = buildInlineConfig({ model: 'company/glm', allowedProviders: ['company', 'extra'], persona: 'p', mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' }, tools: ['todo_add'] });
-  assert.deepEqual(c.enabled_providers, ['company']);
+  assert.deepEqual(c.enabled_providers, ['company', 'extra']); // 허용된 곳은 모두 켜 두어, 모델만 바꿀 때 다시 켜지 않는다
+  assert.deepEqual(buildInlineConfig({ model: 'company/glm', imageModel: 'other/eye', allowedProviders: ['company'], persona: 'p', mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' } }).enabled_providers, ['company']); // 허용 안 된 곳은 적혀 있어도 안 켠다
   assert.equal(c.share, 'disabled');
   assert.deepEqual(c.agent.cemong.permission, { '*': 'deny', skill: 'deny', cemong_todo_add: 'allow' }); // 이름이 비슷한 남의 도구가 끼지 못한다
   assert.deepEqual(Object.values(c.agent.cemong_text.permission), ['deny', 'deny']);
@@ -340,4 +341,20 @@ test('세션을 계속 못 지우면 최근 200개만 다시 지우려고 한다
   await s.engine.forgetAll();
   await until(() => s.log.attempted.length >= 200);
   assert.deepEqual(s.log.attempted.slice(0, 200), ids.slice(-200));
+});
+
+test('모델만 바꾸면 OpenCode를 다시 켜지 않고, 새 모델에 지난 대화를 옮겨 이어 간다', async (t) => {
+  let config;
+  const s = setup(t, { script: async () => '응', edit: (c) => { config = c; c.opencode.fastModel = 'company/quick'; } });
+  await s.engine.run({ text: '첫 말이야', send: s.send });
+  config.opencode.model = 'company/other';
+  await s.engine.run({ text: '이어서 해 줘', send: s.send });
+  assert.deepEqual(s.log.made, ['server']);
+  assert.equal(s.log.closed, 0);
+  assert.deepEqual(s.log.prompts.map((p) => p.model), ['company/glm', 'company/other']);
+  assert.equal(s.log.prompts[1].sessionId ?? null, null); // 옛 모델의 세션을 이어 쓰지 않는다
+  assert.match(s.log.prompts[1].text, /지난 대화/);
+  await s.engine.chat({ messages: [{ content: '정리해 줘' }], quick: true });
+  await s.engine.chat({ messages: [{ content: '안녕' }] });
+  assert.deepEqual(s.log.prompts.slice(2).map((p) => p.model), ['company/quick', 'company/other']);
 });
