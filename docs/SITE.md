@@ -18,13 +18,18 @@ CE몽은 두 부분입니다.
 | 우리 팀 지시문 | `site/prompt.txt`. 열 줄 안쪽. `#!`로 시작하는 줄은 메모라 AI에게 보내지 않음 |
 | 새 파일 형식 읽기 | `site/connectors/(이름).js`. 모양은 `app/main/connectors/_template.js` |
 | 위의 것들의 시험 | `site/tests/(이름).test.js` |
+| 자주 가는 사이트의 이름과 주소 | `site/web.json`. 적는 법은 [웹 대신 보기](WEB.md) |
+| 업데이트할 때 함께 띄울 우리 팀 소식 | `site/news.json`. 적는 법은 `docs/UPDATE.md` 2절 |
+| 넘겨줄 때 필요한, 사람만 아는 것 | `site/handover.json`. `handover.cmd note`가 적어 줌(`docs/HANDOVER.md`) |
+| 급해서 사내에서 고친 틀 | `site/fixes/`. `core.cmd fix "까닭"`이 적어 줌. 아래 "틀이 이상할 때" |
 | 업무 시스템(CRM) 맞춤표 | `site/crm.json`. `crm.cmd start`로 본보기를 만들고 `crm.cmd check`로 점검. 적는 법은 [업무 시스템 안내](CRM.md) |
 | 연결, 정책, 맞춤표, 답, 채점 문항 | `connections.json`, `policy.json`, `align/`, `work/answers/`, `eval/cases/local/`, 새 카드 `work/cards/N…json` |
 | 과제 저장 서버의 설정과 자료 | `server/config.json`과 `server/data/`, Flask판이면 `server-flask/config.json`과 `server-flask/data/` |
+| 서버에서 한 번 이어 모두가 쓰는 시스템 | `server-flask/systems.json`과 `server-flask/keys/`(열쇠는 서버에만). 적는 법은 [서버에서 이어 주기](RELAY.md) |
 
 이 표에 없는 것은 모두 틀입니다. 사내 AI에게 일을 맡길 때도 위의 자리만 고치게 되어 있습니다.
 
-### site/words.json의 일곱 칸
+### site/words.json의 여덟 칸
 
 | 칸 | 뜻 | 보기 |
 |---|---|---|
@@ -35,6 +40,7 @@ CE몽은 두 부분입니다.
 | `places` | 고객이나 지사 → 그곳이 있는 도시나 나라. "고객A 본사 지금 몇 시야?"에 답할 때 씀 | `"고객A 본사": "샌디에이고"` |
 | `holidays` | 우리 회사가 따로 쉬는 날. 근무일을 셀 때 뺌. 공휴일과 대체공휴일은 틀이 이미 앎 | `["2027-05-03"]` |
 | `columns` | 카드와 도구 목록의 칸 이름표. 틀의 이름표보다 먼저 쓰며 대소문자, 밑줄, 하이픈은 가리지 않음 | `"tkt_stat": "상태"` |
+| `forms` | 우리 팀이 자주 시키는 말. 대화창의 "할 수 있는 일" 맨 위에 나오고, `[대괄호]`는 눌러서 채우는 빈칸이 됨 | `"고객 회신": "[고객]에게 보낼 회신을 [정중하게] 써 줘"` |
 
 임시 공휴일과 선거일은 틀이 모르므로 `holidays`에 적습니다. `places`의 오른쪽에는 틀이 아는 도시나 나라만 씁니다(`app/main/agent/instant/zones.js`의 `PLACES`).
 
