@@ -31,6 +31,8 @@
     const line = el('div', { className: 'status-box', role: 'status', text: '확인하는 중...' });
     const note = el('p', { className: 'field-help hidden' });
     const look = el('button', { type: 'button', className: 'btn btn-sm', text: '지금 확인', onClick: async () => { look.disabled = true; try { show(await api().check()); } finally { look.disabled = false; } } });
+    const news = root.CEmongReleaseNews?.create({ api: root.cemong, ui, onTry: (text) => api().tryNote(text), onError: (text) => ctx.toast(text, 'error') });
+    const archive = news && el('button', { type: 'button', className: 'btn btn-sm', text: '새로 바뀐 것', onClick: () => news.open({ back: archive }) });
     const now = el('button', { type: 'button', className: 'btn btn-primary btn-sm hidden', text: '지금 갈아입기', onClick: async () => {
       now.disabled = true;
       const r = await api().now();
@@ -55,7 +57,7 @@
       f.toggleField(ctx, { path: 'update.early', label: '새 버전을 먼저 받아 보기', desc: '팀에 조금씩 나눠 줄 때 차례를 기다리지 않고 바로 받아.' }),
       el('p', { className: 'field-help', text: '우리 팀 담당이 서명한 것만 받아. 누가 어떤 버전을 쓰는지는 모으지 않아.' }));
     void refresh();
-    return makeCard('update', '새 버전', '새로 나온 CE몽으로 바꾸는 곳이야. 보통은 저절로 바뀌어.', line, note, el('div', { className: 'input-row' }, now, look), more);
+    return makeCard('update', '새 버전', '새로 나온 CE몽으로 바꾸는 곳이야. 보통은 저절로 바뀌어.', line, note, el('div', { className: 'input-row' }, now, look, archive), more);
   }
   root.CEmongSettingsUpdate = { buildUpdate, lineOf };
 })(window);

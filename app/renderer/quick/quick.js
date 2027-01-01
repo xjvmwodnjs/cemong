@@ -219,6 +219,7 @@
 
       slowTimer = setTimeout(() => { slowTimer = null; if (isStreaming) { slowHint.classList.remove('hidden'); scheduleResize(); } }, slowMs);
       const res = await api.chat.send(Object.assign({ text: text, session: helpers.QUICK_SESSION }, clip ? { clip: clip } : null, typed ? { typed: true } : null));
+      if (res?.news) handleChatEvent({ type: 'final', content: '대화창에서 새 소식을 열었어.', instant: true });
       if (res && res.stopped) handleChatEvent({ type: 'final', content: '멈췄어.', instant: true });
       if (res && res.ok === false) handleChatEvent({ type: 'error', private: res.private, message: res.error || '보내지 못했어. 잠시 뒤 다시 해봐.' });
     }

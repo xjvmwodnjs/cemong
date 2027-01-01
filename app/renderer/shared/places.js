@@ -26,7 +26,7 @@
       { id: 'data', icon: 'box', label: '내 데이터', desc: '따로 저장하기, 지난 대화, 모두 지우기', words: '백업 내보내기 삭제 지우기 보관 기간 지난 대화 남기기 개인정보' }
     ] },
     { label: '도움', items: [
-      { id: 'update', icon: 'download', label: '새 버전', desc: '새로 나온 것으로 바꾸기', words: '업데이트 버전 최신 자동' },
+      { id: 'update', icon: 'download', label: '새 버전', desc: '새 버전과 바뀐 것 보기', words: '업데이트 버전 최신 자동 릴리즈 노트 릴리스 변경 소식' },
       { id: 'diagnose', icon: 'help', label: '안 될 때 (진단)', desc: '무엇이 막혔는지 찾아 주기', words: '오류 고장 안 돼 문제 해결 점검 기록 로그' }
     ] }
   ];
