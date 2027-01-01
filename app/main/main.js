@@ -65,7 +65,7 @@ const { createShortcuts, holdEscape } = require('./shortcuts');
 const { createDaily } = require('./daily');
 const { createLedgerApp } = require('./ledger/setup');
 const { createPeersApp } = require('./peers/setup');
-const { createUpdateApp, createProof } = require('./update/setup');
+const { createUpdateApp, createProof } = require('./update/setup'); const { createReleaseNews, hadProfile, installedPrevious } = require('./update/news');
 
 const DEMO = process.argv.includes('--demo');
 const SMOKE = process.argv.includes('--smoke');
@@ -125,7 +125,7 @@ else if (!app.requestSingleInstanceLock()) { if (TRY) { console.log('CE몽이 �
 else app.whenReady().then(start).catch((e) => recovery.handleStartupError(e));
 
 function start() {
-  const data = realDataDir;
+  const data = realDataDir; const existing = !DEMO && !SMOKE && !TRY && hadProfile(data);
   fs.mkdirSync(data, { recursive: true });
   // 정책 파일: 실행 파일 옆(배포본) 또는 앱 폴더
   const policyFiles = policyPaths();
@@ -164,7 +164,7 @@ function start() {
     onBroken: () => say({ event: 'task_failed', text: '내 자료 파일에 이상이 보여. 나를 껐다 켜면 최근 백업으로 고쳐 볼게.', ttlMs: 60000 })
   });
   const undo = createUndo({ riskOf: (name) => registry.get(name)?.risk, onChange: (kind) => { if (kind === 'feed') peers.fed(); bus.emit('data', { kind }); } }); // 되돌린 자료는 동료에게 맡겨 둔 묶음에서도 바뀌어야 한다
-  const store = undo.watch(opened.store);
+  const store = undo.watch(opened.store); const releaseNews = createReleaseNews({ kv: store.kv, version: app.getVersion(), existing, previous: app.isPackaged && existing ? installedPrevious(app.getPath('exe')) : null });
   const memory = createMemory({ store });
   // 업무 이력은 AI를 부르지 않고 코드가 남긴다. 개인 기억을 꺼 두면 남기지 않는다.
   const logWork = (text, ref) => { if (getConfig().capabilities.memory) memory.logWork({ text, ref }); };
@@ -339,7 +339,7 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, tasks, computer, learned, undo, cozy, folder, nativeImage });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, releaseNews, tasks, computer, learned, undo, cozy, folder, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });

@@ -6,7 +6,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
 const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'web:state', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
-  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start']);
+  'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start', 'update:showNews']);
 
 contextBridge.exposeInMainWorld('cemong', {
   pet: {
@@ -87,7 +87,8 @@ contextBridge.exposeInMainWorld('cemong', {
   },
   web: { state: () => call('web:state'), show: () => call('web:show'), hide: () => call('web:hide'), resume: () => call('web:resume'), stop: () => call('web:stop'), list: () => call('web:list'), forget: (p) => call('web:forget', p), test: (url) => call('web:test', { url }) },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
-  update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
+  update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now'),
+    news: (opts) => call('update:news', opts), newsSeen: (ids) => call('update:newsSeen', ids), tryNote: (text) => call('update:tryNote', text) },
   features: {
     list: () => call('features:list'), setEnabled: (id, value) => call('features:setEnabled', { id, value }),
     cards: () => call('features:cards'), news: () => call('features:news'), seen: (id) => call('features:seen', id),

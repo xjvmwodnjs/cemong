@@ -7,6 +7,8 @@ const { registerPeersIpc } = require('./peers/ipc');
 const { registerCrmIpc } = require('./crm/ipc');
 const { registerWebIpc } = require('./web/setup');
 const { registerUpdateIpc } = require('./update/setup');
+const { registerReleaseNewsIpc } = require('./update/news');
+const { asksForNews } = require('../renderer/shared/release-news');
 const { registerCozyIpc } = require('./care/ipc');
 const { registerFolderIpc } = require('./folder');
 const { aliasProblem } = require('./team/alias');
@@ -68,6 +70,7 @@ function registerIpc(d) {
   on('learned:copy', async (name) => { const text = learned.copy(String(name)); if (text) await clipboard.writeText(text); return text ? { ok: true } : { ok: false, error: '그런 이름은 외운 적이 없어.' }; });
   on('chat:send', ({ text, session = 'main', feedIds, clip, screen, typed }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 20000) return { ok: false, error: '메시지는 1~20000자로 적어줘.' };
+    if (asksForNews(text)) { windows.openWith('chat', 'update:showNews'); return { ok: true, news: true }; }
     if (typeof session !== 'string' || !session.trim() || session.length > 120 || /^(?:feature|past):/.test(session)) return { ok: false, error: '대화 이름을 확인해 줘.' };
     if (feedIds !== undefined && (!Array.isArray(feedIds) || feedIds.length > 10 ||
       Array.from(feedIds).some((id) => typeof id !== 'string' || !id.trim() || id.length > 120))) {
@@ -226,6 +229,7 @@ function registerIpc(d) {
   registerWebIpc(on, { web, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerCrmIpc(on, { crm, openUrl, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow });
+  registerReleaseNewsIpc(on, { news: d.releaseNews, features, windows });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.
   on('features:list', () => ({ ok: true, ...features.list() }));

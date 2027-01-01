@@ -292,7 +292,7 @@
   // 답하는 중이면 최대 1개 줄 세우고, 아니면 즉시 보낸다. 보냈거나 줄을 세웠으면 true
   function sendOrQueue(rawText, explicitFeeds, typed) {
     const text = String(rawText || '').trim();
-    if (!text) return false;
+    if (!text) return false; if (releaseNews.say(text)) { clearSaid(text); return true; }
     if (!isStreaming) { sendMessageNow(text, explicitFeeds, typed); return true; }
     if (window.CEmongStopWord.isStop(text)) { clearSaid(text); api.chat.stop(); return true; }
     if (attachCtrl.hasQueued()) return attachCtrl.enqueue(text, []); // 이미 하나가 줄 서 있다고 알려만 준다. 붙인 자료를 꺼내지 않는다
@@ -394,7 +394,7 @@
   }
 
   prepareBrain(); loadSettingsAndPack().catch(() => {});
-  const historyReady = loadHistory().catch(() => {});
+  const historyReady = loadHistory().catch(() => {}); const releaseNews = window.CEmongChatReleaseNews.bind({ api, ui, button: $('btnReleaseNews'), more: btnMore, fillInput, features: featuresCtrl, tour, toast });
   todayCtrl.refresh(); todosCtrl.load(); feedsCtrl.load(); ownCtrl.load();
   syncEmptyState(); syncComposerButtons();
 })();
