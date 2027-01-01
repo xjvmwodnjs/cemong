@@ -139,7 +139,7 @@ function createInstant({ store, registry, gate, bus, getConfig, focus, care, com
         content = did.ok ? `${say('다 했어!', '다 했어요!')} ${lines.join(', ')}` : [lines.length && `${say('여기까지 했어.', '여기까지 했어요.')} ${lines.join(', ')}`, did.problem].filter(Boolean).join('\n');
       } else if (kind === 'screenOff') {
         more = { offer: 'screen' };
-        content = say('화면을 대신 만지는 기능이 꺼져 있어. 켜 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.', '화면을 대신 만지는 기능이 꺼져 있어요. 켜 드릴까요? 보내기, 결재, 삭제 단추와 비밀번호는 켜 두셔도 제가 누르지 않아요.');
+        content = say('그건 내가 화면을 보고 대신 해야 하는 일이야. 내가 제어할까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.', '그건 제가 화면을 보고 대신 해야 하는 일이에요. 제가 제어할까요? 보내기, 결재, 삭제 단추와 비밀번호는 켜 두셔도 제가 누르지 않아요.');
       } else if (kit) {
         const r = await kit.run(intent, { say, polite, now: current, session });
         ({ content, more } = r); event = r.silent ? null : r.event || 'idle';

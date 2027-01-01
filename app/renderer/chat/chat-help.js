@@ -5,8 +5,8 @@
   const MOST = 6;
 
   // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
-  // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder: 폴더 맡기기가 꺼져 있으면(false) 뺀다
-  function getHelpGroups(issueTerm, screen, peers, folder) {
+  // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder: 폴더 맡기기가, web: 웹 대신 보기가 꺼져 있으면(false) 뺀다
+  function getHelpGroups(issueTerm, screen, peers, folder, web) {
     const issue = issueTerm || '이슈';
     const groups = [
       { title: '바로 답해 줘', instant: true, items: [
@@ -17,7 +17,13 @@
         { title: '다른 나라 시각', prompt: '미국 서부 지금 몇 시야?' },
         { title: '근무일 세기', prompt: '근무일로 5일 뒤 며칠이야?' }
       ] },
-      { title: '화면에서 대신 해 줘', screen: true, desc: '보내기, 결재, 삭제는 내가 누르지 않고 어디인지만 알려줘.', items: [
+      { title: '웹에서 대신 찾아 줘', web: true, desc: '주소를 한 번 말해 주면 창을 띄우지 않고 뒤에서 다녀와. 다음부터는 이름만 말해도 돼.', items: [
+        { title: '사이트에서 찾기', prompt: '(사이트 주소) 열어서 새 공지 있는지 봐 줘' },
+        { title: '보고 있는 페이지 정리', prompt: '지금 브라우저에서 보고 있는 페이지 3줄로 정리해 줘' },
+        { title: '로그인 기억해 두기', prompt: '포털 로그인 기억해 줘' },
+        { title: '기억한 로그인 보기', prompt: '저장한 로그인 보여 줘' }
+      ] },
+      { title: '설치된 프로그램에서 대신 해 줘', screen: true, desc: '웹도 사내 연결도 안 되는 프로그램에서. 보내기, 결재, 삭제는 내가 누르지 않고 어디인지만 알려줘.', items: [
         { title: '열고 적기', prompt: '메모장 열고 "회의 메모" 적어 줘' },
         { title: '여러 창 오가기', prompt: '엑셀 표에서 고객A 줄을 찾아서 신청 화면에 옮겨 적어 줘' },
         { title: '순서 외워 두기', prompt: '방금 한 거 "주간 신청"으로 외워 줘' },
@@ -46,7 +52,7 @@
       ] }
     ];
     if (peers !== true) for (const g of groups) g.items = g.items.filter((i) => !i.peers);
-    return groups.filter((g) => (screen !== false || !g.screen) && (folder !== false || !g.folder));
+    return groups.filter((g) => (screen !== false || !g.screen) && (folder !== false || !g.folder) && (web !== false || !g.web));
   }
 
   // 도움말 다이얼로그 열기/닫기와 카드 렌더링을 관리한다.
@@ -54,9 +60,9 @@
     const ui = opts.ui || root.CEmongUI;
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
-    let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true;
+    let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true; let web = true;
     // 회사에서 붙인 기능이 앞에, 틀의 비서 기능이 뒤에 온다(chat-own.js).
-    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(opts.forms ? opts.forms.groups() : [], getHelpGroups(issueTerm, screen, peers, folder), own.filter((g) => g.title !== '우리 팀 기능')); };
+    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(opts.forms ? opts.forms.groups() : [], getHelpGroups(issueTerm, screen, peers, folder, web), own.filter((g) => g.title !== '우리 팀 기능')); };
     let isOpen = false;
     let word = ''; const wide = new Set(); // 찾는 말, 펼친 묶음
 
@@ -172,7 +178,7 @@
       prompts: () => groupsNow().flatMap((g) => g.items.map((i) => i.prompt)),
       examples: () => groupsNow().flatMap((g) => g.items),
       set: (next) => {
-        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false;
+        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false; web = next.web !== false;
         if (isOpen) render();
       }
     };

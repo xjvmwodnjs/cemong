@@ -117,6 +117,7 @@ function storageSpec() {
         entry('update/files/', '받는 중인 새 버전의 파일. 갈아입거나 그만두면 치움.', 'keep', update + 'service.js', update + 'fetch.js'),
         entry('update/job.json·proof.json·result.json', '새 버전으로 바꾸는 도우미에게 주는 할 일, 새 버전이 탈 없이 켜졌다는 표시, 바꾼 결과. 업무 내용은 없음.', 'keep', update + 'setup.js', update + 'helper.js', update + 'proof.js'),
         entry('web/', '웹 대신 보기가 쓰는 전용 브라우저 프로필(로그인 쿠키와 캐시). 평소 쓰는 브라우저의 것과 따로임.', 'remove', 'app/main/web/browser.js', 'app/main/web/setup.js', 'app/main/web/index.js'),
+        entry('logins.bin 및 .tmp', '기억해 둔 로그인(사이트 아이디와 비밀번호). Windows 계정으로 잠근(DPAPI) 파일 하나이며 다른 PC에서는 풀리지 않음. 내보내기와 백업에 들어가지 않음.', 'remove', 'app/main/logins/store.js', 'app/main/web/setup.js'),
         entry(doctorReport, '실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.', 'keep', doctor),
         entry('Electron 기본 프로필 캐시', 'Electron이 관리하는 기본 세션과 실행 캐시.', 'keep', main)
       ],

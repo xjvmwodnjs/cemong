@@ -8,6 +8,9 @@
     if (!v.on) return null;
     if (v.shown && v.need && v.need.why === 'login') return { text: '창에서 로그인해 줘. 끝나면 내가 알아서 이어 할게.', buttons: [['창 숨기기', 'hide']] };
     if (v.shown) return { text: '창에서 직접 보는 중이야. 다 했으면 눌러 줘.', buttons: [['다 했어, 이어서 해 줘', 'resume', true], ['창 숨기기', 'hide']] };
+    // 로그인: 기억해 둔 것이 있으면 누르기만, 없으면 작은 창에 한 번만 적기. 적는 창은 대화창과 따로다(main의 logins/)
+    if (v.need && v.need.offer) return { ask: true, text: v.need.text, buttons: [['응, 들어가 줘', 'login.use', true], ['다른 계정으로', 'login.now'], ['창에서 직접', 'show'], ['그만하기', 'stop']] };
+    if (v.need && v.need.can) return { ask: true, text: v.need.text, buttons: [[v.need.old ? '새로 적기' : '여기서 로그인', 'login.now', true], ['창에서 직접', 'show'], ['그만하기', 'stop']] };
     if (v.need) return { ask: true, text: v.need.text, buttons: [['보기', 'show', true], ['그만하기', 'stop']] };
     if (v.running) return { busy: true, name: at, text: v.doing || '보는 중', buttons: [['보기', 'show'], ['멈추기', 'stop']] };
     return { name: at, text: '뒤에 열어 뒀어', buttons: [['보기', 'show'], ['닫기', 'stop']] };
@@ -19,7 +22,7 @@
     async function press(what) {
       if (busy) return;
       busy = true;
-      const res = await api.web[what]();
+      const res = await (what.startsWith('login.') ? api.login[what.slice(6)]() : api.web[what]());
       busy = false;
       if (res && res.ok === false) opts.onToast(res.error || '지금은 할 수 없어.', 'error');
     }

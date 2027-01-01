@@ -10,7 +10,8 @@ const PAGES = {
   quick: { file: 'quick/index.html', width: 440, height: 102, minHeight: 96, maxHeight: 520, frame: false,
     skipTaskbar: true, alwaysOnTop: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false },
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
-  team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true }
+  team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true },
+  login: { file: 'login/index.html', width: 440, height: 600, minWidth: 400, minHeight: 420, frame: true, alwaysOnTop: true, maximizable: false, minimizable: false } // 아이디와 비밀번호를 적는 작은 창(logins/desk.js)
 };
 // 곧 열 것 같으면 안 보이게 미리 만들어 둔다. 이만큼 안 열면 버린다(메모리를 오래 잡지 않게).
 const SPARE_MS = { chat: 180000, settings: 60000, team: 60000 };

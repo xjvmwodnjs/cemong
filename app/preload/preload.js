@@ -5,7 +5,7 @@ const call = (channel, payload) => ipcRenderer.invoke(channel, payload).catch(()
 // 복사한 글은 사람이 방금 누르거나 친 직후에만 읽는다. 화면이 스스로 읽어 갈 수 없다.
 const pressed = () => globalThis.navigator?.userActivation?.isActive === true;
 let lent = 0; // 고른 글을 찾다가 없으면 복사한 글로 넘어간다. 찾는 동안 시간이 흘러도 그 한 번은 방금 누른 것으로 친다
-const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'web:state', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
+const EVENTS = new Set(['pet:state', 'pet:layout', 'pet:look', 'chat:event', 'web:state', 'login:again', 'settings:changed', 'data:changed', 'chat:prefill', 'chat:tidy',
   'focus:changed', 'care:changed', 'quick:open', 'features:show', 'ledger:show', 'peers:show', 'settings:show', 'tour:start', 'update:showNews']);
 
 contextBridge.exposeInMainWorld('cemong', {
@@ -86,6 +86,10 @@ contextBridge.exposeInMainWorld('cemong', {
     quiet: (on) => call('crm:quiet', { on }), open: (key) => call('crm:open', { key }), type: (text) => call('crm:type', { text })
   },
   web: { state: () => call('web:state'), show: () => call('web:show'), hide: () => call('web:hide'), resume: () => call('web:resume'), stop: () => call('web:stop'), list: () => call('web:list'), forget: (p) => call('web:forget', p), test: (url) => call('web:test', { url }) },
+  login: { // 로그인 기억하기(docs/LOGIN.md). info와 send는 적는 창에서만 받아 준다
+    info: () => call('login:info'), send: (p) => call('login:send', p), cancel: () => call('login:cancel'), list: () => call('login:list'),
+    now: () => call('login:now'), use: () => call('login:use'), keep: (p) => call('login:keep', p), remove: (id) => call('login:remove', { id }), leave: (id, origin) => call('login:leave', { id, origin })
+  },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
   update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now'),
     news: (opts) => call('update:news', opts), newsSeen: (ids) => call('update:newsSeen', ids), tryNote: (text) => call('update:tryNote', text) },

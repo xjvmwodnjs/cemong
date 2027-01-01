@@ -27,9 +27,9 @@
         then(true);
       };
       return ui.el('div', { className: 'screen-choices' },
-        ui.el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: '말하면 바로 해 줘', onClick: pick(true) }),
-        ui.el('button', { type: 'button', className: 'btn btn-sm', text: '할 때마다 물어봐 줘', onClick: pick(false) }),
-        ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: '안 켤래', onClick: () => then(false) }));
+        ui.el('button', { type: 'button', className: 'btn btn-primary btn-sm', text: '응, 말하면 바로 해 줘', onClick: pick(true) }),
+        ui.el('button', { type: 'button', className: 'btn btn-sm', text: '응, 할 때마다 물어보고', onClick: pick(false) }),
+        ui.el('button', { type: 'button', className: 'btn btn-ghost btn-sm', text: '아니, 괜찮아', onClick: () => then(false) }));
     }
 
     async function toggle() {
@@ -39,7 +39,7 @@
       const res = await api.screen.front();
       asking = false; button.disabled = false;
       if (res && res.off) {
-        draw(ui.el('p', { className: 'screen-line', text: '화면을 대신 만져 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.' }), choices((ok) => { clear(); if (ok) toggle(); }));
+        draw(ui.el('p', { className: 'screen-line', text: '보고 있던 창에서 내가 대신 눌러 줄까? 보내기, 결재, 삭제 단추와 비밀번호는 켜 둬도 내가 누르지 않아.' }), choices((ok) => { clear(); if (ok) toggle(); }));
         return;
       }
       if (!res || !res.ok) { opts.onToast((res && res.error) || '지금 창을 못 찾았어.', 'error'); return; }

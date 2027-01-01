@@ -36,7 +36,7 @@ const { createConnectors } = require('./connectors');
 const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
 const { createScreenTasks } = require('./computer/task');
-const { offerOf } = require('./computer/direct');
+const { offerOf, askable, usable, ALLOWED } = require('./computer/direct');
 const { createFolderWork } = require('./folder');
 const { createLearned } = require('./computer/learned');
 const { createReplay } = require('./computer/replay');
@@ -217,7 +217,7 @@ function start() {
   const folder = createFolderWork({ getConfig, openSealed, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], trash: (file) => shell.trashItem(file),
     async pickDir(owner) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기' }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
     async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
-  const web = createWebApp({ dir: data, store, getConfig, desktop, electron: { BrowserWindow, session, screen }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE });
+  const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE });
   const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
@@ -246,14 +246,14 @@ function start() {
   const crm = createCrmApp({ store, getConfig, policy: config.policy, integrations, ledger, teamService, bus, notify, logWork, emit: (name, payload) => features.emit(name, payload) });
   const connectors = createConnectors({ store, feeder, getConfig, sync });
   connectionSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !integrations.allowed(d.url) }));
-  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level, hot: (t) => t.capability === 'folder' && folder.active() });
-  const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, crm, web, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
+  const registry = createRegistry({ getConfig, tools: packs.tools, integrations, features: () => features, hint: sync.hint, level: fit.level, hot: (t) => t.capability === 'folder' && folder.active(), askable: () => askable(getConfig(), config.policy()?.locked) });
+  const baseCtx = { store, vault, folder, careful: fit.careful, memory, knowledge, ledger, peers, crm, web, overlay, feeder, bus, getConfig, clipboard, shell, computer: { ...computer, describe: describeAction, recall: learned.recall, turnOn: () => usable(actions.applySettings(ALLOWED)) }, team: teamService.team, prepareIssue: teamService.prepare, shareIssue: teamService.share, teamAt: teamService.at };
   const direct = createAgent({ getClient, registry, gate, store, bus, getConfig, packs, baseCtx });
   const openCode = createOpenCodeEngine({ ...brain.watch, getConfig, registry, gate, store, bus, packs, baseCtx, dir: data });
   const easy = createEasy({ engine: openCode, getConfig, policy: config.policy, demo: DEMO, test: brain.test, apply: (p) => actions.applySettings(p), openLogin: (exe) => openConsole(exe, { cwd: path.join(data, 'opencode') }) });
   const { createInstant } = require('./agent/instant');
   const cozy = createCozy({ store, memory, undo, care, getConfig, isLocked, applySettings: (p) => actions.applySettings(p), say, bubble, bus, windows, ask: (text) => ask(text), match: (t) => instant.match(t), selection, restore: vault.restoreDeep });
-  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, kits: cozy.kits, invite: ledger.invite, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
+  const instant = createInstant({ store, registry, gate, bus, getConfig, focus, care, kits: [web.kit, ...cozy.kits], invite: ledger.invite, commands: require('./computer/command').createCommands({ tasks, getConfig }), learned: createReplay({ tasks: plainTasks, learned, getConfig, mask }), now: () => new Date(), baseCtx });
   const agent = createChatService({ instant, direct, openCode, useOpenCode: brain.byEngine, aside: fit, isMock, policyBroken, policyError: POLICY_BLOCKED, smoke: SMOKE, vault, learned, undo, selection, web, invite: ledger.invite, onTalk: (typed) => { care.visit(); cozy.heard(typed); } });
   const limiter = createLimiter({ getConfig, isBusy: () => agent.busy(), isFocused: focus.active });
   const features = createFeatures({ taken: (name) => packs.tools.has(name), store, memory, calendar: sync.calendar, knowledge, bus, getConfig, getClient, limiter, say, windows, ledger,
@@ -300,7 +300,7 @@ function start() {
       if (next.computer.mode === 'off') computer.stop();
       if (before.shortcut.enabled !== next.shortcut.enabled || before.shortcut.quick !== next.shortcut.quick) shortcuts.apply(next.shortcut);
       if (before.care.enabled !== next.care.enabled) pushPet();
-      cozy.settingsChanged(before, next); folder.settingsChanged(); if (JSON.stringify(before.web) !== JSON.stringify(next.web) || before.capabilities.web !== next.capabilities.web) void web.stop();
+      cozy.settingsChanged(before, next); folder.settingsChanged(); if (JSON.stringify(before.web) !== JSON.stringify(next.web) || before.capabilities.web !== next.capabilities.web) web.settingsChanged();
       if (['peers', 'team', 'ledger', 'capabilities', 'user'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]))) peers.settingsChanged();
       if (JSON.stringify(before.update) !== JSON.stringify(next.update)) updates.settingsChanged();
       if (!before.app.firstRunDone && next.app.firstRunDone) say({ event: 'greeting', text: lines.welcome(), ttlMs: 9000, actions: [{ id: 'open_chat', label: '대화 열기' }] }); // 첫 안내를 마친 순간. "시작할래"가 남아 있지 않게

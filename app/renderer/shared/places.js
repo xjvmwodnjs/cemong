@@ -16,7 +16,7 @@
       { id: 'llm', icon: 'sparkles', label: '사내 AI', desc: '내 말에 답하는 AI와 잇기', words: 'OpenCode 오픈코드 모델 GLM 연결 로그인 API 주소 키 그림 이미지 모델 토큰 속도' },
       { id: 'connections', icon: 'link', label: '사내 연결', desc: '메일, 과제 같은 회사 시스템과 잇기', words: 'MCP API SSO 로그인 비밀값 토큰 시스템 데이터베이스 DB 자동으로 가져오기' },
       { id: 'team', icon: 'team', label: '팀 보관함', desc: '과제 기록을 팀과 함께 쌓고, 동료에게 묻기', words: '공유 폴더 서버 과제 기록 저장소 동료 별명 묻기 답하기 맞추는 간격' },
-      { id: 'web', icon: 'globe', label: '웹 대신 보기', desc: '사이트를 뒤에서 열어 찾아오기, 기억한 길', words: '브라우저 엣지 크롬 사이트 주소 URL 포털 웹메일 인터넷 백그라운드 가 본 곳 기억한 길 외운 길 로그인 창 보기' },
+      { id: 'web', icon: 'globe', label: '웹 대신 보기', desc: '사이트를 뒤에서 열어 찾아오기, 로그인 기억하기', words: '로그인 아이디 비밀번호 비번 SSO 사내 계정 자동 로그인 브라우저 엣지 크롬 사이트 주소 URL 포털 웹메일 인터넷 백그라운드 가 본 곳 기억한 길 외운 길 로그인 창 보기' },
       { id: 'mail', icon: 'mail', label: '메일 폴더', desc: 'PC에 저장한 메일 읽기', words: '메일 아웃룩 eml msg 폴더 가져오기' },
       { id: 'features', icon: 'calendar', label: '비서 기능', desc: '아침 정리, 마감 챙기기 같은 도우미', words: '기능 카드 소식 요약 하루 AI 횟수' },
       { id: 'packs', icon: 'briefcase', label: '업무 묶음', desc: '내 일에 맞는 말과 양식 고르기', words: 'CE 일반 사무 묶음 용어 양식 업무 종류' }

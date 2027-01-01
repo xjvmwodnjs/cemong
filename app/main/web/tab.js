@@ -103,8 +103,28 @@ function createTab({ host, targetId, sessionId, binding, onDownload = () => {} }
       await settle({ most: 15000, signal }); return true;
     },
     read, settle, item: async (id) => { try { return await on(id, (n, base) => `item(${n}, ${base})`); } catch { return null; } },
-    async click(id, { twice = false } = {}) {
-      const [w, n] = at(id);
+    // 로그인 칸이 있는 안쪽 화면과 그 칸들. 없으면 null
+    async door() { let best = null; for (const w of await worlds()) { const d = await ask(w, 'door()', { ms: 5000 }).catch(() => null); if (d && (!best || (d.pass && !best.pass))) best = { ...d, w }; } return best; },
+    // 아이디와 비밀번호를 적고 들어가는 단추를 누른다. 글자를 키보드로 치지 않아 다른 칸에 새지 않는다
+    async sign(d, { user, password, press = true }) {
+      const q = JSON.stringify; const put = (n, v, hidden) => ask(d.w, `put(${n}, ${q(v)}, ${q(d.origin)}, ${hidden})`).catch(() => false);
+      if ((d.user && !(await put(d.user, user, false))) || (d.pass && !(await put(d.pass, password, true)))) return false;
+      if (!press) return true;
+      if (d.go) return (await this.clickIn(d.w, d.go)) !== 'gone';
+      await ask(d.w, `enter(${d.pass || d.user}, true)`); await this.key(['enter']); return true;
+    },
+    // 브라우저가 스스로 묻는 로그인(401). 정해 둔 주소가 물을 때 한 번만 답한다
+    async knock(url, { origin, user, password }, signal) {
+      let asked = 0; const same = (v) => { try { return new URL(v).origin === origin; } catch { return false; } };
+      const end = host.on((method, p, s) => {
+        if (!sessions.has(s)) return;
+        if (method === 'Fetch.requestPaused') void send('Fetch.continueRequest', { requestId: p.requestId }, s).catch(() => {});
+        if (method === 'Fetch.authRequired') { const ok = p.authChallenge.source !== 'Proxy' && same(p.authChallenge.origin) && (asked += 1) === 1; void send('Fetch.continueWithAuth', { requestId: p.requestId, authChallengeResponse: ok ? { response: 'ProvideCredentials', username: user, password } : { response: 'CancelAuth' } }, s).catch(() => {}); }
+      });
+      try { await send('Fetch.enable', { handleAuthRequests: true }); return await this.go(url, signal); } finally { end(); await send('Fetch.disable').catch(() => {}); }
+    },
+    async click(id, { twice = false } = {}) { const [w, n] = at(id); return this.clickIn(w, n, twice); },
+    async clickIn(w, n, twice = false) {
       const p = await ask(w, `aim(${n})`); if (!p) return 'gone';
       if (p.covered) { if (twice) return 'covered'; return (await ask(w, `press(${n})`)) ? 'pressed' : 'gone'; }
       let { x, y } = p;
