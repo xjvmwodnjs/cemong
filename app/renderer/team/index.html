@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="record.css">
 <link rel="stylesheet" href="peers.css">
 <link rel="stylesheet" href="org.css">
+<link rel="stylesheet" href="crm.css">
 <link rel="stylesheet" href="../shared/tour.css">
 </head>
 <body>
@@ -29,6 +30,7 @@
       <button id="tab-issues" class="tab" role="tab" aria-selected="false" aria-controls="view-issues" tabindex="-1" data-pack-text>전체 이슈</button>
       <button id="tab-weekly" class="tab" role="tab" aria-selected="false" aria-controls="view-weekly" tabindex="-1">주간 보고</button>
       <button id="tab-peers" class="tab" role="tab" aria-selected="false" aria-controls="view-peers" tabindex="-1">동료</button>
+      <button id="tab-crm" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-crm" tabindex="-1">업무 시스템<span id="crm-count"></span></button>
       <button id="tab-org" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-org" tabindex="-1">조직<span id="org-count"></span></button>
       <button id="tab-manage" class="tab hidden" role="tab" aria-selected="false" aria-controls="view-manage" tabindex="-1">관리</button>
     </nav>
@@ -132,6 +134,7 @@
     </section>
 
     <section id="view-peers" role="tabpanel" aria-labelledby="tab-peers" hidden><div id="peers"></div></section>
+    <section id="view-crm" role="tabpanel" aria-labelledby="tab-crm" hidden><div id="crm"></div></section>
     <section id="view-org" role="tabpanel" aria-labelledby="tab-org" hidden><div id="org"></div></section>
     <section id="view-manage" role="tabpanel" aria-labelledby="tab-manage" hidden><div id="manage"></div></section>
   </main>
@@ -208,6 +211,7 @@
 <script src="mock-org.js"></script>
 <script src="mock-ledger.js"></script>
 <script src="mock-peers.js"></script>
+<script src="mock-crm.js"></script>
 <script src="../shared/mock-guide.js"></script>
 <script src="../shared/ui.js"></script>
 <script src="../shared/zoom.js"></script>
@@ -220,6 +224,7 @@
 <script src="record-form.js"></script>
 <script src="record-list.js"></script>
 <script src="project-road.js"></script>
+<script src="crm.js"></script>
 <script src="org.js"></script>
 <script src="org-join.js"></script>
 <script src="org-people.js"></script>

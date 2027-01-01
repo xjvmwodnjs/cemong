@@ -9,7 +9,7 @@
   const help = (text) => el('p', { className: 'field-help', text });
   const has = (word) => { const c = String(word || '').charCodeAt(String(word || '').length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 > 0; }; // 받침
   const to = (word) => word + (has(word) && (word.charCodeAt(word.length - 1) - 0xac00) % 28 !== 8 ? '으로' : '로');
-  const card = (title, side, ...kids) => el('section', { className: 'og-card' }, title ? el('div', { className: 'og-card-head' }, el('h3', { text: title }), side || null) : null, ...kids);
+  const card = (title, side, ...kids) => el('section', { className: 'card' }, el('div', { className: 'pr-head' }, el('h2', { text: title }), side || null), ...kids);
   const when = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
   async function state() {
@@ -110,9 +110,9 @@
     const ask = item.op === 'update' ? `${S.name}에 있는 ${item.label}, 이렇게 고칠까?` : `${S.name}에 새 ${to(item.label)} 올릴까?`;
     const head = el('button', { type: 'button', className: 'crm-head', 'aria-expanded': String(open), onClick: async () => { S.open = open ? '' : item.key; await draw(); } },
       el('span', { className: `crm-kind is-${item.kind}`, text: item.label }), el('span', { className: 'crm-head-main' }, el('strong', { text: item.title || '제목 없음' }), el('small', { text: `${ask}${item.from ? ` · ${item.from}` : ''}` })),
-      item.state === 'failed' ? el('span', { className: 'crm-fail', text: '못 올렸어' }) : null, root.CEmongUI.icon('chevron', 15));
+      item.state === 'failed' ? el('span', { className: 'crm-fail', text: '못 올렸어' }) : null, root.CEmongUI.icon('down', 15));
     if (open) void body(box, item);
-    return el('section', { className: `og-card crm-item${open ? ' is-open' : ''}`, 'data-key': item.key }, head, box);
+    return el('section', { className: `card crm-item${open ? ' is-open' : ''}`, 'data-key': item.key }, head, box);
   }
 
   function doneRow(x) {
@@ -166,7 +166,7 @@
     show: async () => { S.page = true; await draw(); },
     hide: () => { S.page = false; },
     // 말풍선의 "볼래"와 과제 화면의 "올리기"가 그 카드를 펼친다
-    go(key) { S.open = key || ''; S.want = key ? '' : 'first'; if (S.page) void draw(); },
+    pick(key) { S.open = key || ''; S.want = key ? '' : 'first'; if (S.page) void draw(); },
     // 과제와 이슈 화면에 붙이는 단추. 업무 시스템이 안 이어졌으면 아무것도 붙이지 않는다
     async button(kind, id, cls = 'btn btn-sm') {
       const r = S.on ? await api.link(kind, id) : null;
