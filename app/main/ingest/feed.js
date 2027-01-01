@@ -35,12 +35,12 @@ function aside(job, signal) {
   });
 }
 
-// 문서 보안이 걸려 못 읽은 파일을 사내 OpenCode에게 읽어 달라고 해서 다시 한다. again: 받은 것으로 다시 읽는 일. 먹이기와 맡은 폴더의 읽기가 함께 쓴다.
+// 문서 보안이 걸려 못 읽은 파일을 회사에서 되는 길(sealed.js)로 열어 다시 한다. again: 받은 것으로 다시 읽는 일(plain이면 글만 뽑아 준 것). 먹이기와 맡은 폴더의 읽기가 함께 쓴다.
 async function unseal({ made, file, open, signal, again }) {
   if (!open || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return made;
   const got = await open(file, { signal });
   if (!got.ok) return { error: made.unsure ? made.error : got.error };
-  const next = await again(got.bytes);
+  const next = await again(got.bytes, got.plain === true);
   return next.sealed && next.error ? { error: made.unsure ? made.error : STILL } : next;
 }
 
@@ -60,7 +60,7 @@ function createFeeder({ store, bus, getConfig, eyes, openSealed }) {
   const run = (job, big, signal) => {
     const full = { ...job, privacy: store.privacy?.options() || {} };
     const end = (made) => (made.looks ? look(made, signal) : keep(made));
-    const next = (made) => (made.sealed && made.error && !job.read?.root ? unseal({ made, file: job.file, open: openSealed, signal, again: (bytes) => aside({ ...full, bytes }, signal) }).then(end, () => ({ ok: false, error: STOPPED })) : end(made));
+    const next = (made) => (made.sealed && made.error && !job.read?.root ? unseal({ made, file: job.file, open: openSealed, signal, again: (bytes, plain) => aside({ ...full, bytes, plain }, signal) }).then(end, () => ({ ok: false, error: STOPPED })) : end(made));
     return big ? aside(full, signal).then(next) : next(work(full));
   };
   // 글자가 그림 속에 있는 자료. 그림을 읽어 글로 이은 뒤 똑같은 문을 지난다. 그림 자체는 담지 않는다.

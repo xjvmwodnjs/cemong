@@ -199,7 +199,7 @@ function extractText(filePath, options = {}) {
   const title = path.basename(filePath); const mail = mailExtensions(options.extensions); const given = options.bytes; const kind = mail.has(path.extname(title).toLowerCase()) ? 'mail' : 'file';
   try {
     const buffer = given ? Buffer.from(given.buffer, given.byteOffset, given.byteLength) : readFile(filePath, options); if (!buffer) return failure(title, kind, '파일이 100MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
-    const r = readAny(buffer, title, { mail, deep: !options.root, depth: 0, file: given ? '' : filePath });
+    const r = readAny(buffer, given && options.plain ? `${title}.txt` : title, { mail, deep: !options.root, depth: 0, file: given ? '' : filePath });
     return { ok: true, title: r.title || title, kind: r.kind || kind, text: r.text.slice(0, MOST_READ), meta: r.meta || {}, error: null, ...(r.looks.length ? { looks: r.looks } : {}) };
   } catch (e) {
     const shut = !given && (e?.code === 'EACCES' || e?.code === 'EPERM'); // 보안 프로그램이 허락한 프로그램에게만 여는 파일일 수 있다

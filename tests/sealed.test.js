@@ -10,7 +10,7 @@ const { tidy } = require('./helpers/tidy');
 const { folderTalk } = require('./helpers/folder');
 const { createLines } = require('../app/main/care/lines');
 const { createFeeder } = require('../app/main/ingest/feed');
-const { createOpener, staysHere } = require('../app/main/ingest/sealed');
+const { createOpener, readOwn, staysHere } = require('../app/main/ingest/sealed');
 const { createShare } = require('../app/main/peers/share');
 const { createTeamService } = require('../app/main/team/service');
 const { createServerTransport } = require('../app/main/opencode/server');
@@ -45,6 +45,17 @@ test('보안이 걸린 파일은 사내 OpenCode로 읽고, 개인정보를 가�
   const open = await s.feeder.addFile(s.put('알파 회의 공개본.txt', MEMO)); assert.equal(open.duplicate, false); assert.equal(open.feed.meta.sealed, undefined);
   const lines = createLines({ getConfig: s.getConfig }); assert.match(lines.sealed([r]), /이 PC에만/); assert.equal(lines.sealed([open]), '');
   s.config.documents.sealed = 'team'; assert.doesNotMatch(lines.sealed([r]), /이 PC에만/);
+});
+
+test('사내에서 적어 둔 길(site/sealed.js)이 있으면 먼저 쓰고, 안 되면 OpenCode에게 간다', async (t) => {
+  const s = setup(t); let way = { open: async (f) => ({ text: `${path.basename(f)}의 글: 수율 91%` }) }; const open = (file, o = {}) => createOpener({ getConfig: s.getConfig, openCode: () => ({ async openFile() { s.asked.push(file); return Buffer.from(MEMO); } }), useOpenCode: () => o.use !== false, own: () => way, waitMs: 200 });
+  const file = s.put('규정.docx'); const feeder = createFeeder({ store: s.store, getConfig: s.getConfig, openSealed: open(file) });
+  const r = await feeder.addFile(file); assert.equal(r.ok, true, r.error); assert.match(r.feed.text, /규정\.docx의 글: 수율 91%/); assert.equal(r.feed.title, '규정.docx'); assert.equal(r.feed.meta.sealed, true); assert.equal(s.asked.length, 0);
+  assert.equal((await open(file, { use: false })(file)).ok, true, 'OpenCode가 꺼져 있어도 이 길은 된다');
+  for (const bad of [{ open: async () => null }, { open: async () => { throw new Error('x'); } }, { open: () => new Promise(() => {}) }, { open: async () => ({ text: '' }) }]) { way = bad; const got = await open(file)(file); assert.equal(got.ok, true); assert.equal(got.plain, undefined); }
+  assert.equal(s.asked.length, 4); s.config.documents.sealed = 'off'; way = { open: async () => ({ text: '글' }) }; assert.equal((await open(file)(file)).ok, false, '회사 설정이 막으면 이 길도 막힌다');
+  const own = path.join(s.dir, 'sealed.js'); assert.deepEqual(readOwn(own), { way: null, problems: [] }); fs.writeFileSync(own, 'module.exports = { opne() {} };'); assert.equal(readOwn(own).problems.length, 1);
+  way = { protect: async () => true }; assert.equal(open(file).canProtect(), true); assert.equal(await open(file).protect(file), true); way = null; assert.equal(open(file).canProtect(), false);
 });
 
 test('보통 파일은 OpenCode에게 보내지 않는다', async (t) => {

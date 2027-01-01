@@ -137,8 +137,14 @@ flask('서버 담당의 명령으로도 살피고 넣고 뺀다', async (t) => {
   assert.match(python(s.file, 'entry', 'check', 'kim'), /김담당[\s\S]*책임[\s\S]*2그룹/);
   assert.match(python(s.file, 'entry', 'add', 'kim', 'lee@mail.example.internal'), /2명/);
   assert.match(python(s.file, 'entry', 'list'), /kim {2}김담당/);
+  python(s.file, 'admin', 'add', 'Boss@mail.example.internal');
+  const boss = await enter(s, 'boss@mail.example.internal');
+  assert.equal((await post(s, '/entry', { do: 'me' }, boss)).boss, true);
+  await post(s, '/entry', { do: 'add', text: 'park' }, boss); // 그날 처음 적기 바로 앞에 백업한다
+  await s.close();
+  fs.writeFileSync(path.join(s.dir, 'data', 'entry.json'), '{"rows"');
+  python(s.file, 'restore', 'entry.json'); // 명단이 깨져도 모두가 다시 부탁하지 않게 백업에 들어 있다
+  assert.match(python(s.file, 'entry', 'list'), /kim {2}김담당/);
   python(s.file, 'entry', 'drop', 'kim');
   assert.doesNotMatch(python(s.file, 'entry', 'list'), /kim/);
-  python(s.file, 'admin', 'add', 'Boss@mail.example.internal');
-  assert.equal((await post(s, '/entry', { do: 'me' }, await enter(s, 'boss@mail.example.internal'))).boss, true);
 });
