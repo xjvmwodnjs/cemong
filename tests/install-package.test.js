@@ -290,8 +290,8 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   fs.writeFileSync(path.join(fakeRoot, 'docs', 'DEPLOY.md'), '# deploy');
   fs.writeFileSync(path.join(fakeRoot, '.gitignore'), 'node_modules/\npolicy.json\n/align/\n/server/data/\n');
   for (const f of [
-    'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json', 'crm.fake.json',
+    'README.md', 'landing.cmd', 'ledger.cmd', 'crm.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd', 'soak.cmd'
   ]) {
     fs.writeFileSync(path.join(fakeRoot, f), `@rem ${f}\r\n`);
@@ -348,7 +348,7 @@ test('package.js: 서명 후 해시 계산, 서명 실패 시 중단, 개발 키
   buildKit({ root: fakeRoot, runtime: fakeRuntime, outDir: kit1 });
   assert.equal(fs.existsSync(path.join(kit1, 'rollback.cmd')), true);
   const kitManifest = JSON.parse(fs.readFileSync(path.join(kit1, KIT_MANIFEST), 'utf8'));
-  for (const file of ['landing.cmd', 'package-lock.json', '.gitattributes', 'AGENTS.md', 'runtime/electron.exe', 'app/assets/characters/sprout/idle.webp']) assert.ok(kitManifest.files[file], file);
+  for (const file of ['landing.cmd', 'crm.cmd', 'crm.fake.json', 'package-lock.json', '.gitattributes', 'AGENTS.md', 'runtime/electron.exe', 'app/assets/characters/sprout/idle.webp']) assert.ok(kitManifest.files[file], file);
   assert.equal(fs.existsSync(path.join(kit1, 'soak.cmd')), true);
   assert.equal(fs.existsSync(path.join(kit1, 'docs', 'DEPLOY.md')), true);
   assert.equal(fs.existsSync(path.join(kit1, 'eval')), false);
