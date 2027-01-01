@@ -188,8 +188,8 @@ function buildKit({
   if (fs.existsSync(flask)) copy(flask, path.join(out, 'server-flask'), (src) => !/^(?:config\.json|data|run|\.?venv|__pycache__)$/.test(path.basename(src)));
 
   const kitFiles = [
-    'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json',
-    'README.md', 'landing.cmd', 'ledger.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
+    'package.json', 'package-lock.json', '.gitattributes', 'policy.example.json', 'connections.example.json', 'connections.fake.json', 'crm.fake.json',
+    'README.md', 'landing.cmd', 'ledger.cmd', 'crm.cmd', 'run.cmd', 'demo.cmd', 'test.cmd', 'doctor.cmd', 'fake-corp.cmd',
     'input-check.cmd', 'build.cmd', 'rollback.cmd'
   ];
   for (const f of kitFiles) {

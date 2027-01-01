@@ -18,6 +18,7 @@ CE몽은 두 부분입니다.
 | 우리 팀 지시문 | `site/prompt.txt`. 열 줄 안쪽. `#!`로 시작하는 줄은 메모라 AI에게 보내지 않음 |
 | 새 파일 형식 읽기 | `site/connectors/(이름).js`. 모양은 `app/main/connectors/_template.js` |
 | 위의 것들의 시험 | `site/tests/(이름).test.js` |
+| 업무 시스템(CRM) 맞춤표 | `site/crm.json`. `crm.cmd start`로 본보기를 만들고 `crm.cmd check`로 점검. 적는 법은 [업무 시스템 안내](CRM.md) |
 | 연결, 정책, 맞춤표, 답, 채점 문항 | `connections.json`, `policy.json`, `align/`, `work/answers/`, `eval/cases/local/`, 새 카드 `work/cards/N…json` |
 | 과제 저장 서버의 설정과 자료 | `server/config.json`과 `server/data/`, Flask판이면 `server-flask/config.json`과 `server-flask/data/` |
 

@@ -154,6 +154,139 @@
           "pick": "events"
         }
       ]
+    },
+    {
+      "id": "fake_crm",
+      "label": "연습 업무 연결",
+      "baseUrl": "http://127.0.0.1:43100/api/v1/crm",
+      "auth": {
+        "type": "bearer"
+      },
+      "test": "/health",
+      "tools": [
+        {
+          "name": "find",
+          "description": "과제나 VOC 찾기",
+          "risk": "read",
+          "method": "GET",
+          "path": "/query",
+          "query": {
+            "q": "{q}"
+          },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "q"
+            ]
+          }
+        },
+        {
+          "name": "get",
+          "description": "기록 하나 읽기",
+          "risk": "read",
+          "method": "GET",
+          "path": "/objects/{object}/{id}",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "object",
+              "id"
+            ]
+          }
+        },
+        {
+          "name": "create",
+          "description": "기록 만들기",
+          "risk": "external",
+          "method": "POST",
+          "path": "/objects/{object}",
+          "body": "{fields}",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "object",
+              "fields"
+            ]
+          }
+        },
+        {
+          "name": "update",
+          "description": "바뀐 칸 고치기",
+          "risk": "external",
+          "method": "PATCH",
+          "path": "/objects/{object}/{id}",
+          "body": "{fields}",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "object",
+              "id",
+              "fields"
+            ]
+          }
+        },
+        {
+          "name": "note",
+          "description": "기록 덧붙이기",
+          "risk": "external",
+          "method": "POST",
+          "path": "/objects/{object}/{id}/notes",
+          "body": {
+            "text": "{text}"
+          },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "object": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "object",
+              "id",
+              "text"
+            ]
+          }
+        }
+      ]
     }
   ],
   "sync": [
