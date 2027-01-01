@@ -16,7 +16,7 @@ const BIG = 160 * 1024;
 const BIG_ZIP = 32 * 1024;
 const BIG_TEXT = 150000;
 const MOST_PICTURE = 30 * 1024 * 1024;
-const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx|epub|zip|t?gz|xlsb|rtf|msg)$/i.test(file) ? BIG_ZIP : BIG); } catch { return false; } };
+const isBig = (file) => { try { return fs.statSync(file).size > (/\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx|epub|zip|t?gz|xlsb|rtf|msg|7z|rar|bz2|xz|zst|cab|iso|db|sqlite3?|one|mpp|pub|accdb|mdb|stdf?|gds|dwg)$/i.test(file) ? BIG_ZIP : BIG); } catch { return false; } };
 
 // 따로 돌리는 동안에도 캐릭터와 창은 움직인다. 시작조차 못 하면 여기서 바로 한다.
 function aside(job, signal) {
@@ -39,9 +39,9 @@ function aside(job, signal) {
 async function unseal({ made, file, open, signal, again }) {
   if (!open || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return made;
   const got = await open(file, { signal });
-  if (!got.ok) return { error: got.error };
+  if (!got.ok) return { error: made.unsure ? made.error : got.error };
   const next = await again(got.bytes);
-  return next.sealed && next.error ? { error: STILL } : next;
+  return next.sealed && next.error ? { error: made.unsure ? made.error : STILL } : next;
 }
 
 // 파일과 붙여넣기 모두 같은 길로 저장한다. 자료를 넣는 문은 여기 하나다(tests/rules.test.js가 지킨다).
