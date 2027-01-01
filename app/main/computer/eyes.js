@@ -4,6 +4,7 @@ const guard = require('./guard');
 const { norm } = require('./direct');
 const { match, many } = require('./pick');
 const { SAY } = require('./words');
+const site = require('../site');
 
 const FRAME = /^(?:닫기|최소화|최대화|이전크기로복원|복원|close|minimize|maximize|restoredown|restore)$/;
 function needsEyes(s, browser) {
@@ -63,6 +64,32 @@ function pick(s, step) {
   return hits[0];
 }
 
+// 글자를 한 획 잘못 읽었을 수도 있다. "삭저"로 읽힌 단추가 실제로는 "삭제"면 안 되므로, 한 획만 다른 위험한 말로도 바꿔 보고 안전 검사를 한 번 더 한다.
+const RISKY = '보내기 전송 발송 송신 결재 승인 반려 상신 제출 신청 등록 삭제 제거 폐기 결제 구매 송금 이체 해지 초기화 확정 접수 발행 발주 회수 종결 합의 확인 계속 진행 적용'.split(' ');
+const USUAL = /해제|협의|횟수|점수|발생|확장|이제|제고|전승/; // 한 획 차이지만 흔히 쓰는 다른 말
+const LATIN = ['send', 'submit', 'approve', 'reject', 'delete', 'remove', 'pay', 'post', 'publish', 'sign', 'agree', 'accept', 'decline', 'transfer', 'ok', 'yes', 'confirm', 'apply'];
+const alike = (v) => v.toLowerCase().replace(/[il1|!]/g, 'l').replace(/0/g, 'o').replace(/5/g, 's').replace(/rn/g, 'm');
+const jamo = (c) => { const n = c.charCodeAt(0) - 0xac00; return n < 0 || n > 11171 ? [c] : [Math.floor(n / 588), Math.floor(n / 28) % 21, n % 28]; };
+const strokes = (a, b) => { const [x, y] = [jamo(a), jamo(b)]; return x.length === y.length ? x.filter((v, n) => v !== y[n]).length : 3; };
+function maybe(name) {
+  const said = norm(name);
+  if (said.length > 8 || USUAL.test(said)) return [];
+  const found = [];
+  for (const risky of [...RISKY, ...site.words().final.map(norm).filter((w) => /^[가-힣]{2,}$/.test(w))]) {
+    for (let at = 0; at + risky.length <= said.length; at += 1) {
+      if ([...risky].reduce((sum, c, n) => sum + strokes(c, said[at + n]), 0) === 1) found.push(said.slice(0, at) + risky + said.slice(at + risky.length));
+    }
+  }
+  const latin = LATIN.find((w) => w !== said && alike(w) === alike(said));
+  return latin ? [...found, latin] : found;
+}
+function refuseSeen(name, near) {
+  const as = (v) => guard.refusePress({ name: v, type: 'Custom', enabled: true }, near);
+  const no = as(name); if (no) return no;
+  const other = maybe(name).find(as);
+  return other ? `"${name.slice(0, 20)}"(으)로 읽었는데 "${other}"일 수도 있어서, 직접 보고 눌러 줘.` : '';
+}
+
 // OCR이 한글을 낱자로 나눠도 안전 검사가 같은 말로 읽게 한다.
 const korean = (text) => text.replace(/([가-힣])\s+(?=[가-힣])/g, '$1');
 function around(s, item, { x, y }, write = false) {
@@ -118,7 +145,7 @@ function createEyes({ ask, see, settle, signature, until, lines, key, done, saw 
       if (/[\u0000-\u001f]/.test(text)) throw stop(SAY.oneline);
     } else if (!scroll) {
       allowed((step.hand && '이건 직접 눌러 줘.') || (step.do === 'double' && guard.refuseOpen(app)) ||
-        guard.refusePress({ ...item, name: korean(item.name), type: 'Custom' }, around(fresh, item, point)), item);
+        refuseSeen(korean(item.name), around(fresh, item, point)), item);
     }
     const pages = Math.max(-10, Math.min(10, Math.trunc(Number(step.text) || 1))) || 1;
     done((await ask({ op: 'point', ...point, clicks: scroll ? 0 : step.do === 'double' ? 2 : 1, wheel: scroll ? pages * 5 : 0, ...(write ? { text } : {}) })).code);
@@ -139,4 +166,4 @@ function createEyes({ ask, see, settle, signature, until, lines, key, done, saw 
   };
 }
 
-module.exports = { needsEyes, merge, createEyes, sameWriting };
+module.exports = { needsEyes, merge, createEyes, sameWriting, maybe };

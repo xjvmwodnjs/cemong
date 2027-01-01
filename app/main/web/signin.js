@@ -101,6 +101,7 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
         if (done.ok && await arrive(j, want, signal)) return;
         if (done.ok) done = { ask: { why: 'often', origin: await place(j) } }; // 들어갔는데 또 로그인하라고 한다
         if (done.ask) await ask(j, done.ask); else { j.need = was; state(); }
+        if (done.say) g.done(done.say); // 다시 물을 준비가 된 뒤에 답한다. 답을 받자마자 다시 적어도 놓치지 않는다
         continue;
       }
       if (!tab.shown()) { if (!asking() && Date.now() - t0 > UNSEEN) throw oops('로그인이 필요한데 아직 답이 없었어. 준비되면 "이어서 해 줘"라고 말해 줘.'); continue; }
@@ -113,10 +114,10 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
   }
   // 작은 창에서 받은 것으로 들어가 본다. 받아 준 뒤에만 기억한다. 틀린 비밀번호는 남기지 않는다
   async function given(j, g, signal) {
-    const origin = await place(j); const tell = (v) => { g.done(v); return v; };
-    if (!origin || origin !== g.origin) return tell({ ok: false, error: '그사이 페이지가 바뀌었어. 이 창을 닫고 다시 해 줘.' });
+    const origin = await place(j); const no = (error, more) => ({ ok: false, say: { ok: false, error, ...more } });
+    if (!origin || origin !== g.origin) return no('그사이 페이지가 바뀌었어. 이 창을 닫고 다시 해 줘.');
     let who = g;
-    if (g.use) { const e = logins.join(g.use, origin); const v = e && logins.open(e.id, origin); if (!v) return tell({ ok: false, error: '기억해 둔 로그인을 찾지 못했어.' }); who = v; } else if (!g.user) who = { ...g, user: logins.open(g.id, origin)?.user || '' }; // 비밀번호만 새로 적었다
+    if (g.use) { const e = logins.join(g.use, origin); const v = e && logins.open(e.id, origin); if (!v) return no('기억해 둔 로그인을 찾지 못했어.'); who = v; } else if (!g.user) who = { ...g, user: logins.open(g.id, origin)?.user || '' }; // 비밀번호만 새로 적었다
     const r = await enter(j, { user: who.user, password: who.password, origin }, signal); log('login', { do: g.use ? 'use' : 'typed', ok: r.ok === true, code: r.why });
     const passed = r.ok || r.why === 'next' || r.why === 'code';
     if (!passed && g.use) logins.leave(g.use, origin); // 이 주소의 것이 아니었다. 다른 곳에서는 그대로 쓴다
@@ -124,8 +125,8 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
     if (r.ok) return { ok: true };
     if (r.why === 'next') { const more = await own(j, signal); return more.ok ? { ok: true } : { ok: false, ask: more }; }
     if (r.why === 'code') return { ok: false, ask: { ...r, origin } };
-    if (r.why === 'wrong') { tell({ ok: false, error: `들어가지지 않았어${r.say ? `. 사이트가 한 말: "${String(r.say).slice(0, 100)}"` : ''}. 아이디와 비밀번호를 다시 봐 줘. 여러 번 틀리면 계정이 잠길 수 있어.` }); return { ok: false, ask: g.use ? { why: 'none', origin } : null }; }
-    tell({ ok: false, hand: true, error: '이 로그인은 창에서 직접 해야 해. 이 창은 닫고 대화창의 "보기"를 눌러 줘.' }); return { ok: false, ask: { ...r, origin } };
+    if (r.why === 'wrong') return { ...no(`들어가지지 않았어${r.say ? `. 사이트가 한 말: "${String(r.say).slice(0, 100)}"` : ''}. 아이디와 비밀번호를 다시 봐 줘. 여러 번 틀리면 계정이 잠길 수 있어.`), ask: g.use ? { why: 'none', origin } : null };
+    return { ...no('이 로그인은 창에서 직접 해야 해. 이 창은 닫고 대화창의 "보기"를 눌러 줘.', { hand: true }), ask: { ...r, origin } };
   }
   // 로그인 뒤: 창을 숨기고, 첫 화면으로 보내 버리는 곳이면 가려던 곳으로 다시 간다. 정말 들어가졌으면 참
   async function arrive(j, want, signal) {

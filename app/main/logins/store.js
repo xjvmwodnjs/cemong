@@ -13,6 +13,7 @@ function createLoginStore({ file, safe, now = () => new Date() }) {
   const ready = () => safe.isEncryptionAvailable() && safe.getSelectedStorageBackend?.() !== 'basic_text';
   function read() {
     let raw; try { raw = fs.readFileSync(file); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+    if (!ready()) return []; // 잠금을 지금 쓸 수 없을 뿐이다. 파일은 그대로 둔다
     try { const v = JSON.parse(safe.decryptString(raw)); return Array.isArray(v) ? v : []; } catch { // Windows 계정이 바뀌었거나 파일이 깨졌다. 풀 수 없는 것은 쓸모도 없으므로 지우고 새로 시작한다
       fs.rmSync(file, { force: true }); return [];
     }

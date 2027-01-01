@@ -1,7 +1,8 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { needsEyes, merge, sameWriting } = require('../app/main/computer/eyes');
+const { needsEyes, merge, sameWriting, maybe } = require('../app/main/computer/eyes');
+const { createLearned } = require('../app/main/computer/learned');
 const { describe } = require('../app/main/computer/screenText');
 const { button, fakeScreen, make } = require('./helpers/screen');
 
@@ -133,4 +134,23 @@ test('OCR 창에서는 Enter와 Space, 표 및 고르기 동작을 막고 이동
   assert.ok(!model.calls.some((m) => ['keys', 'focused', 'point'].includes(m.op)));
   await run(tasks, { do: 'key', text: 'tab' });
   assert.deepEqual(model.calls.find((m) => m.op === 'keys').keys, ['tab']);
+});
+
+test('한 획 잘못 읽힌 위험한 단추는 그대로 읽힌 것처럼 막고, 흔히 쓰는 다른 말은 막지 않는다', async (t) => {
+  for (const [read, real] of [['삭저', '삭제'], ['보내가', '보내기'], ['견재', '결재'], ['De1ete', 'delete'], ['제줄', '제출']]) assert.ok(maybe(read).includes(real), read);
+  for (const usual of ['조회', '해제', '확장', '목록', '다음', '닫기', '검색', '저장', '삭제', '발생일', '협의 내용', '이전', '새로 고침', '진행 상황 전체 보기']) assert.deepEqual(maybe(usual).filter((w) => w !== usual), [], usual);
+  const { tasks, model } = await start(t, { picture: picture(row(word('정말 지울까요', 22, 25, 120)), row(word('화인', 50, 65), word('삭저', 110, 65), word('조회', 200, 65))) });
+  assert.match((await run(tasks, { do: 'click', target: '삭저' })).problem, /"삭제"일 수도 있어서/);
+  assert.match((await run(tasks, { do: 'click', target: '화인' })).problem, /"확인"일 수도 있어서/);
+  assert.ok(!model.calls.some((m) => m.op === 'point'));
+});
+
+test('눈으로 읽어서 한 일은 외우지 않는다', async (t) => {
+  const kv = new Map(); const learned = createLearned({ store: { kv: { get: (k, d) => kv.get(k) ?? d, set: (k, v) => kv.set(k, v) } }, team: () => [] });
+  const { tasks: plain } = make(fakeScreen({ items: [], text: [], picture: form(), point: (m, model) => { model.picture = picture(...form().lines, row(word('조회했어요', 20, 150, 100))); } }));
+  t.after(() => plain.stop());
+  const tasks = learned.watch(plain); learned.heard('조회 눌러 줘');
+  await tasks.begin(await tasks.prepare());
+  assert.equal((await tasks.run([{ do: 'click', target: '조회' }, { do: 'wait', text: '조회했어요' }])).ok, true);
+  assert.match(learned.draft().error, /눈으로 읽어/); assert.equal(learned.fresh(), '');
 });

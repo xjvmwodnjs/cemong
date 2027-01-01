@@ -29,7 +29,7 @@ function createSite({ login = false } = {}) {
       }
       if (at === '/frame') return send(page('옛 화면', '<h1>바깥</h1><iframe src="/inner" width="600" height="300"></iframe>'));
       if (at === '/inner') return send(page('안쪽', '<div style="height:40px"></div><label>사번 <input id="no"></label><button onclick="document.querySelector(\'#r\').textContent=\'찾은 사람: \'+document.querySelector(\'#no\').value">찾기</button><p id="r"></p>'));
-      if (at === '/slow') return send(page('느린 조회', '<h1>느린 조회</h1><label>검색어 <input id="q"></label><button onclick="const v=document.querySelector(\'#q\').value;setTimeout(()=>{document.querySelector(\'#r\').textContent=\'결과: \'+v},1600)">조회</button><p id="r">결과: 처음</p>')); // 누르고 한참 뒤에야 바뀐다
+      if (at === '/slow') return send(page('느린 조회', '<h1>느린 조회</h1><label>검색어 <input id="q"></label><button onclick="const v=document.querySelector(\'#q\').value;setTimeout(()=>{document.querySelector(\'#r\').textContent=\'결과: \'+v},2400)">조회</button><p id="r">결과: 처음</p>')); // 누르고 한참 뒤에야 바뀐다
       if (at === '/late') return send(page('느린 목록', '<h1>느린 목록</h1><div id="x" aria-busy="true">불러오는 중</div><script>setTimeout(()=>{const x=document.querySelector("#x");x.removeAttribute("aria-busy");x.innerHTML="<ul><li onclick=\\"this.textContent=\'펼침: 세부 내용\'\\" style=\\"cursor:pointer\\">늦게 온 항목</li></ul>"},900)</script>'));
       if (at === '/file.txt') { res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="guide.txt"' }); return res.end('안내문 내용입니다. 기한은 1월 20일입니다.'); }
       return send(page('없는 페이지', '<h1>404</h1>'), 404);

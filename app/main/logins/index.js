@@ -11,8 +11,8 @@ function createLogins({ file, safe, getConfig, hosts = () => [], now = () => new
   const store = createLoginStore({ file, safe, now }); const visits = new Map();
   const on = () => getConfig().web?.logins !== false; // 끄면 기억해 둔 것도 쓰지 않는다
   const list = () => { try { return store.list(); } catch { return []; } };
-  // 회사 안의 주소로 보이는가. 아는 곳과 같은 집이면 그렇다
-  const ours = (origin) => rules.inside(origin, hosts()) || list().some((e) => e.at.some((o) => rules.sameHome(o, origin)));
+  // 회사 안의 주소로 보이는가. 사내 계정이나 포털을 쓰는 곳과 같은 집이면 그렇다. 바깥 사이트 하나를 기억했다고 그 옆까지 회사로 보지 않는다
+  const ours = (origin) => rules.inside(origin, hosts()) || list().some((e) => e.kind !== 'site' && e.at.some((o) => rules.sameHome(o, origin)));
   return {
     on, list, ours, guess, KINDS,
     canKeep: () => on() && store.ready(),

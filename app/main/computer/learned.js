@@ -75,6 +75,7 @@ function createLearned({ store, mask = (t) => t, taken = () => false, team = () 
     const done = tidy(rec.steps);
     if (!done.length) return { ok: false, error: '외울 만한 단계가 없었어.' };
     if (done.length > MOST.steps) return { ok: false, error: `${MOST.steps}단계가 넘어서 외우기에는 너무 길어. 나눠서 시켜 줘.` };
+    if (done.some((s) => s.seen)) return { ok: false, error: '글자를 눈으로 읽어 가며 한 일이라 다음에 같은 자리를 찾을지 알 수 없어. 외우지 않을게. 다음에도 말로 시켜 주면 그때 보고 할게.' };
     const nameless = done.find((s) => s.do && s.aimed && !s.target);
     if (nameless) return { ok: false, error: '이름이 없거나 똑같은 이름이 여러 개인 자리를 쓴 단계가 있어서, 다음에 제대로 찾을지 알 수 없어. 외우지 않을게.' };
     if (done.some((s) => s.target && mask(s.target) !== s.target)) return { ok: false, error: '사람 이름이나 연락처로 찾은 단계가 있어서 외우지 않을게.' };
