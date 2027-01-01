@@ -62,12 +62,13 @@
         },
         "opencode": {
           "description": "OpenCode 실행 및 모델 설정.",
-          "default": {"path": "", "model": "", "imageModel": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
+          "default": {"path": "", "model": "", "imageModel": "", "fastModel": "", "allowedProviders": [], "transport": "auto", "maxCallsPerMinute": 0, "timeoutSec": 180},
           "type": "object",
           "properties": {
             "path": {"description": "직접 지정할 실행 파일 경로로, 빈 값이면 자동으로 찾습니다.", "default": "", "type": "string"},
             "model": {"description": "제공자/모델 형식으로 고른 모델.", "default": "", "type": "string"},
             "imageModel": {"description": "그림을 보여 줄 모델(제공자/모델). 비우면 대화 모델이 그림도 보는지 시험 그림으로 한 번 확인해 정합니다.", "default": "", "type": "string"},
+            "fastModel": {"description": "글만 정리하는 가벼운 일(요약, 초안)에 쓸 빠른 모델(제공자/모델). 비우면 대화 모델이 함께 한다.", "default": "", "type": "string"},
             "allowedProviders": {"description": "OpenCode가 사용할 수 있는 모델 제공자 목록.", "default": [], "type": "array", "items": {"type": "string"}},
             "transport": {"description": "자동 선택, 전용 서버 또는 명령줄.", "default": "auto", "type": "string", "enum": ["auto", "server", "cli"]},
             "maxCallsPerMinute": {"description": "분당 AI 호출 상한으로, 0은 이 제한을 끕니다.", "default": 0, "type": "number", "x-cemong-appliedRange": {"minimum": 0, "maximum": 600}},
@@ -351,5 +352,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "84cafe9fc51a558a317123718d3bc9129029ac3db667fb0699deab7b9b2c52db", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "a7422017ea2bd5b9a53ef123db1975d5564fff848bd2fab38974a8427d6962aa", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }
