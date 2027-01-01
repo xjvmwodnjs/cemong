@@ -5,7 +5,7 @@ const { dayPattern, dateTimePattern, parseAt, shiftDay, midnight, dateLabel, tim
 
 const WEEKDAY = String.raw`(?:이번\s*주\s*)[일월화수목금토]요일`;
 const SPAN = String.raw`(?:(?:이번|다음)\s*주(?:\s*말)?|주말|(?:이번\s*|이\s*|다음\s*)?(?:달|월)\s*말|연말)`; // 하루를 콕 집지 않은 말. "이번 주까지", "다음 주 안에"처럼 끝이 분명할 때만 읽는다
-const SLASH = String.raw`\d{1,2}\/\d{1,2}(?:\s*\([일월화수목금토]\))?`; // 1/5(화)
+const SLASH = String.raw`(?:\d{1,2}\/\d{1,2}(?:\s*\([일월화수목금토]\))?|(?:\d{1,2}월\s*)?\d{1,2}일\s*\([일월화수목금토]\))`; // 1/5(화), 1월 5일(화), 5일(화)
 const CLOCK = String.raw`(?:\s*(?:정오|(?:(?:오전|오후|아침|저녁)\s*)?\d{1,2}시(?:\s*(?:반|\d{1,2}분))?))?`;
 const ISO = String.raw`20\d\d(?:-\d{1,2}-\d{1,2}|\.\s?\d{1,2}\.\s?\d{1,2}\.?|\/\d{1,2}\/\d{1,2}|년\s*\d{1,2}월\s*\d{1,2}일)(?:\s*\([일월화수목금토]\))?`; // 해까지 적은 날
 const WHEN = `(?:${ISO}${CLOCK}|${WEEKDAY}${CLOCK}|${SLASH}${CLOCK}|${dateTimePattern})`;
@@ -35,7 +35,7 @@ function dayOf(raw, now) {
     return day.getMonth() !== m - 1 ? null : full[4] ? parseAt(full[4], day) : day;
   }
   if (new RegExp(`^${SPAN}$`).test(text)) return atNine(endOf(text, now));
-  text = text.replace(/^(\d{1,2})\/(\d{1,2})(?:\s*\([일월화수목금토]\))?/, '$1월 $2일');
+  text = text.replace(/^(\d{1,2})\/(\d{1,2})(?:\s*\([일월화수목금토]\))?/, '$1월 $2일').replace(/^((?:\d{1,2}월\s*)?\d{1,2}일)\s*\([일월화수목금토]\)/, '$1');
   const thisWeek = /^이번\s*주\s*/.test(text);
   text = text.replace(/^이번\s*주\s*/, '');
   let at = parseAt(text, now);

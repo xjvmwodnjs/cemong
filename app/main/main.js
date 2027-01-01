@@ -31,7 +31,7 @@ const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
-const { createOpener } = require('./ingest/sealed');
+const { createOpener } = require('./ingest/sealed'); const { isPractice } = require('./ingest/practice');
 const { createConnectors } = require('./connectors');
 const { createSync } = require('./sync');
 const { createComputer } = require('./computer');
@@ -202,7 +202,7 @@ function start() {
   const rawFeeder = createFeeder({ store, bus, getConfig, eyes: sight.eyes, openSealed });
   const feeder = Object.fromEntries(Object.entries(rawFeeder).map(([key, add]) => [key, (...args) => {
     const result = add(...args);
-    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); peers.fed(r.feed); crm.fed(r.feed); } }).catch(() => {});
+    void Promise.resolve(result).then((r) => { if (r?.ok && !r.duplicate && !isPractice(r.feed)) { care.award('feed'); features.emit('feed_added', { feed: r.feed }); void ledger.feed(r.feed); peers.fed(r.feed); crm.fed(r.feed); } }).catch(() => {});
     return result;
   }]));
   const [overlay, border] = [1, 2].map(() => createOverlay({ BrowserWindow, screen }));

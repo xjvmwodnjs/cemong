@@ -1,6 +1,7 @@
 'use strict';
 // AI 없이 하는 짧은 말. 문구는 voices.js에서 지금 친구의 것을 고르고, 같은 말을 잇따라 하지 않는다.
 const { voiceOf, isPolite, phrase, speak } = require('./voices');
+const { glanceLine } = require('../ingest/glance');
 
 function createLines({ getConfig, now = () => new Date(), random = Math.random }) {
   const last = new Map();
@@ -35,6 +36,8 @@ function createLines({ getConfig, now = () => new Date(), random = Math.random }
     feed: () => pickReaction('feed'),
     // 개인정보를 뺐으면 몇 곳인지 말해 준다. 원문과 다르다는 것을 모르면 헷갈린다.
     removed: (n = 0) => (n ? `개인정보 ${n}곳은 빼고 담았어${isPolite(getConfig()) ? '요' : ''}.` : ''),
+    took: (n) => (isPolite(getConfig()) ? `할 일 ${n}개를 담았어요. 때가 되면 알려 드릴게요!` : `할 일 ${n}개를 담았어. 때가 되면 알려 줄게!`),
+    glance: (g) => glanceLine(g, isPolite(getConfig())),
     sealed: (results = []) => (results.some((r) => r.feed?.meta?.sealed) ? `보안 문서는 사내 OpenCode로 열었어${isPolite(getConfig()) ? '요' : ''}.${getConfig().documents?.sealed === 'team' ? '' : ` 읽은 글은 이 PC에만 둘게${isPolite(getConfig()) ? '요' : ''}.`}` : ''),
     // 이미지 모델이 막혔으면 말해 준다. 그래프나 사진 내용이 빠진 까닭을 모르면 헷갈린다. 자세한 까닭은 자료 끝에 적혀 있다.
     unseen: (results = []) => (results.some((r) => r.looked?.modelError) ? `이미지 모델이 답을 안 줘서 그림은 글자만 읽었어${isPolite(getConfig()) ? '요' : ''}.` : ''),

@@ -103,7 +103,7 @@ function cleanMeta(meta, { name = '', options = {} } = {}) {
     ...(meta.sync ? { sync: one(meta.sync, 80) } : {}),
     ...(meta.externalId ? { externalId: toTag(String(meta.externalId)) } : {}),
     ...(from.label ? { from: from.label } : {}),
-    ...(from.mine || meta.mine === true ? { mine: true } : {}),
+    ...(from.mine || meta.mine === true ? { mine: true } : {}), ...(meta.practice === true ? { practice: true } : {}),
     ...(meta.date ? { date: one(meta.date, 60) } : {}),
     ...(url && !clean(`${url}\n${plain}`, options).hits.length ? { url: url.slice(0, 1000) } : {}),
     ...(Array.isArray(meta.attachments) ? { attachments: meta.attachments.length } : Number.isInteger(meta.attachments) ? { attachments: meta.attachments } : {}),

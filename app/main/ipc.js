@@ -15,6 +15,8 @@ const { sayStep } = require('./computer/learned');
 const { createChats } = require('./chats');
 const { createFind } = require('./find');
 const { readTodoLine } = require('./care/todoLine');
+const { glance } = require('./ingest/glance');
+const { practiceMail } = require('./ingest/practice');
 
 // 'a.b' 꼴로 펼쳐서 화면이 잠긴 칸을 바로 알 수 있게 한다.
 function flatten(obj, prefix = '', out = {}) {
@@ -120,6 +122,9 @@ function registerIpc(d) {
   });
 
   // 자료
+  const customers = () => [...store.todos.list({}).map((t) => t.customer), ...(ledger?.get()?.projects({ all: true }) ?? []).map((x) => x.customer)];
+  on('feed:glance', (id) => { const f = store.feeds.get(id); return f ? { ok: true, item: glance(f, { customers: customers(), have: store.todos.list({}) }) } : { ok: false, error: '그 자료를 못 찾았어.' }; });
+  on('feed:practice', async () => { const r = await feeder.addText(practiceMail()); if (r.ok) actions.fed([r]); return r.ok ? { ok: true, item: r.feed } : r; }); // 처음 쓰는 사람의 연습용 메일
   on('feed:addText', async (p) => {
     const r = await feeder.addText({ text: String(p.text || ''), title: p.title, source: p.source || '붙여넣기', kind: p.kind || 'text' });
     if (!r.ok) { // 캐릭터에게 끌어다 놓은 글은 알려 줄 창이 없어 말풍선으로 말한다
@@ -152,7 +157,7 @@ function registerIpc(d) {
   // 할 일, 기억
   on('todo:list', (p) => ({ ok: true, items: store.todos.list(p.status && p.status !== 'all' ? { status: p.status } : {}) }));
   // 한 줄로 적은 할 일. 날짜와 고객을 어떻게 읽었는지 적는 동안 보여 주고, 넣을 때도 같은 규칙으로 읽는다. plain: 날짜로 읽지 않는다
-  const readLine = (p) => readTodoLine(p.line, { plain: p.plain === true, customers: [...store.todos.list({}).map((t) => t.customer), ...(ledger?.get()?.projects({ all: true }) ?? []).map((x) => x.customer)] });
+  const readLine = (p) => readTodoLine(p.line, { plain: p.plain === true, customers: customers() });
   on('todo:read', (p) => ({ ok: true, item: readLine(p) }));
   on('todo:add', (given) => {
     const p = typeof given.line === 'string' ? { ...given, ...readLine(given) } : given;

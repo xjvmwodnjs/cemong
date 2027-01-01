@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
 const { goOn } = require('./web/setup');
+const { glance } = require('./ingest/glance');
 
 function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, crm, web, updateNow = async () => ({}) }) {
   const kinds = {
@@ -11,6 +12,12 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     open_team: () => windows.openPage('team'),
     ask: (value) => ask(value),
     ask_feed(value) { const [ids, text] = splitAsk(value); ask(text, ids.map((i) => store.feeds.get(i)).filter(Boolean).map((f) => ({ id: f.id, title: f.title }))); },
+    feed_todos(value) { // 막 먹인 자료에서 보인 할 일을 한 번에 담는다
+      const feed = store.feeds.get(value); if (!feed) return;
+      const { result, undo: back } = undo.during(() => glance(feed, { have: store.todos.list({}) }).todos.map((t) => store.todos.add({ title: t.title, due: t.due, customer: t.customer, feedId: feed.id })));
+      if (result.length) say({ event: 'action_completed_verified', text: lines.took(result.length), ttlMs: 8000, actions: back ? [{ id: `undo:${back}`, label: '되돌리기' }] : [] });
+      bus.emit('data', { kind: 'todo' });
+    },
     todo_done(value) {
       const { result, undo: back } = undo.during(() => store.todos.update(value, { status: 'done' }));
       if (result) say({ event: 'action_completed_verified', text: lines.todo(), ttlMs: 6000, actions: back ? [{ id: `undo:${back}`, label: '되돌리기' }] : [] });

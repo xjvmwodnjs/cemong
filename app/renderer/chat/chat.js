@@ -154,7 +154,8 @@
     onIssue: (item) => sendOrQueue('먹인 자료 "' + (item.title || '선택한 자료') + '"(ID: ' + item.id + ') 내용을 바탕으로 팀 공유 ' + issueTerm + ' 초안을 만들어 줘.', [{ id: item.id, title: item.title || '선택한 자료' }])
   });
 
-  const attachCtrl = window.CEmongChatAttach.createAttachController({
+  const glance = window.CEmongChatGlance.createGlance({ ui: ui, api: api, box: $('attachGlance'), onAddTodos: (rows) => todosCtrl.addFrom(rows), onChange: () => attachCtrl.redraw() });
+  const attachCtrl = window.CEmongChatAttach.createAttachController({ glance: glance,
     api: api, ui: ui, trayEl: $('attachTray'), chipsEl: $('attachChips'),
     actionsEl: $('attachActions'), queueBarEl: $('queueBar'), queueTextEl: $('queueBarText'),
     onQuickPrompt: (prompt) => sendOrQueue(prompt),
@@ -371,7 +372,7 @@
     api.on('data:changed', (p) => {
       if (changed.add((p && p.kind) || 'all').size === 1) setTimeout(() => {
         const has = (kind) => changed.has(kind) || changed.has('all');
-        if (has('todo')) todosCtrl.load();
+        if (has('todo')) { todosCtrl.load(); attachCtrl.stale(); }
         if (has('feed')) feedsCtrl.load();
         if (has('features')) ownCtrl.load();
         todayCtrl.refresh(); findCtrl.refresh(); changed.clear();

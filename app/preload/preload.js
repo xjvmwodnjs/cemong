@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('cemong', {
     addFiles: (files) => call('feed:addFiles', Array.from(files || []).slice(0, 20).map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
     // 화면을 캡처해 붙여넣은 그림. 진짜 파일이면 addFiles로 읽으라고 알려 준다.
     addPicture: (file, bytes) => (webUtils.getPathForFile(file) ? Promise.resolve({ ok: false, onDisk: true }) : call('feed:addPicture', { bytes: bytes instanceof ArrayBuffer && bytes.byteLength <= 30 * 1024 * 1024 ? new Uint8Array(bytes) : null })),
-    list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), remove: (id) => call('feed:remove', id)
+    list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), glance: (id) => call('feed:glance', id), practice: () => call('feed:practice'), remove: (id) => call('feed:remove', id)
   },
   todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), read: (p) => call('todo:read', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
   memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), update: (id, text) => call('memory:update', { id, text }), remove: (id) => call('memory:remove', id) },
