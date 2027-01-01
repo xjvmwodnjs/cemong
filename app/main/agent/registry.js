@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { createToolbox } = require('./toolbox');
+const { usable } = require('../computer/direct');
 const RISKS = ['read', 'personal', 'sensitive', 'write', 'external', 'control'];
 
 // 잘못 만든 도구는 앱을 켤 때 바로 드러나야 한다. 특히 위험한 도구에 미리보기가 없으면 등록을 거절한다.
@@ -37,8 +38,8 @@ function loadTools(dir) {
 }
 
 function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot, askable = () => false }) {
-  const enabled = (t) => (getConfig().capabilities[t.capability] === true && t.ready?.() !== false) || waits(t); // ready: 회사에서 이어 둔 뒤에만 보이는 도구(tools/crm.js)
   const waits = (t) => t.asksFirst === true && askable() === true; // 아직 안 켰지만, 부르면 켤지부터 카드로 묻는 도구(tools/screen.js)
+  const enabled = (t) => (t.asksFirst === true ? usable(getConfig()) || waits(t) : getConfig().capabilities[t.capability] === true) && t.ready?.() !== false;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
     const all = new Map(tools);
@@ -52,7 +53,7 @@ function createRegistry({ getConfig, tools = require('../packs').loadPacks({ ena
     get: (name) => { const t = tools.get(name) || integrations?.get(name) || features()?.get(name); return t ? (enabled(t) ? t : null) : level() === 'full' ? null : box.get(name); },
     all: list,
     // LLM에게는 켜진 도구만 보여준다. hint는 지금 상황에서 덧붙일 한마디(이미 자료로 들어온 것을 또 부르지 않게 등).
-    specs: () => { const on = list().filter(enabled); return level() === 'full' ? on.map((t) => spec(t, t.description)) : box.shown(on.filter((t) => !waits(t))).map((t) => spec(t, box.brief(t))); }
+    specs: () => { const on = list().filter(enabled); return level() === 'full' ? on.map((t) => spec(t, t.description)) : box.shown(on).map((t) => spec(t, box.brief(t))); }
   };
 }
 
