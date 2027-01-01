@@ -59,7 +59,7 @@ function readKind(kind, raw, bad) {
   const given = object(raw.fields) ? Object.entries(raw.fields).filter(([k]) => !k.startsWith('_')) : Object.keys(built.fields).map((k) => [k, k]); // 칸을 아직 안 적었으면 아는 칸을 모두 보여 준다(복사해서 옮길 때)
   const fields = given.map(([k, v]) => { if (!ID.test(k)) { bad(`fields.${k}: 칸의 이름은 영문 소문자로 적어 줘`); return null; } return readField(k, v, k === 'key' ? ['연결 번호'] : built.fields[k], (why) => bad(`fields.${k}: ${why}`)); }).filter(Boolean);
   if (!fields.some((f) => f.key === built.title)) bad(`fields에 ${built.title}(${built.fields[built.title][0]})은(는) 꼭 있어야 해`);
-  for (const k of ['new', 'open']) if (raw[k] !== undefined && !(str(raw[k], 1000) && web(raw[k]))) bad(`${k}는 https://로 시작하는 주소야`);
+  for (const k of ['new', 'open']) if (raw[k] !== undefined && !(str(raw[k], 1000) && web(raw[k]))) bad(`${k}는 https로 시작하는 주소야`);
   return { kind, label: str(raw.label, 20) ? raw.label.trim() : built.label, title: built.title, fields, calls, newUrl: str(raw.new, 1000) && web(raw.new) ? raw.new : '', openUrl: str(raw.open, 1000) && web(raw.open) ? raw.open : '' };
 }
 
@@ -73,7 +73,7 @@ function readTable(file = sitePath('crm.json')) {
   for (const k of Object.keys(raw)) if (!k.startsWith('_') && !['name', 'connection', 'site', 'kinds', 'off'].includes(k)) bad('')(`모르는 칸이 있어: ${k}`);
   if (!str(raw.name, 20)) bad('')('name에 화면에 보일 이름을 적어 줘(20자까지)');
   if (raw.connection !== undefined && !str(raw.connection, 60)) bad('')('connection에는 connections.json의 연결 id를 적어 줘');
-  if (raw.site !== undefined && !(str(raw.site, 1000) && web(raw.site))) bad('')('site는 https://로 시작하는 첫 화면의 주소야');
+  if (raw.site !== undefined && !(str(raw.site, 1000) && web(raw.site))) bad('')('site는 https로 시작하는 첫 화면의 주소야');
   const given = object(raw.kinds) ? raw.kinds : { project: {}, voc: {} };
   for (const k of Object.keys(given)) if (!BUILT[k] && !k.startsWith('_')) bad('kinds: ')(`${k}은(는) 몰라. project(과제관리)와 voc만 있어`);
   const connection = str(raw.connection, 60) ? raw.connection.trim() : '';

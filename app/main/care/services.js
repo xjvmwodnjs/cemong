@@ -41,7 +41,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null, invite = null }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null, invite = null, web = null }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -106,7 +106,9 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       }
       if (result) return result;
       if (me.stopped) return stopped();
-      return (useOpenCode() && !isMock() ? openCode : direct).run(params);
+      const out = await (useOpenCode() && !isMock() ? openCode : direct).run(params);
+      if (!params.outside) web?.settled({ said: typed, ok: out?.ok === true && !out.stopped }); // 웹에서 한 일이면 그 길을 기억한다
+      return out;
     })().catch(() => {
       if (me.stopped) return stopped();
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';

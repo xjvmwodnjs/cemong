@@ -66,8 +66,8 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       if (local) return local;
       controller.signal.throwIfAborted();
       send({ type: 'start', session, text: clean });
-      const [{ context: got, sources }, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
-      const context = [folder?.full, got].filter(Boolean).join('\n\n');
+      const [{ context: got, sources, guide }, folder] = await Promise.all([prefetch({ store, config, text: clean, feedIds, clip: copied, ctx }), unattended || outside ? null : ctx.folder?.context()]);
+      const context = [folder?.full, guide, got].filter(Boolean).join('\n\n');
       controller.signal.throwIfAborted();
       const budget = config.llm.maxContextChars;
       const rows = store.chat.list({ session, limit: 40 });

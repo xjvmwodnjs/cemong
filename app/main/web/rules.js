@@ -27,9 +27,9 @@ const INNER = /^(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.|\.(?:internal|lo
 const inside = (url, hosts = []) => { const u = parse(url); return Boolean(u) && (!u.hostname.includes('.') || INNER.test(u.hostname) || canOpen(url, hosts)); };
 
 // 사용자가 친 말 속의 주소. "portal.example.internal/mail 열어서"처럼 https를 빼고 적은 것도 안다
-const SAID = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+(?::\d{2,5})?(?:\/[^\s"'<>가-힣]*)?|https?:\/\/[^\s"'<>가-힣]+/gi;
+const SAID = /(?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+(?::\d{2,5})?(?:\/[^\s"'<>가-힣]*)?|https?:\/\/[^\s"'<>가-힣]+|(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])(?::\d{2,5})?(?:\/[^\s"'<>가-힣]*)?/gi;
 const clean = (v) => v.replace(/[),.;!?\]]+$/, '');
-function addresses(text) { return [...String(text || '').matchAll(SAID)].map((m) => clean(m[0])).map((v) => parse(/^https?:/i.test(v) ? v : `https://${v}`)).filter(Boolean).map((u) => u.href); }
+function addresses(text) { return [...String(text || '').matchAll(SAID)].map((m) => clean(m[0])).map((v) => parse(/^https?:/i.test(v) ? v : [/^[\d.:]+(?:\/|$)/.test(v) ? 'http:' : 'https:', v].join('//'))).filter(Boolean).map((u) => u.href); }
 const same = (a, b) => { const [x, y] = [parse(a), parse(b)]; return Boolean(x && y) && x.host === y.host && x.pathname.replace(/\/$/, '') === y.pathname.replace(/\/$/, '') && x.search === y.search; };
 
 /* 열어도 되는가. no면 까닭, ok면 바로, 아니면 물어본다.
@@ -67,13 +67,13 @@ const writeOf = (item, text) => (item.fixed && !/날짜|일자|기한|\bdate\b|\
 const keyOf = (keys, item, around) => guard.refuseKeys(keys, item && { ...item, name: item.name || '' }, around);
 const chooseOf = (item, option) => guard.refuseChoose(item, option);
 
-/* site/web.json: 팀이 함께 쓰는 곳과 규칙. { "places": [{ "name": "메일", "url": "https://…", "words": ["웹메일"], "about": "…" }] }
+/* site/web.json: 팀이 함께 쓰는 곳과 규칙. { "places": [{ "name": "메일", "url": "https 주소", "words": ["웹메일"], "about": "…" }] }
    없어도 된다. 누구나 주소를 말하면 되고, 한 번 가 본 곳은 그 사람의 PC가 기억한다 */
 function teamPlaces(file = site.sitePath('web.json')) {
   let raw; try { raw = JSON.parse(require('node:fs').readFileSync(file, 'utf8').replace(/^\ufeff/, '')); } catch (e) { return { places: [], problems: e.code === 'ENOENT' ? [] : ['site/web.json을 읽지 못했어. 쉼표와 따옴표를 확인해 줘.'] }; }
   const problems = []; const places = [];
   for (const [n, p] of (Array.isArray(raw?.places) ? raw.places : []).entries()) {
-    if (typeof p?.name !== 'string' || !p.name.trim() || !parse(p.url)) { problems.push(`site/web.json의 ${n + 1}번째 곳에는 name과 https://로 시작하는 url이 있어야 해.`); continue; }
+    if (typeof p?.name !== 'string' || !p.name.trim() || !parse(p.url)) { problems.push(`site/web.json의 ${n + 1}번째 곳에는 name과 https로 시작하는 url이 있어야 해.`); continue; }
     places.push({ name: p.name.trim().slice(0, 40), url: parse(p.url).href, words: (Array.isArray(p.words) ? p.words : []).filter((w) => typeof w === 'string').slice(0, 10), about: typeof p.about === 'string' ? p.about.slice(0, 300) : '', team: true });
   }
   return { places, problems };

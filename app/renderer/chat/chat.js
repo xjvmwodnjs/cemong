@@ -164,7 +164,7 @@
   });
 
   const screenCtrl = window.CEmongChatScreen.createScreenController({ api: api, ui: ui, button: $('btnScreen'), slot: $('screenSlot'), onPicked: () => chatInput.focus(), onToast: toast });
-  window.CEmongChatFolder.createFolderController({ api: api, ui: ui, button: $('btnFolder'), slot: $('folderSlot'), onPicked: () => chatInput.focus(), onToast: toast });
+  window.CEmongChatFolder.createFolderController({ api: api, ui: ui, button: $('btnFolder'), slot: $('folderSlot'), onPicked: () => chatInput.focus(), onToast: toast }); window.CEmongChatWeb.createWebController({ api: api, ui: ui, slot: $('webSlot'), onToast: toast });
   const postcards = window.CEmongPostcards.createPostcards({ api: api, ui: ui, onToast: toast, onScroll: scrollIfFollowing });
   const streamCtrl = window.CEmongChatStream.createStreamController({
     messageList: messageList, api: api, ui: ui, md: md,

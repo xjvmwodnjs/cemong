@@ -59,15 +59,32 @@ public static class CemongDesktop {
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 
   [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd, int index);
+  [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int mode);
+  // 뒤에서 하는 웹(web/browser.js)이 켠 브라우저의 창만 작업표시줄에서 감추거나 꺼낸다. 앞에 있는 창을 바꾸지 않는다
+  public static int Tuck(uint owner, bool hide) {
+    int done = 0;
+    EnumWindows((hwnd, data) => {
+      uint pid; GetWindowThreadProcessId(hwnd, out pid);
+      if (pid != owner || !IsWindowVisible(hwnd)) return true;
+      int style = GetWindowLong(hwnd, -20); int want = hide ? ((style | 0x80) & ~0x40000) : ((style & ~0x80) | 0x40000);
+      if (style != want) { ShowWindow(hwnd, 0); SetWindowLong(hwnd, -20, want); ShowWindow(hwnd, hide ? 8 : 5); done++; }
+      return true;
+    }, IntPtr.Zero);
+    return done;
+  }
 
   // 항상 위에 떠 있는 작은 도구 창은 사용자가 말하는 "지금 창"이 아닐 때가 많다.
   public static bool Floating(IntPtr hwnd) { return (GetWindowLong(hwnd, -20) & 0x88) != 0; }
 
-  // 눈에 안 보이는데 보이는 척하는 스토어 앱 창을 거른다.
+  // 눈에 안 보이는데 보이는 척하는 스토어 앱 창과, 화면 밖에 둔 창(뒤에서 하는 웹의 브라우저)을 거른다.
   public static bool Cloaked(IntPtr hwnd) {
-    int value;
-    return DwmGetWindowAttribute(hwnd, 14, out value, 4) == 0 && value != 0;
+    int value; Edges at;
+    if (DwmGetWindowAttribute(hwnd, 14, out value, 4) == 0 && value != 0) return true;
+    return !IsIconic(hwnd) && GetWindowRect(hwnd, out at) && at.Right < -20000 && at.Bottom < -20000;
   }
+  [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Edges rect);
 
   public static IntPtr[] Windows() {
     var handles = new List<IntPtr>();

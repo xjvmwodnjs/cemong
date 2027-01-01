@@ -7,7 +7,7 @@ function createSite({ login = false } = {}) {
   const page = (title, body, head = '') => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${head}</head><body>${body}</body></html>`;
   const rows = [['E-101', '라인 A 점검', '진행'], ['E-202', '라인 B 수율', '대기'], ['E-303', '라인 A 재시험', '완료']];
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x'); const at = url.pathname; seen.push(`${req.method} ${req.url}`);
+    const url = new URL(req.url, 'http://127.0.0.1'); const at = url.pathname; seen.push(`${req.method} ${req.url}`);
     const send = (html, status = 200, more = {}) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', ...more }); res.end(html); };
     const inside = !login || sessions.has(/sid=(\w+)/.exec(req.headers.cookie || '')?.[1]);
     let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => {

@@ -57,7 +57,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
       const raw = { ok: r.ok === true, verified: r.verified === true, summary: r.summary || '', data: tool.source || HERE.has(tool.capability) ? withoutPrivate(r.data) : localTimes(r.data) };
       const result = vault.hideDeep(raw);
       if (raw.ok && !ctx.unattended && tool.risk === 'read' && tool.view !== false &&
-          !['screen', 'window', 'clipboard', 'computer'].includes(tool.capability) &&
+          !['screen', 'window', 'clipboard', 'computer', 'web'].includes(tool.capability) &&
           (tool.view === true || tool.source || tool.capability === 'features')) {
         foundViews.delete(tool.name);
         const clean = (rows) => vault.plainDeep(vault.hideDeep(localTimes(withoutPrivate(rows))));
@@ -66,7 +66,7 @@ function createTurn({ registry, gate, bus, send, ctx, maxCalls = Infinity }) {
         if (foundViews.size > 3) foundViews.delete(foundViews.keys().next().value);
       }
       // 메일, 창, 팀 글처럼 남이 쓴 내용이 들어왔는지 기억한다.
-      if (r.outside === true || (result.data && (['team', 'window', 'computer'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
+      if (r.outside === true || (result.data && (['team', 'window', 'computer', 'web'].includes(tool.capability) || JSON.stringify(result.data).includes('<자료')))) ctx.tainted = true;
       if (tool.source && raw.data) gate.learn?.(ctx.session, tool.source, typeof raw.data === 'string' ? raw.data : JSON.stringify(raw.data));
       report(!raw.ok ? 'failed' : raw.verified ? 'done' : 'sent', raw.summary);
       return result;

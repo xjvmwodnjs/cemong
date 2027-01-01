@@ -304,7 +304,7 @@ function createOpenCodeEngine({ getConfig, registry, gate, store, bus, packs, ba
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
           folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '',
-          attached.context,
+          [attached.guide, attached.context].filter(Boolean).join('\n\n'),
           clip(clean, Math.floor((budget - attached.context.length) * 0.5))
         ].filter(Boolean).join('\n\n');
         return { sessionId: known?.id, text };

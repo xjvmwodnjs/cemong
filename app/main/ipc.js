@@ -5,6 +5,7 @@ const { ACCELERATORS } = require('./shortcuts');
 const { registerLedgerIpc } = require('./ledger/ipc');
 const { registerPeersIpc } = require('./peers/ipc');
 const { registerCrmIpc } = require('./crm/ipc');
+const { registerWebIpc } = require('./web/setup');
 const { registerUpdateIpc } = require('./update/setup');
 const { registerCozyIpc } = require('./care/ipc');
 const { registerFolderIpc } = require('./folder');
@@ -26,7 +27,7 @@ const NO_TEAM = { ok: false, error: '팀 저장소가 아직 연결 안 됐어. 
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, openUrl, updates, tasks, computer, learned, undo, cozy, folder } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl, updates, tasks, computer, learned, undo, cozy, folder } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -215,6 +216,7 @@ function registerIpc(d) {
 
   registerLedgerIpc(on, { ledger, dialog, BrowserWindow, bus, show: (at) => actions.showLedger(at) });
   registerPeersIpc(on, { peers, bus, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }), show: (at) => windows.openWith('team', 'peers:show', at) });
+  registerWebIpc(on, { web, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerCrmIpc(on, { crm, openUrl, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow });
 

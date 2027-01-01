@@ -171,3 +171,14 @@ test('사람이 옮기는 길: 적을 글과 주소를 주고, 했다고 하면 
   await w.crm.made(['p1']); assert.equal(w.crm.list().items.length, 0);
   w.p.due = '2027-05-05'; await w.crm.made(['p1']); assert.equal(w.crm.list().items[0].op, 'update');
 });
+test('crm_save는 바뀌는 칸을 카드로 보여 주고, 카드에서 본 값만 올린다', async () => {
+  const w = world(); const save = require('../app/main/agent/tools/crm').find((t) => t.name === 'crm_save');
+  const ctx = { crm: w.crm, ledger: { get: () => ({ projects: () => [{ id: 'p1', name: '과제 A' }] }) } };
+  const card = await save.preview({ kind: 'project', target: '과제 A' }, ctx);
+  assert.match(card.title, /등록할까/); assert.match(card.body, /과제 A/); assert.match(card.body, /고객A/); assert.deepEqual(w.writes(), []);
+  const r = await save.run({}, { ...ctx, approved: card.bind });
+  assert.equal(r.ok, true, r.summary); assert.equal(r.verified, true); assert.equal(w.db.get('c1').Name, '과제 A');
+  w.p.due = '2027-03-01'; const next = await save.preview({ kind: 'project', target: '과제 A' }, ctx);
+  assert.match(next.title, /고칠까/); assert.match(next.body, /→/);
+  await assert.rejects(save.preview({ kind: 'project', target: '없는 과제' }, { ...ctx, ledger: { get: () => ({ projects: () => [] }) } }), /찾지 못했다/);
+});

@@ -36,6 +36,14 @@ function Read-Selection($command) {
   return @{ ok = $true; text = [CemongElements]::Selected($window, 20001, 1500) }
 }
 
+# 브라우저 창이 보여 주는 페이지의 주소만 가져온다. "지금 보는 페이지에서 해 줘"라고 시켰을 때만 부른다.
+function Read-Address($command) {
+  $window = [IntPtr]::new([long]$command.handle)
+  if (![CemongDesktop]::IsWindowVisible($window) -or !(Test-WorkWindow $window $command.selfPid)) { return @{ ok = $false; code = 'window_changed' } }
+  Add-ElementReader
+  return @{ ok = $true; url = [CemongElements]::Address($window) }
+}
+
 function Find-WindowElements($command) {
   $window = [IntPtr]::new([long]$command.handle)
   if (![CemongDesktop]::IsWindowVisible($window) -or !(Test-WorkWindow $window $command.selfPid)) {

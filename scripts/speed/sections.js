@@ -167,7 +167,7 @@ async function measure({ at, dir, size }) {
   const ctx = { ...w.baseCtx, folder, asked: '식각', signal: new AbortController().signal, session: 'speed', now: () => new Date() };
   const sample = { path: fs.readdirSync(files).find((f) => /\.(?:txt|md)$/.test(f)), query: '수율 조건', text: '식각 조건 변경 결과', topic: '식각', customer: '고객A', project: first.name, issue: '수율 이슈 3', date: new Date(Date.now() + DAY).toISOString().slice(0, 10), from: new Date().toISOString().slice(0, 10), to: new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10), title: '식각 검토', a: 'f1', b: 'f6', first: 'f1', second: 'f6', id: 'f3' };
   const fill = (s) => Object.fromEntries((s.required || []).map((k) => [k, sample[k] ?? (s.properties[k]?.enum?.[0] || (s.properties[k]?.type === 'integer' || s.properties[k]?.type === 'number' ? 3 : s.properties[k]?.type === 'array' ? ['식각'] : '식각'))]));
-  for (const t of w.registry.all().filter((x) => x.risk === 'read' && !['window', 'computer', 'clipboard'].includes(x.capability) && !x.source)) await at('도구', t.label || t.name, 120, () => t.run(fill(t.parameters), ctx), { times: 3 });
+  for (const t of w.registry.all().filter((x) => x.risk === 'read' && !['window', 'computer', 'clipboard', 'web'].includes(x.capability) && x.ready?.() !== false && !x.source)) await at('도구', t.label || t.name, 120, () => t.run(fill(t.parameters), ctx), { times: 3 });
   await w.close();
 }
 

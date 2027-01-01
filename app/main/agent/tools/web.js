@@ -21,7 +21,7 @@ module.exports = [
   {
     name: 'web_open', label: '웹에서 찾기', risk: 'control', pose: 'search', capability: 'web', inPc: true, repeat: true, core: true, brief: '웹 주소나 아는 사이트를 뒤에서 열어 읽는다. 창은 뜨지 않는다. 연 다음 web_do로 누르고 적는다.',
     description: '웹 페이지를 뒤에서(화면에 창을 띄우지 않고) 열어 읽는다. 사용자가 주소를 말하거나, 메일·일정·포털·게시판처럼 웹에 있는 것을 봐 달라고 할 때 쓴다. 결과로 그 페이지의 글과, 누르거나 적을 수 있는 것이 번호와 함께 온다. 이어서 web_do로 누르고 적는다. 로그인이 필요하면 사용자에게 창이 안내되고, 끝나면 저절로 이어진다.',
-    parameters: { type: 'object', required: ['to'], properties: { to: { type: 'string', maxLength: 2000, description: '주소(https://…), 아는 사이트의 이름(예: 업무 포털), 또는 사용자가 지금 브라우저에서 보고 있는 페이지면 here. 주소를 모르면 지어내지 말고 사용자에게 물을 것' } } },
+    parameters: { type: 'object', required: ['to'], properties: { to: { type: 'string', maxLength: 2000, description: '주소(https로 시작), 아는 사이트의 이름(예: 업무 포털), 또는 사용자가 지금 브라우저에서 보고 있는 페이지면 here. 주소를 모르면 지어내지 말고 사용자에게 물을 것' } } },
     granted({ to }, ctx) { try { return to !== 'here' && ctx.web.may(ctx.web.resolve(to, { said: ctx.asked }).url, ctx.asked).ok === true; } catch { return false; } },
     async preview({ to }, ctx) {
       const at = to === 'here' ? { url: await ctx.web.here() } : ctx.web.resolve(to, { said: ctx.asked });

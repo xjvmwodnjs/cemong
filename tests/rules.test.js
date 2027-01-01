@@ -43,6 +43,7 @@ const urlExceptions = {
   'tests/log-mask.test.js': ['app.example.com', 'a.example.com'],
   'tests/main-05.test.js': ['example.internal'],
   'tests/recovery.test.js': ['example.com', 'test.com'],
+  'tests/web.test.js': ['site.example.org', 'evil.example.org', '10.1.2.3'],
   'tests/team-redact.test.js': ['host.example.local', 'host.example.corp', '192.0.2.1', '[2001:db8::1]'],
   'tests/opencode.test.js': ['10.0.0.1'],
   'specs/card.schema.json': ['json-schema.org'],
@@ -91,6 +92,9 @@ const coverage = {
   screen_start: ['tests/screen-task.test.js', 'screen_start는 카드 한 장으로 창을 맡고'],
   screen_do: ['tests/screen-task.test.js', '맡은 동안에만 카드 없이 한다'],
   team_share_issue: ['tests/approval.test.js', '팀 공유: 승인한 그대로만 올리고'],
+  crm_save: ['tests/crm.test.js', 'crm_save는 바뀌는 칸을 카드로'],
+  web_open: ['tests/web.test.js', 'web_open은 사용자가 말한 주소만'],
+  web_do: ['tests/web.test.js', 'web_do는 저장과 신청만'],
   peer_ask: ['tests/peers-tool.test.js', 'peer_ask는 받는 사람과 실제로 나갈 글을 보여 주고'],
   peer_allow: ['tests/peers-allow-talk.test.js', 'peer_allow는 무엇이 누구에게 열리는지 카드로 보여 주고']
 };

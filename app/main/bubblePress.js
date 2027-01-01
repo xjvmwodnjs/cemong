@@ -2,8 +2,9 @@
 // 말풍선 단추를 눌렀을 때 할 일. 단추의 id는 '이름:값' 꼴이다(proactive/scheduler.js, care/cozy.js, features/host.js가 만든다).
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
+const { goOn } = require('./web/setup');
 
-function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, crm, updateNow = async () => ({}) }) {
+function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, crm, web, updateNow = async () => ({}) }) {
   const kinds = {
     open_chat: () => windows.openPage('chat'),
     open_settings: () => windows.openPage('settings'),
@@ -22,6 +23,8 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     open_crm: (value) => showLedger({ crm: true, key: value }), // 업무 시스템에 올릴 것(crm/setup.js)
     async crm_ok(value) { const r = await crm?.press(value); if (r && !r.ok) showLedger({ crm: true, key: r.show }); },
     crm_later: (value) => void crm?.later(value),
+    async web_show() { const why = web.view().need?.why; const r = await web.show(); if (!r.ok) say({ text: r.error, ttlMs: 8000 }); else if (why !== 'login') say({ kind: 'web', text: '창에서 보고, 다 했으면 눌러 줘.', ttlMs: 10 * 60000, actions: [{ id: 'web_done', label: '다 했어, 이어서' }] }); }, // 뒤에서 하던 페이지를 그대로 꺼낸다(web/setup.js)
+    web_done: () => void goOn(web, ask), web_stop: () => void web.stop(),
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     peer_paper: (value) => peers?.press(value), // 이 자료를 동료에게 보여도 되는지 물은 말풍선(peers/offer.js)
     feat: (value) => void features.bubble(value),

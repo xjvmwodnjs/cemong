@@ -16,6 +16,9 @@ const LOGIN = 15 * 60000;  // 사람이 로그인하기를 기다리는 가장 �
 const UNSEEN = 5 * 60000;  // "보기"를 누르지 않을 때
 const flat = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '');
 const LOGINISH = /로그인|log-?\s?in|sign-?\s?in|비밀번호|password|사번|sso|인증/i;
+// "이어서 해 줘"는 앞의 부탁을 이어 하는 말이고, "거기서", "지금 보는 페이지"는 그때마다 다른 곳을 가리키는 말이다. 둘 다 그대로 외우지 않는다
+const GOES_ON = /^(?:응|어|네|예|그래|좋아|맞아|ㅇㅇ|ok)?[\s,.!]*(?:(?:창에서\s*)?(?:내가\s*)?(?:할\s*일은\s*)?(?:다\s*)?(?:했어|됐어|로그인했어|끝났어|눌렀어)[\s,.!]*)?(?:(?:이어서|계속|마저|다시)\s*(?:해|진행|시도)?\s*(?:해|봐)?\s*(?:줘|주세요|줄래)?)?[\s,.!]*$/i;
+const POINTS = /(?:^|\s)(?:거기|여기|이거|그거|이것|그것|방금|아까|(?:이|그|저|지금|현재)\s*(?:보(?:는|고|던)|페이지|사이트|화면|창|주소|글|목록|표|건|거|항목|링크|메일)|다음\s*(?:페이지|쪽|거|것))/;
 const locked = (p) => p.status === 401 || (p.secret && LOGINISH.test(`${p.title} ${p.url} ${p.lines.slice(0, 40).join(' ')}`));
 function broken(page) {
   const e = page.failed || '';
@@ -95,7 +98,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
   }
   // 차례대로 하나씩. 하는 동안에는 닫지 않는다
   function busy(j, work) {
-    const now2 = chain.then(async () => { clearTimeout(idle); j.running = true; state(); try { return await work(); } finally { j.running = false; if (job === j) state(); rest(); } });
+    const now2 = chain.then(async () => { clearTimeout(idle); j.running = true; j.used = true; state(); try { return await work(); } finally { j.running = false; if (job === j) state(); rest(); } });
     chain = now2.catch(() => {}); return now2;
   }
 
@@ -129,13 +132,15 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const [mentioned] = rules.addresses(said); if (mentioned) return { url: mentioned };
     throw oops(`'${want || '주소'}'의 주소를 모른다.${list.length ? ` 아는 곳: ${list.slice(0, 20).map((p) => p.name).join(', ')}.` : ''} 지어내지 말고 사용자에게 주소를 물을 것.`);
   }
-  const may = (url, said = job?.said || '') => rules.mayOpen(url, { said, only: only(), off: cfg().off === true, page: job?.page, known: [...places().map((p) => p.url), ...routes.all().map((r) => r.steps[0].url), ...(saidBefore(rules.hostOf(url)) ? [url] : [])] });
+  const may = (url, said = job?.said || '') => rules.mayOpen(url, { said, only: only(), off: getConfig().capabilities.web !== true, page: job?.page, known: [...places().map((p) => p.url), ...routes.all().map((r) => r.steps[0].url), ...(saidBefore(rules.hostOf(url)) ? [url] : [])] });
   // wait가 거짓이면(혼자 하는 일) 로그인이 필요할 때 기다리지 않고 알린다
   async function open(url, { session = 'main', said, signal, wait = true } = {}) {
     const j = await begun(session, said); const all = AbortSignal.any([signal, j.stop.signal].filter(Boolean));
     return busy(j, async () => {
       j.going = url; j.need = null; await hide();
-      const ok = await tabOf(j).go(url, all); const page = await read(j);
+      let ok = await tabOf(j).go(url, all); let page = await read(j);
+      // "portal.example.internal"처럼 앞을 안 적은 사내 주소는 https가 없을 수 있다
+      if (!ok && url.startsWith('https:') && !j.said.toLowerCase().includes(['https:', rules.hostOf(url)].join('//')) && rules.inside(url, only())) { url = `http:${url.slice(6)}`; ok = await tabOf(j).go(url, all); page = await read(j); }
       if (!ok || (!page.lines.length && page.status >= 500)) throw oops(broken(page));
       if (locked(page)) { if (!wait) throw oops(`${rules.hostOf(url)}에 로그인이 필요해.`, { login: true }); await signIn(j, url, all); }
       steps.push(j, { do: 'open', url }, null, true); visited(j.page, url); state(); return j.page;
@@ -188,20 +193,24 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
   }
   // 말 한마디가 끝났다. 제대로 됐으면 길을 기억한다
   function settled({ said, ok }) {
-    const j = job; if (!j) return null;
-    const { trail, route: id } = j;
-    Object.assign(j, { trail: j.page ? [{ do: 'open', url: j.page.url, at: j.page.url, title: j.page.title, moved: true }] : [], route: null, count: 0, once: '', confirm: null }); j.yes.clear();
-    return ok && cfg().remember !== false && trail.length ? routes.learn({ said, trail, title: j.page?.title, id }) : null;
+    const j = job; if (!j?.used) return null; // 이번 말에서는 웹을 쓰지 않았다
+    const on = j.past && GOES_ON.test(String(said).trim()); const words = on ? j.past.said : said;
+    const trail = on ? [...j.past.trail, ...j.trail.slice(1)] : j.trail; const id = on ? j.past.id : j.route;
+    Object.assign(j, { used: false, past: { said: words, trail, id }, trail: j.page ? [{ do: 'open', url: j.page.url, at: j.page.url, title: j.page.title, moved: true }] : [], route: null, count: 0, once: '', confirm: null }); j.yes.clear();
+    if (!ok || cfg().remember === false || !trail.length || (POINTS.test(words) && !rules.addresses(words).length)) return null;
+    const made = routes.learn({ said: words, trail, title: j.page?.title, id }); if (made) j.past.id = made.route.id;
+    return made;
   }
   // AI를 부르기 전에: 같은 부탁이면 벌써 다 가서 읽어 온다. 비슷하면 그런 길이 있다고만 알려 준다
   async function ahead({ text, session, signal, alone = false }) {
-    if (cfg().off === true || getConfig().capabilities.web !== true) return null;
+    if (getConfig().capabilities.web !== true) return null;
     const m = routes.match(text);
     if (m?.ready) {
       try { return { done: true, ...(await again(m.route.id, { values: m.values, session, said: text, signal, alone })) }; } catch (e) { if (signal?.aborted || !e.friendly) throw e; return { done: false, problem: e.message, like: [m.route] }; }
     }
     const like = [...(m ? [m.route] : []), ...routes.like(text, rules.addresses(text).map(rules.hostOf))].filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i);
-    return like.length ? { done: false, like } : null;
+    const said = flat(text); const named = places().filter((p) => [p.name, ...(p.words || [])].some((w) => flat(w).length > 1 && said.includes(flat(w)))).slice(0, 5);
+    return like.length || named.length ? { done: false, like, named } : null;
   }
 
   return {
@@ -209,7 +218,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     page: () => job?.page || null, files: () => job?.files || [], need,
     forTurn: (session) => job?.session === session && tabOf()?.alive() === true,
     routes: { remove: routes.remove, list: () => routes.all().map((r) => ({ id: r.id, say: routes.words(r), host: r.host, title: r.title, count: r.count, usedAt: r.usedAt, missed: r.missed || 0, steps: r.steps.length })) },
-    words: routes.words,
+    words: routes.words, teamPlaces: () => rules.teamPlaces().places, forgetPlace: (url) => kv.set('web:places', mine().filter((p) => p.url !== url)),
     // 점검(scripts/web-check.js, 설정의 "해 보기"). 주소를 주면 로그인 없이 열리는지까지 본다
     async test(url) {
       const h = await browser(); const out = { ok: true, browser: NAMES[h.kind], kind: h.kind };

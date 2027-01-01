@@ -483,5 +483,4 @@ function createIntegrations({
     close() { closed = true; winHosts.clear(); login.close(); for (const state of states.values()) stop(state); }
   };
 }
-
 module.exports = { createIntegrations };

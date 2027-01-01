@@ -1,5 +1,6 @@
 'use strict';
 // 읽은 페이지를 AI가 볼 글로. 처음 본 페이지는 전부(길면 나눠서), 같은 페이지에서 한 일 뒤에는 바뀐 줄만 보여 준다.
+const { cleanPage } = require('../privacy/intake');
 const PART = 8500;
 const where = (url) => { try { const u = new URL(url); return `${u.host}${decodeURI(u.pathname).slice(0, 80)}`; } catch { return ''; } };
 const SAID = { alert: '알림', confirm_yes: '확인 상자에 예라고 답함', confirm_no: '확인 상자가 떠서 아니오로 닫음', prompt: '글을 적으라는 상자가 떠서 닫음', file: '파일을 고르라는 창을 열려고 함' };
@@ -16,7 +17,8 @@ function find(lines, word) {
   return out;
 }
 // before가 있으면 그때와 달라진 것만
-function tell(page, { before = null, part = 1, word = '' } = {}) {
+function tell(given, { before: was = null, part = 1, word = '' } = {}) {
+  const safe = (p) => p && { ...p, lines: cleanPage(p).lines }; const page = safe(given); const before = safe(was); // 급여, 인사, 건강 같은 사적인 내용은 AI에게 주지 않는다
   const head = [`페이지: ${page.title || '(제목 없음)'} (${where(page.url)})`, ...page.said.map((s) => `${SAID[s.kind] || '페이지의 말'}${s.text ? `: "${s.text}"` : ''}`), page.status >= 400 && `이 페이지는 오류 ${page.status}를 돌려줬다.`].filter(Boolean);
   if (word) { const hit = find(page.lines, word); return [...head, hit.length ? `"${word}"이(가) 있는 곳:` : `"${word}"은(는) 이 페이지에 없다.`, ...parts(hit)[0]].join('\n'); }
   if (before && before.url === page.url) {
