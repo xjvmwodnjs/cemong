@@ -45,7 +45,7 @@ contextBridge.exposeInMainWorld('cemong', {
     list: (p) => call('feed:list', p), get: (id) => call('feed:get', id), remove: (id) => call('feed:remove', id)
   },
   todo: { list: (p) => call('todo:list', p), add: (p) => call('todo:add', p), read: (p) => call('todo:read', p), update: (id, patch) => call('todo:update', { id, patch }), remove: (id) => call('todo:remove', id) },
-  memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), remove: (id) => call('memory:remove', id) },
+  memory: { list: () => call('memory:list'), add: (p) => call('memory:add', p), update: (id, text) => call('memory:update', { id, text }), remove: (id) => call('memory:remove', id) },
   team: {
     status: () => call('team:status'), list: (f) => call('team:list', f), overview: () => call('team:overview'), draft: (p) => call('team:draft', p),
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),

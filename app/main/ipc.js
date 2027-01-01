@@ -175,6 +175,7 @@ function registerIpc(d) {
   on('todo:remove', (id) => { const { undo: back } = undo.during(() => store.todos.remove(id)); changed('todo'); return { ok: true, undo: back }; });
   on('memory:list', () => ({ ok: true, items: store.memories.list({}) }));
   on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : 'fact', text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
+  on('memory:update', (p) => { const { r, undo: back } = ((run) => { let r; const u = undo.during(() => { r = run(); return r; }); return { r, undo: u.undo }; })(() => memory.revise(String(p?.id || ''), String(p?.text || ''))); if (r.ok) changed('memory'); return { ...r, undo: back }; });
   on('memory:remove', (id) => { const { undo: back } = undo.during(() => store.memories.remove(id)); changed('memory'); return { ok: true, undo: back }; });
   registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage: d.nativeImage, dialog, BrowserWindow });
 
