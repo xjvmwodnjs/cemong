@@ -10,16 +10,16 @@ const { createMiniDom } = require('./helpers/minidom');
 const TEAM = path.join(__dirname, '..', 'app', 'renderer', 'team');
 const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
 
-async function screen(how, { tab = true, more = '' } = {}) {
+async function screen(how, { tab = true, more = '', projects = [] } = {}) {
   const { doc, ui } = createMiniDom();
   const [toasts, tabs, heard] = [[], [], []];
   Object.assign(ui, { createMascotController: () => ({ setState() {}, destroy() {} }), showToast: (slot, text, kind) => toasts.push([text, kind]) });
   for (const [tag, id] of [['div', 'org'], ['button', 'tab-org'], ['span', 'org-count'], ['div', 'org-band'], ['div', 'manage'], ['button', 'tab-manage'], ['div', 'toastSlot']]) doc.body.appendChild(ui.el(tag, { id, className: id.startsWith('tab-') ? 'hidden' : '' }));
   const synced = [], copied = [];
   const window = { CEmongUI: ui, CEmongZoom: { rect: () => ({ right: 200, bottom: 40, top: 20 }), view: () => ({ width: 1100, height: 760 }) }, location: { search: how ? `?org=${how}${more}` : '' },
-    cemong: { app: { copy: async (t) => { copied.push(t); return { ok: true }; } }, ledger: { sync: async () => synced.push(1), people: async () => ({ ok: true, items: [{ id: 'w1', alias: '공정 담당', me: true }, { id: 'w2', alias: '장비 담당', me: false }] }) }, on: (name, fn) => heard.push(fn) } };
+    cemong: { app: { copy: async (t) => { copied.push(t); return { ok: true }; } }, ledger: { projects: async () => ({ ok: true, items: projects }), sync: async () => synced.push(1), people: async () => ({ ok: true, items: [{ id: 'w1', alias: '공정 담당', me: true }, { id: 'w2', alias: '장비 담당', me: false }] }) }, on: (name, fn) => heard.push(fn) } };
   const context = vm.createContext({ window, document: doc, URLSearchParams, crypto, setTimeout, clearTimeout, console });
-  for (const f of ['../shared/seek.js', 'mock-org.js', 'ledger-ui.js', 'org.js', 'org-join.js', 'org-people.js', 'manage.js']) vm.runInContext(fs.readFileSync(path.join(TEAM, f), 'utf8'), context, { filename: f });
+  for (const f of ['../shared/seek.js', 'mock-org.js', 'ledger-ui.js', 'org-glance.js', 'org.js', 'org-join.js', 'org-people.js', 'manage.js']) vm.runInContext(fs.readFileSync(path.join(TEAM, f), 'utf8'), context, { filename: f });
   const L = window.CEmongLedger;
   L.goTab = async (name) => { tabs.push(name); if (name !== 'manage') L.manage.hide(); if (name === 'org') await L.org.show(); if (name === 'manage') await L.manage.show(); };
   await L.org.load();
@@ -35,6 +35,18 @@ async function screen(how, { tab = true, more = '' } = {}) {
   };
 }
 const change = async (node, value) => { if (value !== undefined) node.value = value; node.dispatch('change'); await settle(); };
+
+const PROJECT = (id, name, at, tone, reasons = []) => ({ id, name, stage: 'doing', due: '', next: null, signal: { tone, reasons }, place: { id: at } });
+test('조직장은 조직 탭 맨 위에서 아래 조직을 한눈에 보고, 눌러서 그 조직의 과제와 주간 보고로 간다', async () => {
+  const projects = [PROJECT('p1', '과제 하나', 'pa', 'red', ['기한 지남']), PROJECT('p2', '과제 둘', 'pb', 'green')];
+  const s = await screen('lead', { projects }); const went = [];
+  Object.assign(s.L, { projects: { only: (u) => went.push(['only', u]), open: async (id) => went.push(['open', id]) }, weekly: { of: (u) => went.push(['weekly', u]) } });
+  assert.match(s.text(), /1그룹 한눈에.*진행 2 · 챙겨야 함 1.*A파트.*B파트.*먼저 볼 것.*과제 하나.*기한 지남/);
+  const row = s.box.querySelectorAll('.ob-row')[1]; row.click(); await settle();
+  await s.press('주간 보고', { root: s.box }); s.box.querySelector('.care').click(); await settle();
+  assert.deepEqual(went, [['only', 'pb'], ['weekly', 'g1'], ['open', 'p1']]); assert.deepEqual(s.tabs.slice(-3), ['projects', 'weekly', 'projects']);
+  const member = await screen('member', { projects }); assert.doesNotMatch(member.text(), /한눈에/);
+});
 
 test('조직을 켜지 않은 팀에는 탭도 띠도 보이지 않고, 과제에도 보이는 곳이 붙지 않는다', async () => {
   const s = await screen('', { tab: false });
