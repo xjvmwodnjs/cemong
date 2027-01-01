@@ -218,7 +218,7 @@ function start() {
     async pickDir(owner) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기' }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
     async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
   const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE });
-  const gate = createGate({ bus, send: chatEvent, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
+  const gate = createGate({ bus, send: chatEvent, mode: () => getConfig().approval.mode, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
   const windowsSessions = createWindowsSessions({ session, allowed: (url) => integrations.allowedWindows(url) });

@@ -163,7 +163,7 @@
       else if (ev.status === 'failed') chip.appendChild(ui.icon('alert', 13));
       else chip.appendChild(ui.icon('close', 13));
 
-      chip.appendChild(ui.el('span', { text: ev.label || ev.name || '작업' }));
+      chip.appendChild(ui.el('span', { text: (ev.label || ev.name || '작업') + (ev.free && ev.status !== 'running' ? ' (묻지 않고 함)' : '') }));
       if (ev.summary) chip.appendChild(ui.el('span', { className: 'tool-summary', text: '· ' + ev.summary }));
       if (opts.onScroll) opts.onScroll();
     }

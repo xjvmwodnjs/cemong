@@ -52,8 +52,8 @@ test('기능 버튼이 대신 적은 말은 첫 저장부터 승인을 받는다
 test('문맥에 실제로 들어간 답만 표시를 이어받는다', () => {
   const rows = [{ role: 'user', content: '가' }, { role: 'assistant', content: '나'.repeat(50), extra: { tainted: true } },
     { role: 'user', content: '다' }, { role: 'assistant', content: '라', extra: {} }];
-  assert.equal(carriesTaint(rows, 100), true);
-  assert.equal(carriesTaint(rows, 10), false);
+  assert.deepEqual(carriesTaint(rows, 100), ['?']);
+  assert.deepEqual(carriesTaint(rows, 10), []);
 });
 
 test('OpenCode: 새 세션에 옮겨 담은 지난 대화도 남의 글 표시를 이어받는다', async (t) => {

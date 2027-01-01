@@ -62,6 +62,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     mayRun, trust, quiet, told,
     // 카드의 "이 폴더에서는 묻지 않고 고치기"
     canTrust: () => Boolean(open) && mayTrust() && !sealed && !trust(),
+    mustAsk: () => sealed || !mayTrust(), // 물어보는 정도를 낮춰도 고칠 때마다 묻는 폴더
     sawSealed() { sealed = true; turn += 1; if (trusted) { trusted = 0; changed(); } },
     offerFor: () => turn,
     setTrust(on, from = turn) { if (on && (!open || !mayTrust() || sealed || from !== turn)) return false; if (!on) turn += 1; trusted = on ? now() : 0; changed(); return trust() === on; },

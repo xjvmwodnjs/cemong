@@ -21,13 +21,13 @@ function changing({ name, label, description, parameters, plan, title }) {
     async preview(args, ctx) {
       const offerFor = ctx.folder?.offerFor(); // 파일을 읽는 사이에 폴더를 바꾸면 이 카드로는 묻지 않기를 켤 수 없다
       const p = await make(args, ctx);
-      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, ...(p.guarded ? {} : { offer: 'folder', offerFor }) };
+      return { title: title(p), look: 'code', body: `${p.hidden ? '⚠ 눈에 안 보이는 글자가 새로 들어가. 보이는 것과 다르게 돌 수 있어.\n\n' : ''}${p.more ? `⚠ 너무 길어서 뒤의 ${p.more}줄은 여기에 안 보여.\n\n` : ''}${p.cut ? `⚠ 긴 줄 ${p.cut}개는 바뀐 곳이 여기에 다 안 보여.\n\n` : ''}${p.body}`, confirmLabel: p.fresh ? '만들어 줘' : '고쳐 줘', bind: { file: p.file, hash: p.hash, wasHash: p.wasHash }, must: p.guarded || ctx.folder.mustAsk(), ...(p.guarded ? {} : { offer: 'folder', offerFor }) };
     },
     async run(args, ctx) {
       const { folder, approved } = ctx; const p = await make(args, ctx);
       if (approved ? approved.file !== p.file || approved.hash !== p.hash || approved.wasHash !== p.wasHash : p.guarded || !folder.trust()) return refuse(approved ? '승인한 뒤에 파일이 바뀌어서 멈췄어. 다시 할 것.' : p.hidden ? '눈에 안 보이는 글자가 새로 들어가는 고치기라 묻지 않고는 하지 않아. 그 글자를 빼고 다시 할 것.' : '이 파일은 저절로 실행되거나 다른 AI가 지시로 읽는 것이라 묻지 않고는 고치지 않아. 사용자에게 카드의 "다시 묻기"를 눌러 달라고 할 것.');
       const step = folder.files.stepOf(p); const r = await folder.files.apply(p);
-      if (r.ok) { folder.used(); folder.remember(step); if (!approved) folder.quiet.push(p.rel); }
+      if (r.ok) { folder.used(); folder.remember(step); if (!approved || ctx.free) folder.quiet.push(p.rel); }
       return r;
     }
   };
@@ -85,7 +85,7 @@ module.exports = [
       if (!ready(ctx)) stop(why(ctx));
       const p = await ctx.folder.files.planMove(args);
       if (!p.ok) stop(p.error);
-      return { title: p.act === 'trash' ? '휴지통으로 보낼까?' : '이렇게 옮길까?', body: p.body, confirmLabel: p.act === 'trash' ? '휴지통으로' : '옮겨 줘', bind: p };
+      return { title: p.act === 'trash' ? '휴지통으로 보낼까?' : '이렇게 옮길까?', body: p.body, confirmLabel: p.act === 'trash' ? '휴지통으로' : '옮겨 줘', bind: p, must: p.act === 'trash' || ctx.folder.mustAsk() || [args.path, args.to].some((f) => isGuarded(String(f))) };
     },
     async run(_args, ctx) { const { folder, approved } = ctx; return approved && ready(ctx) ? folder.files.applyMove(approved) : refuse('승인한 것이 없어.'); }
   },
@@ -103,13 +103,14 @@ module.exports = [
       if (shell === 'cmd' && folder.network()) stop('네트워크 주소의 폴더에서는 cmd를 쓸 수 없어. shell을 powershell로 할 것.');
       const r = folder.review(command, shell);
       if (r.refuse) stop(r.refuse);
+      const must = r.warns.length > 0; // 지우기, 밖과 주고받기, 폴더 밖 건드리기. 묻는 정도를 낮춰도 카드를 띄운다
       const quiet = [...new Set(folder.quiet)];
       if (quiet.length) r.warns.unshift(`묻지 않고 고친 파일이 ${quiet.length}개 있어: ${quiet.slice(-6).join(', ')}${quiet.length > 6 ? ' 등' : ''}. 이 명령이 그 파일을 돌릴 수 있어.`);
       // 한 번 알린 파일도 잊지 않는다. 이 명령에 이름이 나오면 다시 ⚠로, 아니면 맨 아래에 적는다.
       const old = [...folder.told].filter((f) => !quiet.includes(f)); const named = old.filter((f) => command.toLowerCase().includes(path.posix.basename(f).toLowerCase()));
       if (named.length) r.warns.unshift(`이 명령에 나오는 파일 가운데 묻지 않고 고친 것이 있어: ${named.slice(-6).join(', ')}.`);
       const past = old.length > named.length ? `\n앞서 묻지 않고 고친 파일: ${old.filter((f) => !named.includes(f)).slice(-6).join(', ')}${old.length - named.length > 6 ? ' 등' : ''}` : '';
-      return { title: '이 명령을 돌려도 될까?', look: 'code', confirmLabel: '돌려 줘', body: `${r.warns.length ? `${r.warns.map((w) => `⚠ ${w}`).join('\n')}\n\n` : ''}${command}\n\n폴더: ${folder.root()}\n프로그램: ${shell === 'powershell' ? 'PowerShell' : '명령 프롬프트(cmd)'}${past}${args.why ? `\nCE몽의 설명: ${args.why.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`, bind: { command, shell, root: folder.root(), quiet: folder.quiet.length } };
+      return { title: '이 명령을 돌려도 될까?', must, look: 'code', confirmLabel: '돌려 줘', body: `${r.warns.length ? `${r.warns.map((w) => `⚠ ${w}`).join('\n')}\n\n` : ''}${command}\n\n폴더: ${folder.root()}\n프로그램: ${shell === 'powershell' ? 'PowerShell' : '명령 프롬프트(cmd)'}${past}${args.why ? `\nCE몽의 설명: ${args.why.replace(/\s+/g, ' ').slice(0, 200)}` : ''}`, bind: { command, shell, root: folder.root(), quiet: folder.quiet.length } };
     },
     async run(args, ctx) {
       const { folder, approved, signal } = ctx;

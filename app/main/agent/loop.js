@@ -1,6 +1,7 @@
 'use strict';
 // 대화 한 번 = 생각 → 도구 → 결과 확인을 답이 나올 때까지 반복. 단계 수와 글자 수에 상한이 있다.
 const { createTurn, emptyAnswer } = require('./turn');
+const { readOutside, readMarks } = require('./approve');
 const { prefetch } = require('./prefetch');
 const { buildSystemPrompt } = require('../llm/persona');
 const { readJson } = require('./repair');
@@ -26,7 +27,8 @@ function pickRows(rows, budget) {
 }
 const pickHistory = (rows, budget) => pickRows(rows, budget).map((m) => ({ role: m.role, content: m.content.slice(0, budget) }));
 // 남의 글을 읽고 한 답이 다시 문맥에 들어가면, 그 글의 지시가 따라 들어온 것과 같다. 승인 규칙도 이어진다.
-const carriesTaint = (rows, budget) => pickRows(rows, budget).some((m) => m.extra?.tainted === true);
+// 앞 대화에서 읽은 남의 글이 어디서 온 것인지. 없으면 빈 목록
+const carriesTaint = (rows, budget) => pickRows(rows, budget).flatMap((m) => (m.extra?.tainted === true ? m.extra.from || ['?'] : []));
 
 // 틀린 JSON을 대화에 그대로 두면 서버가 다음 요청을 거절한다.
 const asJson = (text) => { try { JSON.parse(text); return text; } catch { return JSON.stringify(readJson(text) ?? {}); } };
@@ -73,7 +75,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
       const rows = store.chat.list({ session, limit: 40 });
       const historyBudget = Math.floor((budget - context.length) * 0.4);
       const history = pickHistory(rows, historyBudget);
-      ctx.tainted ||= got.length > 0 || folder?.outside === true || carriesTaint(rows, historyBudget);
+      for (const from of [...(got.length ? ['?'] : []), ...(folder?.outside === true ? ['folder'] : []), ...carriesTaint(rows, historyBudget)]) readOutside(ctx, from);
       store.chat.append({ session, role: 'user', content: clean });
       const caps = config.capabilities;
       const system = buildSystemPrompt({
@@ -101,7 +103,7 @@ function createAgent({ getClient, registry, gate, store, bus, getConfig, packs, 
         if (!reply.toolCalls.length || lastChance) {
           const content = reply.content || emptyAnswer(lastChance);
           const details = turn.details(sources);
-          const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
+          const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...readMarks(ctx) } });
           send({ type: 'final', content, ...details, ...(client.mock && { practice: true }), ...(saved?.extra?.views && { views: saved.extra.views }) });
           bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');
           return { ok: true, content };

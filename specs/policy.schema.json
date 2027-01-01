@@ -194,11 +194,31 @@
         },
         "folder": {
           "description": "폴더 맡기기. 맡은 폴더의 이름은 저장하지 않습니다.",
-          "default": {"run": true, "trust": true},
+          "default": {"run": true, "trust": true, "scope": "pick", "places": []},
           "type": "object",
           "properties": {
             "run": {"description": "맡은 폴더에서 명령 돌리기. 끄면 파일 읽기와 고치기만 됩니다.", "default": true, "type": "boolean"},
-            "trust": {"description": "승인 카드에서 \"이 폴더에서는 묻지 않고 고치기\"를 고를 수 있게 합니다. 끄면 고칠 때마다 묻습니다. 명령에는 처음부터 없습니다.", "default": true, "type": "boolean"}
+            "trust": {"description": "승인 카드에서 \"이 폴더에서는 묻지 않고 고치기\"를 고를 수 있게 합니다. 끄면 고칠 때마다 묻습니다. 명령에는 처음부터 없습니다.", "default": true, "type": "boolean"},
+            "scope": {
+              "description": "pick은 그때그때 사용자가 골라 준 폴더만, list는 places에 적은 폴더도 묻지 않고, all은 이 PC의 어느 폴더든 엽니다. Windows·프로그램·앱 자료·열쇠 폴더는 어느 것이든 열지 않습니다.",
+              "default": "pick",
+              "type": "string",
+              "enum": ["pick", "list", "all"]
+            },
+            "places": {"description": "스스로 열어도 되는 폴더. \"C:\\\\일감\"처럼 적으면 아래 폴더까지 고치기, 뒤에 |only를 붙이면 그 폴더만, |read를 붙이면 읽기만 합니다.", "default": [], "type": "array", "items": {"type": "string"}}
+          }
+        },
+        "approval": {
+          "description": "일을 하기 전에 얼마나 물어볼지.",
+          "default": {"mode": "ask"},
+          "type": "object",
+          "properties": {
+            "mode": {
+              "description": "ask는 바꾸는 일마다, smart는 중요한 것만, auto는 알아서. 어느 것이든 버리기, 위험 표시가 붙은 명령, 동료에게 보여도 되는지는 묻고, 보내기·결재·삭제 단추는 사람이 누릅니다. 정책의 locked로 정해 둘 수 있습니다.",
+              "default": "ask",
+              "type": "string",
+              "enum": ["ask", "smart", "auto"]
+            }
           }
         },
         "features": {
@@ -363,5 +383,5 @@
     }
   },
   "x-cemong-check": "policy",
-  "x-cemong-sources": {"app/main/config.js": "5d300c587cb5683a2efb3343755c1c367da414e183b4da10f08c6da268c5fedf", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
+  "x-cemong-sources": {"app/main/config.js": "280fc72c4d1ef5598b72f9375235ba11c7c80ee669d24cf5b3bc906d5fec0c87", "app/main/pack-id.js": "7aac2a5ac5ff321fd34e3bb10425601e4f7a00642f4e57dffbe5bddb41b6e1d3"}
 }

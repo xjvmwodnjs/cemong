@@ -18,7 +18,9 @@ const DEFAULTS = {
   shortcut: { enabled: true, quick: 'Control+Alt+M' }, care: { enabled: true },
   proactive: { enabled: true, morning: '08:50', evening: '17:30', quietStart: '19:00', quietEnd: '08:00', maxPerHour: 3, habits: true },
   capabilities: { todo: true, memory: true, feed: true, files: false, clipboard: false, window: false, apps: true, team: true, computer: false, connections: true, features: true, peers: false, folder: true, web: true },
-  folder: { run: true, trust: true }, // 폴더 맡기기(folder/). 맡은 폴더 자체는 저장하지 않는다. run: 명령 돌리기, trust: 카드에서 "묻지 않고 고치기"를 고를 수 있게
+  // scope: 어디까지 스스로 열지. pick 그때그때 골라 준 폴더만, list places에 적은 폴더도, all 이 PC의 어느 폴더든(folder/reach.js). places: "C:\\일감"이면 아래 폴더까지 고치기, 뒤에 |only를 붙이면 그 폴더만, |read를 붙이면 읽기만
+  folder: { run: true, trust: true, scope: 'pick', places: [] }, // 폴더 맡기기(folder/). 맡은 폴더 자체는 저장하지 않는다. run: 명령 돌리기, trust: 카드에서 "묻지 않고 고치기"를 고를 수 있게
+  approval: { mode: 'ask' }, // 물어보는 정도(agent/approve.js). ask 바꾸는 일마다, smart 중요한 것만, auto 알아서
   features: { off: [], on: [], aiPerDay: 30 }, sync: { on: [], chat: false }, pictures: { show: true }, documents: { sealed: 'mine' }, // sealed: 문서 보안(DRM)이 걸린 파일을 사내 OpenCode로 읽기(ingest/sealed.js). off 안 읽음, mine 이 PC에만, team 보통 자료처럼
   connections: { disabled: [], enabledMine: [], allowedHosts: [] },
   packs: { enabled: ['ce'] }, files: { allowedDirs: [] },
@@ -32,7 +34,7 @@ const DEFAULTS = {
 };
 const ENUMS = {
   'shortcut.quick': ACCELERATORS,
-  'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'], 'documents.sealed': ['off', 'mine', 'team'],
+  'approval.mode': ['ask', 'smart', 'auto'], 'folder.scope': ['pick', 'list', 'all'], 'engine.kind': ['opencode', 'api'], 'engine.level': ['auto', 'full', 'simple', 'text'], 'ledger.store': ['folder', 'api'], 'peers.reply': ['auto', 'ask'], 'documents.sealed': ['off', 'mine', 'team'],
   'opencode.transport': ['auto', 'server', 'cli'], 'web.browser': ['auto', 'edge', 'chrome', 'inner'],
   'app.theme': ['light', 'dark', 'system'], 'app.textSize': ['normal', 'large', 'xlarge'], 'persona.speech': ['banmal', 'jondaemal'], 'pet.character': CHARACTERS, 'pet.dress': DRESSES,
   'llm.toolMode': ['auto', 'native', 'text'],

@@ -12,7 +12,7 @@ const { buildPersona } = require('../app/main/llm/persona');
 const { DEFAULTS } = require('../app/main/config');
 
 const CAPS = { ...DEFAULTS.capabilities, computer: true, files: true, clipboard: true, window: true };
-const conf = (level = 'auto') => ({ ...structuredClone(DEFAULTS), engine: { kind: 'api', level }, capabilities: CAPS });
+const conf = (level = 'auto') => ({ ...structuredClone(DEFAULTS), engine: { kind: 'api', level }, capabilities: CAPS, computer: { ...DEFAULTS.computer, mode: 'drive' } });
 const kvOf = () => { const m = new Map(); return { get: (k, d) => (m.has(k) ? structuredClone(m.get(k)) : d), set: (k, v) => m.set(k, structuredClone(v)) }; };
 const caseOf = (text) => CASES.find((c) => c.say === text).id;
 

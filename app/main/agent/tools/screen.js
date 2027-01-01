@@ -44,8 +44,8 @@ module.exports = [
         if (!canTurnOn(ctx, config)) throw friendly(off);
         if (direct.toWeb(ctx, config, { app: direct.programOf(window) })) throw back;
         const bind = { turnOn: true, window: window || '' };
-        if (!window) return { title: '화면 대신 하기를 켤까?', body: '먼저 기능만 켤게. 어느 창을 맡을지는 지금 앞에 있는 창 이름을 보여 주고 한 번 더 물을게.', confirmLabel: '응, 켜 줘', bind };
-        return { title: '이건 화면을 보고 해야 하는 일이야. 내가 대신 해 볼까?', body: [`창: "${window.slice(0, 60)}"(이)라고 부른 창`, ...steps(goal, plan), ...RULES, '다음부터도 이런 일이 있으면 먼저 물어보고 할게. 설정의 "화면 대신 하기"에서 끌 수 있어.'].join('\n'), confirmLabel: '응, 해 줘', bind };
+        if (!window) return { title: '화면 대신 하기를 켤까?', body: '먼저 기능만 켤게. 어느 창을 맡을지는 지금 앞에 있는 창 이름을 보여 주고 한 번 더 물을게.', confirmLabel: '응, 켜 줘', bind, must: true };
+        return { title: '이건 화면을 보고 해야 하는 일이야. 내가 대신 해 볼까?', body: [`창: "${window.slice(0, 60)}"(이)라고 부른 창`, ...steps(goal, plan), ...RULES, '다음부터도 이런 일이 있으면 먼저 물어보고 할게. 설정의 "화면 대신 하기"에서 끌 수 있어.'].join('\n'), confirmLabel: '응, 해 줘', bind, must: true };
       }
       const bound = await find(window, ctx, direct.isDirect(config) && ctx.asked && !ctx.unattended); // 바로 하기에서 아는 프로그램이 닫혀 있으면 연다. 남의 글을 읽은 뒤에는 사용자가 말한 프로그램만
       if (config && direct.toWeb(ctx, config, bound)) throw back;
@@ -54,7 +54,7 @@ module.exports = [
       return {
         title: '이 창을 잠깐 맡아도 될까?',
         body: [`창: ${bound.title}`, `프로그램: ${bound.app}${bound.site ? ` (${bound.site})` : ''}`, ...steps(goal, plan), ...RULES].join('\n'),
-        confirmLabel: '이 창만 맡길게', offer: 'direct',
+        confirmLabel: '이 창만 맡길게', offer: 'direct', home: '', // 남의 글을 읽은 뒤라면 어느 창이든 묻는다
         bind: bound
       };
     },
