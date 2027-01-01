@@ -153,7 +153,7 @@ test('저장하지 못했으면 고르기 전으로 돌아가고, 팀이 막은 
 
 // 첫 화면은 자리마다 한 줄이다. 자리는 shared/places.js 하나에만 적는다.
 function home(settings = {}, links = [], extra = {}) {
-  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-ready.js', 'settings-home.js'], { state: 'choose', model: GLM, others: [] }, { settings });
+  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-ready.js', 'settings-folder.js', 'settings-home.js'], { state: 'choose', model: GLM, others: [] }, { settings });
   s.window.CEmongPlaces = PLACES;
   s.window.CEmongSettingsFields.CAPABILITY_ITEMS = [{ key: 'todo' }, { key: 'files' }];
   const seen = new Set();
@@ -187,6 +187,12 @@ test('첫 화면: 모든 자리가 지금 상태와 함께 한 줄씩 나오고,
   assert.equal(w.box.querySelector('.ai-easy'), null); // AI가 이어져 있으면 큰 카드는 없다
   w.row('pet').click();
   assert.deepEqual(w.went, ['pet']);
+});
+
+test('첫 화면에서 내 PC 폴더의 현재 설정을 볼 수 있다', async () => {
+  const w = home({ opencode: { model: GLM }, folder: { scope: 'all' }, capabilities: { folder: true, files: true } });
+  await settle();
+  assert.equal(w.now('folder').textContent, '이 PC의 모든 폴더');
 });
 
 test('첫 화면: AI가 아직 없으면 그것부터 보여 주고, 상태를 못 읽은 줄도 눌러서 열 수 있다', async () => {

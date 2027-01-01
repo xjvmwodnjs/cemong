@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { locate, isSecret, isGit, isGuarded, SKIP } = require('./place');
+const { locate, realpath, isSecret, isGit, isGuarded, SKIP } = require('./place');
 const { decode, encode, diff, fit, MOST } = require('./text');
 const { createBreath } = require('../breath');
 const { aside, unseal } = require('../ingest/feed');
@@ -41,17 +41,30 @@ async function readAsText(file, { signal, privacy = {}, open } = {}) {
   return text ? { ok: true, sealed, text: `${text}\n(그림 속 글자는 빠졌음)` } : { ok: false, error: '글자가 그림으로만 들어 있는 문서야. 대화창에 끌어다 놓아 달라고 할 것.' };
 }
 
-function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash = async () => { throw new Error('no trash'); }, readDocument = readAsText, openSealed = null }) {
+function createFiles({ root, access = async () => ({ ok: true, deep: true, edit: true }), permissionKey = () => '', seal, hide = seal.hide, privacy = () => ({}), trash = async () => { throw new Error('no trash'); }, readDocument = readAsText, openSealed = null }) {
   let kept = 0; // 되돌리려고 메모리에 들고 있는 양
-  const at = async (given) => { const r = await locate(root(), given); return r.ok && isSecret(r.rel) ? { ok: false, error: SECRET_NO } : r; };
+  async function at(given, { edit = false, tree = false } = {}) {
+    const home = root();
+    if (!home) return { ok: false, error: '먼저 폴더를 골라 줘.' };
+    const r = await locate(home, given);
+    if (!r.ok) return r;
+    if (isSecret(r.rel)) return { ok: false, error: SECRET_NO };
+    const dir = r.exists && (await fs.stat(r.file).catch(() => null))?.isDirectory();
+    const p = await access(dir ? r.file : path.dirname(r.file), { edit, tree, missing: !r.exists });
+    return p.ok && home === root() ? { ...r, deep: p.deep } : { ok: false, error: p.why || '맡은 폴더가 바뀌었어.' };
+  }
 
-  const stays = async (dir) => (await fs.realpath(dir).catch(() => '')) === dir;
+  const stays = async (dir) => (await realpath(dir).catch(() => '')) === dir;
   async function* walk(dir, signal, state = { n: 0 }) {
+    state.root ??= root();
     for (const e of (await fs.readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
       signal?.throwIfAborted();
+      if (state.root !== root()) return;
       if ((state.n += 1) > LOOK) { state.over = true; return; }
       const full = path.join(dir, e.name);
-      if (e.isDirectory()) { if (!SKIP.has(e.name.toLowerCase())) yield* walk(full, signal, state); } else if (e.isFile()) yield path.relative(root(), full).split(path.sep).join('/');
+      if (e.isDirectory()) {
+        if (state.deep !== false && !SKIP.has(e.name.toLowerCase()) && (await at(full)).ok) yield* walk(full, signal, state);
+      } else if (e.isFile() && state.root) yield path.relative(state.root, full).split(path.sep).join('/');
     }
   }
 
@@ -61,18 +74,25 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
     if (!from.ok) return no(from.error);
     if (!from.exists || !(await fs.stat(from.file)).isDirectory()) return no('그런 폴더가 없어.');
     if (!name && !text) {
-      const rows = await fs.readdir(from.file, { withFileTypes: true });
-      const items = await Promise.all(rows.slice(0, 200).map(async (e) => (e.isDirectory() ? `${e.name}/` : `${e.name} (${Math.ceil((await fs.stat(path.join(from.file, e.name)).catch(() => ({ size: 0 }))).size / 1024)}KB)`)));
-      return { ok: true, verified: true, outside: true, summary: `${from.rel || '맡은 폴더'}에 ${rows.length}개 있어.`, data: { where: from.rel || '.', items } };
+      const rows = (await fs.readdir(from.file, { withFileTypes: true })).filter((e) => e.isFile() || (e.isDirectory() && from.deep));
+      const items = [];
+      for (const e of rows.slice(0, 200)) {
+        const p = await at(path.join(from.file, e.name));
+        if (p.ok) items.push(e.isDirectory() ? `${e.name}/` : `${e.name} (${Math.ceil((await fs.stat(p.file).catch(() => ({ size: 0 }))).size / 1024)}KB)`);
+      }
+      return { ok: true, verified: true, outside: true, summary: `${from.rel || '맡은 폴더'}에서 ${items.length}개 봤어.`, data: { where: from.rel || '.', items } };
     }
     const shape = /[*?]/.test(name) ? glob(name) : null; const word = name.toLowerCase(); const want = text.toLowerCase();
     const fits = (rel) => !name || (shape ? shape.test(rel.toLowerCase()) || shape.test(path.posix.basename(rel).toLowerCase()) : rel.toLowerCase().includes(word));
-    const hits = []; const state = { n: 0 }; const rest = createBreath(); let files = 0; let more = false;
+    const hits = []; const state = { n: 0, deep: from.deep }; const rest = createBreath(); let files = 0; let more = false;
     for await (const rel of walk(from.file, signal, state)) {
       if (rest.due()) await rest();
+      if (state.root !== root()) break;
       if (!fits(rel) || isSecret(rel)) continue;
+      const p = await at(rel);
+      if (!p.ok) continue;
       if (!text) { if (hits.length >= NAMES) { more = true; break; } hits.push(rel); continue; }
-      const file = path.join(root(), rel);
+      const file = p.file;
       if ((await fs.stat(file).catch(() => ({ size: Infinity }))).size > MOST || DOCUMENT.test(rel)) continue;
       const got = decode(await fs.readFile(file).catch(() => Buffer.from([0])));
       if (!got.ok || !got.text.toLowerCase().includes(want)) continue;
@@ -123,7 +143,7 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
 
   // 고칠 수 있는 자리인지. guarded: 저절로 실행되거나 AI가 지시로 읽는 파일이라 고칠 때마다 묻는다.
   async function target(given) {
-    const p = await at(given);
+    const p = await at(given, { edit: true });
     if (!p.ok) return p;
     if (!p.rel) return { ok: false, error: '파일 이름을 적을 것.' };
     if (isGit(p.rel)) return { ok: false, error: '.git 안은 직접 고치지 않아. git 명령을 쓸 것.' };
@@ -186,11 +206,14 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
   // 카드에 보인 것 그대로 쓴다. 옆에 다 쓴 뒤 이름만 바꾸므로 중간에 꺼져도 반쪽 파일이 남지 않는다.
   async function apply(plan) {
     const again = await target(plan.rel);
-    if (!again.ok || again.file !== plan.file) return no('그사이 파일의 자리가 바뀌어서 멈췄어.');
+    if (!again.ok) return no(again.error);
+    if (again.file !== plan.file) return no('그사이 파일의 자리가 바뀌어서 멈췄어.');
     const now = again.exists ? await fs.readFile(plan.file) : null;
     if ((now ? sha(now) : '') !== plan.wasHash) return no('그사이 파일이 바뀌어서 멈췄어. 다시 읽고 할 것.');
     await fs.mkdir(path.dirname(plan.file), { recursive: true });
     if (!await stays(path.dirname(plan.file))) return no('그사이 폴더의 자리가 바뀌어서 멈췄어.');
+    const permission = await target(plan.rel);
+    if (!permission.ok || permission.file !== plan.file) return no(permission.error || '그사이 파일의 자리가 바뀌어서 멈췄어.');
     const beside = path.join(path.dirname(plan.file), `.${path.basename(plan.file)}.${randomUUID().slice(0, 8)}.tmp`);
     try {
       await fs.writeFile(beside, plan.buf, { flag: 'wx' });
@@ -207,8 +230,10 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
     if ((plan.was?.length || 0) + kept > UNDO_BYTES) return null;
     kept += plan.was?.length || 0;
     const name = `파일 "${plan.rel}"`; // 이름 뒤에 토씨를 붙이지 않는다. 영어 이름은 받침을 알 수 없다
+    const before = permissionKey();
     return { kind: 'file', verb: plan.fresh ? 'add' : 'edit', title: plan.rel, back() {
       try {
+        if (before !== permissionKey()) return { skipped: `${name}: 폴더 설정이 바뀌어서 그대로 뒀어` };
         const up = path.dirname(plan.file);
         if (fsSync.existsSync(up) && fsSync.realpathSync.native(up) !== up) return { skipped: `${name}: 폴더가 다른 곳으로 이어져 있어서 그대로 뒀어` };
         const now = fsSync.existsSync(plan.file) ? sha(fsSync.readFileSync(plan.file)) : '';
@@ -241,17 +266,28 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
     const p = await target(given);
     if (!p.ok) return p;
     if (!p.exists) return { ok: false, error: '그런 파일이 없어.' };
-    const s = await fs.stat(p.file); const kind = s.isDirectory() ? '폴더' : '파일'; const { stamp, count } = await weigh(p.file, s);
+    const s = await fs.stat(p.file); const kind = s.isDirectory() ? '폴더' : '파일';
+    const tree = s.isDirectory() ? await at(given, { edit: true, tree: true }) : p;
+    if (!tree.ok) return tree;
+    const { stamp, count } = await weigh(p.file, s);
     if (!to) return { ok: true, act: 'trash', file: p.file, rel: p.rel, stamp, body: `${kind}: ${p.rel}${count}\n휴지통으로 옮겨. 휴지통에서 되살릴 수 있어.` };
     const q = await target(to);
     if (!q.ok) return q;
+    if (s.isDirectory()) {
+      const dest = await access(q.file, { edit: true, tree: true, missing: !q.exists });
+      if (!dest.ok) return { ok: false, error: dest.why };
+    }
     if (q.exists) return { ok: false, error: '옮길 자리에 이미 같은 이름이 있어. 다른 이름으로 할 것.' };
     return { ok: true, act: 'move', file: p.file, rel: p.rel, dest: q.file, destRel: q.rel, stamp, body: `${kind}: ${p.rel}${count}\n      → ${q.rel}` };
   }
   async function applyMove(plan) {
-    const p = await target(plan.rel);
-    const s = p.ok && p.exists && p.file === plan.file ? await fs.stat(p.file) : null;
-    if (!s || (await weigh(p.file, s)).stamp !== plan.stamp) return no('그사이 파일이 바뀌어서 멈췄어.');
+    const before = permissionKey();
+    const fresh = await planMove({ path: plan.rel, to: plan.destRel });
+    if (!fresh.ok) return no(fresh.error);
+    if (fresh.file !== plan.file || fresh.dest !== plan.dest || fresh.stamp !== plan.stamp) return no('그사이 파일이 바뀌어서 멈췄어.');
+    const current = await target(plan.rel);
+    if (!current.ok || current.file !== plan.file) return no(current.error || '그사이 파일의 자리가 바뀌어서 멈췄어.');
+    if (before !== permissionKey()) return no('그사이 폴더 설정이 바뀌어서 멈췄어.');
     if (plan.act === 'trash') {
       try { await trash(plan.file); } catch { return no('휴지통으로 옮기지 못했어. 네트워크 폴더면 휴지통이 없을 수 있어. 직접 지워 달라고 할 것.'); }
       const gone = !fsSync.existsSync(plan.file);
@@ -264,6 +300,6 @@ function createFiles({ root, seal, hide = seal.hide, privacy = () => ({}), trash
     const good = fsSync.existsSync(plan.dest) && !fsSync.existsSync(plan.file);
     return { ok: good, verified: good, summary: good ? `${plan.destRel}(으)로 옮겼어.` : '옮긴 뒤에 보니 파일이 없어.' };
   }
-  return { find, read, target, planEdit, planWrite, apply, stepOf, planMove, applyMove, walk, clear: () => { kept = 0; } };
+  return { find, read, check: at, target, planEdit, planWrite, apply, stepOf, planMove, applyMove, walk, clear: () => { kept = 0; } };
 }
 module.exports = { createFiles };
