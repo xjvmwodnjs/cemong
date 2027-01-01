@@ -132,6 +132,7 @@
     {"name": "window.cemong.memory.add", "channel": "memory:add", "handler": true},
     {"name": "window.cemong.memory.list", "channel": "memory:list", "handler": true},
     {"name": "window.cemong.memory.remove", "channel": "memory:remove", "handler": true},
+    {"name": "window.cemong.memory.update", "channel": "memory:update", "handler": true},
     {"name": "window.cemong.models.list", "channel": "models:list", "handler": true},
     {"name": "window.cemong.models.use", "channel": "models:use", "handler": true},
     {"name": "window.cemong.opencode.connect", "channel": "opencode:connect", "handler": true},
