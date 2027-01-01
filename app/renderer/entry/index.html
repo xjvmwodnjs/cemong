@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>CE몽 들어가기</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="entry.css">
+</head>
+<body>
+  <main class="entry">
+    <img class="entry-pet" src="../../assets/characters/sprout/smile.webp" alt="" width="112" height="112">
+    <div id="entryState" aria-live="polite"></div>
+    <form id="entryMain"></form>
+    <p id="entryMessage" class="entry-message" role="status" aria-live="polite"></p>
+    <footer class="entry-foot">
+      <div class="entry-links">
+        <button id="entryCodeToggle" type="button" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="entryCodeForm">관리자 코드가 있어</button>
+        <button id="entryLogout" type="button" class="btn btn-ghost btn-sm" hidden>다른 계정으로</button>
+      </div>
+      <form id="entryCodeForm" hidden>
+        <label for="entryCode">관리자 코드</label>
+        <div class="entry-code-line">
+          <input id="entryCode" class="input" maxlength="40" autocomplete="off" spellcheck="false" required>
+          <button id="entryCodeSend" type="submit" class="btn">확인</button>
+        </div>
+      </form>
+    </footer>
+  </main>
+  <script src="../shared/mock-entry.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/zoom.js"></script>
+  <script src="entry.js"></script>
+</body>
+</html>

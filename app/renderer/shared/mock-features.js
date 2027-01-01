@@ -5,6 +5,15 @@
   const mock = root.CEmongMock;
   if (!mock || !root.cemong) return;
 
+  const peersOff = new URLSearchParams(root.location?.search || '').get('peers') === 'off';
+  root.cemong.peers ||= {
+    status: async () => ({ ok: true, off: peersOff, waiting: peersOff ? 0 : 1, fresh: peersOff ? 0 : 1 }),
+    open: async () => {
+      root.open(`../team/index.html?peers=${peersOff ? 'off' : 'on'}&show=peers`, '_blank', 'noopener');
+      return { ok: true };
+    }
+  };
+
   const emit = mock.emit;
   const clone = mock.clone;
   const ago = (m) => new Date(Date.now() - m * 60000).toISOString();

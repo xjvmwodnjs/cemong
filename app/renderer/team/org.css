@@ -61,6 +61,21 @@
 .og-person span { flex: 1; min-width: 0; color: var(--ink-muted); font-size: 12.5px; }
 .og-person small { padding: 0 10px; color: var(--ink-soft); }
 .og-person .btn { flex: none; }
+.mg-entry-wait {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+}
+.mg-entry-wait h3, .mg-entry-row p { margin: 0; }
+.mg-entry-row p { overflow-wrap: anywhere; }
+.mg-entry-row { flex-wrap: wrap; justify-content: space-between; }
+.mg-entry-info { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.mg-entry-info > * { display: block; }
+.mg-entry-info b { max-width: none; }
+.mg-entry-info small { padding: 0; }
+.mg-entry-row .og-acts { flex-wrap: wrap; }
 .og-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--mint-btn); color: var(--mint-btn-ink); font-size: 11px; font-style: normal; font-weight: 800; }
 .og-tag.is-soft { background: var(--bg-subtle); color: var(--ink-muted); }
 

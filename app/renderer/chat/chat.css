@@ -84,16 +84,17 @@ body {
   flex-shrink: 0;
 }
 
-.tabs { display: flex; flex: 1 1 auto; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--bg-app); }
+.tab-group { display: flex; flex: 1 1 auto; min-width: 0; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--bg-app); }
+.tabs { display: flex; flex: 3 1 0; min-width: 0; gap: 2px; }
 
-.tab-btn {
+.tab-btn, #btnChatTeam {
   flex: 1 1 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   min-height: 28px;
-  padding: 3px 8px;
+  padding: 3px 4px;
   border-radius: var(--radius-pill);
   border: 0;
   background: transparent;
@@ -104,7 +105,10 @@ body {
   transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.tab-btn:hover { color: var(--ink); }
+.tab-btn:hover, #btnChatTeam:hover { color: var(--ink); }
+#btnChatTeam { flex: 1 0 auto; }
+#btnChatTeam [aria-hidden] { color: var(--ink-soft); font-size: .85em; }
+.tabbar > .btn-icon { flex: none; }
 .tab-btn.is-active { background: var(--mint-mid); color: var(--ink); }
 .tab-count { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); }
 .tab-btn.is-active .tab-count { color: inherit; }
@@ -297,6 +301,6 @@ body {
 /* 창을 넓게 써도 글줄이 끝없이 길어지지 않게 가운데로 모은다 */
 @media (min-width: 800px) {
   .chat-scroll, .starter-list, .composer, .sub-scroll, .sub-toolbar, .feed-view-body, .feed-view-foot, .today-drawer { padding-left: calc(50% - 380px); padding-right: calc(50% - 380px); }
-  .tabs { flex: 0 1 420px; }
+  .tab-group { flex: 0 1 420px; }
   .tabbar { justify-content: space-between; }
 }
