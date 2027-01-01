@@ -3,6 +3,7 @@
 const { createWardrobe } = require('./wardrobe');
 const { createPlay } = require('./play');
 const { createJump } = require('./jump');
+const { createMemoryKit } = require('../memory/kit');
 const { createTune } = require('./tune');
 const { createZones } = require('../agent/instant/zones');
 const { createHabits } = require('../proactive/habits');
@@ -13,7 +14,7 @@ const { phrase, voiceOf } = require('./voices');
 const WORTH = new Set(['screen', 'learned', 'list', 'focusStart', 'lunch', 'zoneNow', 'zoneMeet']);
 const SETTLE_MS = 2 * 60000; // 켜자마자 말을 겹쳐 하지 않는다
 
-function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say, bubble, bus, windows, ask, match, selection, restore = (v) => v, now = () => new Date() }) {
+function createCozy({ store, memory = null, undo, care, getConfig, isLocked, applySettings, say, bubble, bus, windows, ask, match, selection, restore = (v) => v, now = () => new Date() }) {
   const started = +now(); let breath = null;
   const line = (kind, values) => phrase(getConfig(), voiceOf(getConfig()).lines[kind][0], values);
   const wardrobe = createWardrobe({ store, care, getConfig, now, applyPet: (pet) => applySettings({ pet }), locked: () => isLocked('pet.dress') });
@@ -23,7 +24,7 @@ function createCozy({ store, undo, care, getConfig, isLocked, applySettings, say
   let card = null; // 방금 만든 엽서. 대화창을 나중에 열어도 이어서 꾸밀 수 있게, 다음 말을 하기 전까지만 들고 있는다
   const cards = { ...postcard, run(intent, how) { const r = postcard.run(intent, how); card = r.more?.card ?? null; return r; } };
   const tune = createTune({ getConfig, isLocked, applySettings, undo, windows });
-  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards, tune, createJump({ windows })];
+  const kits = [{ ...undo, run: undo.answer }, wardrobe, play, zones, cards, tune, ...(memory ? [createMemoryKit({ memory, getConfig, onChange: () => bus.emit('data', { kind: 'memory' }) })] : []), createJump({ windows })];
 
   // 1분 같이 쉬기. 캐릭터가 커졌다 작아졌다 하는 대로 따라 쉬면 된다. 캐릭터가 안 보이면 말로만 안내한다.
   function startBreath() {

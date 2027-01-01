@@ -187,6 +187,7 @@
       connections: [() => conn.buildConnectionsCard(ctx, makeCard), () => sync.buildSyncCard(ctx, makeCard)],
       packs: [() => buildPacks(ctx)],
       features: [() => feat.buildFeaturesCard(ctx, makeCard)],
+      memory: [() => root.CEmongSettingsMemory.buildMemory(ctx, makeCard)],
       pet: [() => me.buildPet(ctx, makeCard)],
       proactive: [() => me.buildProactive(ctx, makeCard)],
       capabilities: [() => buildCapabilities(ctx)],

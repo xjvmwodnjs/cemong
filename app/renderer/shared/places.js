@@ -7,6 +7,7 @@
   const GROUPS = [
     { label: '나에게 맞추기', items: [
       { id: 'profile', icon: 'user', label: '이름과 말투', desc: '나를 부를 이름, 반말이나 존댓말', words: '나와 말투 이름 별명 호칭 반말 존댓말 말투' },
+      { id: 'memory', icon: 'heart', label: '나에 대한 기억', desc: '무엇을 기억하는지 보고, 고치고, 잊게 하기', words: '기억 메모리 개인화 취향 맞춤 외우기 잊기 지우기 내 정보 선호 말투 형식' },
       { id: 'pet', icon: 'paw', label: '캐릭터', desc: '같이 지낼 친구, 모자, 크기', words: '친구 새싹 고양이 곰 로봇 모자 옷 옷장 크기 숨기기 보이기 항상 위 저전력 움직임 꽃 키우기 방해 금지' },
       { id: 'look', icon: 'sun', label: '화면과 글자', desc: '글자 크기, 밝게 어둡게, 단축키', words: '글씨 글자 크기 크게 작게 어둡게 밝게 다크모드 다크 모드 테마 화면 색 자동 시작 부팅 빠른 창 단축키 키보드' },
       { id: 'proactive', icon: 'bell', label: '알림과 인사', desc: '언제 말을 걸지, 언제 조용히 할지', words: '먼저 말 걸기 아침 인사 퇴근 인사 조용한 시간 방해 금지 횟수 습관 되풀이' }
