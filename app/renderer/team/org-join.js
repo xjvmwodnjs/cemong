@@ -23,10 +23,16 @@
   }
 
   // ── 가입 요청 ──
-  function joinForm(start) {
+  async function joinForm(start) {
     const v = S.view;
     if (v.units.length < 2) { L.toast('아직 그룹과 파트가 없어. 관리자가 조직도를 만들면 신청할 수 있어.', 'warn'); return; }
-    const first = start || (v.units.find((u) => u.kind === '파트') || v.units.find((u) => u.up)).id;
+    let at;
+    try {
+      const r = await root.cemong.entry?.suggest?.(v.units.map(({ id, name }) => ({ id, name })));
+      if (r?.ok) at = r.at;
+    } catch { /* 추천을 읽지 못해도 직접 고를 수 있다. */ }
+    const suggested = v.units.find((u) => u.id === at?.unit)?.id;
+    const first = start || suggested || (v.units.find((u) => u.kind === '파트') || v.units.find((u) => u.up)).id;
     const select = units(() => true, first);
     const box = el('div', { className: 'field' });
     const tell = el('p', { className: 'og-tell', 'aria-live': 'polite' });
@@ -48,8 +54,12 @@
       const r = await api().ask({ unit: select.value, role, word: word.value.trim(), also });
       if (await K.done(r, r.done ? '자리를 정했어!' : '보냈어! 확인되면 알려 줄게.', { sync: r.done === true })) { L.act('success'); s.close(); }
     }, { cls: 'btn btn-primary' });
+    const dept = at?.dept || '';
+    const syllable = dept.charCodeAt(dept.length - 1) - 0xac00;
+    const final = syllable >= 0 && syllable < 11172 ? syllable % 28 : 0;
+    const suggestion = dept ? help(`회사 정보에는 ${dept}${final && final !== 8 ? '으로' : '로'} 나와. 다르면 바꿔 줘.`) : null;
     const s = L.sheet({ title: v.boss ? '내 자리 정하기' : start ? `${K.label(start)}에 가입 요청` : '어디에서 일해?', foot: [L.button('그만', () => s.close(), { cls: 'btn' }), save],
-      body: el('div', { className: 'pr-form' }, L.field('조직', select), box, tell, keep, v.boss ? null : L.field('한마디 (안 적어도 돼)', word),
+      body: el('div', { className: 'pr-form' }, L.field('조직', select), suggestion, box, tell, keep, v.boss ? null : L.field('한마디 (안 적어도 돼)', word),
         v.boss ? null : help('정말 본인인지 알 수 있게, 확인하는 분에게 로그인 이름이 함께 보여. 답이 끝나면 지워져.')) });
   }
 
