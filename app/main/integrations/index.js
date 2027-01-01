@@ -6,6 +6,7 @@ const { createDbClient } = require('./db');
 const { createRawReader } = require('./rawRead');
 const { createLedgerCaller } = require('./ledgerCall');
 const { createLlmCaller } = require('./llmCall');
+const { createWorkCaller } = require('./workCall');
 const { createMcpClient } = require('./mcpClient');
 const { uncertainWrite } = require('./transport');
 const { createLogins } = require('./logins');
@@ -469,7 +470,7 @@ function createIntegrations({
     }),
     sync,
     // 자동 수집용: 켜져 있고 준비된 읽기 도구만 감싸지 않은 원본 값을 돌려준다.
-    readRaw: (...a) => action(() => readRaw(...a)), ledger, llm,
+    readRaw: (...a) => action(() => readRaw(...a)), ledger, llm, work: createWorkCaller({ states: () => states, enabled, ready, refresh, build }),
     wipe() {
       login.reset();
       for (const state of states.values()) {

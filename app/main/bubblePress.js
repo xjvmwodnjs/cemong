@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { splitAsk } = require('./proactive/askFeeds');
 
-function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, updateNow = async () => ({}) }) {
+function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, features, shell, getConfig, showLedger, showPeers, peers, crm, updateNow = async () => ({}) }) {
   const kinds = {
     open_chat: () => windows.openPage('chat'),
     open_settings: () => windows.openPage('settings'),
@@ -19,6 +19,9 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     open_record: (value) => showLedger({ record: value }),
     open_org: () => showLedger({ org: true }),
     open_manage: () => showLedger({ manage: true }),
+    open_crm: (value) => showLedger({ crm: true, key: value }), // 업무 시스템에 올릴 것(crm/setup.js)
+    async crm_ok(value) { const r = await crm?.press(value); if (r && !r.ok) showLedger({ crm: true, key: r.show }); },
+    crm_later: (value) => void crm?.later(value),
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     peer_paper: (value) => peers?.press(value), // 이 자료를 동료에게 보여도 되는지 물은 말풍선(peers/offer.js)
     feat: (value) => void features.bubble(value),

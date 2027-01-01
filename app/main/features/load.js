@@ -8,7 +8,7 @@ const { sitePath } = require('../site');
 const DIR = path.join(__dirname, '..', '..', 'features');
 // 기능이 귀 기울일 수 있는 일. 이름과 함께 넘어오는 값(payload)은 docs/FEATURES.md 표와 같다.
 const EVENTS = { feed_added: '{ feed }', todo_done: '{ todo }', todo_added: '{ todo }', issue_shared: '{ issue }', app_start: '{}', came_back: '{ minutes }', focus_done: '{ minutes }',
-  ledger_offer: '{ state, id, title }', ledger_letter: '{ letters }' };
+  ledger_offer: '{ state, id, title }', ledger_letter: '{ letters }', crm_saved: '{ kind, op, id, title, verified }' };
 const DAYS = ['daily', 'weekday'];
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const isObject = (v) => Boolean(v) && Object.getPrototypeOf(v) === Object.prototype;

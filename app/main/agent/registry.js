@@ -37,7 +37,7 @@ function loadTools(dir) {
 }
 
 function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot }) {
-  const enabled = (t) => getConfig().capabilities[t.capability] === true;
+  const enabled = (t) => getConfig().capabilities[t.capability] === true && t.ready?.() !== false; // ready: 회사에서 이어 둔 뒤에만 보이는 도구(tools/crm.js)
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
     const all = new Map(tools);

@@ -79,6 +79,12 @@ contextBridge.exposeInMainWorld('cemong', {
     look: (p) => call('peers:look', p), peek: (p) => call('peers:peek', p), paper: (p) => call('peers:paper', p), hush: (p) => call('peers:hush', p),
     accept: (id, number) => call('peers:accept', { id, number }), takeOver: () => call('peers:takeOver'), letGo: () => call('peers:letGo'), trial: () => call('peers:trial'), digest: (id) => call('peers:digest', id), open: (at) => call('peers:open', at)
   },
+  crm: {
+    status: () => call('crm:status'), list: () => call('crm:list'), view: (key) => call('crm:view', { key }), edit: (key, values) => call('crm:edit', { key, values }),
+    send: (p) => call('crm:send', p), byHand: (p) => call('crm:byHand', p), add: (p) => call('crm:add', p), link: (kind, id) => call('crm:link', { kind, id }),
+    later: (key) => call('crm:later', { key }), skip: (key) => call('crm:skip', { key }), back: (key) => call('crm:back', { key }),
+    quiet: (on) => call('crm:quiet', { on }), open: (key) => call('crm:open', { key }), type: (text) => call('crm:type', { text })
+  },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
   update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now') },
   features: {
