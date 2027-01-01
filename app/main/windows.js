@@ -11,6 +11,7 @@ const PAGES = {
     skipTaskbar: true, alwaysOnTop: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false },
   settings: { file: 'settings/index.html', width: 620, height: 720, minWidth: 520, minHeight: 560, frame: true },
   team: { file: 'team/index.html', width: 1100, height: 760, minWidth: 860, minHeight: 560, frame: true },
+  entry: { file: 'entry/index.html', width: 440, height: 620, minWidth: 400, minHeight: 520, frame: true, maximizable: false }, // 들어가기 전의 창(entry/index.js)
   login: { file: 'login/index.html', width: 440, height: 600, minWidth: 400, minHeight: 420, frame: true, alwaysOnTop: true, maximizable: false, minimizable: false } // 아이디와 비밀번호를 적는 작은 창(logins/desk.js)
 };
 // 곧 열 것 같으면 안 보이게 미리 만들어 둔다. 이만큼 안 열면 버린다(메모리를 오래 잡지 않게).
@@ -20,7 +21,7 @@ const ZOOM = { normal: 1, large: 1.12, xlarge: 1.25 }; // 글자 크기에 맞�
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 function createWindows({ BrowserWindow, screen, app = null, power = null, getConfig, savePet, icon, prepare = () => {}, keepQuick = () => false,
-  onQuickOpen = () => {}, onSessionEnd = () => {} }) {
+  onQuickOpen = () => {}, onSessionEnd = () => {}, locked = () => false }) { // locked: 아직 들어오지 않았으면 들어가기 창만 보인다
   const prefs = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
   const page = (file) => path.join(__dirname, '../renderer', file);
   const textSize = () => (Object.hasOwn(ZOOM, getConfig().app?.textSize) ? getConfig().app.textSize : 'normal');
@@ -93,7 +94,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
 
   // 마지막으로 앉힌 자리. 모니터가 빠졌다 돌아오면 이 자리로 되돌아간다.
   const home = () => { const { x, y } = getConfig().pet; return x === null ? null : { x, y }; };
-  const keeper = createPetKeeper({ screen, pet: () => pet, box: petBox, wanted: () => getConfig().pet.visible, onTop: () => getConfig().pet.alwaysOnTop, moving: () => Boolean(drag || glide),
+  const keeper = createPetKeeper({ screen, pet: () => pet, box: petBox, wanted: () => getConfig().pet.visible && !locked(), onTop: () => getConfig().pet.alwaysOnTop, moving: () => Boolean(drag || glide),
     show: () => pet.showInactive(), raise, place: () => place(home()), rebuild: makePet });
 
   // 마우스 위치를 직접 확인해 클릭 통과를 정한다. 파일을 끌고 오는 중에도 동작해야 해서 이 방식을 쓴다.
@@ -146,17 +147,18 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
     pet.setIgnoreMouseEvents(true);
     applyPet();
     pet.loadFile(page('pet/index.html'));
-    pet.webContents.on('did-finish-load', () => { keeper.loaded(); place(home()); if (getConfig().pet.visible) pet.showInactive(); });
+    pet.webContents.on('did-finish-load', () => { keeper.loaded(); place(home()); if (getConfig().pet.visible && !locked()) pet.showInactive(); });
   }
   // floating 단계는 "작업 표시줄 바로 뒤"에 놓는다. 전체 화면 창이 있으면 작업 표시줄이 맨 아래로 내려가서 캐릭터도 같이 묻힌다. 그래서 그 위 단계를 쓴다.
   function raise() { pet.setAlwaysOnTop(getConfig().pet.alwaysOnTop, 'pop-up-menu'); }
   function applyPet() {
     const cfg = getConfig().pet;
     raise();
-    if (!cfg.visible) pet.hide(); else if (!pet.webContents.isLoading()) pet.showInactive(); // 불러오는 중이라도 숨기는 것은 바로 한다
+    if (!cfg.visible || locked()) pet.hide(); else if (!pet.webContents.isLoading()) pet.showInactive(); // 불러오는 중이라도 숨기는 것은 바로 한다
   }
 
   function openPage(name) {
+    if (locked()) name = 'entry';
     if (name === 'quick') return openQuick('menu');
     if (!Object.hasOwn(PAGES, name)) return null;
     const old = open.get(name);
@@ -216,7 +218,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
   }
   // 곧 열 것 같은 창을 안 보이게 미리 만든다. 절전이거나 첫 실행 안내가 남아 있으면 하지 않는다.
   function warm(name) {
-    if (quitting || !Object.hasOwn(SPARE_MS, name) || open.has(name) || getConfig().pet.lowPower || !getConfig().app.firstRunDone) return false;
+    if (quitting || locked() || !Object.hasOwn(SPARE_MS, name) || open.has(name) || getConfig().pet.lowPower || !getConfig().app.firstRunDone) return false;
     const timer = setTimeout(() => cool(name), SPARE_MS[name]); timer.unref?.();
     spare.set(name, timer);
     build(name);
@@ -271,6 +273,7 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
     return win;
   }
   function openQuick(source) {
+    if (locked()) return openPage('entry');
     const win = prewarmQuick();
     quickSource = source;
     prepare();
@@ -281,6 +284,13 @@ function createWindows({ BrowserWindow, screen, app = null, power = null, getCon
 
   return {
     focused: (name) => { const w = open.get(name); return Boolean(w && !w.isDestroyed() && w.isFocused()); },
+    // 들어왔으면 캐릭터를 보이고, 나갔으면 들어가기 창만 남긴다. 쓰던 창은 닫지 않고 숨겨서, 다시 들어오면 쓰던 글이 그대로 있다
+    door() {
+      applyPet();
+      if (!locked()) { open.get('entry')?.close(); return; }
+      for (const [name, w] of open) if (name !== 'entry' && !w.isDestroyed()) w.hide();
+      openPage('entry');
+    },
     createPet, openPage, toggleChat, openWith, warm, send, applyPet, layout, openQuick, hideQuick, prewarmQuick,
     toggleQuick(source) { if (quickSource || open.get('quick')?.isVisible()) hideQuick(); else openQuick(source); },
     resizeQuick(asked) {

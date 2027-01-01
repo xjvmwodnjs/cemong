@@ -56,7 +56,7 @@ const { fedNotice } = require('./proactive/askFeeds');
 const { createBubble } = require('./bubble');
 const { createBubblePress } = require('./bubblePress');
 const { createWindows } = require('./windows');
-const { createTray } = require('./tray');
+const { createTray } = require('./tray'); const { createEntry } = require('./entry');
 const { registerIpc } = require('./ipc');
 const { createCareServices, createChatService } = require('./care/services');
 const { createCozy } = require('./care/cozy');
@@ -143,9 +143,9 @@ function start() {
   const localOnly = /^(file|data|blob|devtools|chrome-extension):/;
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !localOnly.test(d.url) }));
   session.defaultSession.setPermissionRequestHandler((_wc, _p, done) => done(false));
-  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
+  const icon = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png')); let entry = null; // 들어올 수 있는 사람인지(docs/LOGIN.md)
   const windows = createWindows({ BrowserWindow, screen, app, power: powerMonitor, getConfig, savePet: (at) => config.set({ pet: at }), icon,
-    prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0,
+    prepare: () => { agent.prepare(); if (!getConfig().pet.lowPower) computer.warm(); }, onSessionEnd: () => opened.keeper.seal(), keepQuick: () => agent.busy() || gate.pending() > 0, locked: () => !entry || entry.locked(),
     onQuickOpen: () => { if (bubble.kind() === 'reply') hush(); cozy.quickOpened(); } }); // 승인 안내는 답할 때까지 남긴다
   windows.createPet(); // 캐릭터부터 띄운다. 그림을 그리는 동안 아래에서 나머지를 잇고, 화면의 요청은 이 함수가 끝난 뒤에 받는다
   const secrets = createSecrets(path.join(data, 'key.bin'), () => parseBaseUrl(getConfig().llm.baseUrl)?.origin || '');
@@ -236,6 +236,7 @@ function start() {
     onWindowsHosts: windowsSessions.setHosts,
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
+  entry = createEntry({ integrations: DEMO || SMOKE || TRY ? null : integrations, kv: store.kv, secrets, onIn: windows.door, onOut: windows.door, onChange: () => bus.emit('data', { kind: 'entry' }), name: () => getConfig().user.name || getConfig().user.nickname, learnName: (v) => config.set({ user: { name: v } }), say: (text) => { if (!getConfig().pet.dnd) notify({ event: 'news', text, ttlMs: 20000, actions: [{ id: 'open_manage', label: '볼래' }] }); } });
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
   const teamCopy = path.join(data, 'team-copy'); // 팀 폴더에서 읽은 것의 사본. 다음에 켰을 때 바뀐 것만 읽는다
   const teamService = createTeamService({ getConfig, integrations, getClient, store, packs, policy: config.policy, copyDir: teamCopy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
@@ -339,13 +340,13 @@ function start() {
   bus.on('todo_added', (todo) => { if (todo?.id) features.emit('todo_added', { todo }); });
   bus.on('care:changed', (item) => { windows.send('care:changed', item); pushPet(); });
   registerIpc({ ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, releaseNews, tasks, computer, learned, undo, cozy, folder, nativeImage });
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, entry, openUrl: (u) => (/^https?:\/\//i.test(u) ? shell.openExternal(u) : undefined), updates, releaseNews, tasks, computer, learned, undo, cozy, folder, nativeImage });
   tray = createTray({ icon: icon.resize({ width: 16, height: 16 }), actions, getConfig });
   shortcuts.apply(getConfig().shortcut);
   if (DEMO) require('./demo').seed({ store, feeder, config, teamService, ledger, dir: data });
 
   const face = windows.pet().webContents; face.on('did-finish-load', proof.shown); face.on('render-process-gone', proof.broken);
-  face.once('did-finish-load', () => {
+  face.once('did-finish-load', () => entry.whenIn(() => {
     if (policyBroken() && proof.proving()) { app.exit(1); return; } // 새 판에 딸려 온 정책이 깨졌다. AI가 꺼진 채로 두지 말고 전 판으로 돌아간다
     const cfgNotice = config.status().settingsNotice;
     if (policyBroken()) {
@@ -365,22 +366,21 @@ function start() {
     const item = focus.resume();
     if (item.active) bus.emit('focus:changed', item);
     care.visit();
-  });
+  }));
   powerMonitor.on('resume', focus.resume); powerMonitor.on('resume', peers.resumed);
   for (const name of ['on-ac', 'on-battery']) powerMonitor.on(name, peers.powerChanged);
-  let away = 0;
-  const leave = () => { away = Date.now(); computer.stop(); peers.locked(); folder.locked(); }; // 보는 사람이 없으면 화면을 만지지 않는다
+  let away = 0; const leave = () => { away = Date.now(); computer.stop(); peers.locked(); folder.locked(); }; // 보는 사람이 없으면 화면을 만지지 않는다
   const cameBack = () => { features.emit('came_back', { minutes: away ? Math.round((Date.now() - away) / 60000) : 0 }); away = 0; peers.unlocked(); };
   powerMonitor.on('lock-screen', leave); powerMonitor.on('unlock-screen', cameBack);
   let [warmTimer, prepareTimer] = [null, null];
-  if (!SMOKE && !TRY) {
-    scheduler.start();
-    daily.start(); ledger.start(); peers.start(); crm.start(); updates.start();
+  if (!SMOKE && !TRY) entry.whenIn(() => {
+    scheduler.start(); daily.start(); ledger.start(); peers.start(); crm.start(); updates.start();
     setTimeout(() => features.emit('app_start'), 15000);
     warmTimer = setTimeout(() => { if (!policyBroken()) integrations.warmUp(); for (const shelf of [teamService.team(), knowledge()]) shelf?.status().catch(() => {}); }, 3000); // 팀 자료도 미리 훑어 둔다
     prepareTimer = setTimeout(() => { void agent.prepare(); prewarmWhenIdle(); }, 2000);
     if (!DEMO) opened.keeper.start(); // 자료 전체 확인과 백업은 창이 뜬 뒤 뒤에서
-  }
+  });
+  entry.begin();
 
   function prewarmWhenIdle() {
     if (agent.busy()) prepareTimer = setTimeout(prewarmWhenIdle, 1000); else windows.prewarmQuick();
@@ -389,7 +389,7 @@ function start() {
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
   app.on('before-quit', () => {
-    void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); updates.close(); void ledger.close(); peers.close(); crm.close(); void web.close(); bubble.close();
+    entry.close(); void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); updates.close(); void ledger.close(); peers.close(); crm.close(); void web.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); cozy.close(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close(); sight.close();

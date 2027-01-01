@@ -11,6 +11,7 @@ const { registerReleaseNewsIpc } = require('./update/news');
 const { asksForNews } = require('../renderer/shared/release-news');
 const { registerCozyIpc } = require('./care/ipc');
 const { registerFolderIpc } = require('./folder');
+const { registerEntryIpc } = require('./entry');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
 const { sayStep } = require('./computer/learned');
@@ -186,6 +187,7 @@ function registerIpc(d) {
   on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : require('./memory/kit').kindOf(String(p.text || '')), text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
   on('memory:update', (p) => { const { result: r, undo: back } = undo.during(() => memory.revise(String(p?.id || ''), String(p?.text || ''))); if (r.ok) changed('memory'); return { ...r, undo: back }; });
   on('memory:remove', (id) => { const { undo: back } = undo.during(() => store.memories.remove(id)); changed('memory'); return { ok: true, undo: back }; });
+  registerEntryIpc(on, d.entry);
   registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage: d.nativeImage, dialog, BrowserWindow });
 
   // 팀

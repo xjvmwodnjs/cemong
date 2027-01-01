@@ -14,7 +14,7 @@ const only = (ledger, key) => async (name, args) => {
 
 const LATER = { mail: NO_TOOL, board: NO_BOARD }; // 예전 판의 연결에는 우편함, 게시판, 조직이 없다
 
-function createLedgerCaller({ states, enabled, ready, build }) {
+function createLedgerCaller({ states, enabled, ready, build, login }) {
   const find = () => [...states().values()].find((s) => s.entry.purpose === 'ledger') || null;
   return {
     // 어느 연결인지와 지금 쓸 수 있는지. 연결이 없으면 null
@@ -23,6 +23,13 @@ function createLedgerCaller({ states, enabled, ready, build }) {
       if (!s) return null;
       const e = s.entry;
       return { id: e.id, label: e.label, key: e.binding, ready: ready(e), error: ready(e) ? '' : s.error || (enabled(e) ? '' : `설정 → 사내 연결에서 '${e.label}'을(를) 켜 줘.`) };
+    },
+    // 들어올 수 있는 사람을 확인할 때 쓰는 것(entry/index.js)
+    door() {
+      const e = find()?.entry;
+      const sso = e?.auth?.type === 'sso';
+      if (!e || (!enabled(e) && !(sso && e.source === 'team'))) return null;
+      return { ...this.info(), sso, signedIn: !login || login.signedIn(e), until: sso ? login.of(e).until(e) : 0 };
     },
     async call(name, args, { signal } = {}) {
       const s = find();

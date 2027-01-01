@@ -51,6 +51,10 @@ contextBridge.exposeInMainWorld('cemong', {
     preview: (i) => call('team:preview', i), share: (i) => call('team:share', i), update: (id, patch) => call('team:update', { id, patch }),
     withdraw: (id) => call('team:withdraw', id), weekly: (p) => call('team:weekly', p)
   },
+  entry: { // 들어올 수 있는 사람(docs/LOGIN.md). list부터는 관리자만
+    view: (fresh) => call('entry:view', { fresh: fresh === true }), login: () => call('entry:login'), logout: () => call('entry:logout'), ask: (word) => call('entry:ask', { word }), code: (code) => call('entry:code', { code }), suggest: (units) => call('entry:suggest', { units }),
+    list: () => call('entry:list'), answer: (id, yes) => call('entry:answer', { id, yes: yes === true }), add: (text) => call('entry:add', { text }), drop: (id) => call('entry:drop', { id })
+  },
   org: { // 조직별로 나눠 보기(docs/ORG.md)
     view: (fresh) => call('org:view', { fresh: fresh === true }), ask: (p) => call('org:ask', p), cancel: (id) => call('org:cancel', { id }), asks: () => call('org:asks'), answer: (id, yes) => call('org:answer', { id, yes: yes === true }),
     people: () => call('org:people'), remove: (id) => call('org:remove', { id }), units: (units) => call('org:units', { units }), move: (id, to) => call('org:move', { id, to }), place: (id) => call('org:place', { id })
