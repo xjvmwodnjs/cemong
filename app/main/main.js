@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { createBus } = require('./bus');
 const { createPetState } = require('./petState');
-const { createConfig, cleanConfigArtifacts } = require('./config');
+const { createConfig } = require('./config');
 const { createLog } = require('./log');
 const { createRecovery } = require('./recovery');
 const { createSecrets } = require('./secrets');
@@ -29,6 +29,7 @@ const { createEasy, openConsole } = require('./opencode/easy');
 const { openSafeStore } = require('./store/open');
 const { createVault } = require('./privacy/vault');
 const { createDiagnose } = require('./diagnose');
+const { createWipe } = require('./wipe');
 const { createMemory } = require('./memory');
 const { createFeeder } = require('./ingest/feed');
 const { createOpener } = require('./ingest/sealed'); const { isPractice } = require('./ingest/practice');
@@ -217,7 +218,7 @@ function start() {
   const folder = createFolderWork({ getConfig, openSealed, privacy: () => store.privacy.options(), vault, bus, undo, guarded: [data, path.dirname(app.getPath('exe'))], homeDirs: () => ['desktop', 'documents', 'downloads'].map((name) => app.getPath(name)), trash: (file) => shell.trashItem(file),
     async pickDir(owner, defaultPath) { const at = owner || windows.get('chat'); const o = { properties: ['openDirectory', 'createDirectory'], title: 'CE몽에게 맡길 폴더 고르기', buttonLabel: '이 폴더 맡기기', ...(defaultPath ? { defaultPath } : {}) }; const r = await (at && !at.isDestroyed() ? dialog.showOpenDialog(at, o) : dialog.showOpenDialog(o)); return r.canceled ? '' : r.filePaths[0]; },
     async openCode(cwd) { const r = await openCode.inspect(); return r.ok ? openConsole(r.exe, { cwd }) : { ok: false, error: r.error }; } });
-  const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, hush, bubble, active: !DEMO && !SMOKE }); const papers = createPapers({ folder, reach: folder.reach, documents: () => app.getPath('documents'), openSealed, undo, windows, shell });
+  const web = createWebApp({ dir: data, store, getConfig, isLocked, desktop, electron: { BrowserWindow, session, screen, safeStorage }, downloads: app.getPath('downloads'), feeder, windows, mask, say, notify, hush, bubble, active: !DEMO && !SMOKE }); const papers = createPapers({ folder, reach: folder.reach, documents: () => app.getPath('documents'), openSealed, undo, windows, shell });
   const gate = createGate({ bus, send: chatEvent, mode: () => getConfig().approval.mode, ...offerOf({ config, folder, apply: (p) => actions.applySettings(p) }) });
   // 연결 전용 세션에는 켜진 연결의 출처와 정책·동의를 통과한 인증 서버 출처만 열어 둔다.
   const connectionSession = session.fromPartition('cemong-connections');
@@ -236,7 +237,7 @@ function start() {
     onWindowsHosts: windowsSessions.setHosts,
     onChange: () => bus.emit('data', { kind: 'connections' })
   });
-  entry = createEntry({ integrations: DEMO || SMOKE || TRY ? null : integrations, kv: store.kv, secrets, onIn: windows.door, onOut: windows.door, onChange: () => bus.emit('data', { kind: 'entry' }), name: () => getConfig().user.name || getConfig().user.nickname, learnName: (v) => config.set({ user: { name: v } }), say: (text) => { if (!getConfig().pet.dnd) notify({ event: 'news', text, ttlMs: 20000, actions: [{ id: 'open_manage', label: '볼래' }] }); } });
+  entry = createEntry({ integrations: DEMO || SMOKE || TRY ? null : integrations, kv: store.kv, secrets, mask, onIn: windows.door, onOut: windows.door, onChange: () => bus.emit('data', { kind: 'entry' }), name: () => getConfig().user.name || getConfig().user.nickname, learnName: (v) => config.set({ user: { name: v } }), say: (text) => { if (!getConfig().pet.dnd) notify({ event: 'news', text, ttlMs: 20000, actions: [{ id: 'open_manage', label: '볼래' }] }); } });
   const sync = createSync({ files: () => (DEMO ? [] : [...connectionTeamFiles(), path.join(data, 'connections.json')]), store, feeder, getConfig, policy: config.policy, readRaw: (...a) => integrations.readRaw(...a) });
   const teamCopy = path.join(data, 'team-copy'); // 팀 폴더에서 읽은 것의 사본. 다음에 켰을 때 바뀐 것만 읽는다
   const teamService = createTeamService({ getConfig, integrations, getClient, store, packs, policy: config.policy, copyDir: teamCopy, onShared: (issue) => { logWork(`팀 이슈 공유: ${issue.title}`, `issue:${issue.id}`); features.emit('issue_shared', { issue }); } });
@@ -318,21 +319,11 @@ function start() {
       try { fs.mkdirSync(log.dir, { recursive: true }); if (!(await shell.openPath(log.dir))) return { ok: true, path: log.dir }; } catch { /* 아래에서 알린다 */ }
       return { ok: false, error: '로그 폴더를 열지 못했어.' };
     },
-    wipeData() {
-      agent.stop(); gate.clearSession(); folder.close(); papers.wipe();
-      agent.forgetAll().catch((e) => console.error('[opencode]', e.message));
-      store.wipe(); peers.wipe().catch((e) => console.error('[peers]', e.message)); cozy.wipe(); vault.clear(); learned.reset(); ledger.wipe().catch((e) => console.error('[ledger]', e.message));
-      bubble.reset(); reset(); web.wipe().catch((e) => console.error('[web]', e.message));
-      // 비밀값 삭제가 막혀도 나머지는 끝까지 지우고, 막힌 이유는 마지막에 알린다.
-      let secretError = null;
-      try { secrets.clearAll(); } catch (e) { secretError = e; }
-      integrations.wipe(); void teamService.team.drop(); void knowledge.drop();
-      opened.cleanArtifacts();
-      cleanConfigArtifacts(path.join(data, 'settings.json'));
-      log.clearAll();
-      bus.emit('data', { kind: 'all' });
-      if (secretError) throw secretError;
-    },
+    wipeData: createWipe({
+      dir: data, reportDir: app.isPackaged && !DEMO ? path.dirname(app.getPath('exe')) : null,
+      entry, agent, gate, folder, papers, store, peers, cozy, vault, learned, ledger, bubble,
+      reset, web, secrets, integrations, teamService, knowledge, opened, config, log, bus
+    }),
     testLlm: brain.test, models: brain.models, fit, easy, sight
   };
   bus.on('data', (p) => windows.send('data:changed', p));
@@ -388,8 +379,9 @@ function start() {
 
   app.on('second-instance', (_e, _argv, _cwd, extra) => { if (extra?.quit) { app.quit(); return; } actions.setPet({ visible: true }); actions.chat(); });
   app.on('window-all-closed', () => { /* 트레이에 남아 있으므로 끄지 않는다 */ });
-  app.on('before-quit', () => {
-    entry.close(); void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); updates.close(); void ledger.close(); peers.close(); crm.close(); void web.close(); bubble.close();
+  app.on('before-quit', (event) => {
+    if (web.finishQuit(event, app)) return;
+    entry.close(); void opened.keeper.stop(); clearTimeout(warmTimer); clearTimeout(prepareTimer); daily.stop(); updates.close(); void ledger.close(); peers.close(); crm.close(); bubble.close();
     powerMonitor.removeListener('resume', focus.resume); powerMonitor.removeListener('lock-screen', leave); powerMonitor.removeListener('unlock-screen', cameBack); features.close();
     focus.destroy(); petState.destroy(); cozy.close(); shortcuts.close(); agent.stop(); computer.stop();
     scheduler.stop(); overlay.destroy(); border.destroy(); windows.destroy(); integrations.close(); openCode.close(); sight.close();

@@ -111,7 +111,7 @@ test('실행기가 없으면 PC의 Node로 돌리고, 그것도 안 되면 할 �
   fs.copyFileSync(path.join(system, 'where.exe'), path.join(root, 'old', 'node.exe'));
   assert.equal(look('tool', 'old').status, 3);
   if (!process.versions.electron) {
-    fs.linkSync(process.execPath, path.join(root, 'node', 'node.exe'));
+    fs.copyFileSync(process.execPath, path.join(root, 'node', 'node.exe'));
     assert.match(look('tool', 'node').stdout, /E=.*node\\node\.exe/);
     assert.equal(look('app', 'node').status, 3);
   }

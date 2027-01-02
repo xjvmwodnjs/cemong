@@ -27,4 +27,4 @@ async function whyBlocked({ ask = read, isMarked = marked } = {}) {
   if (mode !== 'FullLanguage') return { detail: `PowerShell이 제한 모드(${mode.slice(0, 30)})로 켜져서 도우미가 돌지 않아.`, fix: `보안 담당에게 CE몽 폴더를 허용할 수 있는지 물어봐 줘. ${rest}` };
   return { detail: 'Windows 도우미가 켜지다가 멈췄어.', fix: '보안 프로그램의 차단 기록에 powershell.exe나 CE몽 폴더가 있는지 확인하고, CE몽을 다시 켜 줘.' };
 }
-module.exports = { EXE, args, fileArgs, whyBlocked, BLOCKED };
+module.exports = { read, EXE, args, fileArgs, whyBlocked, BLOCKED };

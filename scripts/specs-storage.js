@@ -56,7 +56,9 @@ function database() {
 const entry = (path, description, wipe, ...sources) => ({ path, description, wipe, sources });
 
 function storageSpec() {
-  anchors(main, ['store.wipe()', 'secrets.clearAll()', 'integrations.wipe()', 'opened.cleanArtifacts()', 'cleanConfigArtifacts(', 'log.clearAll()']);
+  const wipe = 'app/main/wipe.js';
+  anchors(main, ['createWipe(']);
+  anchors(wipe, ['store.wipe()', 'secrets.clearAll()', 'integrations.wipe()', 'opened.cleanArtifacts()', 'log.clearAll()']);
   anchors(config, ['}.bak', '}.bak.tmp']);
   anchors(configFile, ['.broken-', "file + '.tmp'", "file + '.bak'"]);
   anchors(keeper, ['.checked']);
@@ -95,10 +97,10 @@ function storageSpec() {
     personal: {
       root: '<appData>/CEmong',
       entries: [
-        entry(settings, '사용자가 바꾼 설정과 개인 연결 동의.', 'keep', config, main),
+        entry(settings, '사용자가 바꾼 설정과 개인 연결 동의. 전체 삭제 때 사용자 이름을 비움.', 'keep', config, main),
         entry(settings + '.bak', '마지막으로 정상 저장한 설정 사본.', 'remove', config, configFile),
         entry(settings + '.broken-*', '깨진 설정의 조사용 사본.', 'remove', configFile),
-        entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'keep', config, configFile),
+        entry(settings + '.tmp 및 ' + settings + '.bak.tmp', '설정과 사본을 바꿔 쓰기 위한 임시 파일.', 'remove', config, configFile),
         entry(db, '업무 내용의 SQLite 저장소. 개인정보를 뺀 글만 들어가고, kv의 privacy 칸에는 뺀 곳 수와 받지 않은 자료 수만 있음.', 'clearRows', dbFile),
         entry(db + '-wal 및 ' + db + '-shm', 'SQLite가 관리하는 변경 기록과 공유 메모리 파일.', 'keep', dbFile, store),
         entry(db + '.checked', '잘 닫은 저장소의 크기, 고친 시각, 마지막 전체 확인 시각. 다음에 켤 때 전체 확인을 건너뛸지 정하는 데만 씀.', 'keep', keeper),
@@ -116,9 +118,10 @@ function storageSpec() {
         entry('update/state.json', '새 버전을 받는 차례. 이 PC가 스스로 뽑은 번호와 마지막에 본 안내문의 번호, 막힌 까닭. 누구인지 알 수 있는 것은 없고 밖으로 보내지 않음.', 'keep', update + 'service.js'),
         entry('update/files/', '받는 중인 새 버전의 파일. 갈아입거나 그만두면 치움.', 'keep', update + 'service.js', update + 'fetch.js'),
         entry('update/job.json·proof.json·result.json', '새 버전으로 바꾸는 도우미에게 주는 할 일, 새 버전이 탈 없이 켜졌다는 표시, 바꾼 결과. 업무 내용은 없음.', 'keep', update + 'setup.js', update + 'helper.js', update + 'proof.js'),
-        entry('web/', '웹 대신 보기가 쓰는 전용 브라우저 프로필(로그인 쿠키와 캐시). 평소 쓰는 브라우저의 것과 따로임.', 'remove', 'app/main/web/browser.js', 'app/main/web/setup.js', 'app/main/web/index.js'),
+        entry('web/', '웹 대신 보기가 쓰는 전용 프로필과 받다 만 파일. 프로필을 열기 전과 닫은 뒤에 방문 기록과 양식 기록 등을 지움.', 'remove', 'app/main/web/browser.js', 'app/main/web/setup.js', 'app/main/web/index.js'),
         entry('logins.bin 및 .tmp', '기억해 둔 로그인(사이트 아이디와 비밀번호). Windows 계정으로 잠근(DPAPI) 파일 하나이며 다른 PC에서는 풀리지 않음. 내보내기와 백업에 들어가지 않음.', 'remove', 'app/main/logins/store.js', 'app/main/web/setup.js'),
-        entry(doctorReport, '실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.', 'keep', doctor),
+        entry('trace.jsonl', '앱이 한 일을 종류와 시각으로만 적은 기록.', 'remove', 'app/main/trace.js', wipe),
+        entry(doctorReport, '사용자 폴더에 넣는 가림 처리된 진단 보고서.', 'remove', doctor, wipe),
         entry('Electron 기본 프로필 캐시', 'Electron이 관리하는 기본 세션과 실행 캐시.', 'keep', main)
       ],
       database: database()

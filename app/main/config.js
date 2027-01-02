@@ -309,6 +309,12 @@ function createConfig({
 
   return {
     get: () => current,
+    clearUserName() {
+      stored = mergeValid(stored, { user: { name: '' } });
+      current = policy.broken ? mergeValid(stored, policy.locked) : stored;
+      save();
+      return saveResult.ok;
+    },
     packReferences: () => [...new Set([policy.defaults.packs?.enabled, policy.locked.packs?.enabled,
       stored.packs.enabled, savedPackIds].filter(isPackList).flat())],
     set(patch) {

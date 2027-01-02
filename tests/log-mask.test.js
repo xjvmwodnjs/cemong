@@ -58,8 +58,8 @@ test('로그: 렌더러 console-message는 내용 대신 등급·파일·줄만 
     const text = fs.readFileSync(log.file(), 'utf8');
     assert.ok(!text.includes('아까바'));
     assert.ok(!text.includes('화면에 적은 비밀 내용'));
-    assert.ok(text.includes('warning file:///C:/app/chat.js:7'));
-    assert.ok(text.includes('error file:///C:/app/chat.js:3'));
+    assert.ok(text.includes('warning …\\chat.js:7'));
+    assert.ok(text.includes('error …\\chat.js:3'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

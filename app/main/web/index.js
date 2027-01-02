@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { locate, openBrowser, openInner, NAMES } = require('./browser');
 const { createTab, sleep } = require('./tab');
 const { createRoutes, TITLE } = require('./route');
+const { blocked, PRIVATE } = require('./say');
 const { createFiles } = require('./files');
 const { createSteps, oops } = require('./steps');
 const { createSignIn, locked, cover } = require('./signin');
@@ -28,34 +29,45 @@ function broken(page) {
 /* dir: 브라우저 프로필을 둘 곳, tuck: 작업표시줄에서 감추는 도우미, electron: 엣지도 크롬도 없을 때 쓸 { BrowserWindow, session }
    saidBefore(host): 사용자가 전에 이 대화에서 말한 주소인가, onState: 화면의 상태 줄, onNeed: 사람이 봐야 할 때 */
 const NO_LOGINS = { at: () => null, offer: () => null, open: () => null, often: () => false, went() {}, wrong() {}, join: () => null, leave() {}, canKeep: () => false };
-function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electron = null, tuck, addFile = null, downloads, here = async () => '', saidBefore = () => false, logins = NO_LOGINS, asking = () => false, onHand, onState = () => {}, onNeed = () => {}, log = () => {}, find = locate, launch = openBrowser, inner = openInner, now = () => new Date(), idleMs = IDLE }) {
+function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electron = null, tuck, addFile = null, downloads, here = async () => '', saidBefore = () => false, logins = NO_LOGINS, asking = () => false, onHand, onPrivate, onState = () => {}, onNeed = () => {}, log = () => {}, find = locate, launch = openBrowser, inner = openInner, now = () => new Date(), idleMs = IDLE }) {
   const routes = createRoutes({ kv, mask, now });
-  let host = null; let opening = null; let job = null; let idle = null; let closed = false; let chain = Promise.resolve();
+  let host = null; let opening = null; let shutting = null; let job = null; let idle = null; let closed = false; let wiping = false; let chain = Promise.resolve();
   const cfg = () => getConfig().web || {};
   const only = () => getConfig().computer?.urlHosts || [];
   const mine = () => kv.get('web:places', []);
   const places = () => { const team = rules.teamPlaces().places; return [...team, ...mine().filter((p) => !team.some((t) => flat(t.name) === flat(p.name)))]; };
-  const files = createFiles({ dir, downloads, addFile, cancel: (guid) => host?.send('Browser.cancelDownload', { guid }).catch(() => {}) });
+  const files = createFiles({ dir, downloads, addFile, onPrivate, cancel: (guid) => host?.send('Browser.cancelDownload', { guid }).catch(() => {}) });
 
   // ── 브라우저 ──
   async function browser() {
+    if (shutting) await shutting;
+    if (closed || wiping) throw oops('브라우저가 닫혔어.');
     if (host?.alive()) return host;
     opening ||= (async () => {
       const found = cfg().browser === 'inner' ? null : find(cfg().browser || 'auto'); let made = null; let why = '';
       if (found) { try { made = await launch({ ...found, dir: path.join(dir, found.kind), tuck }); } catch (e) { why = e.message; console.error('[web]', e.message); } }
       if (!made) { if (!electron) throw oops(why || '이 PC에서 엣지나 크롬을 찾지 못했어.'); made = await inner(electron); }
-      made.onLost(() => { if (host === made) { host = null; lost(); } });
+      made.onLost(() => { if (host === made) { lost(); void shut(); } });
       made.on((method, p) => {
         if (method === 'Target.targetCreated' && p.targetInfo.type === 'page' && job?.tabs.some((t) => t.targetId === p.targetInfo.openerId)) void follow(p.targetInfo.targetId);
-        else if (method === 'Target.targetDestroyed' && job?.tabs.some((t) => t.targetId === p.targetId)) { job.tabs = job.tabs.filter((t) => t.targetId !== p.targetId); if (!job.tabs.length) lost(); } else if (method === 'Browser.downloadWillBegin') { if (job) files.begin(job.files, p); } else if (method === 'Browser.downloadProgress') void files.progress(job?.files || [], p);
+        else if (method === 'Target.targetDestroyed' && job?.tabs.some((t) => t.targetId === p.targetId)) { job.tabs = job.tabs.filter((t) => t.targetId !== p.targetId); if (!job.tabs.length) lost(); } else if (method === 'Browser.downloadWillBegin') { if (job) files.begin(job.files, p); } else if (method === 'Browser.downloadProgress') void files.progress(job?.files || [], p, job?.stop.signal);
       });
-      await made.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: files.box(), eventsEnabled: true }).catch(() => {});
-      return (host = made);
+      try { await made.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: files.box(), eventsEnabled: true }); } catch { /* 받는 폴더나 기능이 막혀도 페이지는 열 수 있다 */ }
+      host = made;
+      if (!made.alive()) { void shut(); throw oops('브라우저가 닫혔어.'); }
+      return made;
     })().finally(() => { opening = null; });
     return opening;
   }
-  const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (tabOf()?.shown() || job?.running) rest(); else void shut(); }, idleMs); idle.unref?.(); };
-  async function shut() { clearTimeout(idle); const h = host; host = null; drop(); if (h) await h.close().catch(() => {}); }
+  const rest = () => { clearTimeout(idle); if (closed || wiping || shutting || !host) return; idle = setTimeout(() => { if (tabOf()?.shown() || job?.running) rest(); else void shut(); }, idleMs); idle.unref?.(); };
+  function shut() {
+    return (shutting ||= Promise.resolve().then(async () => {
+      clearTimeout(idle);
+      await opening?.catch(() => {});
+      const h = host; host = null; lost();
+      try { await h?.close(); } finally { files.clear(); }
+    }).finally(() => { shutting = null; }));
+  }
   const lost = () => { if (job) { job.stop.abort(oops('브라우저 창이 닫혀서 여기서 멈췄어.')); drop(); } };
   const drop = () => { if (job) { job = null; state(); } };
 
@@ -68,6 +80,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
   }
   async function begun(session, said) {
     const h = await browser();
+    if (closed || wiping || shutting) throw oops('브라우저가 닫혔어.');
     if (job && tabOf()?.alive()) { job.session = session; if (said !== undefined) job.said = said; return job; }
     const tab = await makeTab(await h.newTab());
     job = { session, said: said || '', tabs: [tab], page: null, trail: [], count: 0, files: [], yes: new Set(), once: '', confirm: null, need: null, doing: '', going: '', running: false, resumed: false, stop: new AbortController(), route: null, wait: true, mute: new Set() };
@@ -87,9 +100,9 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const width = Math.min(1280, a.width - 60); const height = Math.min(880, a.height - 60);
     return { left: Math.round(a.x + (a.width - width) / 2), top: Math.round(a.y + (a.height - height) / 2), width, height };
   }
-  const view = () => (!job ? { on: false } : { on: true, title: mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text, can: job.need.can === true, old: job.need.old === true, offer: job.need.offer?.name || '' }, browser: host?.name || '' });
+  const view = () => (!job ? { on: false } : { on: true, title: blocked(job.page) ? PRIVATE : mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text, can: job.need.can === true, old: job.need.old === true, offer: job.need.offer?.name || '' }, browser: host?.name || '' });
   const state = () => onState(view());
-  function need(why, text, more = {}) { if (!job) return; job.need = { why, text, ...more }; state(); onNeed(job.need, view()); }
+  function need(why, text, more = {}) { if (!job) return; job.need = { why, text: blocked(job.page) ? PRIVATE : text, ...more }; state(); onNeed(job.need, view()); }
   async function read(j = job) {
     const tab = tabOf(j); if (!tab?.alive()) throw oops('페이지가 닫혔어. 주소부터 다시 열어 줘.');
     return (j.page = cover(await door.gated(tab, await tab.read()), j.mute));
@@ -122,8 +135,10 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
       let ok = await tabOf(j).go(url, all); let page = await read(j);
       // "portal.example.internal"처럼 앞을 안 적은 사내 주소는 https가 없을 수 있다
       if (!ok && url.startsWith('https:') && !j.said.toLowerCase().includes(['https:', rules.hostOf(url)].join('//')) && rules.inside(url, only())) { url = `http:${url.slice(6)}`; ok = await tabOf(j).go(url, all); page = await read(j); }
+      if (blocked(page)) { state(); return page; }
       if (!ok || (!page.lines.length && page.status >= 500)) throw oops(broken(page));
       if (locked(page)) await signIn(j, url, all);
+      if (blocked(j.page)) { state(); return j.page; }
       steps.push(j, { do: 'open', url }, null, true); visited(j.page, url); state(); return j.page;
     });
   }
@@ -172,7 +187,9 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
       if (!from) routes.noJump(id);
     }
     if (!from) { await open(r.steps[0].url, how); from = 1; }
-    const j = job; j.route = id; j.trail = r.steps.slice(0, from).map((s, i) => ({ ...s, at: i === from - 1 ? j.page.url : '', title: j.page.title, moved: true }));
+    const j = job; if (!j) throw oops('브라우저가 닫혔어.');
+    if (blocked(j.page)) return { ok: false, page: j.page, lines: [], left: [], route: r };
+    j.route = id; j.trail = r.steps.slice(0, from).map((s, i) => ({ ...s, at: i === from - 1 ? j.page.url : '', title: j.page.title, moved: true }));
     const todo = all.slice(from); const stopAt = todo.findIndex((s) => s.asked); const go = stopAt < 0 ? todo : todo.slice(0, stopAt);
     const out = go.length ? await steps.run(go, { session, signal, replay: true }) : { ok: true, lines: [], page: j.page };
     routes.used(id, out.ok);
@@ -183,6 +200,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const j = job; if (!j?.used) return null; // 이번 말에서는 웹을 쓰지 않았다
     const on = j.past && GOES_ON.test(String(said).trim()); const words = on ? j.past.said : said;
     const trail = on ? [...j.past.trail, ...j.trail.slice(1)] : j.trail; const id = on ? j.past.id : j.route;
+    if (blocked(j.page)) { j.used = false; return null; }
     Object.assign(j, { used: false, past: { said: words, trail, id }, trail: j.page ? [{ do: 'open', url: j.page.url, at: j.page.url, title: j.page.title, moved: true }] : [], route: null, count: 0, once: '', confirm: null }); j.yes.clear();
     if (!ok || cfg().remember === false || !trail.length || (POINTS.test(words) && !rules.addresses(words).length)) return null;
     const made = routes.learn({ said: words, trail, title: j.page?.title, id }); if (made) j.past.id = made.route.id;
@@ -209,10 +227,10 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     // 점검(scripts/web-check.js, 설정의 "해 보기"). 주소를 주면 로그인 없이 열리는지까지 본다
     async test(url) {
       const h = await browser(); const out = { ok: true, browser: NAMES[h.kind], kind: h.kind };
-      if (url) { const p = await open(url, { session: 'test', said: url, wait: false }).catch((e) => ({ error: e.message, login: e.login === true })); Object.assign(out, p.error ? { ok: p.login, login: p.login, error: p.login ? '' : p.error } : { login: false, title: p.title, lines: p.lines.length }); await stop(); }
+      if (url) { const p = await open(url, { session: 'test', said: url, wait: false }).catch((e) => ({ error: e.message, login: e.login === true })); Object.assign(out, p.error ? { ok: p.login, login: p.login, error: p.login ? '' : p.error } : { login: false, title: blocked(p) ? PRIVATE : p.title, lines: blocked(p) ? 0 : p.lines.length }); await stop(); }
       return out;
     },
-    async wipe() { await shut(); kv.set('web:places', []); routes.wipe(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 300 }); },
+    async wipe() { wiping = true; try { await shut(); await chain; kv.set('web:places', []); routes.wipe(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 300 }); } finally { wiping = false; } },
     async close() { if (closed) return; closed = true; await shut(); }
   };
 }

@@ -147,9 +147,14 @@ test('관리 명단의 요청 답하기, 찾기, 추가, 확인 후 빼기', asy
   assert.match(card.textContent, /CE몽을 쓸 수 있는 사람.*기다리는 요청 2건.*회사 정보 기준.*2그룹에서 같이 일해요/);
   assert.equal(card.querySelectorAll('.mg-entry-row').length, 17);
   assert.match(card.textContent, /내 이름은 뺄 수 없어.*관리자는 뺄 수 없어.*기존 사이트의 명단/);
-  assert.match(card.textContent, /직급은 관리자에게만 보여/);
   const rank = /책임|선임/;
-  assert.match(card.textContent, rank);
+  assert.doesNotMatch(card.textContent, rank);
+  await s.press('직급 보기', box);
+  assert.match(box.querySelector('section').textContent, rank);
+  s.L.manage.hide();
+  assert.doesNotMatch(box.textContent, rank);
+  await s.L.manage.show();
+  assert.doesNotMatch(box.textContent, rank);
   for (const rest of box.querySelectorAll('section').filter((node) => node !== card && !card.contains(node))) assert.doesNotMatch(rest.textContent, rank);
   await s.press('거절', box);
   assert.equal(s.get('manage-count').textContent, '1');
