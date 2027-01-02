@@ -160,4 +160,9 @@ test('착륙 점검은 내용을 보이지 않고 열리는지만 말한다', as
   const good = await look(file, Buffer.from(MEMO)); assert.deepEqual(good.map((i) => i.status), ['ok', 'ok']); assert.match(good[1].detail, /열림\(글자 \d+자\)/);
   const same = await look(file, LOCK); assert.equal(same[1].status, 'fail'); assert.match(same[1].detail, /걸린 그대로/); assert.match(same[1].fix, /opencode\.exe/);
   assert.match((await look(file, null))[1].detail, /주지 않음/); assert.equal((await look(file, null, (c) => { c.documents.sealed = 'off'; }))[1].status, 'warn'); assert.equal((await look(path.join(s.dir, '없음.txt')))[0].status, 'fail');
+  // site/sealed.js에 적은 길이 있으면 그것부터 보고, 안 되면 사내 OpenCode로 넘어간다
+  const mine = async (own, bytes = Buffer.from(MEMO)) => { const items = []; await checkSealed({ file: file, config: structuredClone(DEFAULTS), add: (i) => items.push(i), route: () => own, makeEngine: () => ({ openFile: async () => bytes, close: async () => {} }) }); return items.map((i) => `${i.id}:${i.status}`); };
+  assert.deepEqual(await mine({ way: { open: async () => ({ text: MEMO }) }, problems: [] }), ['sealed_plain:ok', 'sealed_own:ok']);
+  assert.deepEqual(await mine({ way: { open: async () => null }, problems: [] }), ['sealed_plain:ok', 'sealed_own:warn', 'sealed_open:ok']);
+  assert.deepEqual(await mine({ way: null, problems: ['읽지 못했어.'] }), ['sealed_plain:ok', 'sealed_own:fail']);
 });

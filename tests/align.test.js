@@ -168,6 +168,13 @@ test('"보안 문서"는 고른 대로 잠그고, 비워 두면 정책에 적지
     r.fill({ '파일과 화면/화면 대신 하기': '보여주기', '파일과 화면/보안 문서': answer }); await r.run('apply'); assert.deepEqual(r.json('policy.json').locked?.documents, want, answer);
   }
 });
+test('폴더, 물어보는 정도, 로그인 기억하기는 적은 것만 잠근다', async (t) => {
+  const r = makeRoot(t);
+  const lock = async (rows) => { r.fill({ '파일과 화면/화면 대신 하기': '보여주기', ...Object.fromEntries(Object.entries(rows).map(([k, v]) => [`파일과 화면/${k}`, v])) }); await r.run('apply'); const l = r.json('policy.json').locked || {}; return [l.folder?.scope, l.approval?.mode, l.web?.logins]; };
+  assert.deepEqual(await lock({ '내 PC 폴더': '정해 둔 폴더만', '물어보는 정도': '중요한 것만', '로그인 기억하기': '막음' }), ['list', 'smart', false]);
+  assert.deepEqual(await lock({ '내 PC 폴더': '그때그때', '물어보는 정도': '바꾸는 일마다', '로그인 기억하기': '각자' }), ['pick', 'ask', undefined]);
+  assert.deepEqual(await lock({ '내 PC 폴더': '', '물어보는 정도': '각자', '로그인 기억하기': '' }), [undefined, undefined, undefined]);
+});
 test('"지난 대화"는 고른 대로 잠그고, 비워 두면 기본값을 쓴다', async (t) => {
   const r = makeRoot(t);
   for (const [answer, want] of [['남김', { keepPast: true }], ['안 남김', { keepPast: false }], ['', undefined]]) {

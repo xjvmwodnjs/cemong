@@ -25,10 +25,11 @@ CE몽은 Windows에서 도는 Electron 데스크톱 앱입니다(`specs/sbom.cdx
 | 접근성으로 안 읽히는 창의 글자(원격 화면·그림·스캔 문서) | 사용자가 요청할 때 | 이 PC의 Windows 내장 OCR로 글자만 뽑아 AI에게 | **항상 매번**(승인한 창 하나를 그 순간 한 번만 메모리에서 찍고 그림은 저장하지 않음) | `specs/tools.json`, `app/main/computer/ocr.ps1` |
 | 사용자가 준 그림·캡처·스캔 문서 | 사용자가 파일을 먹이거나 붙여넣을 때 | 글자는 이 PC의 Windows 글자 인식으로 읽음(밖으로 안 나감). 이미지 모델이 연결돼 있으면 그림을 사내 이미지 모델에 한 번 보냄. 개인정보가 보이는 줄은 까맣게 칠하고, 여러 쪽이면 모든 쪽을 먼저 읽어 한 쪽이라도 사적인 서류면 보내지 않음. 글자 인식을 쓸 수 없는 PC에서도 보내지 않음. 글자가 하나도 안 보이는 사진은 가릴 것을 알 수 없어 그대로 보내고, 돌아온 설명에서 개인정보를 뺌. 처음 한 번은 숫자가 든 시험 그림으로 그 모델이 그림을 보는지 확인 | 먹인 것이 곧 허락. 설정에서 끌 수 있고 정책 `locked.pictures.show: false`로 막을 수 있음. 파일 하나에 8장까지. 그림은 디스크에 쓰지 않음 | `app/main/ingest/eyes.js`, `app/main/ingest/eyes.ps1`, `app/main/llm/vision.js`, `tests/eyes.test.js`, `tests/vision.test.js` |
 | 암호가 걸린 파일, 복사를 막은 PDF | 사용자가 먹일 때 | 어디로도 보내지 않음 | 풀거나 돌아가지 않고, 못 읽는 까닭과 할 일만 알려 줌 | `app/main/ingest/text.js`, `app/main/ingest/pdfText.js`, `tests/formats.test.js` |
-| 문서 보안(DRM)이 걸린 파일 | 사용자가 그 파일을 먹이거나, 맡은 폴더에서 읽게 했을 때 | CE몽은 보안을 풀지 않음. 이 PC의 사내 OpenCode에게 그 파일을 읽어 달라고 하고(AI는 부르지 않음), OpenCode도 못 열면 거기서 끝남. 읽은 글은 개인정보를 가린 뒤 보통 자료처럼 이 PC에 저장하고 사내 AI에게 보냄. **원본에 걸려 있던 보안은 이 글에는 없음** | 먹인 것이 곧 허락. 표시를 남겨 동료·과제 기록·팀 이슈로는 나가지 않게 막음(맞춤표 "보안 문서"를 `팀까지`로 풀기 전까지). 맡은 폴더에서 읽은 뒤로는 파일을 고칠 때마다 물음. 정책 `locked.documents.sealed: "off"`로 끌 수 있음 | `app/main/ingest/sealed.js`, `app/main/opencode/server.js`, `tests/sealed.test.js` |
+| 문서 보안(DRM)이 걸린 파일 | 사용자가 그 파일을 먹이거나, 맡은 폴더에서 읽게 했을 때 | CE몽은 보안을 풀지 않음. 회사가 `site/sealed.js`에 적어 둔 길이 있으면 그것으로, 없거나 안 되면 이 PC의 사내 OpenCode에게 그 파일을 읽어 달라고 하고(AI는 부르지 않음), 그래도 못 열면 거기서 끝남. 읽은 글은 개인정보를 가린 뒤 보통 자료처럼 이 PC에 저장하고 사내 AI에게 보냄. **원본에 걸려 있던 보안은 이 글에는 없음** | 먹인 것이 곧 허락. 표시를 남겨 동료·과제 기록·팀 이슈로는 나가지 않게 막음(맞춤표 "보안 문서"를 `팀까지`로 풀기 전까지). 맡은 폴더에서 읽은 뒤에는 처음 파일을 고칠 때 ⚠ 카드로 한 번 알리고, 허락하면 그 폴더에서는 다시 막지 않음. 그 내용을 새 문서로 저장할 때는 늘 물음(회사가 보안을 다시 거는 길 `protect`를 적어 두었으면 저장한 뒤 다시 검). 정책 `locked.documents.sealed: "off"`로 끌 수 있음 | `app/main/ingest/sealed.js`, `app/main/opencode/server.js`, `tests/sealed.test.js` |
 | 허용 폴더의 파일 | 사용자가 요청할 때 | AI에게 | 매번 또는 "이번 대화 동안"(읽기) | `specs/tools.json` |
-| 맡은 폴더의 파일(코드, 글, 문서) | 사용자가 대화창에서 폴더를 고르고 직접 일을 시켰을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음 | 폴더를 고른 것이 허락. 그 폴더 안만. 열쇠·비밀번호 파일은 열지 않음. 예약한 일과 남의 말로 시작한 일에서는 읽지 못함 | `app/main/folder/place.js`, `app/main/folder/seal.js`, `tests/folder.test.js` |
+| 맡은 폴더의 파일(코드, 글, 문서) | 사용자가 대화창에서 폴더를 고르거나, 설정 "내 PC 폴더"에서 허락해 둔 폴더를 말하고 직접 일을 시켰을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음 | 폴더를 고른 것이 허락. 그 폴더 안만. 설정에서 "정해 둔 폴더만"(폴더마다 아래 폴더까지인지, 읽기만인지)이나 "이 PC의 모든 폴더"를 고르면 그 범위는 묻지 않고 엶. Windows, 프로그램, 다른 프로그램의 로그인 정보가 있는 폴더는 어느 쪽이든 빠짐. 열쇠·비밀번호 파일은 열지 않음. 예약한 일과 남의 말로 시작한 일에서는 읽지 못함 | `app/main/folder/place.js`, `app/main/folder/seal.js`, `tests/folder.test.js` |
 | 맡은 폴더에서 돌린 명령의 결과 | 사용자가 명령 카드를 승인했을 때 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하지 않음. 명령 자체가 밖으로 보내는 것은 그 명령에 달림(카드에 ⚠) | **항상 매번** | `app/main/folder/run.js`, `tests/folder-run.test.js` |
+| 뒤에서 쓰고 고치는 문서 | 사용자가 문서를 만들거나 고쳐 달라고 했을 때. 있던 문서는 방금 놓은 파일이거나 허락된 폴더의 것만 | 개인정보와 비밀값을 가린 뒤 AI에게. 저장하기 전까지 메모리에만 있음 | 쓰는 동안은 묻지 않음. 저장은 "물어보는 정도"를 따르고, 있던 문서는 옆에 새로 저장함. 사용자가 직접 누른 "저장"은 그것이 허락 | `app/main/papers/desk.js`, `app/main/papers/setup.js`, `tests/papers-desk.test.js` |
 | 사내 LLM API(OpenCode 대신) | `engine.kind`가 `api`일 때. 보내는 글은 OpenCode로 갈 때와 같은 문(2-1절 4단계)을 지남 | 연결 파일의 `for: "llm"` 주소 하나, 없으면 설정의 AI 주소 하나 | 주소 고정은 정책으로 | `app/main/integrations/llmCall.js`, `app/main/llm/client.js`, `tests/llm-link.test.js` |
 | 사내 REST·MCP 연결 호출 | 켜고 키를 넣은 연결 | 연결에 적힌 사내 서버 | 매번. 조회 도구는 남이 쓴 글을 읽은 뒤에, 넘기는 값이 사용자의 말이나 그 서버가 준 글이 아닐 때만 | `app/main/integrations/index.js`, `specs/tools.json` |
 | 자동 가져오기(메일·일정·메신저) | 사용자가 항목을 하나씩 켰을 때 정해진 간격으로 | 연결에 적힌 사내 서버 → 내 PC | 켤 때 한 번. 메신저는 팀 정책 `locked.sync.chat: true`가 있어야 켤 수 있음 | `app/main/sync/index.js`, `tests/sync.test.js` |
@@ -211,7 +212,7 @@ Flask판 서버에 열쇠 하나를 두고 모두가 씁니다. 담당자가 `sy
 
 ### 4-1. 물어보는 정도
 
-사용자가 고릅니다. 처음 값은 "바꾸는 일마다 묻기"입니다. 회사는 `locked.approval.mode`로 고정할 수 있습니다. 정하는 곳은 `app/main/agent/approve.js` 한 곳이고, AI의 판단이 아니라 도구의 분류와 읽은 글의 출처로 정합니다.
+사용자가 고릅니다. 처음 값은 "바꾸는 일마다 묻기"입니다. 회사는 맞춤표의 "물어보는 정도"(정책 `locked.approval.mode`)로 고정할 수 있습니다. 정하는 곳은 `app/main/agent/approve.js` 한 곳이고, AI의 판단이 아니라 도구의 분류와 읽은 글의 출처로 정합니다.
 
 | 고른 것 | 카드 없이 하는 것 | 묻는 것 |
 |---|---|---|
@@ -289,6 +290,8 @@ Flask판 서버에 열쇠 하나를 두고 모두가 씁니다. 담당자가 `sy
 | `capabilities.peers` | `false`(쓰지 않을 팀) | 동료의 CE몽과 묻고 답하기를 켤 수 없게(`app/main/peers/setup.js`) |
 | `capabilities.folder` | `false`(쓰지 않을 팀) | 폴더 맡기기를 없앰(`app/main/folder/index.js`) |
 | `documents.sealed` | `"off"`(문서 보안이 걸린 파일을 읽지 않을 팀), `"mine"`(읽되 팀으로는 못 나가게) | `team`이면 고른 것은 과제 기록과 동료에게도 나갈 수 있음(`app/main/ingest/sealed.js`) |
+| `folder.scope` | `"pick"`(그때그때 고르기)이나 `"list"`(정해 둔 폴더만) | 더 넓은 범위를 고를 수 없게. 말로도 못 바꿈(`app/main/folder/reach.js`) |
+| `capabilities.papers` | `false`(쓰지 않을 팀) | 문서 만들고 고치기를 없앰(`docs/PAPERS.md`) |
 | `folder.run` | `false`(명령은 막을 팀) | 맡은 폴더에서 파일만 고치고 명령은 못 돌리게(`app/main/agent/tools/folder.js`) |
 | `folder.trust` | `false`(고칠 때마다 물을 팀) | "묻지 않고 고치기"를 고를 수 없게(`app/main/folder/index.js`) |
 | `peers.reply` | `"ask"` | 연 주제의 질문에도 저절로 답하지 않고 늘 주인이 먼저 보게(`app/main/peers/service.js`) |
@@ -331,6 +334,7 @@ Flask판 서버에 열쇠 하나를 두고 모두가 씁니다. 담당자가 `sy
 - [ ] **웹 대신 보기**: 회사 사이트만 열게 할지(`computer.urlHosts`), 끌지(`capabilities.web`) 정했는지. 켠 채 쓰면 전용 프로필 폴더가 평소 브라우저와 따로인지(2-3절).
 - [ ] **로그인 기억하기**: 회사 방침이 비밀번호 저장을 허락하는지. 안 되면 `locked.web.logins: false`. 켠 채 쓰면 대화창, 로그, 백업 어디에도 비밀번호가 없는지(2-5절).
 - [ ] **켤 때 회사 로그인(쓸 때만)**: `site_login.py`가 로그인 답의 서명을 기존 사이트와 똑같이 확인하는지, 명단에 없는 계정과 방금 뺀 계정이 막히는지, 직급이 관리자 화면에만 나오는지(2-6절).
+- [ ] **내 PC 폴더**: "이 PC의 모든 폴더"를 허락할지 정했는지. 안 되면 `locked.folder.scope`.
 - [ ] **물어보는 정도**: "알아서 하기"를 허락할지 정했는지. 안 되면 `locked.approval.mode`(4-1절).
 - [ ] **서버에서 이은 시스템(쓸 때만)**: `systems.json`에 열쇠 값이 없고, 사람마다 권한이 다른 시스템이 들어 있지 않은지(2-4절).
 - [ ] **키 암호화**: `%APPDATA%\CEmong\key.bin*` 파일이 존재하고, 암호화 저장을 못 쓰는 PC에서는 키 저장이 거부되는지(`app/main/secrets.js`).

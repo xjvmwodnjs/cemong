@@ -5,8 +5,8 @@
   const MOST = 6;
 
   // instant: AI 없이 바로 답하는 말. 이 표시와 실제가 다르면 tests/instant.test.js가 알려 준다.
-  // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder: 폴더 맡기기가, web: 웹 대신 보기가 꺼져 있으면(false) 뺀다
-  function getHelpGroups(issueTerm, screen, peers, folder, web) {
+  // peers: 동료 기능을 켠 사람에게만 보이는 예시. folder, web, papers: 폴더 맡기기, 웹 대신 보기, 문서 만들기가 꺼져 있으면(false) 뺀다
+  function getHelpGroups(issueTerm, screen, peers, folder, web, papers) {
     const issue = issueTerm || '이슈';
     const groups = [
       { title: '바로 답해 줘', instant: true, items: [
@@ -29,7 +29,7 @@
         { title: '순서 외워 두기', prompt: '방금 한 거 "주간 신청"으로 외워 줘' },
         { title: '외운 일 보기', prompt: '외운 일 보여 줘' }
       ] },
-      { title: '읽고 써 줘', desc: '끌어다 놓거나 Ctrl+V로 붙여넣어. 워드·엑셀·파워포인트·한글·PDF, 메일, 캡처와 사진, 스캔, 압축 파일(zip, gz)을 읽어.', items: [
+      { title: '읽고 써 줘', desc: '끌어다 놓거나 Ctrl+V로 붙여넣어. 워드·엑셀·파워포인트·한글·PDF, 메일, 사진과 스캔, 압축 파일까지 웬만한 형식은 다 읽어.', items: [
         { title: '3줄 요약', prompt: '방금 먹인 자료 핵심만 3줄로 요약해 줘' },
         { title: '답장 초안', prompt: '고객A 문의에 보낼 답장 초안 써줘' },
         { title: '그림 속 표 옮기기', prompt: '방금 먹인 그림 속 표를 글로 옮겨 줘' },
@@ -38,9 +38,20 @@
         { title: '팀 공유 ' + issue, prompt: '방금 먹인 자료로 팀 공유 ' + issue + ' 초안 만들어줘' },
         { title: '동료에게 묻기', peers: true, prompt: '공정 담당한테 알파 수율 물어봐 줘' }
       ] },
-      { title: '폴더 맡길게', folder: true, desc: '입력칸 옆 +에서 고른 폴더에서만. 명령은 돌리기 전에 늘 물어볼게.', items: [
+      { title: '문서 만들어 줘', papers: true, desc: '오피스 창을 띄우지 않고 뒤에서 써. 쓰는 동안에도 입력칸 위의 "보기"로 들여다볼 수 있어.', items: [
+        { title: '보고서', prompt: '이번 주에 남긴 과제 기록으로 주간 보고서를 워드로 만들어 줘' },
+        { title: '엑셀 표', prompt: '방금 먹인 자료의 숫자를 엑셀 표로 정리해서 저장해 줘' },
+        { title: '발표 자료', prompt: '방금 먹인 자료로 발표 자료 5쪽을 파워포인트로 만들어 줘' },
+        { title: '있던 문서 고치기', prompt: '방금 먹인 문서에서 (이 말)을 (이 말)로 바꿔서 저장해 줘' }
+      ] },
+      { title: '폴더 맡길게', folder: true, desc: '입력칸 옆 +에서 고른 폴더나 설정의 "내 PC 폴더"에서 허락한 폴더에서 일해.', items: [
         { title: '스크립트 만들기', prompt: '이 폴더의 로그에서 실패한 줄만 모으는 파이썬 스크립트 만들고 돌려 줘' },
         { title: '고치고 시험하기', prompt: '시험 돌려 보고 실패한 것 고쳐 줘' }
+      ] },
+      { title: '말로 설정 바꾸기', desc: '설정 화면에 있는 것은 거의 다 말로도 바꿀 수 있어. 바꾸기 전에 보여 줄게.', items: [
+        { title: '덜 물어보기', prompt: '앞으로 중요한 일만 나한테 물어보게 바꿔 줘' },
+        { title: '폴더 허락하기', prompt: '(폴더 위치) 폴더는 하위 폴더까지 읽기만 하게 허락할게' },
+        { title: '설정 묻기', prompt: '지금 어떤 것들을 허락해 뒀는지 알려 줘' }
       ] },
       { title: '쉬어 가자', instant: true, items: [
         { title: '마음 엽서', prompt: '고마워 엽서 만들어 줘' },
@@ -52,7 +63,7 @@
       ] }
     ];
     if (peers !== true) for (const g of groups) g.items = g.items.filter((i) => !i.peers);
-    return groups.filter((g) => (screen !== false || !g.screen) && (folder !== false || !g.folder) && (web !== false || !g.web));
+    return groups.filter((g) => (screen !== false || !g.screen) && (folder !== false || !g.folder) && (web !== false || !g.web) && (papers !== false || !g.papers));
   }
 
   // 도움말 다이얼로그 열기/닫기와 카드 렌더링을 관리한다.
@@ -60,9 +71,9 @@
     const ui = opts.ui || root.CEmongUI;
     const overlay = opts.overlay;
     const triggerBtn = opts.triggerBtn;
-    let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true; let web = true;
+    let issueTerm = '이슈'; let screen = true; let peers = false; let folder = true; let web = true; let papers = true;
     // 회사에서 붙인 기능이 앞에, 틀의 비서 기능이 뒤에 온다(chat-own.js).
-    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(opts.forms ? opts.forms.groups() : [], getHelpGroups(issueTerm, screen, peers, folder, web), own.filter((g) => g.title !== '우리 팀 기능')); };
+    const groupsNow = () => { const own = opts.ownGroups ? opts.ownGroups() : []; return own.filter((g) => g.title === '우리 팀 기능').concat(opts.forms ? opts.forms.groups() : [], getHelpGroups(issueTerm, screen, peers, folder, web, papers), own.filter((g) => g.title !== '우리 팀 기능')); };
     let isOpen = false;
     let word = ''; const wide = new Set(); // 찾는 말, 펼친 묶음
 
@@ -178,7 +189,7 @@
       prompts: () => groupsNow().flatMap((g) => g.items.map((i) => i.prompt)),
       examples: () => groupsNow().flatMap((g) => g.items),
       set: (next) => {
-        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false; web = next.web !== false;
+        issueTerm = next.issueTerm || '이슈'; screen = next.screen !== false; peers = next.peers === true; folder = next.folder !== false; web = next.web !== false; papers = next.papers !== false;
         if (isOpen) render();
       }
     };

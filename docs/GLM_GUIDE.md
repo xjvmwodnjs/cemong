@@ -76,6 +76,8 @@
 | 대화에서 쓰는 기본 도구 | 같은 주제의 도구 파일이 이미 있으면 거기에 추가(예: 할 일은 `todo.js`), 없으면 `app/main/agent/tools/_template.js`를 복사해 새 파일로. 둘 다 자동 등록됨 |
 | 업무 묶음 | `site/packs/이름/pack.js`. `docs/PACKS.md`의 계약과 `app/packs/_template/`을 참고. 설정의 업무 묶음에서 선택하고 앱을 다시 켜면 적용됨 |
 | 회사 업무 시스템(과제, VOC)에 올리고 고치기 | `site/crm.json`에 칸을 맞춘다. 올릴지 묻는 화면과 되돌리기는 틀에 다 있다(`docs/CRM.md`) |
+| 문서를 만들거나 고치기 | 틀에 다 되어 있다(`docs/PAPERS.md`). 보안이 걸린 문서를 여는 회사 방식만 `site/sealed.js`에 |
+| 켤 때 회사 로그인 | 틀에 다 되어 있다(`docs/LOGIN.md`). 기존 사이트의 방식을 `server-flask/site_login.py`에 옮기면 끝. 작업 카드 C28 |
 | 사이트에서 찾아오거나 대신 적기 | 틀에 다 되어 있다(`docs/WEB.md`). 자주 가는 곳의 이름과 주소는 `site/web.json`에 |
 | 열쇠 하나로 모두가 쓰는 시스템 | 각자 잇지 말고 저장 서버에 한 번 잇는다. `server-flask/systems.json`(`docs/RELAY.md`) |
 | 사내 API·MCP 연결 | 도구 파일을 새로 만들지 않는다. 맞춤표에 적고 `align.cmd apply`를 하면 `connections.json`(연결 파일)이 만들어지고 동적 도구가 생긴다. 주소가 무엇인지 모르면 사용자가 준 주소로만 `scout.cmd (주소)`. 문서 파일이 없으면 길 목록(`docs/ALIGN.md`의 "문서가 없을 때"). API 문서(JSON)가 있으면 `align.cmd api 문서.json`부터. 규칙과 예시는 `docs/INTEGRATIONS.md`, `connections.example.json` |

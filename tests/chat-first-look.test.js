@@ -21,7 +21,7 @@ test('도움말: 하는 일이 다른 묶음을 보여주고 클릭 시 입력�
   const ctrl = chatHelp.createHelpController({ ui, overlay, triggerBtn, onPick: (p) => { picked = p; } });
   ctrl.open();
   const cards = overlay.querySelectorAll('.help-card');
-  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '웹에서 대신 찾아 줘', '설치된 프로그램에서 대신 해 줘', '읽고 써 줘', '폴더 맡길게', '쉬어 가자']);
+  assert.deepEqual(overlay.querySelectorAll('.help-group-title').map((n) => n.textContent), ['바로 답해 줘', '웹에서 대신 찾아 줘', '설치된 프로그램에서 대신 해 줘', '읽고 써 줘', '문서 만들어 줘', '폴더 맡길게', '말로 설정 바꾸기', '쉬어 가자']);
   assert.equal(cards.length, 28);
   cards[0].click();
   assert.equal(picked, '오늘 할 일 보여줘');
