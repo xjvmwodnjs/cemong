@@ -22,7 +22,7 @@ const WHY = {
 };
 for (const what of ['admins', 'admin', 'unadmin', 'handover', 'state', 'done', 'log', 'keys', 'key', 'unkey']) WHY[what] = { 403: '관리자만 할 수 있는 일이야.', ...WHY[what] };
 const DID = { yes: '신청을 확인했어', no: '신청을 거절했어', leave: '자리에서 내려왔어', remove: '자리를 거뒀어', join: '초대 코드로 들어왔어', code: '초대 코드를 만들었어', place: '자리를 정했어',
-  admin: '관리자로 정했어', unadmin: '관리자에서 내려왔어', 'admin.code': '서버에서 만든 코드로 관리자가 됐어', handover: '자리를 넘겼어', units: '조직도를 고쳤어', key: '들어오는 키를 만들었어', unkey: '들어오는 키를 없앴어' };
+  admin: '관리자로 정했어', unadmin: '관리자에서 내려왔어', 'admin.code': '서버에서 만든 코드로 관리자가 됐어', handover: '자리를 넘겼어', units: '조직도를 고쳤어', key: '들어오는 키를 만들었어', unkey: '들어오는 키를 없앴어', enter: 'CE몽을 쓸 수 있게 허용했어', 'enter-no': '들어오겠다는 요청을 거절했어', 'enter-drop': '쓸 수 있는 명단에서 뺐어' };
 // 사람이 눈으로 보고 표시하는 것
 const BY_HAND = [
   { id: 'paper', title: '인계서를 만들어 팀이 아는 곳에 뒀어', text: '개발 키트 폴더에서 handover.cmd를 열면 지금 사정에 맞춰 저절로 만들어 줘.' },

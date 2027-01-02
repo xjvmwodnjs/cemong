@@ -41,7 +41,7 @@ function createCareServices({ store, bus, getConfig, notify, onFocusDone = () =>
   return { lines, care, focus, pat, reset, today: createToday({ store, getConfig, focus, care, lines, now }) };
 }
 
-function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null, invite = null, web = null }) {
+function createChatService({ instant, direct, openCode, useOpenCode, isMock, policyBroken, policyError, smoke, vault = createVault(), onTalk = () => {}, aside = null, learned = null, undo = null, selection = null, invite = null, web = null, papers = null }) {
   let running = null;   // 지금 하는 대화의 표시. 끝난 대화가 다음 대화의 표시를 지우지 않게 서로 다른 값을 쓴다
   let background = null; // 사용자가 맡긴 예약처럼 보이지 않게 도는 대화
   let preparing = null;
@@ -98,7 +98,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       const { feedIds, clip } = params;
       const plan = !clip && !params.unattended && !params.screen ? instant.match(params.text, feedIds) : null;
       // 남이 쓴 글이 섞였을 수 있는 말로는 화면이나 설정을 바로 바꾸지 않는다.
-      const isInstant = plan && !(params.outside && /^(?:screen|learned|tune|mem)/.test(plan.kind));
+      const isInstant = plan && !(params.outside && /^(?:screen|learned|tune|mem|login)/.test(plan.kind));
       let result = null;
       if (isInstant) {
         quick = new AbortController();
@@ -114,7 +114,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
       const error = '앗, 대화가 잠깐 엉켰어. 다시 말해줄래?';
       params.send?.({ type: 'error', message: error });
       return { ok: false, error };
-    }).finally(() => { settle?.(); if (running === me) running = null; if (background === done) background = null; });
+    }).finally(() => { settle?.(); papers?.settle(given.session || 'main'); if (running === me) running = null; if (background === done) background = null; });
     if (params.unattended) background = done;
     return { ok: true, done };
   }
@@ -124,7 +124,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     prepare, busy, launch, fromButton, stopBackground,
     run(params) { const entry = launch(params); return entry.done || Promise.resolve(entry); },
     stop,
-    forget: (session) => openCode.forget(session),
+    forget: (session) => { papers?.leave(session); return openCode.forget(session); },
     forgetAll: () => openCode.forgetAll()
   };
 }

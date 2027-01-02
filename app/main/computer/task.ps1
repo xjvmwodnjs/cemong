@@ -33,14 +33,121 @@ function Enter-Window {
   return 'covered'
 }
 
+function Read-TaskPicture($c, [switch]$fingerprint) {
+  if ($script:taskBrowser) { return @{ code = 'refused' } }
+  if ($c.forPoint) {
+    $front = Enter-Window
+    if ($front -ne 'ok') { return @{ code = $front } }
+  }
+  try {
+    if (!$script:ocrLoaded) { . (Join-Path $PSScriptRoot 'ocr.ps1'); $script:ocrLoaded = $true }
+    $r = Read-WindowText @{ handle = $script:taskWindow; owner = $script:taskOwner; title = $c.title; selfPid = $c.selfPid; forPoint = $c.forPoint; waitMs = $c.waitMs } -positions -fingerprint:$fingerprint
+    if (!$r.ok) { return @{ code = $r.code } }
+    if ($c.forPoint) { $script:pointShot = $r }
+    return @{ code = 'ok'; lines = $r.lines; rect = $r.rect; fingerprint = $r.fingerprint }
+  } catch { return @{ code = 'helper_error' } }
+}
+
+function Test-Point($shot, $x, $y) {
+  if (![CemongTask]::Alive() -or [CemongCapture]::Title($script:taskWindow) -cne $shot.title -or
+      ([CemongCapture]::Bounds($script:taskWindow) -join ',') -ne ($shot.rect -join ',')) { return 'changed' }
+  if (![CemongTask]::Front() -or ![CemongDesktop]::IsActive($script:taskWindow) -or
+      ![CemongTask]::Owns($x, $y) -or ![CemongCapture]::Owns($script:taskWindow, $x, $y)) { return 'covered' }
+  return 'ok'
+}
+
+function Get-PointPixels($shot) {
+  $image = [CemongCapture]::Draw($script:taskWindow, [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension, $shot.rect)
+  if (!$image) { return $null }
+  try {
+    if ($image.Width -eq $shot.width -and $image.Height -eq $shot.height) { return ,([CemongCapture]::Pixels($image)) }
+  } finally { $image.Dispose() }
+}
+
+function Confirm-PointField($c, $shot, $before, $clock) {
+  while ($clock.ElapsedMilliseconds -lt 1200) {
+    $code = Test-Point $shot $c.x $c.y
+    if ($code -ne 'ok') { return $code }
+    if ([CemongTask]::Quiet($script:sentAt) -lt 700) { return 'busy' }
+    $caret = [CemongCapture]::CaretRows($script:taskWindow)
+    if ($caret) {
+      if ($caret[0] -lt $c.targetRect[3] -and $caret[1] -gt $c.targetRect[1]) { return 'ok' }
+      return 'unfocused'
+    }
+    $after = Get-PointPixels $shot
+    if ($clock.ElapsedMilliseconds -le 1200 -and $after -and [CemongCapture]::Different($before, $after, $shot.width, $shot.height, $shot.rect, $c.fieldRect, $true)) {
+      # 찍는 사이 다른 칸에 커서가 생겼으면 그 커서를 우선한다.
+      $caret = [CemongCapture]::CaretRows($script:taskWindow)
+      if (!$caret -or ($caret[0] -lt $c.targetRect[3] -and $caret[1] -gt $c.targetRect[1])) { return 'ok' }
+      return 'unfocused'
+    }
+    $left = 1200 - $clock.ElapsedMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(80, $left)) }
+  }
+  return 'unfocused'
+}
+
+function Send-Point($c, $shot) {
+  if (!$shot -or $script:taskBrowser) { return @{ code = 'changed' } }
+  $x = [int]$c.x; $y = [int]$c.y
+  if ($x -lt $shot.rect[0] -or $x -ge $shot.rect[2] -or $y -lt $shot.rect[1] -or $y -ge $shot.rect[3]) { return @{ code = 'missing' } }
+  if ([CemongTask]::Quiet($script:sentAt) -lt 700) { return @{ code = 'busy' } }
+  if ($null -ne $c.text -and $c.text -match '[\x00-\x1f]') { return @{ code = 'oneline' } }
+  $events = New-Events
+  if ($c.wheel) { $events.Add([CemongDesktop]::MouseEvent(0x800, -120 * $c.wheel)) }
+  for ($n = 0; $n -lt $c.clicks; $n++) { $events.Add([CemongDesktop]::MouseEvent(2, 0)); $events.Add([CemongDesktop]::MouseEvent(4, 0)) }
+  # 눌러서 칸을 고른 뒤에도 맡은 창이 앞에 있을 때만 적는다. 지우는 키는 만들지 않는다.
+  $typing = New-Events
+  foreach ($unit in ([string]$c.text).ToCharArray()) {
+    $typing.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 4)); $typing.Add([CemongDesktop]::KeyEvent(0, [int]$unit, 6))
+  }
+  $code = Test-Point $shot $x $y
+  if ($code -ne 'ok') { return @{ code = $code } }
+  if ($c.targetRect.Count -ne 4 -or ($typing.Count -and $c.fieldRect.Count -ne 4)) { return @{ code = 'changed' } }
+  $current = Get-PointPixels $shot
+  if (!$current -or [CemongCapture]::Different($shot.pixels, $current, $shot.width, $shot.height, $shot.rect, $c.targetRect, $false)) { return @{ code = 'changed' } }
+  $code = Test-Point $shot $x $y
+  if ($code -ne 'ok') { return @{ code = $code } }
+  if ([CemongTask]::Quiet($script:sentAt) -lt 700) { return @{ code = 'busy' } }
+  if (![CemongTask]::Borrow($x, $y)) { return @{ code = 'refused' } }
+  try {
+    $before = if ($typing.Count) { Get-PointPixels $shot }
+    if ($typing.Count -and !$before) { return @{ code = 'unfocused' } }
+    $code = Test-Point $shot $x $y
+    if ($code -ne 'ok') { return @{ code = $code } }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    if (!(Send-Task $events)) { return @{ code = 'refused' } }
+    Start-Sleep -Milliseconds 80
+    if ($typing.Count) {
+      $code = Confirm-PointField $c $shot $before $clock
+      if ($code -ne 'ok') { return @{ code = $code } }
+      $code = Test-Point $shot $x $y
+      if ($code -ne 'ok') { return @{ code = $code } }
+      if ([CemongTask]::Quiet($script:sentAt) -lt 700) { return @{ code = 'busy' } }
+      if (!(Send-Task $typing)) { return @{ code = 'refused' } }
+    }
+    return @{ code = 'ok' }
+  } finally { [CemongTask]::GiveBack() }
+}
+
 function Invoke-TaskCommand($c) {
+  $shot = $script:pointShot; $script:pointShot = $null
   switch ($c.op) {
     'list' { return @{ code = 'ok'; windows = @(foreach ($w in [CemongDesktop]::Windows()) { if (Test-WorkWindow $w $c.selfPid ([bool]$c.small)) { $i = Get-WindowInfo $w; $i.small = [CemongDesktop]::IsIconic($w); $i.floating = [CemongDesktop]::Floating($w); $i } }) } }
-    'bind' { if ([CemongTask]::Bind([IntPtr]::new([long]$c.handle), [bool]$c.browser)) { return @{ code = 'ok' } }; return @{ code = 'gone' } }
+    'bind' {
+      $script:taskWindow = [IntPtr]::new([long]$c.handle); $script:taskBrowser = [bool]$c.browser
+      $script:taskOwner = [uint32]0
+      $null = [CemongDesktop]::GetWindowThreadProcessId($script:taskWindow, [ref]$script:taskOwner)
+      if ([CemongTask]::Bind($script:taskWindow, $script:taskBrowser)) { return @{ code = 'ok' } }
+      return @{ code = 'gone' }
+    }
   }
   if (![CemongTask]::Alive()) { return @{ code = 'gone' } }
   switch ($c.op) {
     'look' { return [CemongTask]::Look() }
+    'ocr' { return (Read-TaskPicture $c) }
+    'fingerprint' { return (Read-TaskPicture $c -fingerprint) }
+    'point' { return (Send-Point $c $shot) }
     'show' { return @{ code = (Enter-Window) } }
     'item' { return @{ code = 'ok'; item = [CemongTask]::Fresh($c.id); around = $(if ($c.around) { [CemongTask]::Around($c.id) } else { '' }) } }
     'focused' { $item = [CemongTask]::Focused(); return @{ code = 'ok'; item = $item; around = $(if ($item) { [CemongTask]::Around(0) } else { '' }) } }
@@ -106,7 +213,7 @@ function Start-Task {
       $why = $_.Exception; while ($null -ne $why.InnerException) { $why = $why.InnerException }
       $result = @{ code = $(if ($why -is [CemongTask+Missing] -or $why.HResult -eq 0x80040201) { 'missing' } else { 'error' }); kind = "$($why.GetType().Name) $('{0:x8}' -f $why.HResult)" }
     }
-    $out = if ($result -is [CemongTask+Screen]) { [CemongTask]::Json($result) } else { ConvertTo-Json -InputObject $result -Compress -Depth 5 }
+    $out = if ($result -is [CemongTask+Screen]) { [CemongTask]::Json($result) } else { ConvertTo-Json -InputObject $result -Compress -Depth 8 }
     [Console]::WriteLine($out)
   }
   return @{ ok = $true }

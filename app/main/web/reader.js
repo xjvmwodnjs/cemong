@@ -4,7 +4,7 @@
    누를 수 있는 것에 번호를 붙이고, 글을 사람이 읽는 차례대로 한 줄씩 뽑는다. 비밀번호 칸의 값은 읽지 않는다. */
 function reader() {
   if (globalThis.__cemong) return true;
-  const ids = new WeakMap(); const live = new Map(); let next = 1; let ticks = 0;
+  const ids = new WeakMap(); const live = new Map(); const filled = new WeakSet(); let next = 1; let ticks = 0; // filled: CE몽이 로그인하려고 채운 칸. 비밀번호를 보이게 바꾸는 페이지라도 값을 읽지 않는다
   const watch = new MutationObserver((list) => { ticks += list.length; });
   const begin = () => watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'aria-expanded', 'aria-busy', 'value'] });
   begin();
@@ -73,7 +73,7 @@ function reader() {
   const file = (v) => { const m = /([^/\\?#]+?)(?:\.\w{2,5})?(?:[?#].*)?$/.exec(String(v || '')); return m ? m[1].slice(0, 40) : ''; };
   const codeOf = (el) => squeeze(el.id || el.getAttribute('name') || el.getAttribute('data-testid') || file(el.querySelector?.('img')?.getAttribute('src') || el.getAttribute('src')) || (el.getAttribute('onclick') || '').slice(0, 60), 60);
   const stateOf = (el, type) => (type === 'CheckBox' || type === 'RadioButton' ? (el.checked === true || el.getAttribute('aria-checked') === 'true' ? 'on' : 'off') : el.getAttribute('aria-selected') === 'true' ? 'selected' : el.getAttribute('aria-expanded') === 'true' ? 'open' : '');
-  const secret = (el) => el.tagName === 'INPUT' && (el.type === 'password' || /current-password|new-password|one-time-code/.test(el.autocomplete || ''));
+  const secret = (el) => filled.has(el) || el.tagName === 'INPUT' && (el.type === 'password' || /current-password|new-password|one-time-code/.test(el.autocomplete || ''));
   const valueOf = (el, type) => (secret(el) ? '' : el.tagName === 'SELECT' ? squeeze(el.selectedOptions?.[0]?.textContent, 80) : ['Edit', 'Spinner', 'Slider'].includes(type) ? squeeze(el.value ?? el.getAttribute('aria-valuetext') ?? el.textContent, 200) : type === 'Document' ? squeeze(el.innerText, 200) : type === 'ComboBox' ? squeeze(el.value || el.textContent, 80) : '');
   const rowOf = (el) => { const r = el.closest('tr,[role=row],li,[role=listitem]'); return r ? textOf(r, 100) : ''; };
   // 확인 단추가 무엇을 확인하는지 알 수 있게, 둘러싼 창이나 양식의 글
@@ -151,7 +151,33 @@ function reader() {
   const busy = () => { const b = document.querySelector('[aria-busy=true],.loading,.spinner,.blockUI,.loading-mask,.ui-loader'); return Boolean(b && shown(b) && b.getClientRects().length); };
   const get = (n) => { const el = live.get(n); return el?.isConnected ? el : null; };
 
+  // 로그인 칸 찾기: 비밀번호 칸 하나와 그 앞의 아이디 칸, 들어가는 단추. 비밀번호를 바꾸라는 화면(칸이 여럿)이나 그림 글자를 적으라는 화면은 사람이 한다
+  const CODE = /인증\s*(?:번호|코드)|일회용|\botp\b|one-?time|verif|passcode|2fa|mfa/i; const PICTURE = /captcha|보안\s*문자|자동\s*(?:입력|가입)|그림\s*(?:문자|글자)/i;
+  function door() {
+    const all = []; const dig = (root) => { for (const el of root.querySelectorAll('*')) { if (el.shadowRoot) dig(el.shadowRoot); if (/^(?:INPUT|BUTTON|A|IFRAME)$/.test(el.tagName) || el.hasAttribute('onclick') || el.getAttribute('role') === 'button') all.push(el); } };
+    dig(document);
+    const open = all.filter((el) => shown(el) && !el.disabled && el.getClientRects().length); const named = (el) => [el.name, el.id, el.autocomplete, el.placeholder, nameOf(el, 'Edit')].join(' ');
+    const typed = open.filter((el) => el.tagName === 'INPUT' && /^(?:text|email|tel|number|)$/.test(el.type) && !el.readOnly); const pass = open.filter((el) => el.tagName === 'INPUT' && el.type === 'password' && !el.readOnly && !CODE.test(named(el)));
+    const [p] = pass; const near = typed.filter((el) => !p || !p.form || el.form === p.form); const code = near.find((el) => CODE.test(named(el))) || open.find((el) => el.tagName === 'INPUT' && el.type === 'password' && CODE.test(named(el)));
+    const before = near.filter((el) => el !== code && !PICTURE.test(named(el)) && (!p || el.compareDocumentPosition(p) & 4)); const ID = /user|log[-_ ]?in|sign|account|acct|emp|sabun|mail|(?:^|[^a-z])(?:id|uid)(?:$|[^a-z])|[a-z]Id(?:$|[^a-z])|사번|아이디|계정|이메일/i;
+    const user = before.filter((el) => ID.test(named(el))).at(-1) || (p ? before.at(-1) : null);
+    if (!p && (!user || typed.length > 2)) return code ? { stage: 'code', origin: location.origin } : null;
+    const at = p || user; const text = (el) => squeeze(el.tagName === 'INPUT' ? el.value || el.alt || '' : el.innerText || el.getAttribute('aria-label') || picture(el), 30);
+    const push = open.filter((el) => (el.tagName !== 'INPUT' || /^(?:submit|button|image)$/.test(el.type)) && el.tagName !== 'IFRAME' && (!at.form || el.form === at.form || at.form.contains(el)) && !/찾기|가입|취소|초기화|변경|재설정|간편|지문|qr|forgot|sign\s?up|register|reset|cancel|보기|표시|show/i.test(`${text(el)} ${el.type === 'reset' ? 'reset' : ''}`));
+    const GO = p ? /^(?:로그인(?:\s*하기)?|log\s?[io]n|sign\s?in|접속(?:하기)?|입장|확인|계속|continue|ok)$/i : /^(?:다음|계속|확인|로그인|next|continue|log\s?in|sign\s?in)$/i;
+    const go = push.find((el) => GO.test(text(el))) || push.find((el) => at.form && /^(?:submit|image)$/.test(el.type)) || push.find((el) => ID.test(`${el.id} ${el.className}`) && el.compareDocumentPosition(at) & 2);
+    const picky = near.some((el) => PICTURE.test(named(el))) || all.some((el) => el.tagName === 'IFRAME' && PICTURE.test(`${el.src} ${el.title}`) && shown(el) && el.getClientRects()[0]?.width > 100);
+    return { stage: p ? (user ? 'both' : 'pass') : 'user', origin: location.origin, user: user ? number(user) : 0, pass: p ? number(p) : 0, go: go ? number(go) : 0, code: Boolean(code), many: pass.length > 1, picky };
+  }
   const tools = {
+    door,
+    // 로그인 칸에 적는다. 주소가 정해 둔 곳과 똑같고, 비밀번호는 정말 비밀번호 칸일 때만. 확인과 적기가 한 번에 이루어져 그사이 다른 페이지로 바뀔 수 없다
+    put(n, text, origin, hidden) {
+      const el = get(n); if (!el || location.origin !== origin || !shown(el) || el.tagName !== 'INPUT' || (hidden && el.type !== 'password')) return false;
+      filled.add(el); el.focus(); const key = (type) => el.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: 'Unidentified' }));
+      key('keydown'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text); el.dispatchEvent(new InputEvent('input', { bubbles: true })); key('keyup'); el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value === text;
+    },
     read, ticks: () => ticks, state: () => ({ ready: document.readyState, ticks, busy: busy() }),
     el: get,
     item: (n, base) => { const el = get(n); return el && shown(el) ? { ...describe(el, typeOf(el, getComputedStyle(el)) || 'Custom', base + n), around: aroundOf(el) } : null; },

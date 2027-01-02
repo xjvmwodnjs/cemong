@@ -86,6 +86,10 @@ class People:
     def mark(self, login):
         return hmac.new(self._data()['key'].encode(), str(login).strip().lower().encode('utf-8', 'replace'), hashlib.sha256).hexdigest()[:32]
 
+    def secret(self, purpose):
+        """이 저장 폴더의 열쇠에서 쓰임새마다 따로 만든 열쇠"""
+        return hmac.new(self._data()['key'].encode(), purpose.encode(), hashlib.sha256).digest()
+
     def owner_of(self, person):
         return self._data()['ids'].get(person)
 

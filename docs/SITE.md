@@ -21,10 +21,12 @@ CE몽은 두 부분입니다.
 | 자주 가는 사이트의 이름과 주소 | `site/web.json`. 적는 법은 [웹 대신 보기](WEB.md) |
 | 업데이트할 때 함께 띄울 우리 팀 소식 | `site/news.json`. 적는 법은 `docs/UPDATE.md` 2절 |
 | 넘겨줄 때 필요한, 사람만 아는 것 | `site/handover.json`. `handover.cmd note`가 적어 줌(`docs/HANDOVER.md`) |
+| 보안(DRM)이 걸린 문서를 회사 방식으로 읽고 다시 거는 길 | `site/sealed.js`. 사내 OpenCode로 그냥 열리면 필요 없음. 아래 설명, 작업 카드 C29 |
 | 급해서 사내에서 고친 틀 | `site/fixes/`. `core.cmd fix "까닭"`이 적어 줌. 아래 "틀이 이상할 때" |
 | 업무 시스템(CRM) 맞춤표 | `site/crm.json`. `crm.cmd start`로 본보기를 만들고 `crm.cmd check`로 점검. 적는 법은 [업무 시스템 안내](CRM.md) |
 | 연결, 정책, 맞춤표, 답, 채점 문항 | `connections.json`, `policy.json`, `align/`, `work/answers/`, `eval/cases/local/`, 새 카드 `work/cards/N…json` |
 | 과제 저장 서버의 설정과 자료 | `server/config.json`과 `server/data/`, Flask판이면 `server-flask/config.json`과 `server-flask/data/` |
+| 켤 때 회사 계정으로 들어가는 방식 | `server-flask/site_login.py`. 적는 법은 [로그인](LOGIN.md), 작업 카드 C28 |
 | 서버에서 한 번 이어 모두가 쓰는 시스템 | `server-flask/systems.json`과 `server-flask/keys/`(열쇠는 서버에만). 적는 법은 [서버에서 이어 주기](RELAY.md) |
 
 이 표에 없는 것은 모두 틀입니다. 사내 AI에게 일을 맡길 때도 위의 자리만 고치게 되어 있습니다.
@@ -66,6 +68,35 @@ CE몽은 두 부분입니다.
 | `open` | 이 단계는 프로그램을 여는 것. 다른 칸 없이 이것만 적음 |
 
 사람만 누르는 단추(보내기, 결재, 삭제)는 여기에 적어도 누르지 않고 자리만 짚습니다. 모양이 틀리면 그 일은 빠지고, `core.cmd status`가 몇 번째 단계인지 알려 줍니다.
+
+### site/sealed.js
+
+보안(DRM)이 걸린 문서를 만나면 CE몽은 세 단계로 봅니다: 이 파일의 `open` → 사내 OpenCode에게 읽어 달라고 하기 → 못 읽었다고 말하기. CE몽이 보안을 풀지는 않습니다. **사내 OpenCode가 이미 쓰고 있는 방식**을 그대로 적는 자리입니다.
+
+```js
+'use strict';
+module.exports = {
+  // 읽기. { bytes: 원래 형식의 바이트 } 또는 { text: '글만' }. 이 길로 안 되면 null
+  async open(file, { signal, run }) {
+    return { bytes: await run('C:\\사내도구\\reader.exe', ['--out', '-', file], { signal }) };
+  },
+  // 새로 저장한 파일에 보안을 다시 걸기. 걸었으면 true. 이런 길이 없으면 이 함수를 빼요
+  async protect(file, { signal, run }) {
+    await run('C:\\사내도구\\protect.exe', [file], { signal });
+    return true;
+  }
+};
+```
+
+| 적으면 | 달라지는 것 |
+|---|---|
+| `open` | 끌어다 놓기, 맡은 폴더에서 읽기, 문서 고치기가 모두 이 길을 먼저 씁니다 |
+| `protect` | CE몽이 고쳐서 저장한 문서에 보안을 다시 겁니다. 원래 파일을 바로 바꾸는 것도 됩니다. 실패하면 사용자에게 그렇게 말합니다 |
+
+- `run(프로그램, [인자])`은 창 없이 돌리고 표준 출력을 바이트로 줍니다. 글자를 이어 붙인 명령줄은 쓰지 않습니다. 사내 API나 MCP를 부르는 코드를 적어도 됩니다.
+- 두 번째로 받는 `signal`은 사용자가 멈추거나 2분이 지나면 알려 줍니다.
+- 시험: `landing.cmd --sealed="(문서의 전체 위치)"`. 내용은 보여 주지 않고 열리는지만 말합니다.
+- 이렇게 읽은 글은 보안이 풀린 글이라 처음에는 이 PC에만 둡니다. 팀 기록에도 쓰려면 정책의 `documents.sealed`를 봅니다(`docs/SECURITY.md`).
 
 ## 틀이 이상할 때
 

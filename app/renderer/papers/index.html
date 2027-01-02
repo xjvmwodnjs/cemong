@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>CE몽이 쓰는 문서</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="papers.css">
+</head>
+<body>
+  <div class="paper-shell">
+    <header class="paper-head">
+      <div class="paper-who">
+        <h1 id="paperName">문서</h1>
+        <p id="paperStep" class="paper-step" role="status" aria-live="polite"></p>
+      </div>
+      <div id="paperActions" class="paper-actions"></div>
+    </header>
+    <details id="paperDid" class="paper-did hidden">
+      <summary id="paperDidTitle">고친 것</summary>
+      <ul id="paperDidList"></ul>
+    </details>
+    <nav id="paperTabs" class="paper-tabs hidden" aria-label="시트"></nav>
+    <main id="paperBody" class="paper-body" tabindex="0" aria-label="문서의 지금 모습"></main>
+    <footer class="paper-foot">내용과 차례를 보여 주는 화면이야. 글꼴과 쪽 나눔은 저장한 문서에서 확인해 줘. 고칠 곳은 대화창에 말해 줘.</footer>
+  </div>
+  <script src="../shared/mock-papers.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/zoom.js"></script>
+  <script src="papers.js"></script>
+</body>
+</html>

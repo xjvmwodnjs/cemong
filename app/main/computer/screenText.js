@@ -9,7 +9,7 @@ const MAX_TEXT = 3000;
 function line(i) {
   const state = i.state === 'off' && i.type === 'CheckBox' ? '꺼짐' : STATE[i.state];
   const note = [state, !i.enabled && '못 누름', i.password && '비밀번호, 건드리지 않음'].filter(Boolean).join(', ');
-  return `#${i.id} [${KIND[i.type] || '누를 수 있는 글'}] ${i.name || (i.code ? `(이름 없음: ${i.code})` : '(이름 없음)')}${i.value ? ` = ${i.value}` : ''}${note ? ` (${note})` : ''}`;
+  return `#${i.id} [${i.seen ? '보이는 글' : KIND[i.type] || '누를 수 있는 글'}] ${i.name || (i.code ? `(이름 없음: ${i.code})` : '(이름 없음)')}${i.value ? ` = ${i.value}` : ''}${note ? ` (${note})` : ''}`;
 }
 const clip = (list, max) => { const out = []; let used = 0; for (const t of list) { used += t.length + 3; if (used > max) { out.push('…'); break; } out.push(t); } return out; };
 
@@ -34,6 +34,12 @@ function full(s) {
     s.text.length && `보이는 글: ${rows(s)}`].filter(Boolean).join('\n');
 }
 function describe(s, before) {
+  if (s.seen) {
+    const seen = s.items.filter((i) => i.seen);
+    return [`창: ${s.title}`, '글자 인식으로 읽은 화면이라 칸과 단추를 가려내지 못했어. 적을 때는 칸의 이름을 target으로 써 줘.',
+      ...seen.slice(0, MAX_LINES).map(line), seen.length > MAX_LINES && '(더 있음. scroll로 넘기거나 이름으로 찾을 것)'].filter(Boolean).join('\n');
+  }
+  if (before?.seen) return full(s);
   if (!before) return full(s);
   const [items, was] = [own(s), own(before)];
   const old = new Map(was.map((i) => [i.id, line(i)]));

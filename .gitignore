@@ -27,5 +27,6 @@ work/speed.json
 /work/.core/
 /고장신고/
 /server-flask/systems.json
+/server-flask/site_login.py
 /server-flask/keys/
 /인계/

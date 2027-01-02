@@ -9,7 +9,7 @@ const { digest, readManifest, fingerprint } = require('../core/owner');
 const HOME = 'CE몽_개발키트'; const MARK = '사본.json'; const KEEP = 3;
 const OUT = /^(?:node_modules|dist|tmp|tmp-shots|\.git|\.team|인계|고장신고|\.opencode\/node_modules|eval\/(?:results|cases\/local)|work\/(?:\.snapshot|\.undo|\.core|speed\.json)|server(?:-flask)?\/(?:data|config\.json)|server-flask\/(?:run|\.?venv|keys))(?:\/|$)|(?:^|\/)(?:__pycache__(?:\/|$)|\.env)|^(?:landing-report\.|doctor-report\.txt|TEAM-[A-Z]+\.md)|\.log$/i;
 // 사람이 적는 파일만 본다. 틀의 글에는 비밀값이 들어갈 수 없다
-const READ = /^(?:site|align|work\/answers)\/.+\.(?:js|json|txt|md|csv|yaml|yml|ini|cfg)$|^(?:policy|connections)\.json$|^server-flask\/systems\.json$/i;
+const READ = /^(?:site|align|work\/answers)\/.+\.(?:js|json|txt|md|csv|yaml|yml|ini|cfg)$|^(?:policy|connections)\.json$|^server-flask\/(?:systems\.json|site_login\.py)$/i;
 const SECRET = new Set(['비밀번호', '토큰']);
 const stop = (text) => Object.assign(new Error(text), { friendly: true });
 

@@ -16,6 +16,21 @@ const names = (app) => [...(NICK[String(app).toLowerCase()] || []), String(app).
 
 const usable = (config) => config?.capabilities?.computer !== false && config?.computer?.mode === 'drive' && config.computer.tasks !== false && config.computer.adapter !== 'opendive';
 const isDirect = (config) => usable(config) && config.computer.direct === true;
+// 아직 켜지 않았지만, 꼭 필요한 일이면 "내가 대신 해 볼까?" 하고 물어봐도 되는가. "안 해"를 고른 사람과 회사가 막은 곳에서는 묻지 않는다
+const ALLOWED = { capabilities: { computer: true }, computer: { mode: 'drive', tasks: true, direct: false } };
+const askable = (config, locked = {}) => config?.computer?.mode === 'off' && config.computer.offer !== false && config.computer.tasks !== false && config.computer.adapter !== 'opendive'
+  && Object.entries(ALLOWED).every(([group, keys]) => Object.entries(keys).every(([k, v]) => k === 'direct' || (locked?.[group]?.[k] ?? v) === v));
+// 브라우저로 하는 일은 뒤에서 한다(web/). 창을 맡는 것은 사용자가 그 창을 고르거나 거기서 해 달라고 했을 때, 또는 뒤에서 해 보고도 안 됐을 때다
+const isBrowser = (app) => (NICK[String(app).toLowerCase()] || []).includes('브라우저');
+const IN_VIEW = /(?:이|그|지금|보고\s*있는|보이는|열려\s*있는|열어\s*둔|띄워\s*둔)\s*(?:창|화면|탭)|(?:창|화면|탭)에(?:서|다|다가)|직접\s*(?:눌러|적어|해)/;
+const picked = (ctx, bound) => Boolean(bound.handle && ctx.screen?.handle === bound.handle);
+function toWeb(ctx, config, bound) {
+  if (!isBrowser(bound.app) || config.capabilities?.web !== true || !ctx.web || picked(ctx, bound) || IN_VIEW.test(String(ctx.asked || ''))) return false;
+  const told = ctx.toldWeb ?? 0;
+  if (told >= 2 || (told && ctx.triedWeb)) return false;
+  ctx.toldWeb = told + 1;
+  return true;
+}
 
 // 이름 → 실행 파일 이름. 아는 프로그램만 연다. 하나로 정해지지 않으면 ''.
 function programOf(name) {
@@ -52,7 +67,7 @@ const HERE = /(?:이|지금|현재|보고\s*있는|열려\s*있는|앞에\s*있�
 // 이 창을 카드 없이 맡아도 되는가. name은 AI가 부른 이름(없으면 맨 앞 창).
 function mayStart(ctx, config, bound, name) {
   if (ctx.unattended || !ctx.asked || !usable(config)) return false; // 예약한 일, 남이 시킨 일은 언제나 안 된다
-  if (ctx.screen?.handle === bound.handle) return true; // 사용자가 입력창에서 직접 고른 창
+  if (picked(ctx, bound)) return true; // 사용자가 입력창에서 직접 고른 창
   if (config.computer.direct !== true) return false;
   if (!ctx.tainted || ctx.screens?.has(bound.handle)) return true;
   if ((ctx.plannedScreens || []).some((p) => p && (norm(bound.title).includes(p) || names(bound.app).some((n) => norm(n) === p)))) return true;
@@ -103,7 +118,7 @@ async function seeScreen({ ctx, config, computer, text }, first) {
     const known = first ? list.filter((w) => norm(w.title) === norm(first)) : [];
     if (known.length !== 1 && (ctx.tainted || !JOB.test(text)) && !list.some((w) => titled(text, w))) return ''; // "엑셀이 뭐야?"에 엑셀 창을 읽지 않는다
     [target, ...others] = known.length === 1 ? known : inOrder(text, list);
-    if (!target || others.length > 3) return '';
+    if (!target || others.length > 3 || (known.length !== 1 && isBrowser(target.app) && config.capabilities?.web === true && !IN_VIEW.test(text))) return '';
   }
   try {
     const bound = await tasks.prepare(target, { signal: ctx.signal });
@@ -125,4 +140,4 @@ async function openScreen(p) {
   if (said) p.ctx.plannedScreens = known.windows.slice(0, 4).map(norm).filter((n) => n.length >= 2);
   return [known?.text, await seeScreen(p, said ? known.windows[0] : '')].filter(Boolean).join('\n\n');
 }
-module.exports = { NICK, offerOf, frontWindow, names, norm, usable, isDirect, programOf, mentions, asks, mayStart, mayLook, remember, openScreen, JOB };
+module.exports = { NICK, ALLOWED, offerOf, frontWindow, names, norm, usable, isDirect, askable, toWeb, programOf, mentions, asks, mayStart, mayLook, remember, openScreen, JOB };

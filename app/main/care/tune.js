@@ -4,12 +4,14 @@
 const { nameOf, cleanName } = require('../../assets/characters/catalog');
 const { isPolite } = require('./voices');
 const { josa } = require('../josa');
+const { SETTINGS, valueAt } = require('./settings-map');
 
 const ALLOWED = new Set([
   'persona.speech', 'app.theme', 'app.textSize', 'app.autostart', 'shortcut.enabled',
   'pet.size', 'pet.visible', 'pet.alwaysOnTop', 'pet.lowPower', 'pet.reactions', 'pet.dnd', 'pet.name',
   'care.enabled', 'proactive.enabled', 'proactive.morning', 'proactive.evening',
-  'proactive.quietStart', 'proactive.quietEnd', 'proactive.maxPerHour', 'proactive.habits', 'user.nickname'
+  'proactive.quietStart', 'proactive.quietEnd', 'proactive.maxPerHour', 'proactive.habits', 'user.nickname', 'chat.keepPast',
+  'approval.mode', 'web.logins', 'web.remember', 'web.browser'
 ]);
 
 const END = /(?:\s*(?:줘(?:요)?|주세요|줄래(?:요)?))$/;
@@ -17,7 +19,6 @@ const CHANGE = /\s*(?:바꿔|해|맞춰)$/;
 const TIME = '(?:(오전|오후|아침|낮|저녁|밤|새벽)\\s*)?(\\d{1,2})(?::(\\d{2})|\\s*시(?:\\s*(반|\\d{1,2}\\s*분))?)';
 const GREETING = new RegExp('^(아침|퇴근)\\s*인사(?:를)?\\s*' + TIME + '\\s*(?:으로|로|에)?$');
 const QUIET = new RegExp('^(?:조용한\\s*시간(?:을|은)?\\s*)?' + TIME + '\\s*부터\\s*' + TIME + '\\s*까지(?:로)?(?:\\s*(조용히))?$');
-const valueAt = (cfg, path) => { const [box, key] = path.split('.'); return cfg[box]?.[key]; };
 const bounded = (value, min, max) => Math.max(min, Math.min(max, value));
 const change = (path, value, label, place, already) => ({ values: { [path]: value }, label, place, already });
 const SWITCHES = [
@@ -32,7 +33,8 @@ const SWITCHES = [
 ];
 const MANUAL = [
   [/^(?:화면 대신 하기|화면 제어|마우스 제어)$/, 'computer', '화면 대신 하기'],
-  [/^(?:(?:클립보드|복사한 글|창 글자|파일|폴더) 읽기|폴더 맡기기|파일 권한|클립보드)$/, 'capabilities', '허락한 것'],
+  [/^(?:(?:파일|폴더) (?:읽기|권한)|폴더 맡기기|내 PC 폴더)$/i, 'folder', '내 PC 폴더'],
+  [/^(?:(?:클립보드|복사한 글|창 글자) 읽기|클립보드)$/, 'capabilities', '허락한 것'],
   [/^(?:사내 연결|연결 권한|API 연결)$/, 'connections', '사내 연결'],
   [/^(?:사내 AI|모델|OpenCode|오픈코드)$/i, 'llm', '사내 AI'],
   [/^(?:팀 보관함|과제 기록|동료 권한)$/, 'team', '팀 보관함'],
@@ -141,6 +143,14 @@ function parse(text, cfg, loose) {
   if (!clean) return null;
   const asked = clean.replace(END, '');
   const body = asked.replace(CHANGE, '');
+  if (/^(?:바꾸는 일마다|바꿀 때마다|매번) (?:물어\s*봐|묻기)$/.test(asked)) {
+    return change('approval.mode', 'ask', '물어보는 정도를 바꾸는 일마다 묻기로', 'approval');
+  }
+  if (/^(?:웹 )?로그인(?:을)? (?:기억하지 마|기억하기 꺼)$/.test(asked)) return change('web.logins', false, '웹 로그인 기억하기 끄기', 'web');
+  if (/^지난 대화(?:를)? (?:남기지 마|저장하지 마)$/.test(asked)) return change('chat.keepPast', false, '지난 대화 남기기 끄기', 'data');
+  if (/^(?:웹에서 )?해낸 길(?:을)? (?:기억하지 마|기억하기 꺼)$/.test(asked)) return change('web.remember', false, '해낸 길 기억하기 끄기', 'web');
+  const browser = asked.match(/^(?:웹 브라우저(?:를)? )?(엣지|크롬)(?:로|으로) (?:열어|바꿔)$/);
+  if (browser) return change('web.browser', browser[1] === '엣지' ? 'edge' : 'chrome', '브라우저를 ' + browser[1] + '로', 'web');
   const speech = asked.match(/^(?:말투(?:를|는)? )?(반말|존댓말)(?:로)?(?: (말해|써|바꿔|해))?$/);
   const speechCommand = speech && (loose || (asked.startsWith('말투') && speech[2]) || /^(?:말해|써)$/.test(speech[2]));
   if (speechCommand || /^말 (?:편하게 해|놔)$/.test(asked)) {
@@ -186,7 +196,7 @@ function parse(text, cfg, loose) {
   if (names) return names;
   const size = parseSize(loose && /^(?:더 크게|더 작게)$/.test(body) ? '캐릭터 ' + body : body, cfg);
   if (size) return size;
-  if (loose || asked !== body) {
+  if (loose || asked !== body || /^(?:아침|퇴근)\s*인사.*(?:으)?로$/.test(body)) {
     const timing = parseTimes(body);
     if (timing) return timing;
   }
@@ -233,7 +243,7 @@ function createTune({ getConfig, isLocked, applySettings, undo, windows }) {
     if (state.locked) return { ok: false, place, pair: locked };
     if (state.done) return { ok: true, pair: intent.already || ['이미 그렇게 되어 있어.', '이미 그렇게 되어 있어요.'] };
     const entries = Object.entries(intent.values);
-    if (!entries.every(([path]) => ALLOWED.has(path))) return { ok: false, place, pair: failed };
+    if (!entries.every(([path, value]) => ALLOWED.has(path) && !SETTINGS[path].widens(valueAt(cfg, path), value))) return { ok: false, place, pair: failed };
     const before = entries.map(([path]) => valueAt(cfg, path));
     try { write(entries.filter(([, value], i) => before[i] !== value)); } catch { /* 일부만 바뀌었는지도 확인한다 */ }
     const next = getConfig();

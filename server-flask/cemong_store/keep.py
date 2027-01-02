@@ -17,7 +17,7 @@ import zipfile
 from .disk import MARK, Fault, known, names_in, read_bytes, retry, swap
 from .store import NAME, name_on
 
-SMALL = ('info.json', 'team.json', 'org.json', 'admins.json', 'people.json', 'tokens.json')
+SMALL = ('info.json', 'team.json', 'org.json', 'entry.json', 'admins.json', 'people.json', 'tokens.json')
 WHOLE = ('log', 'issues', 'knowledge')  # 그 밖의 폴더(새 버전, 우편함, 접속 기록)는 잃어도 다시 만들 수 있다
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 ZIP = re.compile(r'cemong-(\d{4}-\d{2}-\d{2})(?:-\d{6})?\.zip')

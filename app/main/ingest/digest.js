@@ -25,11 +25,11 @@ function digest({ text, title, source, kind, meta = {}, sealed = false }, privac
   return { hits: both.hits, feed: { text: body.slice(0, KEEP), title: both.text.slice(0, cut), source: clean(sourceName(source), options).text, kind, meta: { ...about, hash, ...(sealed ? { sealed: true } : {}) } } };
 }
 
-// work: { file, read, privacy } 또는 { input, privacy }. bytes는 사내 OpenCode가 대신 읽어 준 파일(sealed.js)
-function work({ file, bytes, read, input, privacy }) {
+// work: { file, read, privacy } 또는 { input, privacy }. bytes는 회사의 길로 대신 읽어 준 파일(sealed.js), plain이면 그 파일에서 글만 뽑은 것
+function work({ file, bytes, plain = false, read, input, privacy }) {
   if (input) return digest(input, privacy);
-  const result = extractText(file, bytes ? { ...read, bytes } : read);
-  if (!result.ok) return { error: result.error, ...(result.sealed ? { sealed: true } : {}) };
+  const result = extractText(file, bytes ? { ...read, bytes, plain } : read);
+  if (!result.ok) return { error: result.error, ...(result.sealed ? { sealed: true } : {}), ...(result.unsure ? { unsure: true } : {}) };
   const found = { title: result.title, kind: result.kind, meta: result.meta, text: result.text.trim(), source: file, ...(bytes ? { sealed: true } : {}) };
   // 그림을 마저 읽어야 하면 저장하지 않고 돌려준다. 사적인 자료는 그림을 보기 전에 거른다.
   if (!result.looks) return digest(found, privacy);

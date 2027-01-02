@@ -150,7 +150,7 @@
     const wait = S.view.asks[0];
     box.replaceChildren(...[el('span', { text: wait ? `${wait.name} 자리를 확인받는 중이야. 확인되면 그 조직의 과제가 보여.` : '아직 내 자리가 없어서 내가 만든 과제만 보여. 내 파트에 들어가면 같은 파트의 과제가 보여.' }),
       !wait && S.view.modern ? L.button('초대 코드가 있어', async () => { await L.goTab('org'); K.codeForm(); }, { cls: 'btn btn-ghost btn-sm' }) : null,
-      L.button(wait ? '보기' : '가입 요청하기', async () => { await L.goTab('org'); if (!wait) K.joinForm(); }, { cls: 'btn btn-sm' })].filter(Boolean));
+      L.button(wait ? '보기' : '가입 요청하기', async () => { await L.goTab('org'); if (!wait) await K.joinForm(); }, { cls: 'btn btn-sm' })].filter(Boolean));
   }
 
   // ── 과제와 글의 보이는 곳 ──

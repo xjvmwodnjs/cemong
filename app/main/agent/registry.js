@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { createToolbox } = require('./toolbox');
+const { usable } = require('../computer/direct');
 const RISKS = ['read', 'personal', 'sensitive', 'write', 'external', 'control'];
 
 // 잘못 만든 도구는 앱을 켤 때 바로 드러나야 한다. 특히 위험한 도구에 미리보기가 없으면 등록을 거절한다.
@@ -36,8 +37,9 @@ function loadTools(dir) {
   return dir === undefined ? require('../packs').loadPacks().tools : loadCommonTools(dir);
 }
 
-function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot }) {
-  const enabled = (t) => getConfig().capabilities[t.capability] === true && t.ready?.() !== false; // ready: 회사에서 이어 둔 뒤에만 보이는 도구(tools/crm.js)
+function createRegistry({ getConfig, tools = require('../packs').loadPacks({ enabled: getConfig().packs?.enabled }).tools, integrations, features = () => null, hint = () => '', level = () => 'full', hot, askable = () => false }) {
+  const waits = (t) => t.asksFirst === true && askable() === true; // 아직 안 켰지만, 부르면 켤지부터 카드로 묻는 도구(tools/screen.js)
+  const enabled = (t) => (t.asksFirst === true ? usable(getConfig()) || waits(t) : t.capability === 'settings' || getConfig().capabilities[t.capability] === true) && t.ready?.() !== false;
   // 기본 도구와 묶음 → 사내 연결 → 기능(app/features). 이름이 겹치면 앞의 것이 이긴다.
   function list() {
     const all = new Map(tools);

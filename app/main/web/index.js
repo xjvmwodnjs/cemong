@@ -1,6 +1,6 @@
 'use strict';
 /* 뒤에서 하는 웹. 어떤 주소든 엣지나 크롬으로 화면 밖에서 열어 읽고, 누르고, 적는다. 막히거나 꼭 사람이 봐야 하면 "창 볼래?" 하고, 누르면 하던 페이지가 그대로 나온다.
-   어디를 열고 무엇을 누를지는 rules.js, 한 걸음씩 하는 일은 steps.js, 기억한 길은 route.js, 페이지를 만지는 손은 tab.js가 맡는다. 한 번에 한 가지 일만 한다. 설명은 docs/WEB.md */
+   어디를 열고 무엇을 누를지는 rules.js, 한 걸음씩 하는 일은 steps.js, 로그인은 signin.js, 기억한 길은 route.js, 페이지를 만지는 손은 tab.js가 맡는다. 한 번에 한 가지 일만 한다. 설명은 docs/WEB.md */
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -9,17 +9,14 @@ const { createTab, sleep } = require('./tab');
 const { createRoutes, TITLE } = require('./route');
 const { createFiles } = require('./files');
 const { createSteps, oops } = require('./steps');
+const { createSignIn, locked, cover } = require('./signin');
 const rules = require('./rules');
 
 const IDLE = 10 * 60000;   // 이만큼 안 쓰면 브라우저를 닫는다
-const LOGIN = 15 * 60000;  // 사람이 로그인하기를 기다리는 가장 긴 시간
-const UNSEEN = 5 * 60000;  // "보기"를 누르지 않을 때
 const flat = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '');
-const LOGINISH = /로그인|log-?\s?in|sign-?\s?in|비밀번호|password|사번|sso|인증/i;
 // "이어서 해 줘"는 앞의 부탁을 이어 하는 말이고, "거기서", "지금 보는 페이지"는 그때마다 다른 곳을 가리키는 말이다. 둘 다 그대로 외우지 않는다
 const GOES_ON = /^(?:응|어|네|예|그래|좋아|맞아|ㅇㅇ|ok)?[\s,.!]*(?:(?:창에서\s*)?(?:내가\s*)?(?:할\s*일은\s*)?(?:다\s*)?(?:했어|됐어|로그인했어|끝났어|눌렀어)[\s,.!]*)?(?:(?:이어서|계속|마저|다시)\s*(?:해|진행|시도)?\s*(?:해|봐)?\s*(?:줘|주세요|줄래)?)?[\s,.!]*$/i;
 const POINTS = /(?:^|\s)(?:거기|여기|이거|그거|이것|그것|방금|아까|(?:이|그|저|지금|현재)\s*(?:보(?:는|고|던)|페이지|사이트|화면|창|주소|글|목록|표|건|거|항목|링크|메일)|다음\s*(?:페이지|쪽|거|것))/;
-const locked = (p) => p.status === 401 || (p.secret && LOGINISH.test(`${p.title} ${p.url} ${p.lines.slice(0, 40).join(' ')}`));
 function broken(page) {
   const e = page.failed || '';
   if (/NAME_NOT_RESOLVED|ADDRESS/.test(e)) return '그런 주소를 찾지 못했어. 주소를 다시 확인해 줘(회사 안에서만 열리는 곳이면 회사 네트워크인지도).';
@@ -30,7 +27,8 @@ function broken(page) {
 
 /* dir: 브라우저 프로필을 둘 곳, tuck: 작업표시줄에서 감추는 도우미, electron: 엣지도 크롬도 없을 때 쓸 { BrowserWindow, session }
    saidBefore(host): 사용자가 전에 이 대화에서 말한 주소인가, onState: 화면의 상태 줄, onNeed: 사람이 봐야 할 때 */
-function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electron = null, tuck, addFile = null, downloads, here = async () => '', saidBefore = () => false, onState = () => {}, onNeed = () => {}, log = () => {}, find = locate, launch = openBrowser, inner = openInner, now = () => new Date(), idleMs = IDLE }) {
+const NO_LOGINS = { at: () => null, offer: () => null, open: () => null, often: () => false, went() {}, wrong() {}, join: () => null, leave() {}, canKeep: () => false };
+function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electron = null, tuck, addFile = null, downloads, here = async () => '', saidBefore = () => false, logins = NO_LOGINS, asking = () => false, onHand, onState = () => {}, onNeed = () => {}, log = () => {}, find = locate, launch = openBrowser, inner = openInner, now = () => new Date(), idleMs = IDLE }) {
   const routes = createRoutes({ kv, mask, now });
   let host = null; let opening = null; let job = null; let idle = null; let closed = false; let chain = Promise.resolve();
   const cfg = () => getConfig().web || {};
@@ -72,7 +70,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const h = await browser();
     if (job && tabOf()?.alive()) { job.session = session; if (said !== undefined) job.said = said; return job; }
     const tab = await makeTab(await h.newTab());
-    job = { session, said: said || '', tabs: [tab], page: null, trail: [], count: 0, files: [], yes: new Set(), once: '', confirm: null, need: null, doing: '', going: '', running: false, resumed: false, stop: new AbortController(), route: null };
+    job = { session, said: said || '', tabs: [tab], page: null, trail: [], count: 0, files: [], yes: new Set(), once: '', confirm: null, need: null, doing: '', going: '', running: false, resumed: false, stop: new AbortController(), route: null, wait: true, mute: new Set() };
     return job;
   }
   // 새 창이나 새 탭. 따라가되, 닫히면 원래 페이지로 돌아온다
@@ -89,12 +87,12 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const width = Math.min(1280, a.width - 60); const height = Math.min(880, a.height - 60);
     return { left: Math.round(a.x + (a.width - width) / 2), top: Math.round(a.y + (a.height - height) / 2), width, height };
   }
-  const view = () => (!job ? { on: false } : { on: true, title: mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text }, browser: host?.name || '' });
+  const view = () => (!job ? { on: false } : { on: true, title: mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text, can: job.need.can === true, old: job.need.old === true, offer: job.need.offer?.name || '' }, browser: host?.name || '' });
   const state = () => onState(view());
   function need(why, text, more = {}) { if (!job) return; job.need = { why, text, ...more }; state(); onNeed(job.need, view()); }
   async function read(j = job) {
     const tab = tabOf(j); if (!tab?.alive()) throw oops('페이지가 닫혔어. 주소부터 다시 열어 줘.');
-    return (j.page = await tab.read());
+    return (j.page = cover(await door.gated(tab, await tab.read()), j.mute));
   }
   // 차례대로 하나씩. 하는 동안에는 닫지 않는다
   function busy(j, work) {
@@ -102,24 +100,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     chain = now2.catch(() => {}); return now2;
   }
 
-  // ── 로그인: 사람이 창에서 직접 한다. 끝나면 창을 도로 뒤로 보내고 하던 일을 이어 간다 ──
-  async function signIn(j, want, signal) {
-    need('login', `${rules.hostOf(j.page.url)}에 로그인해야 해. 창을 볼래?`);
-    const t0 = Date.now(); const home = (p) => rules.sameHome(p.url, want);
-    while (!j.resumed) {
-      await sleep(700, signal);
-      const tab = tabOf(j); if (!tab?.alive()) throw oops('창이 닫혀서 로그인하지 못했어. 다시 시켜 줘.');
-      if (!tab.shown()) { if (Date.now() - t0 > UNSEEN) throw oops('로그인이 필요한데 창을 아직 안 봤어. 준비되면 "이어서 해 줘"라고 말해 줘.'); continue; }
-      if (Date.now() - t0 > LOGIN) throw oops('오래 기다려서 여기서 멈출게. 로그인한 뒤에 다시 시켜 줘.');
-      const p = await tab.read().catch(() => null);
-      if (!p || locked(p) || p.status >= 400 || !home(p)) continue;
-      await tab.settle({ most: 4000, signal }); const again2 = await tab.read().catch(() => null); if (again2 && !locked(again2) && home(again2)) break;
-    }
-    j.resumed = false; j.need = null; await hide(); await read(j);
-    const at = (v) => { const u = rules.parse(v); return u ? u.host + u.pathname.replace(/\/$/, '') : ''; };
-    if (at(j.page.url) !== at(want)) { await tabOf(j).go(want, signal); await read(j); } // 로그인하고 첫 화면으로 보내 버린 곳
-    log('web', { do: 'login', ok: !locked(j.page) });
-  }
+  const door = createSignIn({ tabOf, read, need, hide, state, logins, asking, onHand, log, oops }); const signIn = (j, url, signal) => door.signIn(j, url, signal, { wait: j.wait });
 
   // ── 열기 ──
   function resolve(to, { said = '' } = {}) {
@@ -137,12 +118,12 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
   async function open(url, { session = 'main', said, signal, wait = true } = {}) {
     const j = await begun(session, said); const all = AbortSignal.any([signal, j.stop.signal].filter(Boolean));
     return busy(j, async () => {
-      j.going = url; j.need = null; await hide();
+      j.wait = wait; j.going = url; j.need = null; await hide();
       let ok = await tabOf(j).go(url, all); let page = await read(j);
       // "portal.example.internal"처럼 앞을 안 적은 사내 주소는 https가 없을 수 있다
       if (!ok && url.startsWith('https:') && !j.said.toLowerCase().includes(['https:', rules.hostOf(url)].join('//')) && rules.inside(url, only())) { url = `http:${url.slice(6)}`; ok = await tabOf(j).go(url, all); page = await read(j); }
       if (!ok || (!page.lines.length && page.status >= 500)) throw oops(broken(page));
-      if (locked(page)) { if (!wait) throw oops(`${rules.hostOf(url)}에 로그인이 필요해.`, { login: true }); await signIn(j, url, all); }
+      if (locked(page)) await signIn(j, url, all);
       steps.push(j, { do: 'open', url }, null, true); visited(j.page, url); state(); return j.page;
     });
   }
@@ -167,6 +148,12 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     if (!job) return { ok: false, error: '하던 페이지가 닫혔어. 다시 시켜 줘.' };
     if (job.need?.why === 'login' && job.running) { job.resumed = true; return { ok: true, going: true }; }
     job.need = null; await hide(); state(); return { ok: true, going: false };
+  }
+  /* 작은 창(logins/desk.js)이나 "그걸로 들어가기"에서 온 것을 기다리던 로그인에 넘긴다. 들어가 본 결과가 나와야 돌아온다 */
+  function give(values, origin) {
+    const j = job; if (!j?.need || j.need.why !== 'login' || !j.running) return Promise.resolve({ ok: false, error: '기다리던 로그인이 없어졌어. 다시 시켜 줘.' });
+    if (j.gave) return Promise.resolve({ ok: false, error: '벌써 들어가 보는 중이야.' });
+    return new Promise((done) => { j.gave = { ...values, origin: origin || j.need.origin, done }; j.stop.signal.addEventListener('abort', () => done({ ok: false, error: '멈췄어.' }), { once: true }); });
   }
   async function stop() { const j = job; if (!j) return { ok: true }; j.stop.abort(oops('멈췄어.')); drop(); for (const t of j.tabs) await t.close().catch(() => {}); rest(); return { ok: true }; }
 
@@ -214,8 +201,8 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
   }
 
   return {
-    open, run: steps.run, asks: steps.asks, approve: steps.approve, written: steps.written, resolve, may, here, places, view, show, hide, resume, stop, again, ahead, settled,
-    page: () => job?.page || null, files: () => job?.files || [], need,
+    open, run: steps.run, asks: steps.asks, approve: steps.approve, written: steps.written, resolve, may, here, places, view, show, hide, resume, stop, give, again, ahead, settled,
+    page: () => job?.page || null, needs: () => (job?.need ? { ...job.need } : null), files: () => job?.files || [], need,
     forTurn: (session) => job?.session === session && tabOf()?.alive() === true,
     routes: { remove: routes.remove, list: () => routes.all().map((r) => ({ id: r.id, say: routes.words(r), host: r.host, title: r.title, count: r.count, usedAt: r.usedAt, missed: r.missed || 0, steps: r.steps.length })) },
     words: routes.words, teamPlaces: () => rules.teamPlaces().places, forgetPlace: (url) => kv.set('web:places', mine().filter((p) => p.url !== url)),

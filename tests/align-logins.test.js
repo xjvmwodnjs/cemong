@@ -95,3 +95,14 @@ test('옛 맞춤표의 빈칸은 못 본 체하고, 웹 로그인 허락은 쓰�
   assert.equal(asks({}), false);
   assert.equal(asks({ '연결 이슈': { 로그인: '웹 로그인' } }), true);
 });
+
+test('저장 서버 로그인: 팀 보관함에는 주소와 이 말만 적으면 되고, 다른 연결에는 쓸 수 없다', async (t) => {
+  const r = makeRoot(t);
+  assert.equal(await r.apply({ '연결 팀 보관함/주소': 'https://ai.example.internal/cemong/api/v1', '연결 팀 보관함/로그인': '저장 서버' }), 0);
+  const [e] = r.json('connections.json').api;
+  assert.equal(e.for, 'ledger');
+  assert.deepEqual(e.auth, { type: 'sso' });
+  assert.deepEqual(r.errors(), []);
+  assert.equal(await r.apply({ '연결 위키/API 문서': 'doc.json', '연결 위키/주소': 'https://wiki.example.internal', '연결 위키/로그인': '저장 서버', '연결 위키/쓸 기능': 'notices' }), 0);
+  assert.match(r.text(), /\[연결 팀 보관함\]에만/);
+});

@@ -32,6 +32,8 @@ function createBubblePress({ store, bus, say, lines, windows, ask, cozy, undo, f
     crm_later: (value) => void crm?.later(value),
     async web_show() { const why = web.view().need?.why; const r = await web.show(); if (!r.ok) say({ text: r.error, ttlMs: 8000 }); else if (why !== 'login') say({ kind: 'web', text: '창에서 보고, 다 했으면 눌러 줘.', ttlMs: 10 * 60000, actions: [{ id: 'web_done', label: '다 했어, 이어서' }] }); }, // 뒤에서 하던 페이지를 그대로 꺼낸다(web/setup.js)
     web_done: () => void goOn(web, ask), web_stop: () => void web.stop(),
+    login_now() { const r = web.logins.now(); if (!r.ok) say({ text: r.error, ttlMs: 8000 }); }, async login_use() { const r = await web.logins.use(); if (!r.ok) say({ text: r.error, ttlMs: 8000 }); }, // 기다리던 로그인(logins/setup.js)
+    login_keep: (origin) => void web.logins.keep({ origin }),
     open_peers: (value) => { const [what, id = ''] = value.split(':'); showPeers({ what, id }); },
     peer_paper: (value) => peers?.press(value), // 이 자료를 동료에게 보여도 되는지 물은 말풍선(peers/offer.js)
     feat: (value) => void features.bubble(value),

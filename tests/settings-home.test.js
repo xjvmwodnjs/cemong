@@ -107,14 +107,16 @@ test('화면 대신 하기는 세 칸 중 하나이고, 볼 권한까지 함께 
   const s = open('settings-home.js', {}, { settings: { computer: { mode: 'off', direct: false }, capabilities: { computer: false } } });
   const w = s.at(s.window.CEmongSettingsHome.buildScreenChoice(s.ctx));
   const on = () => w.box.querySelectorAll('button').filter((b) => b.classList.contains('is-on')).map((b) => b.children[0].textContent);
-  assert.deepEqual(on(), ['안 해']);
+  assert.deepEqual(on(), ['물어보고 하기']); // 아직 안 켰어도, 꼭 필요하면 그때 물어본다
   await w.press('말하면 바로 하기');
   assert.deepEqual(w.log, [['save', { capabilities: { computer: true }, computer: { mode: 'drive', direct: true } }]]);
   assert.deepEqual(on(), ['말하면 바로 하기']);
   assert.match(w.text(), /어느 쪽이든 보내기·결재·삭제 단추는 누르지 않고/);
   assert.match(w.text(), /준비됐어! 채팅에서/);
   await w.press('안 해');
-  assert.doesNotMatch(w.text(), /준비됐어/);
+  assert.doesNotMatch(w.text(), /준비됐어/); assert.deepEqual(w.log.at(-1), ['save', { computer: { mode: 'off', offer: false } }]);
+  const at = (settings, policy) => { const x = open('settings-home.js', {}, { settings, policy }); return x.at(x.window.CEmongSettingsHome.buildScreenChoice(x.ctx)).box.querySelectorAll('button').filter((b) => b.classList.contains('is-on')).map((b) => b.children[0].textContent); };
+  assert.deepEqual(at({ computer: { mode: 'off', offer: false } }), ['안 해']); assert.deepEqual(at({ computer: { mode: 'off' } }, { locked: { capabilities: { computer: false } } }), ['안 해']); // 회사가 막았으면 묻지도 않는다
 });
 
 test('켰는데 이 PC에서 도우미가 막혀 있으면 그 자리에서 까닭과 할 일을 알려 준다', async () => {
@@ -151,7 +153,7 @@ test('저장하지 못했으면 고르기 전으로 돌아가고, 팀이 막은 
 
 // 첫 화면은 자리마다 한 줄이다. 자리는 shared/places.js 하나에만 적는다.
 function home(settings = {}, links = [], extra = {}) {
-  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-ready.js', 'settings-home.js'], { state: 'choose', model: GLM, others: [] }, { settings });
+  const s = open(['settings-ai.js', 'settings-learned.js', 'settings-ready.js', 'settings-folder.js', 'settings-home.js'], { state: 'choose', model: GLM, others: [] }, { settings });
   s.window.CEmongPlaces = PLACES;
   s.window.CEmongSettingsFields.CAPABILITY_ITEMS = [{ key: 'todo' }, { key: 'files' }];
   const seen = new Set();
@@ -185,6 +187,12 @@ test('첫 화면: 모든 자리가 지금 상태와 함께 한 줄씩 나오고,
   assert.equal(w.box.querySelector('.ai-easy'), null); // AI가 이어져 있으면 큰 카드는 없다
   w.row('pet').click();
   assert.deepEqual(w.went, ['pet']);
+});
+
+test('첫 화면에서 내 PC 폴더의 현재 설정을 볼 수 있다', async () => {
+  const w = home({ opencode: { model: GLM }, folder: { scope: 'all' }, capabilities: { folder: true, files: true } });
+  await settle();
+  assert.equal(w.now('folder').textContent, '이 PC의 모든 폴더');
 });
 
 test('첫 화면: AI가 아직 없으면 그것부터 보여 주고, 상태를 못 읽은 줄도 눌러서 열 수 있다', async () => {
@@ -241,17 +249,18 @@ test('시작 준비: 다음 할 일 하나만 보이고, 하거나 "나중에"�
   await settle();
   const card = () => w.box.querySelector('.ready');
   const title = () => card().querySelector('.home-title').textContent;
-  assert.match(card().textContent, /시작 준비 1\/5/);
+  assert.match(card().textContent, /시작 준비 1\/4/);
   assert.match(title(), /뭐라고 부르면 될까/);
   w.s.ctx.settings.user = { nickname: '고객A' }; changed(); await settle();
   assert.match(title(), /로그인해 둘까/);
   await w.press('로그인하러 가기'); assert.deepEqual(w.went, ['connections']);
-  for (const next of [/팀과 함께/, /화면에서 하는 일/]) { card().querySelectorAll('button').find((b) => b.textContent === '나중에').click(); await settle(); assert.match(title(), next); }
+  card().querySelectorAll('button').find((b) => b.textContent === '나중에').click(); await settle(); assert.match(title(), /팀과 함께/);
   card().querySelectorAll('button').find((b) => b.textContent === '나중에').click(); await settle();
   assert.equal(card().classList.contains('hidden'), true);
   // 이어 쓰는 회사 시스템이 없으면 로그인 준비는 세지 않는다
   const { plan } = w.s.window.CEmongSettingsReady;
-  assert.equal(plan({}, { all: 0, wait: 0 }, () => false).total, 4);
+  assert.equal(plan({}, { all: 0, wait: 0 }, () => false).total, 3);
+  assert.match(plan({ opencode: { model: 'a' }, user: { name: '가' }, team: { dir: 'X' } }, { all: 0, wait: 0, login: false }, () => false).next.label, /로그인을 기억해 둘까/); // 잠가 둘 수 있는 PC에서만 권한다
 });
 
 test('바꾼 뒤의 "되돌리기": 이어서 고친 칸은 처음 값으로 한 번에, 봤다는 표시는 되돌릴 일이 아니다', async () => {

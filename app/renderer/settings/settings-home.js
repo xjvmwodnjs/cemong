@@ -7,19 +7,20 @@
 
   // 화면 대신 하기를 고르는 세 가지. 권한(볼 수 있는 것)도 함께 켠다.
   const SCREEN = [
-    { id: 'off', label: '안 해', desc: '화면을 건드리지 않아.', patch: { computer: { mode: 'off' } } },
-    { id: 'ask', label: '물어보고 하기', desc: '할 일을 카드로 보여 주고, 좋다고 하면 해.', patch: { capabilities: { computer: true }, computer: { mode: 'drive', direct: false } } },
+    { id: 'off', label: '안 해', desc: '화면을 건드리지 않아. 하겠냐고 묻지도 않아.', patch: { computer: { mode: 'off', offer: false } } },
+    { id: 'ask', label: '물어보고 하기', desc: '꼭 필요할 때만 "내가 대신 해 볼까?" 하고 묻고, 좋다고 하면 해.', patch: { capabilities: { computer: true }, computer: { mode: 'drive', direct: false } } },
     { id: 'direct', label: '말하면 바로 하기', desc: '채팅으로 시키면 바로 해. Esc를 누르면 멈춰.', patch: { capabilities: { computer: true }, computer: { mode: 'drive', direct: true } } }
   ];
   const OTHER = { guide: '지금은 자세한 설정에서 "말로 안내만"으로 정해져 있어.', background: '지금은 자세한 설정에서 "앱 열기·창 전환"까지만 하기로 정해져 있어.' };
-  const screenNow = (settings) => {
+  const screenNow = (settings, policy) => {
     const mode = f.getPath(settings, 'computer.mode', 'off');
+    if (mode === 'off' && f.getPath(settings, 'computer.offer', true) !== false && f.getPath(settings, 'computer.tasks', true) !== false && screenPatch(SCREEN[1], policy || {})) return 'later'; // 아직 안 켰지만 필요할 때 물어본다
     if (mode === 'off' || f.getPath(settings, 'capabilities.computer', false) !== true) return 'off';
     if (mode !== 'drive') return mode;
     return f.getPath(settings, 'computer.direct', false) === true ? 'direct' : 'ask';
   };
   // 팀이 정한 값과 부딪치지 않는 칸만 고를 수 있다. "안 해"는 범위가 정해져 있어도 권한을 꺼서 언제나 고를 수 있다.
-  const KEYS = [['computer', 'mode'], ['computer', 'direct'], ['capabilities', 'computer']];
+  const KEYS = [['computer', 'mode'], ['computer', 'direct'], ['capabilities', 'computer'], ['computer', 'offer']];
   function screenPatch(option, policy) {
     const locked = (key) => f.isLocked(policy, key.join('.'));
     const value = (key) => f.getPath(policy.locked, key.join('.'), undefined);
@@ -36,7 +37,7 @@
 
   function buildScreenChoice(ctx) {
     const patches = SCREEN.map((o) => screenPatch(o, ctx.policy || {}));
-    let now = screenNow(ctx.settings);
+    let now = screenNow(ctx.settings, ctx.policy);
     const other = ui.el('p', { className: 'field-help' });
     const state = ui.el('div', { className: 'ai-fit', 'aria-live': 'polite' });
     // 켜 놓고 정작 시켰을 때 안 되면 까닭을 알기 어렵다. 켜자마자 이 PC에서 되는지 본다. 창은 읽지 않는다.
@@ -59,7 +60,7 @@
         if (await ctx.savePatch(patches[i])) tryHelper(); else { now = before; mark(); }
       }
     }, ui.el('strong', { text: o.label }), ui.el('span', { text: o.desc })));
-    function mark() { cards.forEach((c, i) => { const on = SCREEN[i].id === now; c.classList.toggle('is-on', on); c.setAttribute('aria-checked', String(on)); }); other.textContent = OTHER[now] || ''; }
+    function mark() { cards.forEach((c, i) => { const on = SCREEN[i].id === (now === 'later' ? 'ask' : now); c.classList.toggle('is-on', on); c.setAttribute('aria-checked', String(on)); }); other.textContent = OTHER[now] || ''; }
     mark();
     for (const c of cards) group.appendChild(c);
     return ui.el('div', null, group, other, state,
@@ -73,6 +74,10 @@
 
   // 줄 끝에 보일 지금 상태. need는 사람이 할 일이 있다는 뜻이다.
   const NOW = {
+    approval: (_ctx, get) => {
+      const options = root.CEmongSettingsApproval.OPTIONS;
+      return (options.find((item) => item.value === get('approval.mode')) || options[0]).label;
+    },
     profile: (ctx, get) => [get('user.nickname') || get('user.name'), get('persona.speech') === 'jondaemal' ? '존댓말' : '반말'].filter(Boolean).join(' · '),
     look: (ctx, get) => [{ dark: '어둡게', system: 'Windows처럼' }[get('app.theme')] || '밝게', { large: '크게', xlarge: '아주 크게' }[get('app.textSize')] || '보통 글자'].join(' · '),
     pet: (ctx, get) => (get('pet.visible') === false ? '숨겨 둠' : get('pet.dnd') ? '쉬는 중' : ui.petText('{이름}')),
@@ -85,8 +90,10 @@
       return wait ? { text: wait + '곳 로그인 필요', need: true } : count(mine.length, '곳', '이어짐') || '아직 없음';
     },
     mail: (ctx, get) => (get('mail.folder') ? '읽는 중' : '안 씀'),
-    computer: (ctx) => ({ guide: '말로 안내만', background: '앱 열기까지' })[screenNow(ctx.settings)] || SCREEN.find((o) => o.id === screenNow(ctx.settings))?.label,
+    computer: (ctx) => { const now = screenNow(ctx.settings, ctx.policy); return { guide: '말로 안내만', background: '앱 열기까지', later: '물어보고 하기' }[now] || SCREEN.find((o) => o.id === now)?.label; },
     capabilities: (ctx) => count(f.CAPABILITY_ITEMS.filter((c) => f.getPath(ctx.settings, 'capabilities.' + c.key, false) === true).length, '가지', '허용'),
+    folder: (ctx, get) => get('capabilities.folder') === false && get('capabilities.files') !== true ? '꺼 둠' :
+      root.CEmongSettingsFolder?.label(get('folder.scope')) || '그때그때 골라 줄게',
     features: async (ctx) => { const r = await ctx.features.list(); return count(((r && r.items) || []).filter((x) => x.enabled).length, '개', '켜짐'); },
     packs: (ctx) => ((ctx.packs && ctx.packs.active) || []).map((id) => (ctx.packs.items || []).find((p) => p.id === id)?.label || id).join(', '),
     team: (ctx, get) => (get('ledger.store') === 'api' ? '사내 서버' : get('team.dir') ? '공유 폴더' : '아직 안 정함'),

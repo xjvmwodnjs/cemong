@@ -18,10 +18,10 @@
       slot.classList.toggle('hidden', !open);
       if (!open) return;
       slot.appendChild(ui.el('span', { className: 'folder-name', title: state.path }, ui.icon('folder', 14), ui.el('span', { className: 'folder-name-text', text: state.name })));
-      slot.appendChild(ui.el('span', { className: 'folder-how', text: state.trust ? '고치기는 묻지 않고 하는 중' : '고칠 때마다 물어볼게' }));
+      slot.appendChild(ui.el('span', { className: 'folder-how', text: (state.edit === false ? '읽기만 해' : state.trust ? '고치기는 묻지 않고 하는 중' : '고칠 때마다 물어볼게') + (state.deep === false ? ' · 이 폴더만' : '') }));
       const more = ui.el('span', { className: 'folder-more' });
       if (state.trust) more.appendChild(small('다시 묻기', () => act(() => api.folder.ask()), '파일을 고칠 때마다 카드로 물어봐'));
-      more.appendChild(small('OpenCode로 열기', openOther, '이 폴더에서 사내 OpenCode 창을 열어. 그 창에서는 OpenCode의 승인 방식을 따라'));
+      if (state.edit !== false && state.deep !== false) more.appendChild(small('OpenCode로 열기', openOther, '이 폴더에서 사내 OpenCode 창을 열어. 그 창에서는 OpenCode의 승인 방식을 따라'));
       more.appendChild(small('그만 맡기기', () => act(() => api.folder.close())));
       slot.appendChild(more);
     }

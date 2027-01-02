@@ -13,6 +13,10 @@ const { msg, isMsg } = require('./msg');
 const { rtfText } = require('./rtf');
 const { pdfText } = require('./pdfText');
 const { isGzip, isTar, unzip, openTar } = require('./tar');
+const { unpack, isOther } = require('./unpack');
+const { isSqlite, sqliteText } = require('./sqlite');
+const { isStdf, stdf, isGds, gds, isDxf, dxf } = require('./chip');
+const { salvage } = require('./salvage');
 const { isPrivate } = require('../privacy/intake');
 
 const fileLimit = 100 * 1024 * 1024;
@@ -21,19 +25,20 @@ const MOST_FILES = 50;      // 압축 파일과 메일 첨부에서 읽을 파�
 const MOST_PICTURES = 12;   // 문서 하나에서 들여다볼 그림 수
 const SMALL_PICTURE = 6000; // 이보다 작은 그림은 로고나 글머리표다(바이트)
 const say = (text) => Object.assign(new Error(text), { say: text });
+const KEYS = '비밀번호나 인증서가 든 파일은 먹지 않아.';
 const REFUSE = [
-  [/^\.(?:exe|dll|msi|com|scr|sys|lnk|bat|cmd|ps1|vbs|jar|apk|iso)$/, '프로그램 파일은 먹지 않아. 문서나 글로 줘.'],
-  [/^\.(?:pem|key|pfx|p12|ppk|kdbx|jks|keystore|env|cer|crt)$/, '비밀번호나 인증서가 든 파일은 먹지 않아.'],
+  [/^\.(?:exe|dll|msi|com|scr|sys|lnk|apk)$/, '프로그램 파일이라 읽을 글이 없어. 그 프로그램이 만든 문서나 기록을 줘.'],
+  [/^\.(?:pem|pfx|p12|ppk|kdbx|jks|keystore|env|cer|crt)$/, KEYS],
   [/^\.(?:vcf|pst|ost)$/, '연락처나 메일함 전체는 개인정보가 많아서 먹지 않아. 필요한 메일만 하나씩 줘.'],
-  [/^\.(?:7z|rar|egg|alz|bz2|xz|zst)$/, '이 압축 형식은 못 풀어. 풀어서 주거나 .zip으로 다시 묶어 줘.'],
-  [/^\.(?:mp3|wav|m4a|wma|flac|ogg|mp4|mov|avi|mkv|wmv|webm)$/, '소리와 영상은 아직 못 읽어. 받아쓴 글이나 자막 파일이 있으면 그걸 줘.'],
-  [/^\.(?:dwg|dxf|gds|gdsii|oas|one|mpp|pub|key|numbers|pages|et|wps|jtd)$/, '이 형식은 못 읽어. 그 프로그램에서 PDF로 저장해서 줘.']
+  [/^\.(?:egg|alz)$/, '이 압축 형식은 못 풀어. 풀어서 주거나 .zip으로 다시 묶어 줘.'],
+  [/^\.(?:mp3|wav|m4a|wma|flac|ogg|mp4|mov|avi|mkv|wmv|webm)$/, '소리와 영상은 아직 못 읽어. 받아쓴 글이나 자막 파일이 있으면 그걸 줘.']
 ];
+const UNKNOWN = '이 형식에서는 읽을 글을 못 찾았어. 그 프로그램에서 PDF로 저장해서 줘.';
 const DOCUMENT = /^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|png|jpe?g|tiff?|bmp|rtf|csv|txt|vsdx?|od[tsp])$/;
 const DRM = '회사 문서 보안(DRM)이 걸린 파일이라 내가 바로는 못 열어. 이 파일만 따로 저장해서 주거나, 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
 const BROKEN = '파일이 깨졌거나 회사 문서 보안(DRM)이 걸려 있어서 못 읽어. 문서를 연 다음 필요한 글을 끌어 고르고 Ctrl+Alt+M으로 물어봐 줘.';
 // 여기서는 못 읽지만 사내 OpenCode는 열 수 있을지도 모르는 파일(sealed.js)
-const sealed = (text) => Object.assign(say(text), { sealed: true });
+const sealed = (text, unsure = false) => Object.assign(say(text), { sealed: true, unsure }); // unsure: 보안 문서인지 모르는 형식. OpenCode도 못 열면 처음 까닭을 그대로 말한다
 const hasSeal = (b) => /DRM|SCDSA\d|Document\s*Safer/i.test(b.toString('latin1', 0, 256));
 
 // 대소문자와 점 유무가 다른 설정값도 같은 확장자로 비교한다.
@@ -145,6 +150,9 @@ function mailOf(mail, options) {
   return { kind: 'mail', title: subject, text: [text, more.text && `[첨부에서 읽은 글]\n${more.text}`].filter(Boolean).join('\n\n'), looks: more.looks, meta: { ...meta, attachments: attachments.map(({ name, size, type }) => ({ name, size, ...(type ? { type } : {}) })) } };
 }
 
+// 모르는 형식. 글자라도 건지고, 그것도 안 되면 사내 OpenCode가 열 수 있는지 본다
+function rest(b) { const text = salvage(b); if (!text) throw sealed(UNKNOWN, true); return text; }
+
 /* 바이트를 글로. { text, looks, kind?, title?, meta? }
    options: mail(메일로 볼 확장자), deep(첨부와 문서 속 그림까지), depth(압축 속의 압축) */
 function readAny(b, name, options) {
@@ -164,7 +172,7 @@ function readAny(b, name, options) {
     if (isMsg(files)) return mailOf(msg(files), options);
     if (files.has('FileHeader')) { const r = hwp(files); return only(r.text, options.deep ? pickPictures(r.pictures) : []); }
     if (files.has('WordDocument')) return only(doc(files)); if (files.has('Workbook') || files.has('Book')) return only(xls(files)); if (files.has('PowerPoint Document')) return only(ppt(files));
-    throw say('어떤 문서인지 모르겠어. PDF로 저장해서 줘.');
+    return only(rest(b));
   }
   if (isZip(b)) {
     const office = officeText(b, extension); if (office) return only(office.text, options.deep ? pickPictures(office.pictures) : []);
@@ -172,11 +180,15 @@ function readAny(b, name, options) {
     return packed(zip.names.filter((n) => !n.endsWith('/')).map((name) => ({ name, get: () => zip.bytes(name) })), options);
   }
   if (isGzip(b)) return readAny(unzip(b), name.replace(/\.tgz$/i, '.tar').replace(/\.gz$/i, ''), { ...options, depth: options.depth + 1 });
+  if (isOther(b)) return packed(unpack(b, { name, file: options.depth ? '' : options.file }).map((f) => ({ name: f.name, get: () => f.bytes })), options);
+  if (isSqlite(b)) return only(sqliteText(options.depth ? '' : options.file)); if (isStdf(b)) return only(stdf(b)); if (isGds(b)) return only(gds(b));
   if (isTar(b)) return packed(openTar(b).map((f) => ({ name: f.name, get: () => f.bytes })), options);
   if (b.toString('latin1', 0, 5) === '{\\rtf') return only(rtfText(b));
-  const text = plainText(b);
+  const text = plainText(b); if (text !== null && /^\.(?:7z|rar|bz2|xz|zst|cab|iso|dwg|gds|stdf?|accdb|mdb)$/.test(extension)) throw say(/^\.(?:dwg|gds|std|acc|mdb)/.test(extension) ? UNKNOWN : '압축 파일이 깨진 것 같아. 다시 받아서 주거나 .zip으로 묶어 줘.');
   if ((text === null || (DOCUMENT.test(extension) && extension !== '.txt' && extension !== '.csv')) && hasSeal(b)) throw sealed(DRM);
-  if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw DOCUMENT.test(extension) && b.length ? sealed(BROKEN) : say('이 파일 형식은 읽을 수 없어. PDF나 글로 저장해서 다시 넣어 줘.');
+  if (text === null && !DOCUMENT.test(extension)) return only(rest(b));
+  if (text === null || (/^\.(?:docx?|docm|xlsx?|xlsm|pptx?|pptm|hwpx?|pdf|od[tsp]|vsdx?)$/.test(extension) && !/^\s*</.test(text))) throw sealed(BROKEN);
+  if (/PRIVATE KEY-----/.test(text.slice(0, 4000))) throw say(KEYS); if (isDxf(text)) return only(dxf(text));
   if (/^\.(?:x?html?|svg|docx?|xlsx?)$/.test(extension)) return only(extension === '.svg' ? Array.from(text.matchAll(/<(?:text|title|desc)\b[^>]*>([\s\S]*?)<\/(?:text|title|desc)>/g), ([, t]) => decodeEntities(t.replace(/<[^>]*>/g, ' ')).trim()).join('\n') : htmlToText(text)); // 사내 시스템이 내려 주는 "엑셀"은 속이 HTML일 때가 많다
   if (extension === '.ipynb') { try { return only(JSON.parse(text).cells.map((c) => [c.source].flat().join('')).join('\n\n')); } catch { /* 그대로 글로 읽는다 */ } }
   return only(text);
@@ -187,11 +199,11 @@ function extractText(filePath, options = {}) {
   const title = path.basename(filePath); const mail = mailExtensions(options.extensions); const given = options.bytes; const kind = mail.has(path.extname(title).toLowerCase()) ? 'mail' : 'file';
   try {
     const buffer = given ? Buffer.from(given.buffer, given.byteOffset, given.byteLength) : readFile(filePath, options); if (!buffer) return failure(title, kind, '파일이 100MB를 넘어 읽을 수 없어. 더 작은 파일로 나눠서 넣어 줘.');
-    const r = readAny(buffer, title, { mail, deep: !options.root, depth: 0 });
+    const r = readAny(buffer, given && options.plain ? `${title}.txt` : title, { mail, deep: !options.root, depth: 0, file: given ? '' : filePath });
     return { ok: true, title: r.title || title, kind: r.kind || kind, text: r.text.slice(0, MOST_READ), meta: r.meta || {}, error: null, ...(r.looks.length ? { looks: r.looks } : {}) };
   } catch (e) {
     const shut = !given && (e?.code === 'EACCES' || e?.code === 'EPERM'); // 보안 프로그램이 허락한 프로그램에게만 여는 파일일 수 있다
-    return { ...failure(title, kind, e?.say || '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.'), ...(e?.sealed || shut ? { sealed: true } : {}) };
+    return { ...failure(title, kind, e?.say || '파일을 읽을 수 없어. 파일 상태를 확인하고 다시 넣어 줘.'), ...(e?.sealed || shut ? { sealed: true } : {}), ...(e?.unsure ? { unsure: true } : {}) };
   }
 }
 

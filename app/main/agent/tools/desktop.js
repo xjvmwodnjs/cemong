@@ -198,7 +198,7 @@ module.exports = [
         window = await uniqueWindow(computer, a.expectWindow, signal);
       }
       const seen = window && target ? await checkActionTarget(computer, checked.action, target, window, signal) : null;
-      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe(checked.action), a.expectWindow && `창: ${a.expectWindow}`, seen?.label, a.text && `입력할 글:\n${a.text}`, a.expect && `동작 뒤 확인할 글: ${a.expect}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘', bind: { window, seen } };
+      return { title: 'PC를 이렇게 움직여도 될까?', body: [computer.describe(checked.action), a.expectWindow && `창: ${a.expectWindow}`, seen?.label, a.text && `입력할 글:\n${a.text}`, a.expect && `동작 뒤 확인할 글: ${a.expect}`, `이유: ${why}`].filter(Boolean).join('\n'), confirmLabel: '한 번만 해줘', home: '', bind: { window, seen } };
     },
     async run(args, { computer, approved, signal }) {
       const { why, action, ...rest } = args;

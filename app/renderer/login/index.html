@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+  <title>CE몽 로그인</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+  <main class="login-shell">
+    <header class="login-head">
+      <span class="login-lock" data-icon="lock" data-size="20" aria-hidden="true"></span>
+      <div>
+        <h1 id="loginTitle">로그인</h1>
+        <p id="loginSub" class="login-sub"></p>
+      </div>
+    </header>
+    <p id="loginWarn" class="login-note is-warn hidden" role="alert"></p>
+
+    <section id="loginOthers" class="login-others hidden" aria-label="기억해 둔 로그인으로 들어가기"></section>
+
+    <form id="loginForm" class="login-form" autocomplete="off" novalidate>
+      <div id="rowAt" class="login-row hidden">
+        <label for="loginAt">어디에서 써?</label>
+        <input id="loginAt" type="text" class="input" maxlength="2000" spellcheck="false" autocomplete="off" placeholder="사이트 주소를 붙여 넣어 줘">
+      </div>
+      <div class="login-row">
+        <label for="loginUser">아이디</label>
+        <input id="loginUser" type="text" class="input" maxlength="200" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </div>
+      <div class="login-row">
+        <label for="loginPass">비밀번호</label>
+        <div class="login-pass">
+          <input id="loginPass" type="password" class="input" maxlength="500" spellcheck="false" autocomplete="new-password">
+          <button id="btnPeek" type="button" class="btn btn-sm" aria-pressed="false">보이기</button>
+        </div>
+        <p id="loginCaps" class="login-help is-warn hidden">Caps Lock이 켜져 있어.</p>
+      </div>
+      <fieldset id="loginKinds" class="login-kinds">
+        <legend id="loginKindsTitle">기억해 둔다면, 어떤 로그인이야?</legend>
+        <label class="login-kind"><input type="radio" name="kind" value="company"><span><strong>사내 계정</strong><small>회사 공용 로그인 화면에서 쓰는 것</small></span></label>
+        <label class="login-kind"><input type="radio" name="kind" value="portal"><span><strong>사내 포털</strong><small>포털 아이디가 따로 있을 때</small></span></label>
+        <label class="login-kind"><input type="radio" name="kind" value="site"><span><strong>이 사이트만</strong><small>다른 곳에는 쓰지 않아</small></span></label>
+      </fieldset>
+      <p id="loginError" class="login-note is-error hidden" role="alert"></p>
+      <div class="login-actions">
+        <button id="btnKeep" type="submit" class="btn btn-primary">기억해 두고 로그인</button>
+        <button id="btnOnce" type="button" class="btn">이번만 로그인</button>
+        <button id="btnCancel" type="button" class="btn btn-ghost">취소</button>
+      </div>
+    </form>
+
+    <footer class="login-foot">
+      <p id="loginPromise">기억해 두면 이 PC에만 잠가서 보관해. AI와 회사 서버에는 보내지 않고, 정해 둔 주소의 로그인 칸에만 적어. 한 번 적은 비밀번호는 다시 보여 주지 않아.</p>
+    </footer>
+  </main>
+  <script src="../shared/mock-login.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/zoom.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

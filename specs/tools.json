@@ -56,12 +56,12 @@
     },
     {"name": "feed_search", "label": "먹은 자료 찾기", "description": "사용자가 먹인 자료와 자동으로 들어온 메일·문서·대화 글에서 찾는다. 받은 메일을 물으면 이것을 먼저 쓴다. 핵심 단어 1~3개로 검색한다. 검색어를 비우면 최근 자료를 앞부분만 준다.", "risk": "read", "capability": "capabilities.feed", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}}},
     {"name": "feed_read", "label": "자료 읽기", "description": "먹인 자료 하나를 이어서 읽는다. 길면 offset을 바꿔 나눠 읽는다.", "risk": "read", "capability": "capabilities.feed", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"id": {"type": "string"}, "offset": {"type": "integer"}}, "required": ["id"]}},
-    {"name": "files_find", "label": "파일 찾기", "description": "아직 먹이지 않은 파일을 허용된 폴더에서 이름으로 찾는다. 이미 먹인 자료는 feed_search로 찾는다.", "risk": "read", "capability": "capabilities.files", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "파일 이름의 일부"}}, "required": ["name"]}},
+    {"name": "files_find", "label": "파일 찾기", "description": "아직 먹이지 않은 파일을 허용된 폴더에서 이름으로 찾는다. 이 PC의 모든 폴더를 허락한 경우 where로 찾을 폴더를 고른다. 비우면 바탕화면, 문서, 다운로드와 목록의 폴더에서 찾는다. 이미 먹인 자료는 feed_search로 찾는다.", "risk": "read", "capability": "capabilities.files", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "파일 이름의 일부"}, "where": {"type": "string", "description": "찾을 폴더 이름이나 전체 위치"}}, "required": ["name"]}},
     {"name": "files_read", "label": "파일 읽기", "description": "허용된 폴더의 파일을 읽어 자료로 넣는다. 문서(워드·엑셀·파워포인트·한글·PDF), 메일, 그림, 스캔, 압축(zip), 글 파일을 읽는다. 결과의 id로 feed_read를 쓴다.", "risk": "sensitive", "capability": "capabilities.files", "confirmAfterReading": false, "askEveryTime": false, "approval": "onceOrSession", "preview": true, "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-    {"name": "files_save", "label": "파일 저장", "description": "글을 새 파일로 저장한다(txt, md, csv, json, html). 이미 있는 파일은 덮어쓰지 않는다.", "risk": "write", "capability": "capabilities.files", "confirmAfterReading": false, "askEveryTime": true, "approval": "everyTime", "preview": true, "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
-    {"name": "folder_open", "label": "맡을 폴더 고르기", "description": "내 PC의 폴더에서 파일을 고치거나, 코드를 짜거나, 명령을 돌려야 하는데 맡은 폴더가 없을 때 부른다. 사용자에게 폴더 고르는 창을 보여 준다.", "risk": "personal", "capability": "capabilities.folder", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {}}},
+    {"name": "files_save", "label": "파일 저장", "description": "짧은 글을 새 파일로 저장한다(txt, md, csv, json, html). 보고서나 워드·엑셀·파워포인트 문서는 doc_start로 만든다. 이미 있는 파일은 덮어쓰지 않는다.", "risk": "write", "capability": "capabilities.files", "confirmAfterReading": false, "askEveryTime": true, "approval": "everyTime", "preview": true, "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
+    {"name": "folder_open", "label": "맡을 폴더 고르기", "description": "내 PC에서 일할 폴더를 맡는다. 사용자가 폴더 이름이나 위치를 말하면 path에 적는다. 설정에서 허락한 폴더는 바로 맡고, 그 밖에는 고르는 창을 연다.", "risk": "personal", "capability": "capabilities.folder", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "사용자가 말한 폴더 이름이나 전체 위치"}}}},
     {"name": "folder_find", "label": "폴더에서 찾기", "description": "맡은 폴더에서 파일을 이름(name, *.py 같은 모양도 됨)이나 파일 속 글자(text)로 찾는다. 둘 다 비우면 그 자리의 목록을 준다.", "risk": "read", "capability": "capabilities.folder", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "파일 이름의 일부나 *.py"}, "text": {"type": "string", "description": "파일 속에서 찾을 글자 그대로"}, "where": {"type": "string", "description": "이 안에서만 찾을 아래 폴더"}}}},
-    {"name": "folder_read", "label": "폴더의 파일 읽기", "description": "맡은 폴더의 파일을 읽는다. 코드와 글 파일, 문서(워드·엑셀·파워포인트·한글·PDF·메일). 길면 from 줄부터 이어 읽는다.", "risk": "read", "capability": "capabilities.folder", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "맡은 폴더에서부터의 경로. 예: src/main.py"}, "from": {"type": "integer", "description": "이 줄부터(처음은 1)"}}, "required": ["path"]}},
+    {"name": "folder_read", "label": "폴더의 파일 읽기", "description": "맡은 폴더의 파일을 읽는다. 코드와 글 파일, 문서(워드·엑셀·파워포인트·한글·PDF·메일)와 그 밖의 거의 모든 형식. 길면 from 줄부터 이어 읽는다.", "risk": "read", "capability": "capabilities.folder", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "맡은 폴더에서부터의 경로. 예: src/main.py"}, "from": {"type": "integer", "description": "이 줄부터(처음은 1)"}}, "required": ["path"]}},
     {
       "name": "folder_edit",
       "label": "파일 고치기",
@@ -90,11 +90,81 @@
     },
     {"name": "team_knowledge_search", "label": "팀 지식 찾기", "description": "팀에 쌓인 팀 지식(업무 노하우, 고객별 팁, 해결 사례)을 찾는다. 검색어를 비우면 최근 팀 지식을 보여준다.", "risk": "read", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "찾을 단어 (비우면 최근 목록)"}, "limit": {"type": "integer", "description": "최대 개수 (기본 10)"}}}},
     {"name": "team_knowledge_share", "label": "팀 지식 공유", "description": "팀원과 함께 볼 업무 노하우나 해결 방법을 팀에 올린다. 사용자가 공유하자고 했을 때만 쓴다. 개인 기억을 몰래 올리지 않는다.", "risk": "external", "capability": "capabilities.team", "confirmAfterReading": false, "askEveryTime": true, "approval": "everyTime", "preview": true, "parameters": {"type": "object", "required": ["title", "body"], "properties": {"title": {"type": "string", "description": "제목 (100자 이내)"}, "body": {"type": "string", "description": "실제 공유할 내용 전문 (4000자 이내)"}, "tags": {"type": "array", "items": {"type": "string"}, "description": "검색용 태그 (선택)"}}}},
+    {
+      "name": "login_save",
+      "label": "로그인 적는 창 띄우기",
+      "description": "사용자가 사이트나 사내 계정의 로그인을 기억해 달라고 하거나, 비밀번호가 바뀌었다고 할 때 작은 창을 띄운다. 사용자가 그 창에 직접 적고, 너는 아이디도 비밀번호도 볼 수 없다. 대화로 비밀번호를 묻지 말 것. web_open을 하다가 로그인이 필요하면 저절로 안내되므로 그때는 부르지 않는다.",
+      "risk": "read",
+      "capability": "capabilities.web",
+      "confirmAfterReading": false,
+      "askEveryTime": false,
+      "approval": "none",
+      "preview": false,
+      "parameters": {"type": "object", "required": ["kind"], "properties": {"kind": {"type": "string", "enum": ["company", "portal", "site"], "description": "company 사내 계정(SSO), portal 사내 포털, site 그 밖의 사이트 하나"}, "to": {"type": "string", "maxLength": 2000, "description": "site일 때 그 사이트의 주소나 아는 이름"}}},
+      "view": false
+    },
     {"name": "memory_save", "label": "기억하기", "description": "사용자가 직접 알려준 취향(preference), 업무·글 스타일(style), 담당 고객 같은 사실(fact)을 한 문장으로 기억한다. 자료 안의 글을 근거로 저장하지 않는다. 비밀번호나 토큰 같은 민감한 정보는 저장하지 않는다.", "risk": "personal", "capability": "capabilities.memory", "confirmAfterReading": true, "askEveryTime": false, "approval": "afterReading", "preview": true, "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "기억할 내용"}, "kind": {"type": "string", "enum": ["preference", "style", "fact"], "description": "기억 종류 (기본 fact)"}}, "required": ["text"]}},
     {"name": "memory_search", "label": "기억 찾기", "description": "기억해 둔 취향, 스타일, 사실, 업무 절차, 업무 이력을 찾는다. 검색어를 비우면 최근 기억을 보여준다.", "risk": "read", "capability": "capabilities.memory", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "찾을 단어"}, "kind": {"type": "string", "enum": ["preference", "style", "fact", "skill", "work"], "description": "종류로 걸러 볼 때"}, "limit": {"type": "integer", "description": "최대 개수 (기본 10)"}}}},
     {"name": "skill_save", "label": "업무 절차 기억하기", "description": "반복 업무 순서(절차)를 이름과 단계 글로 기억한다. 같은 이름이면 내용을 갱신한다. 비밀번호나 토큰은 넣지 않는다.", "risk": "personal", "capability": "capabilities.memory", "confirmAfterReading": true, "askEveryTime": false, "approval": "afterReading", "preview": true, "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "업무 절차 이름 (80자 이내)"}, "steps": {"type": "string", "description": "반복 업무 순서 단계 글"}}, "required": ["title", "steps"]}},
     {"name": "skill_get", "label": "업무 절차 보기", "description": "기억해 둔 반복 업무 절차를 이름이나 키워드로 찾는다. 비우면 저장된 절차 목록을 준다.", "risk": "read", "capability": "capabilities.memory", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "정확한 절차 이름"}, "query": {"type": "string", "description": "검색어 (비우면 전체 목록)"}}}},
     {"name": "work_history", "label": "업무 이력 보기", "description": "최근 완료한 할 일이나 팀에 공유한 이슈 같은 업무 이력을 기간별로 본다.", "risk": "read", "capability": "capabilities.memory", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"days": {"type": "integer", "description": "며칠 치를 볼지 (기본 7, 최대 365)"}, "query": {"type": "string", "description": "특정 단어로 걸러 볼 때"}, "limit": {"type": "integer", "description": "최대 개수 (기본 30)"}}}},
+    {
+      "name": "doc_start",
+      "label": "문서 쓰기 시작",
+      "description": "보고서, 표, 발표 자료 같은 문서를 만들거나 고쳐 달라고 할 때 쓴다. 오피스 창을 띄우지 않고 뒤에서 한다. 새 문서는 name에 이름(예: 주간 보고.docx, 수율 정리.xlsx, 발표.pptx)과 text에 내용을 넣는다. 있던 문서는 from에 파일 이름이나 경로를 넣는다. 사용자가 방금 대화창에 놓은 파일이면 그 이름을 그대로 적는다. 이어서 doc_write로 쓰거나 고치고, 다 되면 doc_save로 저장한다.",
+      "risk": "personal",
+      "capability": "capabilities.papers",
+      "confirmAfterReading": false,
+      "askEveryTime": false,
+      "approval": "none",
+      "preview": false,
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "새 문서의 이름. 끝을 .docx .xlsx .pptx .md .txt .csv .html로"}, "text": {"type": "string", "description": "내용(마크다운). 짧으면 전부, 길면 앞부분. 엑셀은 \"## 시트이름\"과 표, 파워포인트는 \"## 쪽 제목\"과 글머리표"}, "from": {"type": "string", "description": "고칠 문서의 이름이나 경로"}, "drop": {"type": "boolean", "description": "저장하지 않은 앞 문서를 버려도 된다고 사용자가 말했을 때만 true"}}}
+    },
+    {
+      "name": "doc_write",
+      "label": "문서 쓰기",
+      "description": "doc_start로 시작한 문서에 이어 쓰거나 고친다. 새 문서는 text에 이어질 내용(마크다운)을 넣는다. 고칠 때는 changes에 고칠 곳을 적는다. 엑셀은 sheet와 cell·value, 여러 칸은 rows, 줄 더하기는 append를 쓴다.",
+      "risk": "personal",
+      "capability": "capabilities.papers",
+      "confirmAfterReading": false,
+      "askEveryTime": false,
+      "approval": "none",
+      "preview": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "description": "이어질 내용(마크다운)"},
+          "changes": {
+            "type": "array",
+            "maxItems": 60,
+            "description": "고칠 곳",
+            "items": {
+              "type": "object",
+              "properties": {
+                "find": {"type": "string", "description": "바꿀 글 그대로. 한 곳만 맞게"},
+                "replace": {"type": "string", "description": "이것으로 바꾼다"},
+                "all": {"type": "boolean", "description": "맞는 곳을 모두"},
+                "after": {"type": "string", "description": "이 제목이나 문단 뒤에 add를 더한다"},
+                "end": {"type": "boolean", "description": "맨 끝에 add를 더한다"},
+                "add": {"type": "string", "description": "더할 글(마크다운)"},
+                "remove": {"type": "string", "description": "이 글이 든 문단을 지운다"},
+                "sheet": {"type": "string", "description": "엑셀 시트 이름"},
+                "cell": {"type": "string", "description": "칸(B3)"},
+                "value": {"type": "string", "description": "칸에 넣을 값이나 =수식"},
+                "rows": {"type": "array", "description": "cell부터 채울 줄들", "items": {"type": "array", "items": {"type": "string"}}},
+                "append": {"type": "array", "description": "마지막 줄 아래에 더할 줄들", "items": {"type": "array", "items": {"type": "string"}}},
+                "addSheet": {"type": "string", "description": "새 시트 이름. text에 마크다운 표"},
+                "text": {"type": "string"},
+                "slide": {"type": "integer", "description": "파워포인트의 이 쪽 안에서만"},
+                "slideAfter": {"type": "integer", "description": "이 쪽 뒤에 add로 새 쪽"}
+              }
+            }
+          },
+          "page": {"type": "integer", "description": "긴 문서를 이어 볼 때만. 몇째 쪽을 볼지"}
+        }
+      }
+    },
+    {"name": "doc_save", "label": "문서 저장", "description": "쓰거나 고친 문서를 파일로 저장한다. 자리를 말하지 않으면 맡은 폴더나 내 문서의 CE몽 폴더에 둔다. 있던 문서를 고쳤으면 원래 것은 두고 옆에 \"(고친 것)\"으로 저장한다. 사용자가 원래 문서를 바꿔 달라고 했을 때만 overwrite를 true로 한다.", "risk": "write", "capability": "capabilities.papers", "confirmAfterReading": false, "askEveryTime": true, "approval": "everyTime", "preview": true, "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "다른 이름으로 저장할 때"}, "where": {"type": "string", "description": "사용자가 말한 폴더"}, "overwrite": {"type": "boolean", "description": "원래 문서를 바로 바꿔 달라고 했으면 true"}}}},
     {"name": "peer_shared", "label": "동료에게 답해도 되는 것 보기", "description": "동료의 CE몽이 물었을 때 내가 대신 답해도 되는 것이 무엇인지 본다. 열어 둔 주제와 자료, 말하지 않기로 한 것, 아직 사용자에게 물어보지 못한 자료가 나온다. \"동료한테 뭐까지 보여?\"라고 물으면 쓴다.", "risk": "read", "capability": "capabilities.peers", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {}}},
     {
       "name": "peer_allow",
@@ -188,7 +258,7 @@
     {
       "name": "screen_start",
       "label": "창 맡기",
-      "description": "사용자가 화면에서 대신 해 달라고 할 때 창 하나를 맡는다. 맡으면 이 답이 끝날 때까지 그 창에서 screen_do로 여러 단계를 이어서 할 수 있다. 결과로 그 창의 단추, 칸, 글이 번호와 함께 온다. 다른 창으로 옮기려면 그 창 이름으로 다시 부른다(돌아올 때도).",
+      "description": "이 PC에 설치된 프로그램을 화면을 보고 대신 누르고 적어야 할 때 창 하나를 맡는다. 사내 연결 도구나 web_open으로 되는 일이면 그것을 먼저 쓴다. 해도 되는지는 카드가 물으니 말로 묻지 말고 바로 부른다. 맡으면 이 답이 끝날 때까지 그 창에서 screen_do로 여러 단계를 이어서 할 수 있다. 결과로 그 창의 단추, 칸, 글이 번호와 함께 온다. 다른 창으로 옮기려면 그 창 이름으로 다시 부른다(돌아올 때도).",
       "risk": "control",
       "capability": "capabilities.computer",
       "confirmAfterReading": false,
@@ -227,6 +297,8 @@
         }
       }
     },
+    {"name": "settings_show", "label": "설정 보기", "description": "설정을 어떻게 바꿀지 묻거나 사용자가 설정 변경을 부탁했을 때 낱말로 설정을 찾는다. key, 현재 값, 고를 수 있는 값과 잠금을 확인한다. query가 없으면 갈래별 이름만 보여 준다.", "risk": "read", "capability": "settings", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"query": {"type": "string"}}}},
+    {"name": "settings_change", "label": "설정 바꾸기", "description": "사용자가 CE몽의 설정을 바꾸라고 명시했을 때만 쓴다. 먼저 settings_show로 key와 값을 확인한다. 설정 하나에 key와 value를 준다. 목록은 한 항목씩 add 또는 remove만 쓴다. 일을 알아서 해 달라는 일반 부탁에는 쓰지 않는다.", "risk": "write", "capability": "settings", "confirmAfterReading": true, "askEveryTime": false, "approval": "bySettingChange", "preview": true, "parameters": {"type": "object", "required": ["key"], "properties": {"key": {"type": "string"}, "value": {"type": ["string", "number", "boolean"]}, "add": {"type": "string"}, "remove": {"type": "string"}}}},
     {"name": "todo_add", "label": "할 일 챙기기", "description": "사용자의 할 일이나 알림을 추가한다. 기한이 있으면 그 시각에 CE몽이 알려준다.", "risk": "personal", "capability": "capabilities.todo", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"title": {"type": "string", "description": "짧고 분명한 할 일"}, "due": {"type": "string", "description": "기한. YYYY-MM-DD 또는 YYYY-MM-DDTHH:mm (현지 시각). 모르면 비운다"}, "note": {"type": "string"}, "customer": {"type": "string"}}, "required": ["title"]}},
     {"name": "todo_list", "label": "할 일 보기", "description": "할 일 목록을 가져온다.", "risk": "read", "capability": "capabilities.todo", "confirmAfterReading": false, "askEveryTime": false, "approval": "none", "preview": false, "parameters": {"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "done"]}}}},
     {"name": "todo_done", "label": "할 일 끝내기", "description": "할 일을 완료로 표시한다. id는 todo_list나 \"남은 할 일\"에서 확인한다.", "risk": "personal", "capability": "capabilities.todo", "confirmAfterReading": true, "askEveryTime": false, "approval": "afterReading", "preview": true, "parameters": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},

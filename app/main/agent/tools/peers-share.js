@@ -90,7 +90,7 @@ module.exports = [
         if (word) stop(`이 자료에는 말하지 않기로 한 낱말 '${word}'이 들어 있다. 그것부터 풀지 사용자에게 물어볼 것.`);
         const was = s.share.allow.list().find((x) => x.id === d.id);
         const now = was?.state === 'yes' ? `\n지금은 ${whoText(ctx, s, was)}에게 열려 있고, 이것으로 바뀌어.` : was?.state === 'no' ? '\n전에 말하지 않기로 했던 자료야.' : '';
-        return { title, body: `${head}\n자료 하나: ${d.title}${d.record ? ' (내가 적은 과제 기록)' : ''}${now}\n\n나가는 글:\n${out.text.slice(0, 1500)}${out.text.length > 1500 ? `…\n\n긴 자료라 앞부분만 보여 줬어(전체 ${out.more ? '아주 긺' : `${out.text.length.toLocaleString('ko-KR')}자`}). 뒤쪽도 물어본 것에 맞으면 나가. 전부 보려면 팀 보관함의 동료 탭, 내 프로필에서 골라 줘.` : ''}${rest}`, confirmLabel: '보여도 돼', bind: { place: ctx.peers.place(), item: d.id, seen: out.mark, who, label, away } };
+        return { title, must: true, body: `${head}\n자료 하나: ${d.title}${d.record ? ' (내가 적은 과제 기록)' : ''}${now}\n\n나가는 글:\n${out.text.slice(0, 1500)}${out.text.length > 1500 ? `…\n\n긴 자료라 앞부분만 보여 줬어(전체 ${out.more ? '아주 긺' : `${out.text.length.toLocaleString('ko-KR')}자`}). 뒤쪽도 물어본 것에 맞으면 나가. 전부 보려면 팀 보관함의 동료 탭, 내 프로필에서 골라 줘.` : ''}${rest}`, confirmLabel: '보여도 돼', bind: { place: ctx.peers.place(), item: d.id, seen: out.mark, who, label, away } };
       }
       let look = s.share.preview({ words: args.what, records: true });
       if (!look.words.length) stop('과제나 제품 이름처럼 자료에 나오는 낱말이 필요하다. 사용자에게 물어볼 것.');
@@ -103,7 +103,7 @@ module.exports = [
       const hidden = old?.hidden || [];
       const items = look.items.filter((i) => !hidden.includes(i.id));
       const list = items.length ? `지금 들어가는 것 ${items.length}개${look.more ? '(새것만)' : ''}:\n${items.slice(0, SHOW).map(line).join('\n')}${items.length > SHOW ? `\n- 그 밖에 ${items.length - SHOW}개` : ''}` : '지금은 맞는 자료가 없고, 앞으로 생기면 들어가.';
-      return { title, body: [`${head}\n'${look.words.join("', '")}'이(가) 든 내 자료와 내가 적은 과제 기록. 앞으로 생기는 것도 들어가.`, old ? `지금은 ${whoText(ctx, s, old)}에게 열려 있고, 이것으로 바뀌어.` : '', quiet.length ? `'${quiet.join("', '")}'은(는) 말하지 않기로 한 낱말이라 빼고 열어.` : '', `${list}${rest}`].filter(Boolean).join('\n\n'),
+      return { title, must: true, body: [`${head}\n'${look.words.join("', '")}'이(가) 든 내 자료와 내가 적은 과제 기록. 앞으로 생기는 것도 들어가.`, old ? `지금은 ${whoText(ctx, s, old)}에게 열려 있고, 이것으로 바뀌어.` : '', quiet.length ? `'${quiet.join("', '")}'은(는) 말하지 않기로 한 낱말이라 빼고 열어.` : '', `${list}${rest}`].filter(Boolean).join('\n\n'),
         confirmLabel: '보여도 돼', bind: { place: ctx.peers.place(), topic: old?.id || '', words: look.words, since: look.since, hidden, who, label, away } };
     },
     async run(args, ctx) {

@@ -16,14 +16,16 @@
       { id: 'llm', icon: 'sparkles', label: '사내 AI', desc: '내 말에 답하는 AI와 잇기', words: 'OpenCode 오픈코드 모델 GLM 연결 로그인 API 주소 키 그림 이미지 모델 토큰 속도' },
       { id: 'connections', icon: 'link', label: '사내 연결', desc: '메일, 과제 같은 회사 시스템과 잇기', words: 'MCP API SSO 로그인 비밀값 토큰 시스템 데이터베이스 DB 자동으로 가져오기' },
       { id: 'team', icon: 'team', label: '팀 보관함', desc: '과제 기록을 팀과 함께 쌓고, 동료에게 묻기', words: '공유 폴더 서버 과제 기록 저장소 동료 별명 묻기 답하기 맞추는 간격' },
-      { id: 'web', icon: 'globe', label: '웹 대신 보기', desc: '사이트를 뒤에서 열어 찾아오기, 기억한 길', words: '브라우저 엣지 크롬 사이트 주소 URL 포털 웹메일 인터넷 백그라운드 가 본 곳 기억한 길 외운 길 로그인 창 보기' },
+      { id: 'web', icon: 'globe', label: '웹 대신 보기', desc: '사이트를 뒤에서 열어 찾아오기, 로그인 기억하기', words: '로그인 아이디 비밀번호 비번 SSO 사내 계정 자동 로그인 브라우저 엣지 크롬 사이트 주소 URL 포털 웹메일 인터넷 백그라운드 가 본 곳 기억한 길 외운 길 로그인 창 보기' },
       { id: 'mail', icon: 'mail', label: '메일 폴더', desc: 'PC에 저장한 메일 읽기', words: '메일 아웃룩 eml msg 폴더 가져오기' },
       { id: 'features', icon: 'calendar', label: '비서 기능', desc: '아침 정리, 마감 챙기기 같은 도우미', words: '기능 카드 소식 요약 하루 AI 횟수' },
       { id: 'packs', icon: 'briefcase', label: '업무 묶음', desc: '내 일에 맞는 말과 양식 고르기', words: 'CE 일반 사무 묶음 용어 양식 업무 종류' }
     ] },
     { label: '허락과 안전', items: [
+      { id: 'approval', icon: 'shield', label: '물어보는 정도', desc: '시킨 일을 할 때 언제 먼저 물어볼지', words: '승인 묻기 바꾸는 일마다 매번 중요한 것만 알아서 그만 물어봐' },
       { id: 'computer', icon: 'screen', label: '화면 대신 하기', desc: '창에서 대신 누르고 적게 할지', words: '마우스 키보드 클릭 입력 화면 제어 앱 열기 Esc 외운 일' },
-      { id: 'capabilities', icon: 'shield', label: '허락한 것', desc: '무엇을 봐도 되는지 하나씩', words: '볼 수 있는 것 권한 허용 폴더 파일 클립보드 복사한 글 창 글자 기억 폴더 맡기기 동료 절전' },
+      { id: 'folder', icon: 'folder', label: '내 PC 폴더', desc: '어떤 폴더를 열고 고쳐도 될지', words: '허용한 폴더 파일 찾기 읽기 저장 폴더 맡기기 폴더 권한 아래 폴더 명령 돌리기 묻지 않고 고치기' },
+      { id: 'capabilities', icon: 'shield', label: '허락한 것', desc: '무엇을 봐도 되는지 하나씩', words: '볼 수 있는 것 권한 허용 클립보드 복사한 글 창 글자 기억 동료 절전' },
       { id: 'data', icon: 'box', label: '내 데이터', desc: '따로 저장하기, 지난 대화, 모두 지우기', words: '백업 내보내기 삭제 지우기 보관 기간 지난 대화 남기기 개인정보' }
     ] },
     { label: '도움', items: [
@@ -43,7 +45,7 @@
 
   // "설정에서 …해 줘"라고 말하는 글이 어느 자리를 말하는지. 막힌 사람이 찾아다니지 않게 그 옆에 단추를 놓는다(ui.fixButton).
   // 자리 이름이 그대로 적혀 있으면 그 자리, 아니면 아래에서 먼저 맞는 것. Windows 설정 이야기는 아니다.
-  const TOPICS = [[/폴더 맡기기|권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
+  const TOPICS = [[/폴더 맡기기|폴더 권한|내 PC 폴더/, 'folder'], [/권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
     [/이 연결의|비밀값|비밀 칸/, 'connections'], [/메일/, 'mail'], [/AI|OpenCode|모델|API|연결 방식|어댑터/, 'llm']];
   function forProblem(text) {
     const s = String(text || '');

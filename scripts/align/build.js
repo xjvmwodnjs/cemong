@@ -50,6 +50,9 @@ function wantedPolicy(v, todo) {
   if (screen['폴더 맡기기'] === '끔') set['locked.capabilities.folder'] = false;
   if (screen['폴더 맡기기'] === '파일만') set['locked.folder.run'] = false;
   if (screen['보안 문서']) set['locked.documents.sealed'] = { 끔: 'off', '내 PC에만': 'mine', 팀까지: 'team' }[screen['보안 문서']];
+  if (screen['내 PC 폴더']) set['locked.folder.scope'] = { 그때그때: 'pick', '정해 둔 폴더만': 'list', 모두: 'all' }[screen['내 PC 폴더']];
+  if (['바꾸는 일마다', '중요한 것만'].includes(screen['물어보는 정도'])) set['locked.approval.mode'] = screen['물어보는 정도'] === '중요한 것만' ? 'smart' : 'ask';
+  if (screen['로그인 기억하기'] === '막음') set['locked.web.logins'] = false;
   if (screen['지난 대화']) set['locked.chat.keepPast'] = screen['지난 대화'] === '남김';
   if (screen['도와줄 주소']) add['locked.computer.urlHosts'] = screen['도와줄 주소'];
   if (screen['도와줄 프로그램']) add['locked.computer.apps'] = screen['도와줄 프로그램'];

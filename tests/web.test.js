@@ -45,6 +45,7 @@ test('기억한 길: 말 속의 값은 빈칸이 되고, 말끝과 띄어쓰기�
   for (const s of ['포털에서 라인 B 요청 찾아줘', '포털에서 라인 B 요청 좀 찾아주세요', '포털 에서 라인 B 요청 찾아 줘!']) assert.equal(r.match(s)?.values[1], '라인 B', s);
   for (const s of ['포털에서 라인 B 요청 지워 줘', '메일에서 라인 B 요청 찾아 줘']) assert.equal(r.match(s), null, s);
   assert.equal(r.fill(made.route.steps[2], { 1: '라인 B' }).text, '라인 B');
+  const waited = r.learn({ said: '포털에서 라인 A 결과 기다려 줘', trail: [...trail, { do: 'wait', text: '결과: 라인 A', at: `${PORTAL}/list` }] }).route; assert.equal(r.fill(waited.steps.at(-1), { 1: '라인 B' }).text, '결과: 라인 B'); r.remove(waited.id);
   assert.equal(r.learn({ said: '홍길동 일정 찾아 줘', trail }), null); // 사람 이름이 든 부탁은 적지 않는다
   assert.equal(r.learn({ said: '열쇠 있는 곳 보여 줘', trail: [{ ...trail[0], url: `${PORTAL}/?token=abc` }] }), null);
   r.remove(made.route.id); assert.equal(r.all().length, 0);
@@ -111,6 +112,7 @@ test('앱에 잇기: 대화창이 안 보일 때만 말풍선으로 묻고, 내�
   const web = createWebApp({ dir: 'X', store, getConfig: () => ({}), desktop: { tuck() {}, readAddress: async () => '' }, electron: {}, feeder: {}, mask: (v) => v, say: (m) => said.push(m),
     windows: { get: () => ({ isDestroyed: () => false, isVisible: () => chat, isFocused: () => chat }), send: (c, v) => sent.push([c, v]) }, create: (o) => { opts = o; return { view: () => ({ on: false }), routes: {}, places: () => [] }; } });
   opts.onNeed({ why: 'login', text: '로그인해야 해. 창을 볼래?' }); assert.deepEqual(said[0].actions.map((a) => a.label), ['보기', '그만하기']);
+  opts.onNeed({ why: 'login', text: 'x', can: true }); assert.deepEqual(said.pop().actions.map((a) => a.id), ['login_now', 'web_show']); opts.onNeed({ why: 'login', text: 'x', can: true, offer: { id: 'a', name: '사내 계정' } }); assert.deepEqual(said.pop().actions.map((a) => a.id), ['login_use', 'login_now']);
   chat = true; opts.onNeed({ why: 'login', text: 'x' }); assert.equal(said.length, 1);
   assert.equal(opts.saidBefore('portal.example.internal'), true); assert.equal(opts.saidBefore('evil.example.org'), false);
   const on = {}; const asked = []; registerWebIpc((n, f) => { on[n] = f; }, { web: { ...web, resume: async () => ({ ok: true, going: false }) }, ask: (t) => asked.push(t) });
@@ -122,4 +124,6 @@ test('상태 줄: 지금 모습에 맞는 말과 단추를 보여 준다', () =>
   assert.equal(lineOf({ on: false }), null); assert.deepEqual(names(v), ['show', 'stop']); assert.equal(lineOf({ ...v, running: true }).busy, true);
   assert.equal(lineOf({ ...v, need: { why: 'press', text: '직접 눌러 줘' } }).ask, true);
   assert.deepEqual(names({ ...v, shown: true }), ['resume', 'hide']); assert.deepEqual(names({ ...v, shown: true, running: true, need: { why: 'login', text: '' } }), ['hide']); // 로그인은 끝나면 저절로 이어진다
+  const login = (more) => names({ ...v, running: true, need: { why: 'login', text: '', ...more } });
+  assert.deepEqual(login({ can: true }), ['login.now', 'show', 'stop']); assert.deepEqual(login({ can: true, offer: '사내 계정' }), ['login.use', 'login.now', 'show', 'stop']); assert.deepEqual(login({}), ['show', 'stop']);
 });

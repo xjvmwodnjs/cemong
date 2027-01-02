@@ -14,7 +14,7 @@ const brief = (t) => {
 };
 const words = (text) => String(text || '').toLowerCase().split(/[^0-9a-z가-힣]+/).filter((w) => w.length > 1);
 
-// hot(도구): 지금 하는 일에 필요해 잠깐 늘 보이게 할 도구(맡은 폴더가 있을 때의 폴더 도구)
+// hot(도구): 지금 하는 일에 필요해 잠깐 늘 보이게 할 도구(맡은 폴더가 있을 때의 폴더 도구, 쓰던 문서가 있을 때의 문서 도구)
 function createToolbox({ list, hot = () => false }) {
   let shownNames = new Set();
   const split = (all) => {

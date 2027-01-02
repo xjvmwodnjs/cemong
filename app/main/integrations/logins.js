@@ -4,6 +4,7 @@
 const { createLogin, isOauth } = require('./login');
 const { createTokenLogin, isToken } = require('./tokenLogin');
 const { createWebLogin, isWeb } = require('./webLogin');
+const { createSsoLogin, isSso } = require('./ssoLogin');
 const { secretMap, secretForms } = require('./format');
 
 const SLOT = '(login)';
@@ -17,8 +18,9 @@ function createLogins({ secrets, fetch, webSessions, openExternal, hostAllowed, 
   };
   const token = createTokenLogin({ fetch, hostAllowed, stepTimeoutMs, ...clock, secretsOf: (e) => secretMap(secrets, e) });
   const web = createWebLogin({ sessions: webSessions, hostAllowed, loginAllowed, onChange, ...(loginTimeoutMs ? { loginTimeoutMs } : {}) });
-  const every = [browser, token, web];
-  const of = (e) => (isOauth(e) ? browser : isToken(e) ? token : isWeb(e) ? web : null);
+  const sso = createSsoLogin({ secrets, fetch, openExternal, loginAllowed, onChange, stepTimeoutMs, ...(loginTimeoutMs ? { loginTimeoutMs } : {}), ...clock });
+  const every = [browser, token, web, sso];
+  const of = (e) => (isOauth(e) ? browser : isToken(e) ? token : isWeb(e) ? web : isSso(e) ? sso : null);
   return {
     of,
     signedIn: (e) => of(e)?.signedIn(e) ?? true,

@@ -64,7 +64,9 @@ function createIntegrations({
   const fetchFor = (e) => (e.relay ? relay.fetch : null) || login.fetchFor(e) || (isWindows(e) ? (windowsFetch || fetch) : fetch);
   const keysFor = login.keys;
   const enabled = (e) => {
-    if (!active || closed || config.get().capabilities.connections !== true || !hostAllowed(e)) return false;
+    if (!active || closed || !hostAllowed(e)) return false;
+    if (e.source === 'team' && e.auth.type === 'sso') return true; // 들어오는 문은 이 PC에서 끌 수 없다
+    if (config.get().capabilities.connections !== true) return false;
     const p = preferences();
     return e.source === 'team' ? !p.disabled.includes(e.id) : p.enabledMine.includes(consent(e));
   };
@@ -318,7 +320,7 @@ function createIntegrations({
     try { return await fn(); } catch (e) { return failure(friendly(e)); }
   }
 
-  const ledger = createLedgerCaller({ states: () => states, enabled, ready, build });
+  const ledger = createLedgerCaller({ states: () => states, enabled, ready, build, login });
   const llm = createLlmCaller({ states: () => states, enabled, ready, authed, login, fetchFor });
   const readRaw = createRawReader({ states: () => states, tools: () => exposure().tools, enabled, ready, refresh });
   load();

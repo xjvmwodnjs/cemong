@@ -62,6 +62,12 @@
         "wipe": "remove",
         "sources": ["app/main/web/browser.js", "app/main/web/setup.js", "app/main/web/index.js"]
       },
+      {
+        "path": "logins.bin 및 .tmp",
+        "description": "기억해 둔 로그인(사이트 아이디와 비밀번호). Windows 계정으로 잠근(DPAPI) 파일 하나이며 다른 PC에서는 풀리지 않음. 내보내기와 백업에 들어가지 않음.",
+        "wipe": "remove",
+        "sources": ["app/main/logins/store.js", "app/main/web/setup.js"]
+      },
       {"path": "doctor-report.txt", "description": "실행 파일 옆에 쓸 수 없을 때 사용자 폴더에 넣는 가림 처리된 진단 보고서.", "wipe": "keep", "sources": ["app/main/diagnose.js"]},
       {"path": "Electron 기본 프로필 캐시", "description": "Electron이 관리하는 기본 세션과 실행 캐시.", "wipe": "keep", "sources": ["app/main/main.js"]}
     ],

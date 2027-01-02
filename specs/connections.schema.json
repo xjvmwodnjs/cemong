@@ -105,7 +105,7 @@
     "stdioAuth": {"anyOf": [{"type": "object", "properties": {"type": {"enum": ["none"]}, "header": true}, "required": ["type"], "additionalProperties": false}]},
     "mcpAuth": {
       "anyOf": [
-        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic", "sso"]}, "header": true}, "required": ["type"], "additionalProperties": false},
         {
           "type": "object",
           "properties": {
@@ -167,7 +167,7 @@
     },
     "apiAuth": {
       "anyOf": [
-        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic"]}, "header": true}, "required": ["type"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"enum": ["none", "bearer", "basic", "sso"]}, "header": true}, "required": ["type"], "additionalProperties": false},
         {
           "type": "object",
           "properties": {
@@ -258,7 +258,7 @@
           },
           "required": ["id", "url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web", "sso"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -294,7 +294,7 @@
           },
           "required": ["url"],
           "not": {"anyOf": [{"required": ["command"]}, {"required": ["env"]}, {"required": ["environment"]}, {"required": ["secretEnv"]}]},
-          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
+          "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web", "sso"]}}}}},
           "then": {"properties": {"url": {"type": "string", "format": "cemong-https-or-loopback"}}}
         },
         {
@@ -349,7 +349,7 @@
       },
       "required": ["id", "baseUrl"],
       "not": {"anyOf": [{"required": ["env"]}, {"required": ["secretEnv"]}]},
-      "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web"]}}}}},
+      "if": {"required": ["auth"], "properties": {"auth": {"properties": {"type": {"enum": ["oauth", "windows", "token", "web", "sso"]}}}}},
       "then": {"properties": {"baseUrl": {"type": "string", "format": "cemong-https-or-loopback"}}},
       "allOf": [
         {
@@ -469,7 +469,7 @@
   "x-cemong-check": "connections",
   "x-cemong-fileMaxBytes": 2097152,
   "x-cemong-sources": {
-    "app/main/integrations/schema.js": "161e32287f6400b9d9fe1041edcbb403999e0daaa4bc2aca9650bb9d79259534",
+    "app/main/integrations/schema.js": "3215165172230afec1106a4c77150145ff884ac4392bf14632038e830292ce9f",
     "app/main/integrations/apiTools.js": "755654d9bbaa7b6318287b29c3bdbac7a68d0bb6382d3c29d1f242ee45acb7cd",
     "app/main/integrations/db.js": "7a04375b15b9e1e691554cf2417f4250bee869b704b5843d0ddb2ed4404c3627",
     "app/main/integrations/dbSql.js": "b8ba7ac09d53900983886dacc6ba4545dcb822b0c8630162d507bc792ad1e869",

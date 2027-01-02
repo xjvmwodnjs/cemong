@@ -10,7 +10,7 @@ const { tidy } = require('./helpers/tidy');
 const { folderTalk } = require('./helpers/folder');
 const { createLines } = require('../app/main/care/lines');
 const { createFeeder } = require('../app/main/ingest/feed');
-const { createOpener, staysHere } = require('../app/main/ingest/sealed');
+const { createOpener, readOwn, staysHere } = require('../app/main/ingest/sealed');
 const { createShare } = require('../app/main/peers/share');
 const { createTeamService } = require('../app/main/team/service');
 const { createServerTransport } = require('../app/main/opencode/server');
@@ -47,14 +47,30 @@ test('보안이 걸린 파일은 사내 OpenCode로 읽고, 개인정보를 가�
   s.config.documents.sealed = 'team'; assert.doesNotMatch(lines.sealed([r]), /이 PC에만/);
 });
 
+test('사내에서 적어 둔 길(site/sealed.js)이 있으면 먼저 쓰고, 안 되면 OpenCode에게 간다', async (t) => {
+  const s = setup(t); let way = { open: async (f) => ({ text: `${path.basename(f)}의 글: 수율 91%` }) }; const open = (file, o = {}) => createOpener({ getConfig: s.getConfig, openCode: () => ({ async openFile() { s.asked.push(file); return Buffer.from(MEMO); } }), useOpenCode: () => o.use !== false, own: () => way, waitMs: 200 });
+  const file = s.put('규정.docx'); const feeder = createFeeder({ store: s.store, getConfig: s.getConfig, openSealed: open(file) });
+  const r = await feeder.addFile(file); assert.equal(r.ok, true, r.error); assert.match(r.feed.text, /규정\.docx의 글: 수율 91%/); assert.equal(r.feed.title, '규정.docx'); assert.equal(r.feed.meta.sealed, true); assert.equal(s.asked.length, 0);
+  assert.equal((await open(file, { use: false })(file)).ok, true, 'OpenCode가 꺼져 있어도 이 길은 된다');
+  for (const bad of [{ open: async () => null }, { open: async () => { throw new Error('x'); } }, { open: () => new Promise(() => {}) }, { open: async () => ({ text: '' }) }]) { way = bad; const got = await open(file)(file); assert.equal(got.ok, true); assert.equal(got.plain, undefined); }
+  assert.equal(s.asked.length, 4); s.config.documents.sealed = 'off'; way = { open: async () => ({ text: '글' }) }; assert.equal((await open(file)(file)).ok, false, '회사 설정이 막으면 이 길도 막힌다');
+  const own = path.join(s.dir, 'sealed.js'); assert.deepEqual(readOwn(own), { way: null, problems: [] }); fs.writeFileSync(own, 'module.exports = { opne() {} };'); assert.equal(readOwn(own).problems.length, 1);
+  way = { protect: async () => true }; assert.equal(open(file).canProtect(), true); assert.equal(await open(file).protect(file), true); way = null; assert.equal(open(file).canProtect(), false);
+});
+
 test('보통 파일은 OpenCode에게 보내지 않는다', async (t) => {
   const s = setup(t);
   assert.equal((await s.feeder.addFile(s.put('메모.txt', MEMO))).ok, true);
-  assert.equal((await s.feeder.addFile(s.put('모름.xyz', Buffer.alloc(300, 1)))).ok, false);
   assert.equal((await s.feeder.addFile(s.put('묶음.7z', '7z'))).ok, false);
   assert.equal((await s.feeder.addFile(path.join(s.dir, '없음.docx'))).ok, false);
   fs.mkdirSync(path.join(s.dir, '폴더.docx')); assert.equal((await s.feeder.addFile(path.join(s.dir, '폴더.docx'))).ok, false);
   assert.deepEqual(s.asked, []);
+});
+
+test('모르는 형식은 사내 OpenCode에게도 물어보고, 그래도 안 되면 보안 문서라고 하지 않는다', async (t) => {
+  const s = setup(t, { plain: null }); const r = await s.feeder.addFile(s.put('모름.xyz', Buffer.alloc(300, 1)));
+  assert.equal(r.ok, false); assert.equal(s.asked.length, 1); assert.match(r.error, /읽을 글을 못 찾았어/); assert.doesNotMatch(r.error, /DRM|보안/);
+  const opened = setup(t); assert.equal((await opened.feeder.addFile(opened.put('사내.zzz', Buffer.alloc(300, 1)))).feed.meta.sealed, true);
 });
 
 test('OpenCode로도 못 열면 무엇을 하면 되는지 말한다', async (t) => {
@@ -94,15 +110,15 @@ test('읽은 글은 동료, 과제 기록, 팀 이슈로 나가지 않는다. �
   assert.equal(titles().length, 2); assert.equal(share.give('알파 수율', [feed.id]).length, 1); assert.doesNotMatch((await team.draft({ feedId: feed.id })).error || '', /이 PC 밖으로/);
 });
 
-test('맡은 폴더에서도 읽되, 고치지 않고, 그 뒤로는 고칠 때마다 묻는다', async (t) => {
+test('맡은 폴더에서도 읽되, 그 자리에서 고치지 않고, 처음 저장할 때 보안이 없는 파일이 된다고 알리고 묻는다', async (t) => {
   const opened = []; const openSealed = async (file) => { opened.push(path.basename(file)); return { ok: true, bytes: Buffer.from(file.endsWith('.py') ? 'rate = 0.9\n' : MEMO) }; };
   const s = await folderTalk(t, { '보고.txt': LOCK, 'calc.py': LOCK, 'memo.csv': LOCK, 'note.md': '하나\n' }, { folderWork: { openSealed } });
   assert.equal(s.work.setTrust(true), true);
   const r = await s.call('folder_read', { path: 'calc.py' }); assert.equal(r.ok, true, r.summary); assert.match(r.data.text, /rate = 0\.9/); assert.match(r.summary, /사내 OpenCode로 열었어/);
   assert.equal(s.work.trust(), false, '보안 문서를 읽은 뒤에는 묻지 않기가 꺼진다'); assert.equal(s.work.setTrust(true), false); assert.equal(s.work.canTrust(), false);
-  const n = s.cards.length; assert.equal((await s.call('folder_write', { path: '새 파일.md', content: 'rate = 0.9' })).ok, true); assert.equal(s.cards.length, n + 1);
-  const e = await s.call('folder_edit', { path: 'calc.py', edits: [{ old: 'rate', new: 'r' }] }); assert.equal(e.ok, false); assert.match(JSON.stringify(e), /보안이 풀린 채로/);
-  assert.match(JSON.stringify(await s.call('folder_write', { path: 'calc.py', content: 'x' })), /보안이 풀린 채로/); assert.ok(fs.readFileSync(s.at('calc.py')).equals(LOCK), '원래 파일은 그대로다');
+  const n = s.cards.length; assert.equal((await s.call('folder_write', { path: '새 파일.md', content: 'rate = 0.9' })).ok, true); assert.equal(s.cards.length, n + 1); assert.match(s.cards.at(-1).body, /보안이 없는 파일로 저장돼/); assert.equal(s.work.canTrust(), true, '알고 허락했으면 다시 막지 않는다');
+  const e = await s.call('folder_edit', { path: 'calc.py', edits: [{ old: 'rate', new: 'r' }] }); assert.equal(e.ok, false); assert.match(JSON.stringify(e), /옆에 새 파일로/);
+  assert.match(JSON.stringify(await s.call('folder_write', { path: 'calc.py', content: 'x' })), /옆에 새 파일로/); assert.ok(fs.readFileSync(s.at('calc.py')).equals(LOCK), '원래 파일은 그대로다');
   s.work.close(); await s.work.openAt(s.root); assert.equal(s.work.canTrust(), true, '폴더를 새로 맡으면 처음으로 돌아간다');
   const none = await folderTalk(t, { 'calc.py': LOCK }); assert.equal((await none.call('folder_read', { path: 'calc.py' })).ok, false);
   const doc = await folderTalk(t, { '보고.docx': LOCK }, { folderWork: { openSealed: async () => ({ ok: false, error: '안 열려' }) } }); assert.match((await doc.call('folder_read', { path: '보고.docx' })).summary, /안 열려/);
@@ -144,4 +160,9 @@ test('착륙 점검은 내용을 보이지 않고 열리는지만 말한다', as
   const good = await look(file, Buffer.from(MEMO)); assert.deepEqual(good.map((i) => i.status), ['ok', 'ok']); assert.match(good[1].detail, /열림\(글자 \d+자\)/);
   const same = await look(file, LOCK); assert.equal(same[1].status, 'fail'); assert.match(same[1].detail, /걸린 그대로/); assert.match(same[1].fix, /opencode\.exe/);
   assert.match((await look(file, null))[1].detail, /주지 않음/); assert.equal((await look(file, null, (c) => { c.documents.sealed = 'off'; }))[1].status, 'warn'); assert.equal((await look(path.join(s.dir, '없음.txt')))[0].status, 'fail');
+  // site/sealed.js에 적은 길이 있으면 그것부터 보고, 안 되면 사내 OpenCode로 넘어간다
+  const mine = async (own, bytes = Buffer.from(MEMO)) => { const items = []; await checkSealed({ file: file, config: structuredClone(DEFAULTS), add: (i) => items.push(i), route: () => own, makeEngine: () => ({ openFile: async () => bytes, close: async () => {} }) }); return items.map((i) => `${i.id}:${i.status}`); };
+  assert.deepEqual(await mine({ way: { open: async () => ({ text: MEMO }) }, problems: [] }), ['sealed_plain:ok', 'sealed_own:ok']);
+  assert.deepEqual(await mine({ way: { open: async () => null }, problems: [] }), ['sealed_plain:ok', 'sealed_own:warn', 'sealed_open:ok']);
+  assert.deepEqual(await mine({ way: null, problems: ['읽지 못했어.'] }), ['sealed_plain:ok', 'sealed_own:fail']);
 });

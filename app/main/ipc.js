@@ -11,6 +11,8 @@ const { registerReleaseNewsIpc } = require('./update/news');
 const { asksForNews } = require('../renderer/shared/release-news');
 const { registerCozyIpc } = require('./care/ipc');
 const { registerFolderIpc } = require('./folder');
+const { registerPapersIpc } = require('./papers/setup');
+const { registerEntryIpc } = require('./entry');
 const { aliasProblem } = require('./team/alias');
 const { frontWindow } = require('./computer/direct');
 const { sayStep } = require('./computer/learned');
@@ -32,7 +34,7 @@ const NO_TEAM = { ok: false, error: '팀 저장소가 아직 연결 안 됐어. 
 
 function registerIpc(d) {
   const { ipcMain, dialog, BrowserWindow, app, clipboard, store, memory, bus, config, secrets, windows, agent, gate,
-    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl, updates, tasks, computer, learned, undo, cozy, folder } = d;
+    feeder, teamService, actions, say, integrations, packStatus, today, care, focus, pat, shortcuts, features, sync, ledger, peers, crm, web, openUrl, updates, tasks, computer, learned, undo, cozy, folder, papers } = d;
   const on = (channel, fn) => ipcMain.handle(channel, async (event, payload) => {
     // 우리 앱의 화면(file://)에서 온 요청만 받는다.
     if (!String(event.senderFrame?.url || '').startsWith('file://')) return { ok: false, error: '허용되지 않은 요청이야.' };
@@ -140,7 +142,7 @@ function registerIpc(d) {
   });
   on('feed:addFiles', async (paths) => {
     const results = [];
-    for (const p of Array.isArray(paths) ? paths : []) results.push(await feeder.addFile(String(p)));
+    for (const p of Array.isArray(paths) ? paths : []) { papers.dropped(p); results.push(await feeder.addFile(String(p))); } // "방금 놓은 문서 고쳐 줘"라고 할 수 있게 자리는 메모리에만 둔다
     if (!results.length) results.push({ ok: false, error: '이 PC에 저장된 파일이 아니라서 못 읽었어. 폴더나 바탕화면에 저장한 뒤 그 파일을 놓아 줘.' });
     const good = results.filter((r) => r.ok);
     const errors = results.filter((r) => !r.ok).map((r) => r.error);
@@ -186,6 +188,7 @@ function registerIpc(d) {
   on('memory:add', (p) => { const r = memory.save({ kind: ['preference', 'style', 'fact'].includes(p.kind) ? p.kind : require('./memory/kit').kindOf(String(p.text || '')), text: String(p.text || '') }); if (r.ok) changed('memory'); return r; });
   on('memory:update', (p) => { const { result: r, undo: back } = undo.during(() => memory.revise(String(p?.id || ''), String(p?.text || ''))); if (r.ok) changed('memory'); return { ...r, undo: back }; });
   on('memory:remove', (id) => { const { undo: back } = undo.during(() => store.memories.remove(id)); changed('memory'); return { ok: true, undo: back }; });
+  registerEntryIpc(on, d.entry);
   registerCozyIpc(on, { cozy, undo, learned, windows, clipboard, nativeImage: d.nativeImage, dialog, BrowserWindow });
 
   // 팀
@@ -228,7 +231,7 @@ function registerIpc(d) {
   registerPeersIpc(on, { peers, bus, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }), show: (at) => windows.openWith('team', 'peers:show', at) });
   registerWebIpc(on, { web, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
   registerCrmIpc(on, { crm, openUrl, ask: (text) => windows.openWith('chat', 'chat:prefill', { text, autoSend: true }) });
-  registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow });
+  registerUpdateIpc(on, updates); registerFolderIpc(on, { folder, BrowserWindow }); registerPapersIpc(on, { papers });
   registerReleaseNewsIpc(on, { news: d.releaseNews, features, windows });
 
   // 기능(app/features). 카드와 소식을 그리고, 사람이 누른 버튼만 전한다.

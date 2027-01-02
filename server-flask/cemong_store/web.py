@@ -19,6 +19,7 @@ from . import board, store
 from .board import Board
 from .config import check, read_config
 from .disk import Fault, Lease, Locks, lock_folder, names_in, to_bytes
+from .entry import Entry, account_of
 from .keep import Keep
 from .org import Org
 from .people import People, Tokens, team_of
@@ -92,6 +93,7 @@ class Server:
         self.board = Board(config['dataDir'], self.locks, self.org)
         self.keep = Keep(config['dataDir'], config['backupDir'], self.store, self.locks)
         self.relay = Relay(config['systems'])
+        self.entry = Entry(config, self.people, self.locks)
         self.org.tokens = self.tokens if config['auth']['type'] == 'token' else None
         self.org.look = self.look
         self.paces = {}
@@ -103,6 +105,7 @@ class Server:
             'POST /info': self._info, 'POST /mail': lambda who, body: self.post.run(body, Who(self, who)),
             'POST /board': lambda who, body: self.board.run(body, Who(self, who)),
             'POST /org': lambda who, body: self.org.run(body, who, g.cemong_login),
+            'POST /entry': lambda who, body: self.entry.run(body, who, g.cemong_account),
         }
 
     def init(self):
@@ -116,7 +119,7 @@ class Server:
             free = round(shutil.disk_usage(self.config['dataDir']).free / 1024 ** 3, 1)
         except OSError:
             free = None
-        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state(), 'systems': self.relay.state()}
+        return {'version': VERSION, 'auth': self.config['auth']['type'], 'free': free, 'backup': self.keep.state(), 'systems': self.relay.state(), 'entry': self.entry.look()}
 
     # ── 길 ──
     def _segments(self, who, _body):
@@ -208,6 +211,11 @@ class Server:
                 raise Fault(401, '로그인 필요')
             return self._is(name)
         m = re.fullmatch(r'Bearer (\S+)', request.headers.get('Authorization') or '', re.I)
+        if auth['type'] == 'sso':
+            account = self.entry.holder(m.group(1)) if m else ''
+            if not account:
+                raise Fault(401, '로그인 필요')
+            return self._is(account)
         key = self.tokens.find(m.group(1)) if m else None
         if not key:
             raise Fault(401, '로그인 필요')
@@ -215,6 +223,7 @@ class Server:
         return self._is('token:' + key, '%s (키 %s)' % (label, key))
 
     def _is(self, login, shown=None):
+        g.cemong_account = account_of(login) or str(login).strip().lower()[:64]
         g.cemong_login = str(shown or login)  # 자리를 신청할 때만 쓴다. 확인하는 사람이 정말 그 사람인지 보게
         return self.people.mark(login)
 
@@ -233,7 +242,7 @@ class Server:
     def note(self, route, who, status, name):
         """누가(섞은 값의 앞부분) 언제 무엇을 했는지만. 기록의 글과 로그인 이름은 적지 않는다"""
         # 읽기는 너무 잦아 실패만 남긴다. 우편함도 실패만 남긴다: 누가 언제 물어보는지는 적을 까닭이 없다.
-        quiet = not route.startswith('POST') or route == 'POST /mail' or (route in ('POST /board', 'POST /org') and not name)
+        quiet = not route.startswith('POST') or route == 'POST /mail' or (route in ('POST /board', 'POST /org', 'POST /entry') and not name)
         if not self.config['accessLog'] or (status < 400 and quiet) or status == 503:
             return
         at = datetime.datetime.now(datetime.timezone.utc)
@@ -300,6 +309,20 @@ class Server:
             r.headers[k] = v
         return r, tool, keep
 
+    def _sign_in(self, step, method):
+        """사내 로그인(entry.py). 아직 누구인지 모르는 사람이 거치는 길이다"""
+        self.store.alive()
+        if step == 'ticket':
+            if method != 'POST':
+                raise Fault(404, '없는 길')
+            body = self._body(65536)
+            self.lease.take()
+            return self._reply(200, self.entry.ticket(body))
+        r = self.entry.browser(step)
+        for k, v in {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'}.items():
+            r.headers[k] = v
+        return r
+
     def health(self):
         self.store.alive()
         other = self.lease.other()
@@ -314,6 +337,9 @@ class Server:
         try:
             if method == 'GET' and inside == '/health':
                 return self._reply(200, self.health())
+            if self.entry.sso and inside in ('/entry/login', '/entry/back', '/entry/ticket') and method in ('GET', 'POST'):
+                route = '%s %s' % (method, inside)
+                return self._sign_in(inside[len('/entry/'):], method)
             known = self.routes.get('%s %s' % (method, inside))
             if known:
                 route = '%s %s' % (method, inside)
@@ -321,6 +347,8 @@ class Server:
             self.locks.keep()
             who = self.who_is()
             self.pace(who)
+            if inside != '/entry':
+                self.entry.admit(who, g.cemong_account)
             if inside == '/relay' or inside.startswith('/relay/'):
                 route = ('%s %s' % (method, '/'.join(inside.split('/')[:3])))[:60]
                 answer, name, keep = self._relay(inside, who)
@@ -338,15 +366,15 @@ class Server:
                 given = body.get('name')
                 if isinstance(given, str) and rule.fullmatch(given) and (inside != '/board' or body.get('do') in ('put', 'drop')):
                     name = given
-                if inside == '/org' and body.get('do') in Org.WRITES:
+                if inside == '/org' and body.get('do') in Org.WRITES or inside == '/entry' and body.get('do') in Entry.WRITES:
                     name = body['do']
-                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside == '/org' and not name):
+                if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside in ('/org', '/entry') and not name):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
                     self.keep.tick()  # 그날 처음 적기 바로 앞에 백업한다
             status, value = 200, known(who, body)
         except Fault as e:
             status, value = e.status, dict({'error': e.message}, **e.more)
-            extra = {401: {'WWW-Authenticate': 'Bearer'} if self.config['auth']['type'] == 'token' else {}, 429: {'Retry-After': '60'}, 503: {'Retry-After': '30'}}.get(status, {})
+            extra = {401: {'WWW-Authenticate': 'Bearer'} if self.config['auth']['type'] in ('token', 'sso') else {}, 429: {'Retry-After': '60'}, 503: {'Retry-After': '30'}}.get(status, {})
             if status >= 500:
                 log.error('[cemong] %s: %s', route, e.message)
         except HTTPException:

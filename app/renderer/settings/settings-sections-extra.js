@@ -102,7 +102,7 @@
       notice.appendChild(ui.el('button', { type: 'button', className: 'btn btn-sm', text: '권한 켜기', onClick: () => ctx.savePatch({ capabilities: { computer: true } }) }));
     };
     syncComputer(ctx.settings);
-    return makeCard('computer', '화면 대신 하기', '채팅으로 시키면 창에서 대신 누르고 적어 줘. 기본은 꺼져 있어.',
+    return makeCard('computer', '화면 대신 하기', '웹과 사내 연결은 내가 뒤에서 알아서 해. 둘 다 안 되는 프로그램일 때만, 화면을 보고 대신 누르고 적어.',
       notice,
       root.CEmongSettingsHome.buildScreenChoice(ctx),
       f.adminBox('고급: 어디까지 할지 자세히 고르기', f.radioCardsField(ctx, {

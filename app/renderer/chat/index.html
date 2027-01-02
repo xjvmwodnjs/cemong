@@ -44,10 +44,13 @@
 
     <!-- 탭: 대화 / 할 일 / 자료, 오른쪽 끝은 모두 찾기 -->
     <nav class="tabbar" aria-label="메뉴">
-      <div class="tabs" role="tablist" aria-label="화면 고르기">
-        <button id="tabChat" type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panelChat" data-tab="chat"><span>대화</span></button>
-        <button id="tabTodos" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelTodos" data-tab="todos"><span>할 일</span><span id="badgeTodos" class="tab-count hidden">0</span></button>
-        <button id="tabFeeds" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelFeeds" data-tab="feeds"><span>자료</span></button>
+      <div class="tab-group">
+        <div class="tabs" role="tablist" aria-label="화면 고르기">
+          <button id="tabChat" type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panelChat" data-tab="chat"><span>대화</span></button>
+          <button id="tabTodos" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelTodos" data-tab="todos"><span>할 일</span><span id="badgeTodos" class="tab-count hidden">0</span></button>
+          <button id="tabFeeds" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelFeeds" data-tab="feeds"><span>자료</span></button>
+        </div>
+        <button id="btnChatTeam" type="button" aria-label="팀 창에서 동료 대화 열기"><span>팀</span><span aria-hidden="true">↗</span><span id="badgeChatTeam" class="tab-count hidden" aria-live="polite"></span></button>
       </div>
       <button id="btnFind" type="button" class="btn btn-ghost btn-icon" aria-label="모두 찾기" title="모두 찾기 (Ctrl+K)" data-icon="search" data-size="17"></button>
     </nav>
@@ -101,7 +104,8 @@
 
       <!-- 맡은 폴더 -->
       <div id="folderSlot" class="folder-slot hidden" role="status"></div>
-      <!-- 뒤에서 하는 웹: 무엇을 보는지, 막히면 "창 볼래?" -->
+      <!-- 뒤에서 쓰는 문서와 뒤에서 하는 웹: 무엇을 하는지, 막히면 "창 볼래?" -->
+      <div id="paperSlot" class="folder-slot web-slot hidden" role="status" aria-live="polite"></div>
       <div id="webSlot" class="folder-slot web-slot hidden" role="status" aria-live="polite"></div>
 
       <!-- 화면 대신 하기: 고른 창, 처음 켤 때 묻는 말 -->
@@ -201,6 +205,8 @@
   <script src="../shared/mock-cozy.js"></script>
   <script src="../shared/mock-folder.js"></script>
   <script src="../shared/mock-web.js"></script>
+  <script src="../shared/mock-papers.js"></script>
+  <script src="../shared/mock-login.js"></script>
   <script src="../shared/mock-models.js"></script>
   <script src="../shared/mock-find.js"></script>
   <script src="../shared/mock-guide.js"></script>
@@ -234,6 +240,7 @@
   <script src="chat-input.js"></script>
   <script src="chat-screen.js"></script>
   <script src="chat-web.js"></script>
+  <script src="chat-papers.js"></script>
   <script src="chat-folder.js"></script>
   <script src="chat-learned.js"></script>
   <script src="chat-postcard.js"></script>
@@ -243,5 +250,6 @@
   <script src="chat-find.js"></script>
   <script src="chat-release-news.js"></script>
   <script src="chat.js"></script>
+  <script src="chat-team.js"></script>
 </body>
 </html>

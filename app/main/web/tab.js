@@ -11,7 +11,7 @@ const MOD = { alt: 1, ctrl: 2, shift: 8 };
 function createTab({ host, targetId, sessionId, binding, onDownload = () => {} }) {
   const sessions = new Map([[sessionId, { frames: new Map() }]]); // 사이트가 다른 안쪽 화면은 따로 이어진다
   const busy = new Map(); // 아직 안 끝난 요청 → 시작한 때
-  let main = ''; let says = []; let bases = []; let gone = false; let shown = false; let moved = 0; let status = 0; let failed = '';
+  let main = ''; let says = []; let bases = []; let gone = false; let shown = false; let moved = 0; let status = 0; let failed = ''; let card = null; // card: 브라우저가 스스로 묻는 로그인(401)에 한 번만 낼 것
   const send = (method, params, s = sessionId, ms) => host.send(method, params, s, ms);
 
   async function prepare(s, top) {
@@ -19,14 +19,23 @@ function createTab({ host, targetId, sessionId, binding, onDownload = () => {} }
     await Promise.all([send('Runtime.enable', {}, s), send('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, s)].map((p) => p.catch(() => {})));
     await send('Runtime.addBinding', { name: binding }, s).catch(() => {});
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${tame})(${JSON.stringify(binding)})` }, s).catch(() => {});
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }], handleAuthRequests: true }, s).catch(() => {}); // 401에 브라우저가 로그인 상자를 띄우면 뒤에서는 아무도 답할 수 없어 멈춘다
     if (top) await send('Page.setInterceptFileChooserDialog', { enabled: true }, s).catch(() => {});
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {});
+  }
+  // 정해 둔 주소가 물을 때 한 번만 낸다. 사람이 보고 있으면 브라우저의 상자를 그대로 띄우고, 아니면 안 들어간 채로 둔다
+  function answer(asks) {
+    const mine = card && asks.source !== 'Proxy' && (() => { try { return new URL(asks.origin).origin === card.origin; } catch { return false; } })();
+    if (!mine) return { response: shown ? 'Default' : 'CancelAuth' };
+    const { user, password } = card; card = null; return { response: 'ProvideCredentials', username: user, password };
   }
   const off = host.on((method, p, s) => {
     if (method === 'Target.targetDestroyed' && p.targetId === targetId) { gone = true; return; }
     if (!sessions.has(s)) return;
     if (method === 'Target.attachedToTarget' && p.targetInfo.type === 'iframe') { sessions.set(p.sessionId, { frames: new Map() }); void prepare(p.sessionId); return; }
     if (method === 'Target.detachedFromTarget') { sessions.delete(p.sessionId); return; }
+    if (method === 'Fetch.requestPaused') { void send('Fetch.continueRequest', { requestId: p.requestId }, s).catch(() => {}); return; }
+    if (method === 'Fetch.authRequired') { void send('Fetch.continueWithAuth', { requestId: p.requestId, authChallengeResponse: answer(p.authChallenge) }, s).catch(() => {}); return; }
     if (method === 'Network.requestWillBeSent') { if (['Document', 'XHR', 'Fetch', 'Script'].includes(p.type)) busy.set(p.requestId, Date.now()); return; }
     if (method === 'Network.responseReceived' && p.type === 'Document' && s === sessionId && p.frameId === main) { status = p.response.status; return; }
     if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') { busy.delete(p.requestId); return; }
@@ -103,8 +112,20 @@ function createTab({ host, targetId, sessionId, binding, onDownload = () => {} }
       await settle({ most: 15000, signal }); return true;
     },
     read, settle, item: async (id) => { try { return await on(id, (n, base) => `item(${n}, ${base})`); } catch { return null; } },
-    async click(id, { twice = false } = {}) {
-      const [w, n] = at(id);
+    // 로그인 칸이 있는 안쪽 화면과 그 칸들. 없으면 null
+    async door() { let best = null; for (const w of await worlds()) { const d = await ask(w, 'door()', { ms: 5000 }).catch(() => null); if (d && (!best || (d.pass && !best.pass))) best = { ...d, w }; } return best; },
+    // 아이디와 비밀번호를 적고 들어가는 단추를 누른다. 글자를 키보드로 치지 않아 다른 칸에 새지 않는다
+    async sign(d, { user, password, press = true }) {
+      const q = JSON.stringify; const put = (n, v, hidden) => ask(d.w, `put(${n}, ${q(v)}, ${q(d.origin)}, ${hidden})`).catch(() => false);
+      if ((d.user && !(await put(d.user, user, false))) || (d.pass && !(await put(d.pass, password, true)))) return false;
+      if (!press) return true;
+      if (d.go) return (await this.clickIn(d.w, d.go)) !== 'gone';
+      await ask(d.w, `enter(${d.pass || d.user}, true)`); await this.key(['enter']); return true;
+    },
+    // 브라우저가 스스로 묻는 로그인(401)에 낼 것을 쥐고 다시 연다
+    async knock(url, { origin, user, password }, signal) { card = { origin, user, password }; try { return await this.go(url, signal); } finally { card = null; } },
+    async click(id, { twice = false } = {}) { const [w, n] = at(id); return this.clickIn(w, n, twice); },
+    async clickIn(w, n, twice = false) {
       const p = await ask(w, `aim(${n})`); if (!p) return 'gone';
       if (p.covered) { if (twice) return 'covered'; return (await ask(w, `press(${n})`)) ? 'pressed' : 'gone'; }
       let { x, y } = p;

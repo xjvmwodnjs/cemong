@@ -38,7 +38,7 @@ test('누르고 한참 뒤에 바뀌는 화면: 앞의 결과를 이번 결과�
   const w = await start(t); const at = `${w.base}/slow`; const said = `${at} 에서 라인 A 결과 찾아 줘`;
   await w.web.open(at, { said });
   let r = await w.run(['type', '검색어', '라인 A'], ['click', '조회']); assert.equal(r.ok, true, r.problem);
-  if (r.stale) await w.run(['wait', undefined, '결과: 라인 A']);
+  assert.equal(r.stale, true); await w.run(['wait', undefined, '결과: 라인 A']);
   assert.ok(w.web.settled({ said, ok: true }));
   r = await w.web.ahead({ text: said.replace('라인 A', '라인 B'), session: 'main' });
   assert.equal(r.ok, true, r.problem); assert.equal(r.stale, false); assert.match(w.text(), /결과: 라인 B/);

@@ -3,14 +3,15 @@
 // who는 물어볼 곳, help는 표에 적히는 설명, q는 담당자에게 보낼 질문이다. 칸을 더하면 build.js에서 어디에 쓸지도 함께 정한다.
 const field = (key, type, help, more = {}) => ({ key, type, help, ...more });
 
-const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '토큰 발급', '웹 로그인', '아이디와 비밀번호', '없음'];
+const SERVER_LOGIN = '저장 서버'; // 과제 저장 서버가 회사 로그인을 맡는다(docs/LOGIN.md). 팀 보관함에만
+const LOGIN = ['Windows', '키', '회사 로그인', 'Microsoft 로그인', '토큰 발급', '웹 로그인', '아이디와 비밀번호', SERVER_LOGIN, '없음'];
 const WAYS = ['API', 'MCP', 'Microsoft Graph', 'Confluence', 'Jira', '안 씀'];
 const connect = (section, id, label, kind, more = {}) => ({ name: `연결 ${section}`, id, label, sync: kind, connection: true, ...more });
 
 const CONNECT_FIELDS = [
   field('방식', ['choice', WAYS], 'API(문서 파일로 만들기), MCP, 또는 바로 쓰는 본보기 Microsoft Graph · Confluence · Jira. 안 쓸 거면 "안 씀"'),
   field('주소', 'url', '그 시스템의 https 주소. 키나 물음표(?) 뒤의 값은 빼고 적어요'),
-  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 토큰 발급(아이디와 비밀값으로 토큰을 받아 씀) / 웹 로그인(브라우저 화면으로만 들어가는 옛 시스템. 읽기만) / 아이디와 비밀번호 / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요. 모르면 scout.cmd에 주소를 줘 봐요'),
+  field('로그인', ['choice', LOGIN], 'Windows(PC 로그인 그대로) / 키 / 회사 로그인 / Microsoft 로그인 / 토큰 발급(아이디와 비밀값으로 토큰을 받아 씀) / 웹 로그인(브라우저 화면으로만 들어가는 옛 시스템. 읽기만) / 아이디와 비밀번호 / 저장 서버([연결 팀 보관함]에만. 서버가 회사 로그인을 맡고 허용한 사람만 들임) / 없음. 키와 비밀번호는 여기 말고 앱 설정에 넣어요. 모르면 scout.cmd에 주소를 줘 봐요'),
   field('키 헤더', 'header', '키를 싣는 헤더 이름. 비워 두면 Authorization: Bearer'),
   field('고정 헤더', 'headers', '늘 함께 보내야 하는 헤더. "X-System-Id: 값"처럼 적고 쉼표로 나눠요. 키처럼 비밀인 것은 이름만 적어요. 요청마다 달라야 하는 번호는 {uuid}라고 적어요(예: X-Request-Id: {uuid})'),
   field('로그인 서버', 'urls', '회사 로그인이면 담당자가 주는 issuer 주소. 웹 로그인이면 로그인하면서 거치는 서버 주소(여럿이면 쉼표)'),
@@ -53,6 +54,9 @@ const SECTIONS = [
     field('바로 하기', 'yesno', '채팅으로 시키면 카드로 묻지 않고 바로 해도 되는지. "아니오"면 창을 맡을 때마다 물어봐요. 비워 두면 각자 골라요', { who: '보안 담당', optional: true, q: '채팅으로 시킨 일을 화면에서 대신할 때, 창마다 카드로 한 번 더 물어야 하나요? 묻지 않아도 보내기·결재·삭제 단추와 비밀번호는 언제나 사람이 직접 해요.' }),
     field('폴더 맡기기', ['choice', ['끔', '파일만', '명령까지']], '대화창에서 고른 폴더의 파일을 고치고 명령을 돌리는 것. 끔 / 파일만(명령은 못 돌림) / 명령까지(명령마다 승인). 비워 두면 명령까지예요', { who: '보안 담당', optional: true, q: '사용자가 고른 폴더 안에서, 승인을 받고 파일을 고치거나 명령을 돌려도 되나요?' }),
     field('보안 문서', ['choice', ['끔', '내 PC에만', '팀까지']], '문서 보안(DRM)이 걸린 파일을 사내 OpenCode로 읽는 것. 끔(읽지 않음) / 내 PC에만(읽은 글을 팀과 동료에게 내보내지 않음) / 팀까지(고른 것은 과제 기록으로 올릴 수 있음). 비워 두면 내 PC에만이에요', { who: '보안 담당', optional: true, q: '문서 보안(DRM)이 걸린 문서를 사내 OpenCode로 열어 요약하게 해도 되나요? 된다면 개인정보를 가린 글을 팀 과제 기록에 올려도 되나요?' }),
+    field('내 PC 폴더', ['choice', ['그때그때', '정해 둔 폴더만', '모두']], 'CE몽이 열어도 되는 폴더. 그때그때(일할 때마다 사람이 고름) / 정해 둔 폴더만(각자 설정에 적은 폴더) / 모두(Windows와 프로그램 폴더, 로그인 정보가 있는 폴더는 빼고). 적으면 모두가 그것으로 고정되고, 비워 두면 각자 골라요', { who: '보안 담당', optional: true, q: '업무 도우미가 PC의 어느 폴더까지 열어도 되나요? (사용자가 그때그때 고른 폴더만 / 미리 정해 둔 폴더만 / 모두)' }),
+    field('물어보는 정도', ['choice', ['바꾸는 일마다', '중요한 것만', '각자']], '일을 시켰을 때 카드로 묻는 정도. 바꾸는 일마다 / 중요한 것만(되돌릴 수 있는 일은 바로) / 각자(알아서 하기까지 고를 수 있음). 비워 두면 각자예요', { who: '보안 담당', optional: true, q: '사용자가 시킨 일을 할 때 얼마나 자주 승인을 받아야 하나요? (바꾸는 일마다 / 중요한 것만 / 각자 정하기)' }),
+    field('로그인 기억하기', ['choice', ['막음', '각자']], '웹에 대신 다녀올 때 쓸 아이디와 비밀번호를 이 PC에 잠가서 기억하는 것. 비워 두면 각자 골라요(docs/LOGIN.md 2절)', { who: '보안 담당', optional: true, q: '사내 사이트의 아이디와 비밀번호를 개인 PC에 Windows 계정으로 암호화(DPAPI)해서 저장해도 되나요? 서버나 AI로는 보내지 않아요.' }),
     field('지난 대화', ['choice', ['남김', '안 남김']], '새 대화를 시작할 때 지금 대화를 보관할지 골라요. 비워 두면 남김이에요', { who: '보안 담당', optional: true, q: '새 대화를 시작할 때 지난 대화를 이 PC에 남겨도 되나요?' }),
     field('도와줄 주소', 'hosts', '화면 대신 하기로 열거나 맡아도 되는 사내 웹 주소', { who: '보안 담당', optional: true }),
     field('도와줄 프로그램', 'list', '맡아도 되는 프로그램의 실행 파일 이름. 예: excel, chrome. 비우면 명령창·시스템 설정·비밀번호 관리만 빼고 맡을 수 있어요', { who: '보안 담당', optional: true }),
@@ -110,4 +114,4 @@ const SECTIONS = [
 const sectionOf = (name) => SECTIONS.find((s) => s.name === name);
 // '사내 AI/모델'처럼 적은 자리가 진짜 있는 칸인지. 카드와 점검 보고서가 이 자리로 답을 찾는다.
 const fieldAt = (place) => { const i = place.lastIndexOf('/'); return sectionOf(place.slice(0, i))?.fields.find((f) => f.key === place.slice(i + 1)); };
-module.exports = { SECTIONS, CONNECT_FIELDS, OWN_ID, LOGIN, WAYS, sectionOf, fieldAt };
+module.exports = { SECTIONS, CONNECT_FIELDS, OWN_ID, LOGIN, SERVER_LOGIN, WAYS, sectionOf, fieldAt };

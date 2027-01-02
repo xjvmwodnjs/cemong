@@ -164,7 +164,7 @@
   });
 
   const screenCtrl = window.CEmongChatScreen.createScreenController({ api: api, ui: ui, button: $('btnScreen'), slot: $('screenSlot'), onPicked: () => chatInput.focus(), onToast: toast });
-  const aiPicker = window.CEmongModels.createPicker({ api: api, ui: ui, menu: window.CEmongMenu, line: $('btnModel'), anchor: btnMore, onToast: toast }); btnMore.addEventListener('click', () => aiPicker.refresh()); aiPicker.refresh(); window.CEmongChatFolder.createFolderController({ api: api, ui: ui, button: $('btnFolder'), slot: $('folderSlot'), onPicked: () => chatInput.focus(), onToast: toast }); window.CEmongChatWeb.createWebController({ api: api, ui: ui, slot: $('webSlot'), onToast: toast });
+  const aiPicker = window.CEmongModels.createPicker({ api: api, ui: ui, menu: window.CEmongMenu, line: $('btnModel'), anchor: btnMore, onToast: toast }); btnMore.addEventListener('click', () => aiPicker.refresh()); aiPicker.refresh(); window.CEmongChatFolder.createFolderController({ api: api, ui: ui, button: $('btnFolder'), slot: $('folderSlot'), onPicked: () => chatInput.focus(), onToast: toast }); window.CEmongChatWeb.createWebController({ api: api, ui: ui, slot: $('webSlot'), onToast: toast }); window.CEmongChatPapers.createPapersController({ api: api, ui: ui, slot: $('paperSlot'), onToast: toast });
   const postcards = window.CEmongPostcards.createPostcards({ api: api, ui: ui, onToast: toast, onScroll: scrollIfFollowing });
   const streamCtrl = window.CEmongChatStream.createStreamController({
     messageList: messageList, api: api, ui: ui, md: md,
@@ -334,8 +334,8 @@
     feedsCtrl.setIssueTerm(issueTerm);
     const policy = api.settings.policy ? await api.settings.policy() : null;
     const screen = window.CEmongChatStarters.screenAllowed(res.item, policy && policy.item && policy.item.locked);
-    forms.set({ team: res.forms, mine: res.item && res.item.chat && res.item.chat.forms }); const can = (res.item && res.item.capabilities) || {}; helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(can.peers), folder: can.folder !== false });
-    startersCtrl.set({ starters: packs.starters, screen: screen });
+    forms.set({ team: res.forms, mine: res.item && res.item.chat && res.item.chat.forms }); const can = (res.item && res.item.capabilities) || {}; helpCtrl.set({ issueTerm: issueTerm, screen: screen, peers: Boolean(can.peers), folder: can.folder !== false, web: can.web !== false, papers: can.papers !== false });
+    const known = can.web !== false && api.web ? await api.web.list() : null; startersCtrl.set({ starters: packs.starters, screen: screen && window.CEmongChatStarters.screenOn(res.item), place: known && known.ok && known.places.length ? known.places[0].name : '' });
   }
 
   btnToggleToday.addEventListener('click', () => openTodayDrawer(true));

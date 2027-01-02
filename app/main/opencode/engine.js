@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { trackRetired, KEEP } = require('./retired');
 const path = require('node:path');
-const { createTurn, emptyAnswer } = require('../agent/turn');
+const { createTurn, emptyAnswer } = require('../agent/turn'); const { readOutside, readMarks } = require('../agent/approve');
 const { prefetch } = require('../agent/prefetch');
 const { pickHistory, carriesTaint, clip, recallFor } = require('../agent/loop');
 const { createVault } = require('../privacy/vault');
@@ -241,7 +241,7 @@ function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = (
     running = controller;
     const config = getConfig();
     const ctx = { ...baseCtx, session, unattended, watched, tainted: outside, asked: outside ? '' : clean, screen: screen && !outside ? { handle: screen } : null, signal: controller.signal, now };
-    const most = () => (ctx.folder?.active() ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
+    const most = () => (ctx.folder?.active() || ctx.papers?.job(session) ? MAX_FOLDER_CALLS : registry.get('screen_do') ? MAX_TOOL_CALLS * 3 : MAX_TOOL_CALLS);
     const turn = createTurn({ registry, gate, bus, send, ctx, maxCalls: most });
     let known = null; let failedKind = ''; const model = getConfig().opencode.model;
     const started = performance.now();
@@ -289,11 +289,11 @@ function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = (
         slot.sessionId = known?.id || null;
         const unsent = known ? missed : rows;
         const history = pickHistory(unsent, historyBudget);
-        ctx.tainted ||= attached.context.length > 0 || known?.tainted === true || carriesTaint(unsent, historyBudget) || folder?.outside === true;
+        for (const from of [...(attached.context.length ? ['?'] : []), ...(known?.tainted === true ? known.from || ['?'] : []), ...carriesTaint(unsent, historyBudget), ...(folder?.outside === true ? ['folder'] : [])]) readOutside(ctx, from);
         const text = [
           `<참고>\n${context}\n</참고>`,
           history.length ? `<지난 대화>\n${history.map((m) => `${m.role === 'user' ? '사용자' : 'CE몽'}: ${m.content}`).join('\n')}\n</지난 대화>` : '',
-          folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '',
+          folder ? (known?.folder === folder.root ? folder.brief : folder.full) : '', unattended || outside ? '' : ctx.papers?.brief(session),
           [attached.guide, attached.context].filter(Boolean).join('\n\n'),
           clip(clean, Math.floor((budget - attached.context.length) * 0.5))
         ].filter(Boolean).join('\n\n');
@@ -304,9 +304,9 @@ function createOpenCodeEngine({ usual = () => 0, onTimed = () => {}, onReady = (
       const turns = (known?.turns || 0) + 1;
       const content = reply.text.trim() || emptyAnswer(turn.spent?.() >= most() - 1);
       const details = turn.details(attached.sources);
-      const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...(ctx.tainted ? { tainted: true } : {}) } });
+      const saved = store.chat.append({ session, role: 'assistant', content, extra: { ...details, ...readMarks(ctx) } });
       if (turns >= TURNS_PER_SESSION) { sessions.delete(session); retire(reply.sessionId); sweep(); }
-      else sessions.set(session, { id: reply.sessionId, turns, model: getConfig().opencode.model, lastMessageId: saved?.id, tainted: ctx.tainted, folder: folder?.root });
+      else sessions.set(session, { id: reply.sessionId, turns, model: getConfig().opencode.model, lastMessageId: saved?.id, ...readMarks(ctx), folder: folder?.root });
       saveState();
       send({ type: 'final', content, ...details, ...(saved?.extra?.views && { views: saved.extra.views }) });
       bus.emit(turn.succeeded() ? 'action_completed_verified' : 'idle');

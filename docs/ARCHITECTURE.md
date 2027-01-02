@@ -27,12 +27,16 @@ app/main/            Electron 메인 프로세스 (Node)
   opencode/  engine.js(기본 두뇌) server.js cli.js mcpServer.js settings.js pacer.js locate.js process.js abort.js errors.js
   llm/       persona.js(말투) mock.js(연습 모드) client.js(OpenCode 대신 사내 LLM API로)
   agent/     turn.js(도구 실행) gate.js(승인) registry.js tools/*.js loop.js(연습·직접 API용 반복)
+             approve.js(물어보는 정도: 카드를 건너뛰어도 되나) tools/settings.js(말로 설정 바꾸기. 바꿀 수 있는 것의 표는 care/settings-map.js)
              instant.js(AI 없이 바로 답하기. instant/에 날짜, 시차·근무일) prefetch.js(물어본 자료를 미리 붙이기)
   care/      today.js(오늘 화면) focus.js(집중) growth.js(자라기) voices.js(친구마다 다른 말투) lines.js(짧은 말) services.js(묶어서 제공)
              cozy.js(아래 것들을 잇는 자리) undo.js(되돌리기) wardrobe.js(옷장) play.js(놀이·점심·숨 고르기) postcard.js(마음 엽서) jump.js("단축키 어디서 바꿔?"에 설정 자리 열기) ipc.js
   breath.js  긴 일을 나눠 하며 숨 고르기(14절)
   store/     db.js(개인 SQLite) schema.js(표) open.js(열기·복구) backup.js keeper.js(뒤에서 확인·백업) dump.js(전체 내보내기) backupWorker.js exportWorker.js
-  folder/    index.js(폴더 맡기기) place.js(맡아도 되는 자리와 파일) files.js(찾기·읽기·고치기) text.js(글자표·바뀐 줄) run.js(명령) seal.js(가렸다 되돌리기) guide.js(AGENTS.md·스킬)
+  folder/    index.js(폴더 맡기기) place.js(맡아도 되는 자리와 파일) files.js(찾기·읽기·고치기) text.js(글자표·바뀐 줄) run.js(명령) seal.js(가렸다 되돌리기) guide.js(AGENTS.md·스킬) reach.js(허락한 폴더의 범위)
+  entry/     index.js(켤 때 회사 계정으로 들어가기. 막는 것은 서버). docs/LOGIN.md 1절
+  logins/    웹 로그인 기억하기: store.js(DPAPI로 잠근 파일) desk.js(언제 묻고 언제 쓰나) setup.js kit.js. docs/LOGIN.md 2절
+  papers/    문서 만들고 고치기(뒤에서): index.js(엔진) desk.js(대화마다 하나) setup.js(찾기, 둘 곳) disk.js(저장) word.js sheet*.js slide*.js hangul.js look.js. docs/PAPERS.md
   memory/    index.js(개인 기억 층)
   ingest/    text.js(파일→텍스트) mime.js(메일 파서) feed.js(먹이기) digest.js(거르기) worker.js(큰 파일은 따로) glance.js(AI 없이 한눈에) practice.js(연습용 메일)
   connectors/ index.js mailFolder.js _template.js
@@ -66,7 +70,7 @@ app/features/        비서 기능. 폴더 하나 = 기능 하나(feature.js). �
 app/packs/           앱에 동봉하는 업무 묶음과 복사용 견본
 site/                회사에서 만든 것이 모이는 자리(기능, 업무 묶음, 낱말, 지시문, 파일 읽기, 사이트 이름, 업무 시스템 맞춤표, 소식). 나머지는 모두 틀. docs/SITE.md
 app/preload/preload.js   window.cemong API
-app/renderer/{pet,chat,quick,team,settings,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음). 내용이 모양을 정하는 규칙은 docs/SCREEN.md
+app/renderer/{pet,chat,quick,team,settings,entry,login,papers,overlay,shared}/  화면 (HTML/CSS/JS, 프레임워크 없음). 내용이 모양을 정하는 규칙은 docs/SCREEN.md
 app/assets/characters/   친구 네 명의 그림, 동작표, 그리는 엔진
 specs/               코드에서 만든 규격(JSON). work.cmd specs
 work/                작업 카드: cards/(할 일) answers/(사람의 답) accept/(시험) state.json(끝난 것) lib/(도구). 12절
@@ -81,7 +85,7 @@ scripts/speed.js     속도 재기(work.cmd speed). 무엇을 재는지는 speed
 scripts/ledger.js    팀 보관함 관리 도구(ledger.cmd)
 server/              과제 저장 서버(server.cmd). 앱과 따로 돌고 앱 코드를 부르지 않는다. 약속은 specs/ledger-storage.json
                      post.js는 동료 우편함(잠근 쪽지를 맡아 둘 뿐 내용은 모름), board.js는 이슈와 팀 지식, lease.js는 서버가 한 대만 쓰게
-server-flask/        같은 약속의 Flask판. 사내 Flask 앱에 끼우거나 따로 켠다. 저장 모양은 server/와 같다. docs/FLASK.md
+server-flask/        같은 약속의 Flask판. entry.py는 들어올 수 있는 사람의 명단, site_login.py는 회사가 채우는 로그인. 사내 Flask 앱에 끼우거나 따로 켠다. 저장 모양은 server/와 같다. docs/FLASK.md
 tests/*.test.js      node:test. Electron 없이 도는 것만
 ```
 
@@ -149,7 +153,10 @@ memory.list / search / get / remove
   | PDF(글자는 자리에 맞게, 그림뿐인 쪽은 `looks`로) | `pdf.js`, `pdfText.js` |
   | 메일 eml과 설정한 확장자, mht, 서식 있는 글 rtf | `mime.js`, `rtf.js` |
   | 그림 png jpg gif bmp webp tiff heic avif emf wmf, 스캔 PDF | `eyes.js`, `eyes.ps1` |
-  | 압축 zip, gz, tar, tar.gz(속의 파일을 50개까지, 사적인 것은 그것만 뺌) | `text.js`, `zip.js`, `tar.js` |
+  | 압축 zip, gz, tar, tar.gz(속의 파일을 50개까지, 사적인 것은 그것만 뺌). 7z·rar·cab·iso 등은 이 PC의 Windows `tar.exe`가 풀 수 있을 때 | `text.js`, `zip.js`, `tar.js`, `unpack.js` |
+  | SQLite 파일(읽기 전용으로 표마다 앞부분) | `sqlite.js` |
+  | 시험 결과 STDF, 배치 도면 GDSII, 글로 된 도면 DXF(숫자를 요약해서) | `chip.js` |
+  | 모르는 형식. 속의 글자만 건져 옴(순서와 표는 모름) | `salvage.js` |
   | 글로 된 파일이면 확장자와 상관없이(txt csv json xml html svg ipynb 로그 코드 설정) | `text.js` |
 
 - `eyes.js`: `createEyes({look}) -> {read({looks, title, options, signal}), sample, close}`. 순서가 방어선입니다. ① 이 PC의 Windows 글자 인식으로 읽기 ② 사적인 서류면 끝 ③ 개인정보가 보이는 줄을 까맣게 칠하기 ④ 이미지 모델에 보이기 ⑤ 글로 잇기. 글자를 못 읽거나 그림이 기울어 가릴 자리가 확실하지 않으면 ④를 하지 않습니다. 그림은 메모리에서만 다룹니다. 파일 하나에 20쪽, 이미지 모델에는 8장까지.

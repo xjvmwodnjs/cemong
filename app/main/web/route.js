@@ -80,6 +80,7 @@ function createRoutes({ kv, mask = (v) => v, now = () => new Date() }) {
       return { ...step, text: day };
     });
     for (const x of slots) for (let at; (at = say.toLowerCase().indexOf(x.value.toLowerCase())) >= 0;) say = `${say.slice(0, at)}{${x.n}}${say.slice(at + x.value.length)}`; // 같은 말이 더 나오면 같은 빈칸이다. 다시 할 때 둘이 다르면 어느 쪽인지 모르니 따라가지 않는다
+    for (const s of steps) if (s.do === 'wait') for (const x of slots) s.text = s.text.split(x.value).join(`{${x.n}}`); // "결과: 라인 A"를 기다렸으면 다음에는 "결과: 라인 B"를 기다린다
     if (mask(say) !== say || /\[[^\]]{1,12} \d+\]/.test(say) || core(say).length < 2) return null;
     const safe = (v) => !SESSION.test(v || '') && mask(v || '') === (v || '');
     if (!safe(steps[0].url)) return null;
