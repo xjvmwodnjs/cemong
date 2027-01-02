@@ -147,6 +147,7 @@
     {"name": "window.cemong.login.leave", "channel": "login:leave", "handler": true},
     {"name": "window.cemong.login.list", "channel": "login:list", "handler": true},
     {"name": "window.cemong.login.now", "channel": "login:now", "handler": true},
+    {"name": "window.cemong.login.pin", "channel": "login:pin", "handler": true},
     {"name": "window.cemong.login.remove", "channel": "login:remove", "handler": true},
     {"name": "window.cemong.login.send", "channel": "login:send", "handler": true},
     {"name": "window.cemong.login.use", "channel": "login:use", "handler": true},

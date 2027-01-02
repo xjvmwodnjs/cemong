@@ -19,7 +19,7 @@ function createWebApp({ dir, store, getConfig, desktop, electron, feeder, window
     logins: login.logins, asking: login.desk.waiting, onHand: login.onHand,
     onState(view) { windows.send('web:state', view); if (!view.need && bubble.kind() === 'web') hush(); if (login.desk.waiting() && !view.need && !view.running) login.desk.close(); },
     // 대화창이 안 보이면 캐릭터가 대신 묻는다
-    onNeed(need) { if (!looking() && !login.desk.waiting()) say({ kind: 'web', event: 'news', text: need.why === 'login' ? '웹에서 로그인할 차례야. 어떻게 할까?' : '웹에서 직접 확인할 일이 있어. 창을 볼래?', ttlMs: 5 * 60000, actions: need.offer ? [{ id: 'login_use', label: '응, 들어가 줘' }, { id: 'login_now', label: '다른 계정으로' }] : need.can ? [{ id: 'login_now', label: '여기서 로그인' }, { id: 'web_show', label: '창에서 직접' }] : [{ id: 'web_show', label: '보기' }, { id: 'web_stop', label: '그만하기' }] }); }
+    onNeed(need) { if (!looking() && !login.desk.waiting()) say({ kind: 'web', event: 'news', text: need.pin ? '기억해 둔 로그인을 쓰려면 PIN이 필요해.' : need.why === 'login' ? '웹에서 로그인할 차례야. 어떻게 할까?' : '웹에서 직접 확인할 일이 있어. 창을 볼래?', ttlMs: 5 * 60000, actions: need.offer ? [{ id: 'login_use', label: '응, 들어가 줘' }, { id: 'login_now', label: '다른 계정으로' }] : need.can ? [{ id: 'login_now', label: need.pin ? 'PIN 적기' : '여기서 로그인' }, { id: 'web_show', label: '창에서 직접' }] : [{ id: 'web_show', label: '보기' }, { id: 'web_stop', label: '그만하기' }] }); }
   });
   if (!active) Object.assign(web, { open: async () => { throw Object.assign(new Error('맛보기에서는 웹을 열지 않아.'), { friendly: true }); }, ahead: async () => null });
   const wipe = web.wipe;

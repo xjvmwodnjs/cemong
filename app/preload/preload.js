@@ -93,7 +93,7 @@ contextBridge.exposeInMainWorld('cemong', {
   papers: { state: () => call('papers:state'), view: () => call('papers:view'), show: () => call('papers:show'), save: (sure) => call('papers:save', { sure: sure === true }), launch: () => call('papers:launch'), reveal: () => call('papers:reveal'), close: () => call('papers:close') }, // 뒤에서 쓰는 문서(docs/PAPERS.md)
   login: { // 로그인 기억하기(docs/LOGIN.md). info와 send는 적는 창에서만 받아 준다
     info: () => call('login:info'), send: (p) => call('login:send', p), cancel: () => call('login:cancel'), list: () => call('login:list'),
-    now: () => call('login:now'), use: () => call('login:use'), keep: (p) => call('login:keep', p), remove: (id) => call('login:remove', { id }), leave: (id, origin) => call('login:leave', { id, origin })
+    now: () => call('login:now'), use: () => call('login:use'), keep: (p) => call('login:keep', p), pin: (what) => call('login:pin', { what }), remove: (id) => call('login:remove', { id }), leave: (id, origin) => call('login:leave', { id, origin })
   },
   folder: { status: () => call('folder:status'), pick: () => call('folder:pick'), close: () => call('folder:close'), ask: () => call('folder:ask'), openCode: () => call('folder:openCode') },
   update: { status: () => call('update:status'), check: () => call('update:check'), now: () => call('update:now'),

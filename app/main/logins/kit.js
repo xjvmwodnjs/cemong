@@ -19,13 +19,16 @@ function which(text) {
   return { kind, origin: url ? new URL(url).origin : '' };
 }
 
-function createLoginKit({ logins, desk, now, openSettings }) {
+const PIN = /^(?:기억(?:해\s*(?:둔|놓은)|한)\s*)?(?:로그인|비밀번호|비번)(?:\s*기억하기)?(?:에|의)?\s*(?:pin|핀)(?:\s*번호)?(?:을|를|은|는)?\s*(?:좀\s*)?(걸|켜|설정|만들|바꾸|바꿔|변경|끄|꺼|풀어|없애)[가-힣\s]{0,12}$/i;
+
+function createLoginKit({ logins, desk, now, openSettings, pin = () => ({ ok: false }) }) {
   const find = (at) => logins.list().filter((e) => (at.origin ? e.at.includes(at.origin) : at.kind ? e.kind === at.kind : true));
   function match(clean) {
     if (TOLD.test(clean) && ABOUT.test(clean.replace(TOLD, ' '))) return { kind: 'loginTold', at: which(clean) };
     const keep = clean.match(KEEP); if (keep && !/(?:^|\s)(?:방법|순서|기록)/.test(keep[1])) return { kind: 'loginKeep', at: which(keep[1]), name: keep[1] };
     const changed = clean.match(CHANGED); if (changed) { const at = which(changed[1]); const e = find(at); return e.length || at.kind ? { kind: 'loginKeep', at, id: e.length === 1 ? e[0].id : '', changed: true } : null; } // 모르는 비밀번호 이야기면 AI가 듣는다
     if (SHOW.test(clean)) return { kind: 'loginShow' };
+    const lock = clean.match(PIN); if (lock) return { kind: 'loginPin', what: /끄|꺼|풀|없애/.test(lock[1]) ? 'off' : 'set' };
     const drop = clean.match(DROP); if (drop) { const e = find(which(drop[1])); return e.length ? { kind: 'loginDrop', all: e.map((x) => ({ id: x.id, name: x.name })) } : null; }
     return null;
   }
@@ -42,6 +45,10 @@ function createLoginKit({ logins, desk, now, openSettings }) {
       return { ok: true, content: intent.changed ? say('작은 창을 띄웠어. 새 비밀번호를 적어 주면 그걸로 바꿔 둘게.', '작은 창을 띄웠어요. 새 비밀번호를 적어 주시면 그걸로 바꿔 둘게요.')
         : say('작은 창을 띄웠어. 거기 한 번만 적어 주면 이 PC에 잠가 두고, 다음부터는 내가 알아서 로그인할게.', '작은 창을 띄웠어요. 거기 한 번만 적어 주시면 이 PC에 잠가 두고, 다음부터는 제가 알아서 로그인할게요.') };
     }
+    if (intent.kind === 'loginPin') {
+      if (intent.what === 'off' && logins.canKeep() && !logins.pin.on()) return { content: say('지금은 PIN을 걸어 두지 않았어.', '지금은 PIN을 걸어 두지 않았어요.') };
+      const r = pin(intent.what); return r.ok ? { ok: true, content: say('작은 창을 띄웠어. PIN은 대화에 적지 말고 거기에 적어 줘.', '작은 창을 띄웠어요. PIN은 대화에 적지 마시고 거기에 적어 주세요.') } : { content: say('이 PC에서는 잠가서 보관할 수가 없어.', '이 PC에서는 잠가서 보관할 수가 없어요.') };
+    }
     if (intent.kind === 'loginShow') {
       const list = logins.list();
       if (!list.length) return { content: say('아직 기억해 둔 로그인이 없어. "포털 로그인 기억해 줘"라고 하면 적는 창을 띄울게.', '아직 기억해 둔 로그인이 없어요. "포털 로그인 기억해 줘"라고 하시면 적는 창을 띄울게요.') };
@@ -53,6 +60,6 @@ function createLoginKit({ logins, desk, now, openSettings }) {
     const [e] = intent.all; logins.remove(e.id);
     return { ok: true, content: say(`${e.name} 로그인을 이 PC에서 지웠어.`, `${e.name} 로그인을 이 PC에서 지웠어요.`) };
   }
-  return { kinds: ['loginTold', 'loginKeep', 'loginShow', 'loginDrop'], match, run };
+  return { kinds: ['loginTold', 'loginKeep', 'loginShow', 'loginDrop', 'loginPin'], match, run };
 }
 module.exports = { createLoginKit, which };

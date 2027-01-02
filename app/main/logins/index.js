@@ -19,6 +19,7 @@ function createLogins({ file, safe, getConfig, hosts = () => [], now = () => new
     at: (origin) => (on() ? list().find((e) => e.at.includes(origin)) || null : null),
     // 이 주소에는 아직 안 써 봤지만 쓸 수 있을 것 같은 것. 사내 계정이 먼저
     offer(origin) { if (!on() || !ours(origin)) return null; const rank = ['company', 'portal']; const all = list().filter((e) => !e.wrong && rank.includes(e.kind)); return all.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind))[0] || null; },
+    pin: store.pin, locked: () => { try { return on() && store.pin.locked(); } catch { return false; } },
     open: (id, origin) => (on() ? store.open(id, origin) : null),
     often(origin) { const t = now().getTime(); const all = (visits.get(origin) || []).filter((v) => t - v < OFTEN.ms); visits.set(origin, all); return all.length >= OFTEN.times; },
     went(id, origin) { visits.set(origin, [...(visits.get(origin) || []), now().getTime()]); if (id) store.used(id); },

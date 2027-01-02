@@ -16,7 +16,7 @@ const { createKnowledge } = require('../app/main/team/knowledge');
 const { createFolderStorage } = require('../app/main/ledger/storage/folder');
 const { PYTHON, HOME, ENV, scene, python, worker, startFlask } = require('./helpers/flask');
 
-const flask = (name, run) => test(name, { skip: !PYTHON && 'CEMONG_FLASK_PYTHON이 없어 건너뜀' }, run);
+const flask = (name, run, more = {}) => test(name, { skip: !PYTHON && 'CEMONG_FLASK_PYTHON이 없어 건너뜀', ...more }, run);
 const ask = async (port, login, route, body, base = '/api/v1') => {
   const [method, where] = route.split(' ');
   const r = await fetch(`http://127.0.0.1:${port}${base}${where}`, { method, headers: { 'x-remote-user': login, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
@@ -39,7 +39,7 @@ flask('Node판과 같은 시험을 워커 두 개로 모두 통과한다', async
   for (const out of [child.stdout, child.stderr]) out.on('data', (part) => { said += part; });
   assert.equal(await new Promise((resolve) => { child.on('exit', resolve); }), 0, said.slice(-4000));
   assert.match(said, /pass (?:2[5-9]|[3-9]\d)/);
-});
+}, { timeout: 400000 }); // 시험 파일 세 개를 통째로 다시 돌린다. 혼자서도 80초 가까이 걸려, 다른 시험과 함께 돌면 120초를 넘긴다
 
 flask('여러 워커가 한꺼번에 적어도 한 줄도 빠지거나 섞이지 않는다', async (t) => {
   const s = await open(t, PROXY, { workers: 3 });

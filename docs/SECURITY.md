@@ -144,9 +144,9 @@ Flask판 서버에 열쇠 하나를 두고 모두가 씁니다. 담당자가 `sy
 
 CE몽 전용 브라우저가 비밀번호 저장을 권하거나 양식을 기억하는 기능은 꺼 둡니다. 비밀번호가 남는 곳은 잠가 둔 파일 하나입니다.
 
-**남는 위험**: 같은 Windows 계정으로 도는 다른 프로그램은 DPAPI로 잠근 것을 풀 수 있습니다. 브라우저의 비밀번호 저장과 같은 수준입니다. 회사 방침이 금지하면 `locked.web.logins: false`로 끕니다. 이미 기억한 것도 지워집니다.
+**남는 위험**: 같은 Windows 계정으로 도는 다른 프로그램은 DPAPI로 잠근 것을 풀 수 있습니다. 브라우저의 비밀번호 저장과 같은 수준입니다. 사용자가 PIN을 걸면 그 안의 아이디와 비밀번호를 한 겹 더 잠급니다: PIN을 scrypt(한 번에 메모리 128MB)로 늘린 열쇠가 X25519 비밀 열쇠를 잠그고, 값마다 AES-256-GCM으로 잠급니다. PIN은 저장하지 않고, 푼 열쇠는 앱을 끌 때까지 메모리에만 있습니다. 그래도 키 입력을 훔쳐보거나 켜져 있는 앱의 메모리를 읽는 프로그램은 막지 못하고, 짧은 숫자 PIN은 오래 맞혀 보면 풀릴 수 있습니다. 회사 방침이 금지하면 `locked.web.logins: false`로 끕니다. 이미 기억한 것도 지워집니다.
 
-근거: `app/main/logins/store.js`, `app/main/logins/desk.js`, `app/main/web/signin.js`, `tests/logins.test.js`, `tests/login-browser.test.js`
+근거: `app/main/logins/store.js`, `app/main/logins/pin.js`, `app/main/logins/desk.js`, `app/main/web/signin.js`, `tests/logins.test.js`, `tests/login-browser.test.js`
 
 ### 2-6. 켤 때 회사 계정으로 들어가기
 

@@ -63,6 +63,7 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
       if (!e) return { why: 'none', origin };
       if (e.wrong) return { why: 'old', origin, e };
       if (logins.often(origin)) return { why: 'often', origin };
+      if (logins.locked?.()) return { why: 'pin', origin, e };
       const who = logins.open(e.id, origin); if (!who) return { why: 'none', origin };
       const r = await enter(j, { ...who, origin }, signal); log('login', { do: 'own', ok: r.ok === true, code: r.why });
       if (r.why === 'wrong') logins.wrong(e.id); else if (r.ok || r.why === 'next' || r.why === 'code') logins.went(e.id, origin);
@@ -80,6 +81,7 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
     if (hand) return need('login', hand, more);
     if (!can) return need('login', `${host}에 로그인해야 해. 창을 볼래?`, more);
     if (r.why === 'old' || r.why === 'wrong') return need('login', `기억해 둔 ${r.e ? `${r.e.name} ` : ''}로그인으로 ${host}에 들어가지지 않았어${say ? `("${say}")` : ''}. 비밀번호를 바꿨으면 새로 알려 줘. 계정이 잠기지 않게 한 번만 해 봤어.`, { ...more, old: true });
+    if (r.why === 'pin') return need('login', `${host}에 로그인해야 해. 기억해 둔 로그인을 쓰게 PIN을 적어 줘. CE몽을 켜고 한 번만 물어볼게.`, { ...more, pin: true });
     const offer = logins.offer(r.origin); if (offer) return need('login', `${host}에 로그인해야 해. 기억해 둔 ${by(offer.name)} 들어갈까?`, { ...more, offer: { id: offer.id, name: offer.name } });
     return need('login', `${host}에 로그인해야 해. 아이디와 비밀번호를 한 번만 적어 주면 내가 들어갈게.${logins.canKeep() ? ' 원하면 잠가서 기억해 둘게.' : ''}`, more);
   }
@@ -117,7 +119,8 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
     const origin = await place(j); const no = (error, more) => ({ ok: false, say: { ok: false, error, ...more } });
     if (!origin || origin !== g.origin) return no('그사이 페이지가 바뀌었어. 이 창을 닫고 다시 해 줘.');
     let who = g;
-    if (g.use) { const e = logins.join(g.use, origin); const v = e && logins.open(e.id, origin); if (!v) return no('기억해 둔 로그인을 찾지 못했어.'); who = v; } else if (!g.user) who = { ...g, user: logins.open(g.id, origin)?.user || '' }; // 비밀번호만 새로 적었다
+    if (g.unlocked) { g.done({ ok: true }); const r = await own(j, signal); return r.ok ? { ok: true } : { ok: false, ask: r }; } // PIN을 풀었다. 기억해 둔 것으로 들어간다
+    if (g.use) { const e = logins.join(g.use, origin); const v = e && logins.open(e.id, origin); if (!v) return no('기억해 둔 로그인을 찾지 못했어.'); who = v; } else if (!g.user) { who = { ...g, user: logins.open(g.id, origin)?.user || '' }; if (!who.user) return no('PIN을 아직 안 적어서 전에 적은 아이디를 꺼낼 수 없어. 아이디도 적어 줘.'); } // 비밀번호만 새로 적었다
     const r = await enter(j, { user: who.user, password: who.password, origin }, signal); log('login', { do: g.use ? 'use' : 'typed', ok: r.ok === true, code: r.why });
     const passed = r.ok || r.why === 'next' || r.why === 'code';
     if (!passed && g.use) logins.leave(g.use, origin); // 이 주소의 것이 아니었다. 다른 곳에서는 그대로 쓴다

@@ -23,7 +23,8 @@
   }
   function draw(got) {
     if (!got || !got.ok) { note($('loginError'), '지금은 적을 로그인이 없어. 이 창은 닫아도 돼.'); show($('loginForm'), true); for (const b of buttons) b.disabled = true; return; }
-    item = got.item; const now = item.mode === 'now'; const had = item.had;
+    item = got.item; const pin = root.CEmongPin.draw(item); show($('loginForm'), !pin); if (pin) { note($('loginWarn'), ''); show($('loginOthers'), false); return; }
+    const now = item.mode === 'now'; const had = item.had;
     $('loginTitle').textContent = now ? item.host + '에 로그인' : had ? had.name + ' 비밀번호 바꾸기' : item.host ? item.host + ' 로그인 기억하기' : '로그인 기억해 두기';
     $('loginSub').textContent = now ? (had ? '비밀번호를 바꿨으면 새로 적어 줘.' : '한 번만 적어 주면 내가 들어갈게.') : '한 번만 적어 두면 다음부터는 내가 알아서 로그인해.';
     const warns = [now && had ? item.why : '', item.plain ? '암호화되지 않은 주소(http)야. 회사 안의 사이트가 맞는지 확인하고 적어 줘.' : '', item.strange ? '회사 안의 주소로 보이지 않아. 네가 아는 사이트가 맞을 때만 적어 줘.' : '', item.canKeep ? '' : '지금은 기억해 둘 수 없어서, 이번에만 쓰고 잊을게.'].filter(Boolean);
@@ -41,6 +42,7 @@
     if (busy) return;
     note($('loginError'), ''); lock(true, text);
     const res = await api.send(p);
+    if (res && res.again) return; // 같은 창에서 PIN을 묻는다
     if (res && res.ok) { pass.value = ''; user.value = ''; if (res.note) { lock(true); $('loginError').className = 'login-note is-ok'; note($('loginError'), '로그인은 됐어. 그런데 ' + res.note); $('btnCancel').textContent = '닫기'; } return; } // 잘되면 main이 이 창을 닫는다
     lock(false); note($('loginError'), (res && res.error) || '하다가 막혔어. 다시 해 볼래?');
     if (res && res.hand) for (const b of buttons) b.disabled = true;
