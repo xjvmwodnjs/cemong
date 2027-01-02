@@ -31,7 +31,7 @@ test('보내다 끊긴 자동 답은 다시 이어졌을 때의 허락으로만 
     const got = only(a.peers.find(r.item.id));
     if (change === '그대로') { assert.deepEqual([got.state, got.items[0].title, b.peers.got()[0].gave], ['found', '알파 보고', ['알파 보고']]); continue; }
     assert.deepEqual([got.state, got.items], ['passed', []], change);
-    assert.deepEqual([b.peers.got()[0].state, b.peers.got()[0].gave, b.said.at(-1).text], ['waiting', [], '설계 담당이 물어봤어. "알파 수율"'], '주인에게 묻는다');
+    assert.deepEqual([b.peers.got()[0].state, b.peers.got()[0].gave, b.said.at(-1).text], ['waiting', [], '동료가 물어봤어'], '주인에게 묻는다');
   }
 });
 

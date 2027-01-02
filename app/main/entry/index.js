@@ -17,9 +17,10 @@ const WHY = {
   drop: { 404: '이미 명단에 없어.', 409: '관리자는 뺄 수 없어. 먼저 관리자에서 내려놓아 줘.' }
 };
 
-function createEntry({ integrations, kv, secrets, onIn = () => {}, onOut = () => {}, onChange = () => {}, say = () => {}, name = () => '', learnName = () => {}, now = Date.now }) {
+function createEntry({ integrations, kv, secrets, onIn = () => {}, onOut = () => {}, onChange = () => {}, say = () => {}, name = () => '', learnName = () => {}, mask = require('../privacy/clean').clean, now = Date.now }) {
   // step: in(들어옴) check(확인하는 중) login(로그인 전) new(처음 온 사람) wait(답을 기다림) no(거절됨) offline(서버에 못 닿음) old(옛 서버)
   let view = { step: kv.get('entry', null)?.on === false ? 'in' : 'check' };
+  let rememberName = true;
   let begun = false; let inside = false; let timer = null; let closed = false; let seenWaiting = null; let running = null;
   const waiting = []; // 들어온 뒤에 할 일(whenIn)
 
@@ -78,13 +79,18 @@ function createEntry({ integrations, kv, secrets, onIn = () => {}, onOut = () =>
     kv.set('entry', { on: true });
     if (r.state !== 'in') { setPass(l, null); return set({ step: r.state, ...who }); }
     setPass(l, { at: now(), id: who.id, name: who.name, dept: who.dept });
-    if (who.name && !name()) learnName(who.name);
+    if (rememberName && who.name && !name()) learnName(who.name);
     const n = r.boss === true ? Number(r.waiting) || 0 : 0;
     if (n > (seenWaiting ?? 0)) say(n > 1 ? `CE몽을 쓰고 싶다는 요청이 ${n}건 기다리고 있어. 확인해 줄래?` : 'CE몽을 쓰고 싶다는 요청이 왔어. 확인해 줄래?');
     seenWaiting = n;
     return set({ step: 'in', ...who, boss: r.boss === true, waiting: n });
   }
   async function act(what, more) { const r = await call(what, more); await check(); return r; }
+
+  function maskWord(word) {
+    const masked = mask(String(word || ''));
+    return (typeof masked === 'string' ? masked : masked.text).slice(0, 200);
+  }
 
   const api = {
     locked: () => !inside && view.step !== 'in',
@@ -107,7 +113,7 @@ function createEntry({ integrations, kv, secrets, onIn = () => {}, onOut = () =>
       return r.ok ? { ...(await check()), ok: true } : r;
     },
     async logout() { const l = link(); if (!l) return { ok: true }; setPass(l, null); if (l.sso) integrations.logout(l.id); return check(); },
-    ask: (word) => act('ask', { name: name(), text: String(word || '').slice(0, 200) }),
+    ask: (word) => act('ask', { name: name(), text: maskWord(word) }),
     code: (code) => act('code', { name: name(), text: String(code || '').slice(0, 40) }),
     // 관리자가 쓰는 것. 서버가 한 번 더 확인한다
     list: () => call('list'),
@@ -121,6 +127,7 @@ function createEntry({ integrations, kv, secrets, onIn = () => {}, onOut = () =>
       const hits = dept ? (units || []).filter((u) => { const n = clean(u.name); return n.length >= 2 && (dept.includes(n) || n.includes(dept)); }).sort((a, b) => clean(b.name).length - clean(a.name).length) : [];
       return hits.length && (hits.length === 1 || clean(hits[0].name).length > clean(hits[1].name).length) ? { unit: hits[0].id, dept: view.dept } : view.dept ? { unit: '', dept: view.dept } : null;
     },
+    forgetName() { rememberName = false; },
     close() { closed = true; clearTimeout(timer); }
   };
   return api;

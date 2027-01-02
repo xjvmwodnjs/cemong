@@ -113,6 +113,10 @@ test('앱에 잇기: 대화창이 안 보일 때만 말풍선으로 묻고, 내�
     windows: { get: () => ({ isDestroyed: () => false, isVisible: () => chat, isFocused: () => chat }), send: (c, v) => sent.push([c, v]) }, create: (o) => { opts = o; return { view: () => ({ on: false }), routes: {}, places: () => [] }; } });
   opts.onNeed({ why: 'login', text: '로그인해야 해. 창을 볼래?' }); assert.deepEqual(said[0].actions.map((a) => a.label), ['보기', '그만하기']);
   opts.onNeed({ why: 'login', text: 'x', can: true }); assert.deepEqual(said.pop().actions.map((a) => a.id), ['login_now', 'web_show']); opts.onNeed({ why: 'login', text: 'x', can: true, offer: { id: 'a', name: '사내 계정' } }); assert.deepEqual(said.pop().actions.map((a) => a.id), ['login_use', 'login_now']);
+  opts.onNeed({ why: 'press', text: '사이트 알림 원문', offer: { id: 'a', name: '가상 로그인 별칭' } });
+  assert.equal(said.pop().text, '웹에서 직접 확인할 일이 있어. 창을 볼래?');
+  opts.onNeed({ why: 'login', text: '가상 로그인 별칭으로 들어갈까?', offer: { id: 'a', name: '가상 로그인 별칭' } });
+  assert.equal(said.pop().text, '웹에서 로그인할 차례야. 어떻게 할까?');
   chat = true; opts.onNeed({ why: 'login', text: 'x' }); assert.equal(said.length, 1);
   assert.equal(opts.saidBefore('portal.example.internal'), true); assert.equal(opts.saidBefore('evil.example.org'), false);
   const on = {}; const asked = []; registerWebIpc((n, f) => { on[n] = f; }, { web: { ...web, resume: async () => ({ ok: true, going: false }) }, ask: (t) => asked.push(t) });

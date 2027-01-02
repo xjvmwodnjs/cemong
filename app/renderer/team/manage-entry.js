@@ -15,6 +15,8 @@
   let changed = false;
   let query = '';
   let limit = pageSize;
+  let ranks = false;
+  let drawRanks = null;
   const addButton = L.button('사람 더하기', add, { name: 'plus' });
   const label = (p) => p.name || p.id;
   const fail = (r) => L.toast(L.failed(r), 'error');
@@ -36,7 +38,7 @@
     boss = Boolean(view?.ok && view.on && view.boss);
     L.manage?.entrySeen(boss);
     badge(boss ? view.waiting : 0);
-    if (!boss) { panel.replaceChildren(); return; }
+    if (!boss) { hideRanks(); drawRanks = null; panel.replaceChildren(); return; }
     if (!open) return;
     let list;
     try { list = await api.list(); } catch { list = { ok: false }; }
@@ -102,7 +104,7 @@
   }
   const info = (p, showId) => el('div', { className: 'mg-entry-info' },
     el('b', { text: label(p) }),
-    el('span', { text: [showId && p.name && p.id, p.rank, p.dept].filter(Boolean).join(' · ') }),
+    el('span', { text: [showId && p.name && p.id, ranks && p.rank, p.dept].filter(Boolean).join(' · ') }),
     p.site ? el('small', { text: '기존 사이트의 명단' }) : null);
 
   function requestRow(p) {
@@ -135,7 +137,7 @@
     });
     const found = el('p', { className: 'sr-only', 'aria-live': 'polite' });
     function show() {
-      const hit = inside.filter((p) => !query || [p.name, p.id, p.rank, p.dept].some((s) => s?.toLowerCase().includes(query)));
+      const hit = inside.filter((p) => !query || [p.name, p.id, ranks ? p.rank : '', p.dept].some((s) => s?.toLowerCase().includes(query)));
       rows.replaceChildren(...hit.slice(0, limit).map((p) => el('div', { className: 'og-person mg-entry-row', tabindex: '-1' }, info(p, true),
         p.me || p.boss ? help(p.me ? '내 이름은 뺄 수 없어.' : '관리자는 뺄 수 없어.') : L.button('빼기', () => drop(p)))));
       if (!hit.length) rows.appendChild(help(query ? '찾는 사람이 없어.' : '아직 명단에 사람이 없어.'));
@@ -146,12 +148,28 @@
     find.addEventListener('input', () => { query = find.value.trim().toLowerCase(); limit = pageSize; show(); });
     show();
     const heading = el('h3', { tabindex: '-1', text: `명단 ${inside.length}명` });
-    panel.replaceChildren(card(title, null, requests, el('div', { className: 'pr-head' }, heading, addButton),
-      inside.length > pageSize ? find : null, rows, more, found, help('직급은 관리자에게만 보여.')));
+    const rankButton = L.button(ranks ? '직급 숨기기' : '직급 보기', () => {
+      if (ranks) hideRanks();
+      else if (L.manage?.isOpen() && !document.hidden) { ranks = true; draw(items); }
+      panel.querySelector('[data-entry-rank]')?.focus();
+    });
+    rankButton.setAttribute('data-entry-rank', '');
+    rankButton.setAttribute('aria-pressed', String(ranks));
+    drawRanks = () => draw(items);
+    panel.replaceChildren(card(title, null, requests, el('div', { className: 'pr-head' }, heading, rankButton, addButton),
+      inside.length > pageSize ? find : null, rows, more, found));
     if (focused) (finding && inside.length > pageSize ? find : focus === addButton ? addButton : heading).focus();
   }
 
-  L.manageEntry = { panel, update };
+  function hideRanks() {
+    if (!ranks) return;
+    ranks = false;
+    query = '';
+    limit = pageSize;
+    drawRanks?.();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hideRanks(); });
+  L.manageEntry = { panel, update, hideRanks };
   root.cemong.on('data:changed', (e) => {
     if (e?.kind !== 'entry') return;
     if (busy) changed = true;
