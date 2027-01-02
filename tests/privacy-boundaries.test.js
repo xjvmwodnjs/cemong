@@ -177,7 +177,7 @@ test('전체 삭제는 설정의 이름을 비우고 파일을 지우며 막힌 
 });
 
 test('전체 삭제는 답하지 않는 곳에서 멈추지 않고, 나머지를 지운 뒤 무엇이 남았는지 알린다', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-wipe-slow-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { createWipe } = require('../app/main/wipe'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-wipe-slow-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'doctor-report.txt'), '지어낸 보고서');
   const did = []; const part = (name) => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : () => { did.push(`${name}.${String(key)}`); }) });
   const parts = Object.fromEntries('entry agent gate folder papers store peers cozy vault learned ledger bubble web secrets integrations knowledge opened config log bus'.split(' ').map((n) => [n, part(n)]));

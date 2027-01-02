@@ -4,7 +4,7 @@
    인증번호, 그림 글자, 비밀번호 바꾸기, 페이지가 되묻는 말은 대신하지 않고 창을 꺼낸다. 비밀번호는 기록에도, 기억하는 길에도, AI에게도 가지 않는다. */
 const rules = require('./rules');
 const { sleep } = require('./tab');
-
+const { josa } = require('../josa');
 
 const WAIT = 15 * 60000;   // 사람을 기다리는 가장 긴 시간
 const UNSEEN = 5 * 60000;  // 아무것도 누르지 않을 때
@@ -13,6 +13,7 @@ const LOGINISH = /로그인|log-?\s?in|sign-?\s?in|비밀번호|password|사번|
 const TITLED = /로그인|log-?\s?in|sign-?\s?in|본인\s*확인|추가\s*인증|2단계/i;
 const ADDRESS = /(?:^|[/._-])(?:login|log-in|signin|sign-in|logon|sso|adfs|otp|mfa|2fa)(?:[/._?-]|$)/i;
 const originOf = (url) => rules.parse(url)?.origin || '';
+const by = (name) => `${name}${(name.charCodeAt(name.length - 1) - 0xac00) % 28 === 8 ? '로' : josa(name, '으로', '로')}`; // 계정으로, 포털로
 // 적은 비밀번호를 그대로 되비추는 페이지가 있다(주소에 싣거나, 틀렸다며 보여 주거나). AI와 화면에 가기 전에 지운다
 function cover(p, secrets) {
   const all = [...(secrets || [])].flatMap((v) => [v, encodeURIComponent(v)]).filter((v, i, a) => v.length >= 6 && a.indexOf(v) === i); if (!all.length) return p;
@@ -25,19 +26,19 @@ const locked = (p) => p.status === 401 || Boolean(p.gate) || (p.secret && LOGINI
 const maybe = (p) => !p.secret && p.status < 400 && p.lines.length < 60 && (TITLED.test(p.title) || ADDRESS.test((() => { const u = rules.parse(p.url); return u ? u.host + u.pathname : ''; })()));
 
 function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => false, onHand = () => {}, log, oops }) {
-  // ── 한 번 들어가 보기: { ok } 또는 { why } ──
+  // ── 한 번 들어가 보기: { ok } 또는 { why, say } ──
   async function enter(j, who, signal) {
     const tab = tabOf(j); j.mute.add(who.password); if (j.page.status === 401) return knock(j, who, signal);
     let d = await tab.door(); if (!d || d.many || d.picky || d.stage === 'code') return { why: 'hand' };
     if (d.origin !== who.origin) return { why: 'moved' };
     j.doing = '로그인하는 중'; state();
-    const was = tab.moved(); let heard = false;
+    const was = tab.moved(); let heard = '';
     if (!(await tab.sign(d, { ...who, press: !d.code }))) return { why: 'hand' };
     if (d.code) return { why: 'code' }; // 아이디와 비밀번호는 적어 뒀다. 인증번호만 사람이
     for (const end = Date.now() + NEXT; ;) {
       await sleep(250, signal); await tabOf(j).settle({ most: 4000, signal });
-      const p = await read(j); const back = p.said.find((s) => s.kind === 'confirm_no'); heard ||= p.said.some((s) => s.kind === 'alert');
-      if (back) return { why: 'asked' };
+      const p = await read(j); const back = p.said.find((s) => s.kind === 'confirm_no'); heard = p.said.find((s) => s.kind === 'alert')?.text || heard;
+      if (back) return { why: 'asked', say: back.text };
       if (p.gate === 'code') return { why: 'code' };
       if (p.status >= 500 || p.failed) return { why: 'down' };
       if (!locked(p)) return { ok: true };
@@ -45,7 +46,7 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
       if (now && now.many) return { why: 'hand' }; // 비밀번호를 바꾸라는 화면
       if (now && now.origin !== who.origin) return { why: 'next' }; // 로그인 서버로 넘어갔다
       if (d.stage === 'user' && now?.pass) { d = now; if (!(await tabOf(j).sign(d, who))) return { why: 'hand' }; continue; } // 아이디 다음에 비밀번호를 묻는 곳
-      if (heard || (tabOf(j).moved() !== was && d.pass && now?.pass) || Date.now() > end) return { why: d.pass || p.status === 401 ? 'wrong' : 'hand' };
+      if (heard || (tabOf(j).moved() !== was && d.pass && now?.pass) || Date.now() > end) return { why: d.pass || p.status === 401 ? 'wrong' : 'hand', say: heard };
     }
   }
   async function knock(j, who, signal) {
@@ -72,14 +73,14 @@ function createSignIn({ tabOf, read, need, hide, state, logins, asking = () => f
 
   // 사람에게 할 말. can: 작은 창에 적어 주면 내가 들어갈 수 있는가, offer: 누르기만 하면 되는 기억해 둔 것
   async function ask(j, r) {
-    const host = rules.hostOf(r.origin || j.page.url);
+    const host = rules.hostOf(r.origin || j.page.url); const say = String(r.say || '').slice(0, 80);
     const d = j.page.status === 401 ? { pass: 1 } : await tabOf(j).door().catch(() => null);
-    const hand = { code: `${host}에서 인증번호를 물어봐. 그것만 창에서 직접 해 줘. 창을 볼래?`, asked: `${host}에서 확인을 요청했어. 직접 답해 줘. 창을 볼래?`, often: `${host}에 자꾸 다시 로그인하라고 나와. 창에서 한번 봐 줄래?`, hand: `${host}의 로그인은 창에서 직접 해야 해. 창을 볼래?`, down: `${host}가 지금 로그인을 받지 못하고 있어. 창을 볼래?` }[r.why];
+    const hand = { code: `${host}에서 인증번호를 물어봐. 그것만 창에서 직접 해 줘. 창을 볼래?`, asked: `${host}에서 "${say}"라고 물어. 직접 답해 줘. 창을 볼래?`, often: `${host}에 자꾸 다시 로그인하라고 나와. 창에서 한번 봐 줄래?`, hand: `${host}의 로그인은 창에서 직접 해야 해. 창을 볼래?`, down: `${host}가 지금 로그인을 받지 못하고 있어. 창을 볼래?` }[r.why];
     const can = !hand && Boolean(d) && !d.many && !d.picky && d.stage !== 'code' && Boolean(r.origin); const more = { can, origin: r.origin || '', login: r.e?.id || '' };
     if (hand) return need('login', hand, more);
     if (!can) return need('login', `${host}에 로그인해야 해. 창을 볼래?`, more);
-    if (r.why === 'old' || r.why === 'wrong') return need('login', `기억해 둔 로그인으로 ${host}에 들어가지지 않았어. 비밀번호를 바꿨으면 새로 알려 줘. 계정이 잠기지 않게 한 번만 해 봤어.`, { ...more, old: true });
-    const offer = logins.offer(r.origin); if (offer) return need('login', `${host}에 로그인해야 해. 기억해 둔 계정으로 들어갈까?`, { ...more, offer: { id: offer.id, name: offer.name } });
+    if (r.why === 'old' || r.why === 'wrong') return need('login', `기억해 둔 ${r.e ? `${r.e.name} ` : ''}로그인으로 ${host}에 들어가지지 않았어${say ? `("${say}")` : ''}. 비밀번호를 바꿨으면 새로 알려 줘. 계정이 잠기지 않게 한 번만 해 봤어.`, { ...more, old: true });
+    const offer = logins.offer(r.origin); if (offer) return need('login', `${host}에 로그인해야 해. 기억해 둔 ${by(offer.name)} 들어갈까?`, { ...more, offer: { id: offer.id, name: offer.name } });
     return need('login', `${host}에 로그인해야 해. 아이디와 비밀번호를 한 번만 적어 주면 내가 들어갈게.${logins.canKeep() ? ' 원하면 잠가서 기억해 둘게.' : ''}`, more);
   }
 
