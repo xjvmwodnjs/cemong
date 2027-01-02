@@ -11,6 +11,9 @@ const { aside, unseal } = require('../ingest/feed');
 const { hasSeal } = require('../ingest/text');
 const { STILL } = require('../ingest/sealed');
 
+// 방금 만든 파일은 백신이나 동기화 프로그램이 잠깐 잡고 있을 때가 많다. 조금씩 기다렸다가 다시 한다
+async function steady(work) { for (let i = 1; ; i += 1) { try { return await work(); } catch (e) { if (i > 6 || !['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e; await new Promise((r) => { setTimeout(r, 20 * i); }); } } }
+
 const PAGE = 9000;       // 한 번에 보여 줄 글자 수
 const LOOK = 20000;      // 한 번에 훑을 파일 수
 const [NAMES, LINES] = [80, 60];
@@ -220,11 +223,14 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
     const permission = await target(plan.rel);
     if (!permission.ok || permission.file !== plan.file) return no(permission.error || '그사이 파일의 자리가 바뀌어서 멈췄어.');
     const beside = path.join(path.dirname(plan.file), `.${path.basename(plan.file)}.${randomUUID().slice(0, 8)}.tmp`);
+    let held = false;
     try {
       await fs.writeFile(beside, plan.buf, { flag: 'wx' });
-      if (plan.fresh) { await fs.link(beside, plan.file).catch(async (e) => { if (e.code === 'EEXIST') throw e; await fs.copyFile(beside, plan.file, fsSync.constants.COPYFILE_EXCL); }); await fs.rm(beside, { force: true }); } else await fs.rename(beside, plan.file);
+      if (plan.fresh) { await (await fs.open(plan.file, 'wx')).close(); held = true; } // 이름부터 잡는다. 같은 이름이 생겼으면 여기서 멈춘다(papers/disk.js의 place와 같은 까닭)
+      await steady(() => fs.rename(beside, plan.file));
     } catch (e) {
       await fs.rm(beside, { force: true }).catch(() => {});
+      if (held && !(await fs.stat(plan.file).catch(() => null))?.size) await fs.rm(plan.file, { force: true }).catch(() => {});
       return no(e.code === 'EEXIST' ? '그사이 같은 이름의 파일이 생겨서 멈췄어.' : ['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? '다른 프로그램이 쓰고 있거나 고칠 수 없는 파일이야.' : '파일을 쓰지 못했어.');
     }
     const same = sha(await fs.readFile(plan.file)) === plan.hash;

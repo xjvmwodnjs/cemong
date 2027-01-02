@@ -208,8 +208,10 @@ test('있던 글 파일은 적힌 그대로 보여 주고, 줄바꿈과 앞머�
   s.put('일감/메모.md', '# 메모\n**굵게** 적음'); const md = await s.call('doc_start', { from: '메모.md' }); assert.match(md.data, /\*\*굵게\*\* 적음/); assert.equal((await fix(s, '**굵게**', '보통')).ok, true);
 });
 
-test('이름을 둘 달 수 없는 디스크에서는 복사해서 올리고, 같은 이름이 생겼으면 덮지 않는다', (t) => {
+test('새 파일을 올리다 막히면 빈 파일을 남기지 않고, 같은 이름이 생겼으면 덮지 않는다', (t) => {
   const { write } = require('../app/main/papers/disk'); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-disk-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('no'), { code: 'EPERM' }); }); const file = path.join(dir, 'a.md');
-  assert.equal(write({ file, bytes: Buffer.from('1') }).ok, true); assert.deepEqual(fs.readdirSync(dir), ['a.md']); assert.equal(write({ file, bytes: Buffer.from('2') }).ok, false); assert.equal(fs.readFileSync(file, 'utf8'), '1');
+  const file = path.join(dir, 'a.md'); const real = fs.renameSync; let left = 99;
+  t.mock.method(fs, 'renameSync', (a, b) => { if (left > 0) { left -= 1; throw Object.assign(new Error('no'), { code: 'EPERM' }); } return real(a, b); });
+  assert.match(write({ file, bytes: Buffer.from('1') }).error, /열려 있거나/); assert.deepEqual(fs.readdirSync(dir), []);
+  left = 2; assert.equal(write({ file, bytes: Buffer.from('1') }).ok, true, '잠깐 잡혀 있던 것은 기다렸다가 한다'); assert.equal(write({ file, bytes: Buffer.from('2') }).ok, false); assert.equal(fs.readFileSync(file, 'utf8'), '1'); assert.deepEqual(fs.readdirSync(dir), ['a.md']);
 });
