@@ -23,6 +23,12 @@ const placeText = (line) => { const p = parsePlace(line); return p ? `${oneLine(
 const sameDir = (a, b) => parsePlace(a)?.path.toLowerCase() === parsePlace(b)?.path.toLowerCase();
 const describe = (entry, value) => entry.key === PLACES ? value.map(placeText).join('\n') || '없음' : Array.isArray(value) ? value.map(oneLine).join(', ') || '없음'
   : typeof entry.values === 'object' && Object.hasOwn(entry.values, value) ? entry.values[value] : oneLine(value) || '비워 둠';
+// 목록은 앞뒤를 통째로 늘어놓지 않고 달라지는 줄만 보인다
+const changeText = (entry, a, b) => {
+  if (!Array.isArray(a) || !Array.isArray(b)) return `${entry.name}: ${describe(entry, a)} → ${describe(entry, b)}`;
+  const lines = (list, mark) => list.map((x) => `${mark} ${entry.key === PLACES ? placeText(x) : oneLine(x)}`);
+  return [entry.name, ...lines(a.filter((x) => !b.includes(x)), '빼기:'), ...lines(b.filter((x) => !a.includes(x)), '더하기:')].join('\n');
+};
 const choiceText = (entry) => typeof entry.values === 'object' ? Object.values(entry.values).join(', ') : entry.values;
 const placeName = (entry) => places.of(entry.place)?.label || entry.place;
 
@@ -118,15 +124,12 @@ module.exports = [
     parameters: { type: 'object', properties: { query: { type: 'string' } } },
     run({ query }, ctx) {
       const entries = Object.values(SETTINGS);
-      if (!query?.trim()) {
-        const groups = {};
-        for (const entry of entries) (groups[placeName(entry)] ||= []).push(entry.name);
-        return done('갈래별 설정을 모았어.', groups);
-      }
+      const grouped = (say) => { const groups = {}; for (const entry of entries) (groups[placeName(entry)] ||= []).push(entry.name); return done(say, groups); };
+      if (!query?.trim()) return grouped('갈래별 설정을 모았어.');
       const cfg = ctx.getConfig();
       const exact = Object.hasOwn(SETTINGS, query.trim()) && SETTINGS[query.trim()];
       const found = exact ? [exact] : entries.filter((entry) => seek.hits([...entry.say, entry.key, placeName(entry), ...(typeof entry.values === 'object' ? Object.values(entry.values) : [])], query));
-      if (!found.length) return fail('그 말로 설정을 찾지 못했어. 짧은 낱말로 다시 찾아 봐.');
+      if (!found.length) return grouped('그 말로는 못 찾았어. 아래 이름 가운데 맞는 것으로 다시 찾을 것.');
       return done('설정에서 찾았어.', found.map((entry) => ({
         key: entry.key, name: entry.name, place: placeName(entry), current: describe(entry, valueAt(cfg, entry.key)),
         choices: entry.values, locked: ctx.isLocked(entry.key), ...(ctx.isLocked(entry.key) ? { note: '팀에서 정해 둔 값' } : {})
@@ -141,7 +144,7 @@ module.exports = [
     preview(args, ctx) {
       const { entry, bind, must, error } = plan(args, ctx);
       if (error) throw Object.assign(new Error(error), { friendly: true });
-      const body = `${entry.name}: ${describe(entry, bind.before)} → ${describe(entry, bind.after)}`;
+      const body = changeText(entry, bind.before, bind.after);
       const also = bind.also?.before === false && bind.also.after ? `\n${WITH[bind.key].text}` : '';
       return { title: '이렇게 바꿀까?', body: must ? `${body}\n${entry.effect}${also}` : body, bind: structuredClone(bind), ...(must ? { must: true } : { light: true }) };
     },

@@ -32,7 +32,7 @@
     const faces = {
       check: ['확인하고 있어'],
       login: ['회사 계정으로 들어와 줘', '회사 계정으로 로그인해 줘.', '회사 로그인'],
-      new: [view.name ? `${view.name}, 처음 왔구나!` : '처음 왔구나!', names ? `관리자 ${names}에게 알림이 가.` : '관리자에게 알림이 가.', '들어가고 싶다고 알리기'],
+      new: [view.name ? `${view.name}, 처음 왔구나!` : '처음 왔구나!', names ? `관리자 ${names}에게 알림이 가.` : '관리자에게 알림이 가. 처음 켜는 서버라 관리자가 아직 없으면, 서버 담당자에게 관리자 코드를 받아 아래에 넣어 줘.', '들어가고 싶다고 알리기'],
       wait: ['관리자가 확인하고 있어', '허용되면 저절로 켜져. 이 창은 닫아도 돼.', '지금 다시 확인'],
       no: ['아직은 들어올 수 없어', names ? `관리자 ${names}에게 직접 물어봐 줘.` : '관리자에게 직접 물어봐 줘.', '다시 알리기'],
       offline: ['회사 저장 서버에 닿지 않아', '', '다시 해 보기'],
@@ -42,7 +42,7 @@
     const { step } = view;
     const [title, detail, action] = faces[step] || faces.check;
     state.replaceChildren(...[el('h1', { text: title, tabindex: '-1' }), detail ? el('p', { text: detail }) : null,
-      view.note ? el('p', { text: view.note }) : null,
+      view.note && view.note !== detail ? el('p', { text: view.note }) : null,
       step === 'check' ? el('span', { className: 'entry-dots', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')) : null].filter(Boolean));
     if (painted !== step) {
       const focus = document.activeElement;

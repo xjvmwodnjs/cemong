@@ -66,7 +66,7 @@ test('설정 도구는 항상 보이고 검색 결과에 현재 값과 잠김을
     choices: SETTINGS['web.browser'].values, locked: true, note: '팀에서 정해 둔 값'
   }]);
   assert.deepEqual(show.run({}, ctx).data['물어보는 정도'], ['물어보는 정도']);
-  assert.equal(show.run({ query: 'update.key' }, ctx).ok, false);
+  const none = show.run({ query: 'update.key' }, ctx); assert.match(none.summary, /못 찾았어/); assert.ok(Object.keys(none.data).length > 5); assert.doesNotMatch(JSON.stringify(none), /update\.key/);
 });
 
 test('settings_change는 알아서 하기에서도 넓히기 카드를 띄운다', async (t) => {

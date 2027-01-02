@@ -241,13 +241,18 @@ class Entry:
         if not self.admins.has(who):
             raise Fault(403, '관리자만 할 수 있음')
 
+    def _bosses(self):
+        """누구에게 물어볼지. 회사 정보의 이름을 먼저 쓴다. 앱의 별명은 처음에 "팀원 53B1"처럼 생겼다"""
+        known = {self.people.mark(a): r['name'] for a, r in self.data()['rows'].items() if r.get('name')}
+        return [n for n in (known.get(m) or self.admins.name_of(m) for m in self.admins.all()) if n]
+
     def _me(self, _body, who, account):
         """본인에게도 직급은 주지 않는다. 화면 어디에도 나올 일이 없게"""
         if not self.on:
             return {'v': 1, 'on': False}
         row, state, boss = self.data()['rows'].get(account) or {}, self.state(who, account), self.admins.has(who)
         info = row if row.get('name') else self._info(account)
-        out = {'v': 1, 'on': True, 'state': state, 'boss': boss, 'id': account, 'name': info.get('name', ''), 'dept': info.get('dept', ''), 'bosses': self.admins.names()}
+        out = {'v': 1, 'on': True, 'state': state, 'boss': boss, 'id': account, 'name': info.get('name', ''), 'dept': info.get('dept', ''), 'bosses': self._bosses()}
         if boss:
             out['waiting'] = sum(r.get('state') == 'wait' for r in self.data()['rows'].values())
         return out

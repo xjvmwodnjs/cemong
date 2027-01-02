@@ -98,7 +98,7 @@ section('capabilities', [
 ].map(([key, name]) => [key, name, enabling]));
 section('folder', [
   ['folder.scope', '폴더를 어디까지 열지', { say: ['폴더 권한', '모든 폴더', '컴퓨터 전체'], values: { pick: '그때그때 골라 줄게', list: '정해 둔 폴더만', all: '이 PC의 모든 폴더' }, widens: order('pick', 'list', 'all'), effect: '묻지 않고 열 수 있는 폴더가 늘어나.' }],
-  ['folder.places', '정해 둔 폴더', { say: ['폴더 권한', '하위 폴더', '읽기만'], values: '폴더 주소 한 줄씩. 그냥 적으면 아래 폴더까지 고칠 수 있고, 뒤에 |only를 붙이면 그 폴더만, |read를 붙이면 읽기만. 같은 폴더를 다시 더하면 바뀐다. folder.scope가 list나 all일 때 쓰인다', widens: opens, effect: '내가 열거나 고칠 수 있는 폴더가 늘어나.' }],
+  ['folder.places', '정해 둔 폴더', { say: ['폴더 권한', '폴더 허락', '허용 폴더', '하위 폴더', '읽기만'], values: '폴더 주소 한 줄씩. 그냥 적으면 아래 폴더까지 고칠 수 있고, 뒤에 |only를 붙이면 그 폴더만, |read를 붙이면 읽기만. 같은 폴더를 다시 더하면 바뀐다. folder.scope가 list나 all일 때 쓰인다', widens: opens, effect: '내가 열거나 고칠 수 있는 폴더가 늘어나.' }],
   ['files.allowedDirs', '전에 골라 둔 폴더', adding],
   ['capabilities.folder', '대화에서 폴더 맡기기', enabling], ['capabilities.files', '파일 찾고 읽고 저장하기', enabling],
   ['folder.run', '맡은 폴더에서 명령 돌리기', enabling], ['folder.trust', '맡은 폴더를 묻지 않고 고치게 하기', enabling]
