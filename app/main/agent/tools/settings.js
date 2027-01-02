@@ -87,11 +87,11 @@ function plan(args, ctx) {
   const bind = { key, before, after };
   const must = !same(before, after) && entry.widens(before, after);
   const also = WITH[key];
-  if (also && !same(before, after)) {
+  if (also) {
     const was = valueAt(cfg, also.key);
     const stuck = must && !was && ctx.isLocked(also.key);
     if (stuck && !also.alone) return { error: LOCKED };
-    if (!stuck) bind.also = { key: also.key, before: was, after: must || was };
+    if (must && !was && !stuck) bind.also = { key: also.key, before: was, after: true }; // 함께 바뀔 때만 적는다. 안 바뀐 것을 적으면 나중에 그것이 바뀌었다는 까닭으로 되돌리지 못한다
   }
   return { entry, bind, must };
 }
@@ -108,7 +108,7 @@ function currentMatches(ctx, bind, side) {
 }
 
 function back(ctx, bind) {
-  if (ctx.isLocked(bind.key) || (bind.also && ctx.isLocked(bind.also.key) && bind.also.before !== bind.also.after)) return { skipped: '팀에서 정해 둔 설정은 그대로 뒀어' };
+  if (ctx.isLocked(bind.key) || (bind.also && ctx.isLocked(bind.also.key))) return { skipped: '팀에서 정해 둔 설정은 그대로 뒀어' };
   if (!currentMatches(ctx, bind, 'after')) return { skipped: '그 뒤에 또 바뀐 설정은 그대로 뒀어' };
   try {
     ctx.applySettings(patchFor(bind, { value: bind.before, also: bind.also?.before }));
@@ -145,7 +145,7 @@ module.exports = [
       const { entry, bind, must, error } = plan(args, ctx);
       if (error) throw Object.assign(new Error(error), { friendly: true });
       const body = changeText(entry, bind.before, bind.after);
-      const also = bind.also?.before === false && bind.also.after ? `\n${WITH[bind.key].text}` : '';
+      const also = bind.also ? `\n${WITH[bind.key].text}` : '';
       return { title: '이렇게 바꿀까?', body: must ? `${body}\n${entry.effect}${also}` : body, bind: structuredClone(bind), ...(must ? { must: true } : { light: true }) };
     },
     run(args, ctx) {

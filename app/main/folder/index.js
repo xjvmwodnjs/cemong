@@ -92,7 +92,7 @@ function createFolderWork({ getConfig, privacy = () => ({}), vault, pickDir = as
     return { root: at.root, full: text(true), brief: text(false), outside: Boolean(guide.text || guide.skills.length) };
   }
   return {
-    NONE, status, pick, openAt, close, context, files, seal, reach,
+    NONE, status, pick, openAt, close, context, files, seal, reach, access,
     active: () => Boolean(open) && allowed(),
     root: () => (allowed() ? open?.root || '' : ''),
     mayRun, runError, trust, quiet, told,

@@ -118,7 +118,7 @@
       "askEveryTime": false,
       "approval": "none",
       "preview": false,
-      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "새 문서의 이름. 끝을 .docx .xlsx .pptx .md .txt .csv .html로"}, "text": {"type": "string", "description": "내용(마크다운). 짧으면 전부, 길면 앞부분. 엑셀은 \"## 시트이름\"과 표, 파워포인트는 \"## 쪽 제목\"과 글머리표"}, "from": {"type": "string", "description": "고칠 문서의 이름이나 경로"}}}
+      "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "새 문서의 이름. 끝을 .docx .xlsx .pptx .md .txt .csv .html로"}, "text": {"type": "string", "description": "내용(마크다운). 짧으면 전부, 길면 앞부분. 엑셀은 \"## 시트이름\"과 표, 파워포인트는 \"## 쪽 제목\"과 글머리표"}, "from": {"type": "string", "description": "고칠 문서의 이름이나 경로"}, "drop": {"type": "boolean", "description": "저장하지 않은 앞 문서를 버려도 된다고 사용자가 말했을 때만 true"}}}
     },
     {
       "name": "doc_write",

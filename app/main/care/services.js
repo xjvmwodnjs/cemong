@@ -124,7 +124,7 @@ function createChatService({ instant, direct, openCode, useOpenCode, isMock, pol
     prepare, busy, launch, fromButton, stopBackground,
     run(params) { const entry = launch(params); return entry.done || Promise.resolve(entry); },
     stop,
-    forget: (session) => openCode.forget(session),
+    forget: (session) => { papers?.leave(session); return openCode.forget(session); },
     forgetAll: () => openCode.forgetAll()
   };
 }

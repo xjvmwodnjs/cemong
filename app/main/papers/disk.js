@@ -18,6 +18,16 @@ function spare(dir, name) {
 }
 const failed = (e) => (['EBUSY', 'EPERM', 'EACCES'].includes(e.code) ? '다른 프로그램에서 열려 있거나 쓸 수 없는 자리라 저장하지 못했어. 그 문서를 닫고 다시 말해 줘.' : e.code === 'EEXIST' ? '그사이 같은 이름의 파일이 생겨서 멈췄어.' : e.code === 'ENOSPC' ? '디스크가 가득 차서 저장하지 못했어.' : '저장하지 못했어. 저장할 자리를 봐 줘.');
 
+// 자리 → CE몽이 마지막으로 둔 파일의 번호. 같은 이름과 내용으로 다시 만든 남의 파일을 되돌리다가 지우지 않는다
+const kept = new Map();
+const idOf = (file) => { const s = fs.statSync(file, { bigint: true }); return `${s.dev}:${s.ino}`; };
+const mark = (file) => { try { kept.set(file, idOf(file)); } catch { kept.delete(file); } };
+// 새 파일을 한 번에 그 이름으로 올린다. 같은 이름이 있으면 실패한다. 이름을 둘 달 수 없는 디스크(exFAT, 일부 공유 폴더)면 복사한다
+function place(beside, file) {
+  try { fs.linkSync(beside, file); } catch (e) { if (e.code === 'EEXIST') throw e; fs.copyFileSync(beside, file, fs.constants.COPYFILE_EXCL); }
+  fs.rmSync(beside, { force: true });
+}
+
 // was: 덮어쓸 파일의 지금 바이트(새 파일이면 null). 카드를 보는 사이에 달라졌으면 멈춘다
 function write({ file, bytes, was = null }) {
   const dir = path.dirname(file); const beside = path.join(dir, `.${path.basename(file)}.${randomUUID().slice(0, 8)}.tmp`);
@@ -25,19 +35,20 @@ function write({ file, bytes, was = null }) {
     fs.mkdirSync(dir, { recursive: true });
     if (was ? !fs.existsSync(file) || sha(fs.readFileSync(file)) !== sha(was) : fs.existsSync(file)) return { ok: false, error: '그사이 파일이 바뀌어서 멈췄어. 다시 확인하고 할게.' };
     fs.writeFileSync(beside, bytes, { flag: 'wx' });
-    if (was) fs.renameSync(beside, file); else { fs.copyFileSync(beside, file, fs.constants.COPYFILE_EXCL); fs.rmSync(beside, { force: true }); }
+    if (was) fs.renameSync(beside, file); else place(beside, file);
     return sha(fs.readFileSync(file)) === sha(bytes) ? { ok: true } : { ok: false, error: '저장한 뒤에 보니 내용이 달라. 디스크나 보안 프로그램을 봐 줘.' };
   } catch (e) { try { fs.rmSync(beside, { force: true }); } catch { /* 다음에 사람이 지울 수 있다 */ } return { ok: false, error: failed(e) }; }
 }
 // 되돌리기 한 단계(care/undo.js). 그 뒤에 또 바뀐 문서는 건드리지 않는다
 function stepOf({ file, bytes, was = null }) {
-  if ((was?.length || 0) > UNDO) return null;
+  mark(file); if ((was?.length || 0) > UNDO) return null;
   const name = `문서 "${path.basename(file)}"`; const hash = sha(bytes);
   return { kind: 'file', verb: was ? 'edit' : 'add', title: path.basename(file), back() {
     try {
       if (!fs.existsSync(file) || sha(fs.readFileSync(file)) !== hash) return { skipped: `${name}: 그 뒤에 또 바뀌어서 그대로 뒀어` };
+      if (!was && kept.get(file) !== idOf(file)) return { skipped: `${name}: 같은 이름으로 다시 만든 파일이라 그대로 뒀어` };
       if (!was) { fs.rmSync(file); return { did: `${name} 지웠어` }; }
-      const beside = `${file}.${randomUUID().slice(0, 8)}.tmp`; fs.writeFileSync(beside, was); fs.renameSync(beside, file);
+      const beside = `${file}.${randomUUID().slice(0, 8)}.tmp`; fs.writeFileSync(beside, was); fs.renameSync(beside, file); mark(file);
       return { did: `${name} 원래대로 돌려놨어` };
     } catch { return { skipped: `${name}: 다른 프로그램에서 열려 있어서 못 되돌렸어` }; }
   } };

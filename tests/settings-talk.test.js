@@ -203,3 +203,10 @@ test('물어보는 정도 카드는 고른 값을 저장하고 팀 고정값이�
   assert.ok(container.querySelectorAll('input').every((r) => r.disabled));
   assert.match(container.textContent, /팀에서 정한 값/);
 });
+
+test('함께 바뀌지 않은 설정이 나중에 달라져도 바꾼 설정은 되돌릴 수 있다', (t) => {
+  const { config, apply, undo, end } = setup(t, { folder: { scope: 'pick' }, capabilities: { files: true } });
+  assert.equal(apply({ key: 'folder.scope', value: 'list' }).ok, true); const id = end();
+  config.set({ capabilities: { files: false } });
+  const r = undo.run(id); assert.equal(config.get().folder.scope, 'pick', JSON.stringify(r)); assert.equal(config.get().capabilities.files, false);
+});

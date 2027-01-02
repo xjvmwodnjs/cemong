@@ -197,8 +197,9 @@ function look(bytes, kind, { whole = false } = {}) {
           hangul.names(zip).slice(0, size.blocks + 1).flatMap((file) => paragraphsToBlocks(readParagraphs(zip.text(file), 'hwpx'), 'hwpx', size));
       return limit(blocks, size);
     }
-    const clipped = bytes.length > 2 * 1024 * 1024;
-    const decoded = decode(clipped ? bytes.subarray(0, 2 * 1024 * 1024) : bytes);
+    const clipped = bytes.length > 2 * 1024 * 1024; let end = 2 * 1024 * 1024;
+    while (clipped && (bytes[end] & 0xc0) === 0x80) end -= 1; // 한글 한 글자의 가운데를 자르지 않는다
+    const decoded = decode(clipped ? bytes.subarray(0, end) : bytes);
     if (!decoded.ok) return [{ type: 'note', text: decoded.error }];
     const text = decoded.text;
     const blocks = kind === 'csv' ? [{ type: 'table', rows: csvRows(text), head: true }] : kind === 'md' ? markdown(text) :
