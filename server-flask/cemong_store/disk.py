@@ -123,12 +123,22 @@ def sync_folder(folder):
         os.close(fd)
 
 
-def swap(file, data):
+def only_me(path, folder=False):
+    """리눅스에서 다른 계정이 못 읽게. 윈도우와 일부 공유 스토리지는 이 표시를 모르므로 폴더 권한을 따로 정해야 한다(docs/FLASK.md)"""
+    try:
+        os.chmod(path, 0o700 if folder else 0o600)
+    except OSError:
+        pass
+
+
+def swap(file, data, mine=False):
     """임시 파일에 다 적은 뒤 이름을 바꿔 끼운다. 읽는 쪽은 늘 옛것이나 새것 하나를 통째로 본다"""
     folder = os.path.dirname(file)
     temp = os.path.join(folder, '.%s.tmp' % uuid.uuid4())
     try:
         with open(temp, 'xb') as f:
+            if mine:
+                only_me(temp)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())

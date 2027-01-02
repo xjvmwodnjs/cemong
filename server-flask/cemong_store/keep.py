@@ -14,7 +14,7 @@ import time
 import uuid
 import zipfile
 
-from .disk import MARK, Fault, known, names_in, read_bytes, retry, swap
+from .disk import MARK, Fault, known, names_in, only_me, read_bytes, retry, swap
 from .store import NAME, name_on
 
 SMALL = ('info.json', 'team.json', 'org.json', 'entry.json', 'admins.json', 'people.json', 'tokens.json')
@@ -23,6 +23,7 @@ DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
 ZIP = re.compile(r'cemong-(\d{4}-\d{2}-\d{2})(?:-\d{6})?\.zip')
 DAYS, MONTHS = 30, 12  # 최근 것은 날마다, 그 앞은 달마다 하나씩
 FULL = 14
+PEOPLE = 'entry.json'  # 이름, 직급, 부서가 든 명단. 오래된 사본에는 남기지 않는다
 AGAIN = 600  # 백업이 안 됐을 때 다시 해 볼 때까지의 초
 STATE = 'full.json'
 log = logging.getLogger('cemong_store')
@@ -38,6 +39,16 @@ def readable(data):
         return True
     except ValueError:
         return False
+
+
+def slim(data):
+    """전체 백업에 넣을 명단. 직급, 부서, 적은 말은 뺀다. 되살리면 그 사람이 다음에 들어올 때 회사 정보에서 다시 채워진다"""
+    v = json.loads(data.decode('utf-8'))
+    rows = v.get('rows') if isinstance(v, dict) else None
+    if not isinstance(rows, dict):
+        return data
+    v['rows'] = {a: {k: x for k, x in r.items() if k not in ('rank', 'dept', 'word')} for a, r in rows.items() if isinstance(r, dict)}
+    return (json.dumps(v, indent=1, ensure_ascii=False) + '\n').encode('utf-8')
 
 
 def to_keep(dates, days):
@@ -81,17 +92,23 @@ class Keep:
             return
         temp = os.path.join(self.small, '.' + uuid.uuid4().hex)
         os.makedirs(temp)
+        only_me(temp, folder=True)
         try:
             for name in SMALL:
                 data = read_bytes(os.path.join(self.dir, name))
                 if data is not None and readable(data):  # 깨진 것으로 성한 백업을 밀어내지 않는다
-                    swap(os.path.join(temp, name), data)
+                    swap(os.path.join(temp, name), data, mine=True)
             retry(lambda: os.rename(temp, to))
         finally:
             shutil.rmtree(temp, ignore_errors=True)
         dates = [d for d in names_in(self.small) if DATE.fullmatch(d)]
         for d in set(dates) - to_keep(dates, DAYS):
             shutil.rmtree(os.path.join(self.small, d), ignore_errors=True)
+        for d in sorted(dates, reverse=True)[DAYS:]:  # 달마다 하나씩 남기는 것에서는 명단을 뺀다
+            try:
+                os.unlink(os.path.join(self.small, d, PEOPLE))
+            except OSError:
+                pass
 
     def _quiet_full(self, now):
         try:
@@ -129,6 +146,7 @@ class Keep:
                 if once and any((ZIP.fullmatch(f) or [None, ''])[1] == once for f in names_in(folder)):
                     return '', 0
                 with zipfile.ZipFile(temp, 'w', zipfile.ZIP_DEFLATED) as z:
+                    only_me(temp)
                     for rel, name in self._names():
                         path = os.path.join(self.dir, *rel.split('/'))
                         if name:  # 적는 사이에 읽으면 줄이 반만 담긴다
@@ -136,6 +154,8 @@ class Keep:
                                 data = read_bytes(path)
                         else:
                             data = read_bytes(path)
+                        if data is not None and rel == PEOPLE and readable(data):
+                            data = slim(data)
                         if data is not None:
                             z.writestr(rel, data)
                             count += 1

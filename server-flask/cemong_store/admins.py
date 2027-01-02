@@ -15,6 +15,7 @@ LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'  # 0과 O, 1과 I와 L은 헷갈려�
 CODE = re.compile(r'CE([%s]{5})([%s]{5})' % (LETTERS, LETTERS))
 CODE_DAYS = 3  # 관리자가 되는 코드가 살아 있는 날
 LOG = 300
+LOG_DAYS = 365  # 누가 누구를 허용했는지의 기록. 사람 이름이 있어 한 해만 남긴다
 DONE = ('kit', 'paper', 'server', 'key')  # 사람이 눈으로 보고 "확인했어"라고 적는 것
 
 
@@ -146,7 +147,7 @@ class Admins:
     def note(self, do, by='', who='', unit='', role=''):
         """누가 누구의 자리를 어떻게 했는지. 별명으로만 적고, 관리자에게만 보인다"""
         row = {k: x for k, x in (('at', now().strftime('%Y-%m-%dT%H:%MZ')), ('do', do), ('by', by), ('who', who), ('unit', unit), ('role', role)) if x}
-        self._change(lambda v: v.update(log=(v['log'] + [row])[-LOG:]))
+        self._change(lambda v: v.update(log=([r for r in v['log'] if str(r.get('at', '')) > day(LOG_DAYS)] + [row])[-LOG:]))
 
     def log(self):
         return self.data()['log'][::-1]
