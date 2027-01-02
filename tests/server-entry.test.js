@@ -70,13 +70,13 @@ flask('처음 온 사람이 요청하고, 관리자가 허용하면 들어온다
   const s = await open(t);
   const boss = await bossOf(s);
   const kim = await enter(s, 'kim@mail.example.internal', { way: 'state' });
-  assert.equal((await post(s, '/entry', { do: 'ask', text: '2그룹 김담당이에요' }, kim)).state, 'wait');
+  assert.equal((await post(s, '/entry', { do: 'ask', text: '2그룹 김담당이에요 010-0000-0001 kim@mail.example.internal' }, kim)).state, 'wait');
   const mine = await post(s, '/entry', { do: 'me' }, kim);
   assert.deepEqual([mine.state, mine.name, mine.dept, mine.bosses], ['wait', '김담당', '2그룹', ['나관리']]);
   assert.doesNotMatch(JSON.stringify(mine), /책임|rank/);
   assert.equal((await post(s, '/entry', { do: 'me' }, boss)).waiting, 1);
   const [row] = (await post(s, '/entry', { do: 'list' }, boss)).items;
-  assert.deepEqual([row.id, row.name, row.rank, row.dept, row.state, row.word], ['kim', '김담당', '책임', '2그룹', 'wait', '2그룹 김담당이에요']);
+  assert.deepEqual([row.id, row.name, row.rank, row.dept, row.state, row.word], ['kim', '김담당', '책임', '2그룹', 'wait', '2그룹 김담당이에요 (가림) (가림)']);
   assert.equal((await post(s, '/entry', { do: 'answer', id: 'kim', text: 'yes' }, boss)).status, 200);
   assert.equal((await post(s, '/entry', { do: 'answer', id: 'kim', text: 'yes' }, boss)).status, 404);
   assert.equal((await get(s, '/segments', kim)).status, 200);

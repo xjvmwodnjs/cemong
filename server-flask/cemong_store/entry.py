@@ -54,6 +54,12 @@ def accounts_in(text):
 
 def b64(data):
     return base64.urlsafe_b64encode(data).decode().rstrip('=')
+# 요청에 적는 한마디에는 연락처가 필요 없다. 앱에서도 가리지만, 다른 길로 온 것도 여기서 한 번 더 뺀다
+CONTACT = re.compile(r'[^\s@]{1,64}\s?@\s?[\w-]{1,63}(?:\.[\w-]{1,63}){1,6}|\+?\d(?:[-. /]?\d){6,19}')
+
+
+def plain(text):
+    return CONTACT.sub('(가림)', text)
 
 
 class Site:
@@ -294,7 +300,7 @@ class Entry:
                 raise Fault(429, '오늘은 이미 답을 받았음. 관리자에게 직접 물어봐야 함')
             if sum(r.get('state') == 'wait' for r in v['rows'].values()) >= MOST['waiting'] and old.get('state') != 'wait':
                 raise Fault(429, '기다리는 요청이 너무 많음')
-            v['rows'][account] = dict(info, state='wait', at=day(), word=one_line(body['text'], 200), **({} if info.get('name') else {'name': one_line(body['name'], 40)}))
+            v['rows'][account] = dict(info, state='wait', at=day(), word=plain(one_line(body['text'], 200)), **({} if info.get('name') else {'name': one_line(body['name'], 40)}))
         self._change(edit)
         return {'ok': True, 'state': 'wait'}
 

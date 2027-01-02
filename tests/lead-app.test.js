@@ -82,7 +82,7 @@ test('점검표: 먼저 할 것, 챙길 것, 눈으로 볼 것을 나누고, 확
   assert.deepEqual(bare, { admins: 'bad', heads: 'warn', asks: 'warn', loose: 'warn', small: 'warn', full: 'bad', free: 'bad', paper: 'hand', server: 'hand', key: 'hand', kit: 'hand' });
   const good = how({ version: '0.23.2', admins: 2, empty: [], old: 0, loose: 0, free: 120, backup: { small: '2027-01-10', set: true, full: { at: '2027-01-09', ok: true } }, done: { paper: { at: '2027-01-02', by: '공정 담당' }, server: { at: '2026-05-01' }, key: { at: '2027-01-02' }, kit: { at: '2027-01-02' } } });
   assert.deepEqual(good, { admins: 'ok', heads: 'ok', small: 'ok', full: 'ok', paper: 'ok', server: 'hand', key: 'ok', kit: 'ok' });
-  assert.equal(how({ version: '0.24.0', admins: 2, backup: { small: 'x', set: true, full: { at: '2026-12-01', ok: true } } }).version, 'warn');
+  assert.equal(how({ version: '0.25.0', admins: 2, backup: { small: 'x', set: true, full: { at: '2026-12-01', ok: true } } }).version, 'warn');
   assert.equal(how({ admins: 2, backup: { set: true, full: { at: '2026-12-01', ok: true } } }).full, 'warn');
   assert.equal(how({ admins: 2, backup: { set: true, full: { at: '2027-01-09', ok: false } } }).full, 'bad');
 });
