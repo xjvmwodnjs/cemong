@@ -236,7 +236,7 @@ function findEdit(zip, change, workbook) {
   }
   for (const [file, xml] of changed) zip.set(file, xml);
   recalc(zip);
-  return { did: '"' + find + '"을 "' + replacement + '"로 ' + count + '곳' };
+  return { did: '"' + find.replace(/\s+/g, ' ').slice(0, 40) + '"을(를) "' + replacement.replace(/\s+/g, ' ').slice(0, 40) + '"(으)로 바꿨어' + (count > 1 ? '(' + count + '곳)' : '') };
 }
 
 function edit(zip, change) {

@@ -82,7 +82,7 @@ test('형식과 마크다운, HTML 이스케이프, CSV 수식 방어', () => {
 test('워드를 만든 뒤 기존 읽기 엔진으로 읽고, 목록·스타일·표 구조를 본다', () => {
   const bytes = make('docx', '# 첫째\n#### 넷째\n\n- 항목\n  1. 세부\n\n| 결과 | 값 |\n|---|---|\n| 비교 | &<>\x01 |', opts);
   const pkg = validPackage(bytes);
-  assert.match(read('docx', bytes).text, /^진행 상황\n첫째\n넷째\n항목\n세부[\s\S]*비교\t&<>/);
+  assert.match(read('docx', bytes).text, /^첫째\n넷째\n항목\n세부[\s\S]*비교\t&<>/);
   assert.match(pkg.text('word/document.xml'), /w:val="Heading4"/);
   assert.match(pkg.text('word/document.xml'), /<w:numPr>/);
   assert.match(pkg.text('word/document.xml'), /<w:pgSz w:w="11906" w:h="16838"/);
@@ -100,7 +100,7 @@ test('워드에서 서로 다른 run과 머리글·각주를 바꾸고 나머지
   });
   const result = edit(bytes, 'docx', [{ find: '1월', replace: '2월' }, { find: '1월', replace: '<2월>', all: true }, { after: '기준', add: '**추가**' }, { remove: '기준' }]);
   assert.deepEqual(result.missed, [{ at: 0, why: '3곳이라 어디인지 모르겠어' }]);
-  assert.equal(result.did[0], '"1월"을 "<2월>"로 3곳');
+  assert.equal(result.did[0], '"1월"을(를) "<2월>"(으)로 바꿨어(3곳)');
   const pkg = openZip(result.bytes);
   assert.match(pkg.text('word/document.xml'), /<w:rPr><w:b\/><\/w:rPr><w:t>앞 &lt;2월&gt;<\/w:t>/);
   assert.match(pkg.text('word/document.xml'), /<w:rPr><w:i\/><\/w:rPr><w:t xml:space="preserve"> &amp; 뒤/);

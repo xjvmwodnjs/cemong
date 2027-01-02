@@ -59,7 +59,8 @@ test('도구가 많으면 헷갈리는 모델에게는 자주 쓰는 것만 보�
   const full = w.registry.specs().length;
   assert.equal((await w.fit.measure()).level, 'simple');
   const names = w.registry.specs().map((s) => s.function.name);
-  assert.ok(names.length < full && names.length <= 21, String(names.length));
+  assert.ok(names.length < full && names.length <= 24, String(names.length)); // 웹·문서·설정 바꾸기까지. 더 늘리려면 다른 것을 찾아 쓰게 할 것
+  assert.ok(names.includes('doc_start') && !names.includes('doc_write'), '문서를 쓰는 동안에만 보인다');
   for (const n of ['todo_add', 'screen_start', 'screen_do', 'tool_find', 'tool_use']) assert.ok(names.includes(n), n);
   assert.ok(!names.includes('todo_snooze'));
   const short = buildPersona(w.config, undefined, '', 'simple');

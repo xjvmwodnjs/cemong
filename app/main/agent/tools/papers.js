@@ -9,10 +9,11 @@ const ready = (ctx) => { if (!ctx.papers || !ctx.asked || ctx.unattended) throw 
 const PAGE = 12000;
 const MASK = new RegExp(HAS_MASK.source, 'g');
 
+const letter = (i) => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 // 미리 보기 조각을 AI가 읽을 글로. 고칠 곳을 찾을 수 있게 글은 그대로 둔다
 function tell(blocks, depth = 0) {
   const row = (r) => `| ${r.map((c) => String(c ?? '').replace(/\n/g, ' ')).join(' | ')} |`;
-  return blocks.map((b) => (b.type === 'h' ? `${'#'.repeat(Math.min(4, b.level || 1))} ${b.text}` : b.type === 'li' ? `${'  '.repeat((b.level || 1) - 1)}- ${b.text}` : b.type === 'table' ? b.rows.map(row).join('\n') : b.type === 'sheet' ? `[시트: ${b.name}]\n${b.rows.map((r, i) => `${i + 1}: ${row(r)}`).join('\n')}${b.cut ? '\n(뒤가 더 있음)' : ''}`
+  return blocks.map((b) => (b.type === 'h' ? `${'#'.repeat(Math.min(4, b.level || 1))} ${b.text}` : b.type === 'li' ? `${'  '.repeat(b.level || 0)}- ${b.text}` : b.type === 'table' ? b.rows.map(row).join('\n') : b.type === 'sheet' ? `[시트: ${b.name}]\n   ${row(Array.from({ length: Math.max(1, ...b.rows.map((r) => r.length)) }, (_, i) => letter(i)))}\n${b.rows.map((r, i) => `${i + 1}: ${row(r)}`).join('\n')}${b.cut ? '\n(뒤가 더 있음)' : ''}`
     : b.type === 'slide' && depth < 2 ? `[${b.n}쪽] ${b.title || ''}\n${tell(b.blocks || [], depth + 1)}` : b.text || '')).filter(Boolean).join('\n');
 }
 const outline = (ctx, page = 1) => {
@@ -52,7 +53,7 @@ module.exports = [
     }
   },
   {
-    ...base, name: 'doc_write', label: '문서 쓰기', risk: 'personal', core: true, pose: 'write', brief: 'doc_start로 연 문서에 내용을 잇거나(text) 고친다(changes).',
+    ...base, name: 'doc_write', label: '문서 쓰기', risk: 'personal', pose: 'write', brief: 'doc_start로 연 문서에 내용을 잇거나(text) 고친다(changes).',
     description: 'doc_start로 시작한 문서에 이어 쓰거나 고친다. 새 문서는 text에 이어질 내용(마크다운)을 넣는다. 고칠 때는 changes에 고칠 곳을 적는다. 엑셀은 sheet와 cell·value, 여러 칸은 rows, 줄 더하기는 append를 쓴다.',
     parameters: { type: 'object', properties: { text: { type: 'string', description: '이어질 내용(마크다운)' }, changes: CHANGES, page: { type: 'integer', description: '긴 문서를 이어 볼 때만. 몇째 쪽을 볼지' } } },
     async run({ text, changes, page }, ctx) {
@@ -67,7 +68,7 @@ module.exports = [
     }
   },
   {
-    ...base, name: 'doc_save', label: '문서 저장', risk: 'write', core: true, brief: '쓰던 문서를 파일로 저장한다. 있던 문서는 원래 것을 두고 옆에 새로 저장한다.',
+    ...base, name: 'doc_save', label: '문서 저장', risk: 'write', brief: '쓰던 문서를 파일로 저장한다. 있던 문서는 원래 것을 두고 옆에 새로 저장한다.',
     description: '쓰거나 고친 문서를 파일로 저장한다. 자리를 말하지 않으면 맡은 폴더나 내 문서의 CE몽 폴더에 둔다. 있던 문서를 고쳤으면 원래 것은 두고 옆에 "(고친 것)"으로 저장한다. 사용자가 원래 문서를 바꿔 달라고 했을 때만 overwrite를 true로 한다.',
     parameters: { type: 'object', properties: { name: { type: 'string', description: '다른 이름으로 저장할 때' }, where: { type: 'string', description: '사용자가 말한 폴더' }, overwrite: { type: 'boolean', description: '원래 문서를 바로 바꿔 달라고 했으면 true' } } },
     async preview(args, ctx) {

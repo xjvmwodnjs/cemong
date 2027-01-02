@@ -49,7 +49,6 @@ function table(b, tablePr) {
 }
 function make(text, options) {
   const blocks = markdown(text), ids = [];
-  if (options.title) blocks.unshift({ type: 'p', style: 'Title', text: options.title });
   const group = new Map();
   const body = blocks.map((b) => {
     let num;

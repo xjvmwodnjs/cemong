@@ -25,7 +25,7 @@ const DOCUMENT = /\.(?:docx?|xlsx?|xlsm|xlsb|pptx?|hwpx?|pdf|rtf|msg|eml)$/i;
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 const no = (summary) => ({ ok: false, verified: false, summary });
 const SEALED_NO = '문서 보안(DRM)이 걸린 파일이라 그 자리에서 고치지 않아. 고친 내용을 옆에 새 파일로 만들 수 있어(보안이 없는 파일이 되니 사용자에게 알리고 folder_write나 doc_start로 할 것).';
-const PAPER_NO = '워드·엑셀·파워포인트·한글 문서는 여기서 못 고쳐. doc_open으로 열어 고칠 것. 그 도구가 없으면 화면에서 대신 하거나(screen_start), 파이썬 스크립트를 만들어 folder_run으로 할 것.';
+const PAPER_NO = '워드·엑셀·파워포인트·한글 문서는 여기서 못 고쳐. doc_start의 from에 그 경로를 넣어 열고 고칠 것. 그 도구가 없으면 화면에서 대신 하거나(screen_start), 파이썬 스크립트를 만들어 folder_run으로 할 것.';
 const SECRET_NO = '비밀번호나 열쇠를 적어 두는 파일이라 열지 않아.';
 const headOf = async (file) => { const f = await fs.open(file, 'r'); try { const b = Buffer.alloc(4096); const { bytesRead } = await f.read(b, 0, b.length, 0); return b.subarray(0, bytesRead); } finally { await f.close(); } };
 const glob = (shape) => new RegExp(`^${shape.toLowerCase().replaceAll('\\', '/').split('').map((c, i, a) => (c === '*' ? (a[i - 1] === '*' ? '' : a[i + 1] === '*' ? '.*' : '[^/]*') : c === '?' ? '[^/]' : c.replace(/[.+^${}()|[\]\\]/, '\\$&'))).join('')}$`);
@@ -141,7 +141,7 @@ function createFiles({ root, access = async () => ({ ok: true, deep: true, edit:
     let end = start - 1; let size = 0;
     while (end < lines.length && (end === start - 1 || size + lines[end].length + 1 <= PAGE)) { size += lines[end].length + 1; end += 1; }
     const body = lines.slice(start - 1, end).join('\n');
-    return { ok: true, verified: true, outside: true, ...(sealed ? { sealed } : {}), summary: `${p.rel} ${start}~${end}줄을 봤어.${sealed ? ' 문서 보안이 걸린 파일이라 사내 OpenCode로 열었어. 이 내용으로 파일을 만들면 보안이 없는 파일이 되니, 만들기 전에 사용자에게 그렇게 알릴 것.' : ''}${end < lines.length ? ` 뒤가 더 있어. from=${end + 1}로 이어 볼 것.` : ''}${edit ? '' : ' 글자만 뽑아 읽었어. 워드·엑셀·파워포인트·한글 문서를 고치려면 doc_open으로 할 것.'}`,
+    return { ok: true, verified: true, outside: true, ...(sealed ? { sealed } : {}), summary: `${p.rel} ${start}~${end}줄을 봤어.${sealed ? ' 문서 보안이 걸린 파일이라 사내 OpenCode로 열었어. 이 내용으로 파일을 만들면 보안이 없는 파일이 되니, 만들기 전에 사용자에게 그렇게 알릴 것.' : ''}${end < lines.length ? ` 뒤가 더 있어. from=${end + 1}로 이어 볼 것.` : ''}${edit ? '' : ' 글자만 뽑아 읽었어. 워드·엑셀·파워포인트·한글 문서를 고치려면 doc_start의 from에 이 경로를 넣어 열 것.'}`,
       data: { path: p.rel, lines: `${start}-${end}/${lines.length}`, text: size > PAGE ? `${body.slice(0, PAGE)}...(이 줄은 길어서 잘렸음)` : body } };
   }
 

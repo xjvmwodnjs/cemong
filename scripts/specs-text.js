@@ -62,6 +62,7 @@ module.exports = {
   'capabilities.folder': '사용자가 대화창에서 고른 폴더 하나에서 파일을 고치고 명령을 돌리는 도구를 켭니다. 명령은 언제나 승인 카드로 묻습니다(docs/FOLDER.md).',
   'capabilities.clipboard': '클립보드 읽기 도구를 켭니다.',
   'capabilities.window': '창 정보 도구를 켭니다.',
+  'capabilities.papers': '워드·엑셀·파워포인트·한글·글 파일을 뒤에서 만들고 고치는 도구를 켭니다. 파일로 저장할 때 묻습니다(docs/PAPERS.md).',
   'capabilities.web': '사용자가 말한 웹 주소를 엣지나 크롬으로 화면 밖에서 열어 읽고 적는 도구를 켭니다(docs/WEB.md).',
   'capabilities.apps': '앱이나 허용 주소를 여는 도구를 켭니다.',
   'capabilities.team': '팀 이슈와 지식 도구를 켭니다.',

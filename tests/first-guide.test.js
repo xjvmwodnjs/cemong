@@ -138,7 +138,7 @@ test('"설정에서 …해 줘"라는 글에서 어느 자리 이야기인지 �
   assert.equal(at('설정의 "사내 AI"에서 모델을 골라줘.'), 'llm');
   assert.equal(at('설정에서 API 키를 다시 넣어줘.'), 'llm');
   assert.equal(at('설정에서 팀 폴더를 골라 줘.'), 'team');
-  assert.equal(at('설정에서 폴더 맡기기가 꺼져 있어.'), 'capabilities');
+  assert.equal(at('설정에서 폴더 맡기기가 꺼져 있어.'), 'folder');
   assert.equal(at('캐릭터를 숨겼어. 설정에서 다시 켤 수 있어.'), 'pet');
   assert.equal(at('설정에서 확인해 줘.'), ''); // 어느 자리인지 모르면 설정만 연다
   for (const text of ['인터넷이 끊겼어.', '설정을 저장하지 못했어.', '설정에서 "캐릭터" 자리를 열었어.', 'Windows 설정 → 시간 및 언어 → 언어에서 한국어를 넣어 줘.']) assert.equal(at(text), null, text);

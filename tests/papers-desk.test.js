@@ -18,11 +18,11 @@ const engine = {
   edit(b, _kind, changes) { let text = b.toString(); const did = []; const missed = []; changes.forEach((c, at) => { if (!text.includes(c.find)) { missed.push({ at, why: '그 글을 못 찾았어' }); return; } text = text.replace(c.find, c.replace); did.push(`"${c.find}"을(를) 바꿨어`); }); return { bytes: Buffer.from(text), did, missed }; }
 };
 
-function setup(t, { mode = 'ask', allow = [], readOnly = [], openSealed = null, answer = 'once' } = {}) {
+function setup(t, { mode = 'ask', allow = [], readOnly = [], openSealed = null, answer = 'once', ...more } = {}) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'cemong-paper-'))); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const cards = []; const states = []; const steps = []; const launched = [];
   const reach = { may: async (dir) => ({ ok: allow.some((a) => dir.startsWith(path.join(root, a))), edit: !readOnly.some((a) => dir.startsWith(path.join(root, a))) }), find: async (w) => allow.filter((a) => a === w).map((a) => path.join(root, a)), roots: () => allow.map((a) => path.join(root, a)) };
-  const papers = createPapers({ make: engine, reach, folder: { root: () => '', status: () => ({}) }, documents: () => path.join(root, '문서'), openSealed, undo: { add: (s) => steps.push(s) }, windows: { send: (_c, s) => states.push(s), openPage: () => {} }, shell: { openPath: async (f) => { launched.push(f); return ''; } } });
+  const papers = createPapers({ make: engine, ...more, reach, folder: { root: () => '', status: () => ({}) }, documents: () => path.join(root, '문서'), openSealed, undo: { add: (s) => steps.push(s) }, windows: { send: (_c, s) => states.push(s), openPage: () => {} }, shell: { openPath: async (f) => { launched.push(f); return ''; } } });
   let gate; gate = createGate({ bus: createBus(), mode: () => mode, send: (e) => { if (e.type === 'approval') { cards.push(e); setImmediate(() => gate.respond(e.id, answer)); } } });
   const ctx = { papers, asked: '문서 만들어 줘', session: 's', signal: new AbortController().signal };
   const call = async (name, args = {}) => { ctx.approved = null; try { return await gate.ask(tools[name], args, ctx) ? await tools[name].run(args, ctx) : { ok: false, denied: true }; } catch (e) { if (!e.friendly) throw e; return { ok: false, summary: e.message }; } };
@@ -122,4 +122,20 @@ test('가려진 값은 문서에 그대로 쓰지 않고, 긴 문서는 쪽을 �
   assert.match((await s.call('doc_start', { name: 'a.md', text: '계정 [비밀번호 1]' })).summary, /가려진 값/);
   await s.call('doc_start', { name: 'a.md', text: '# 긴 글\n' + '가나다라마바사아자차\n'.repeat(2500) });
   const r = await s.call('doc_write', { page: 2 }); assert.match(r.data, /3쪽 가운데 2쪽/); assert.equal(r.outside, true);
+});
+
+test('진짜 엔진으로: 만들고, 저장하고, 다시 열어 고쳐도 내용이 그대로다', async (t) => {
+  const { extractText } = require('../app/main/ingest/text');
+  const s = setup(t, { make: undefined, allow: ['문서'] }); const read = (f) => { const r = extractText(f, {}); assert.equal(r.ok, true, r.error); return r.text; };
+  const text = '# 주간 보고\n이번 주 수율은 **97.3%**\n\n## 현황\n| 공정 | 수율 |\n|---|---|\n| 노광 | 97.3% |\n\n- 챔버 점검\n- 답변 보내기';
+  await s.call('doc_start', { name: '보고.docx', text }); const made = await s.call('doc_save'); assert.equal(made.ok, true, made.summary); assert.match(read(made.data.file), /^주간 보고[\s\S]*노광\t97\.3%[\s\S]*챔버 점검/);
+  const shown = await s.call('doc_start', { from: '보고.docx' }); assert.match(shown.data, /# 주간 보고[\s\S]*\| 노광 \| 97\.3% \|[\s\S]*- 챔버 점검/);
+  const w = await s.call('doc_write', { changes: [{ find: '97.3%', replace: '98.1%', all: true }, { after: '현황', add: '지난주보다 올랐음' }, { find: '없는 글', replace: 'x' }] });
+  assert.equal(w.ok, true); assert.match(w.summary, /2곳[\s\S]*못 한 것: 3번째/);
+  const again = await s.call('doc_save', { overwrite: true }); assert.equal(again.ok, true, again.summary); assert.match(read(again.data.file), /98\.1%[\s\S]*현황\n지난주보다 올랐음[\s\S]*노광\t98\.1%/);
+  await s.call('doc_start', { name: '수율.xlsx', text: '## 1월\n| 날짜 | 수율 |\n|---|---|\n| 1/1 | 97.3% |\n| 1/2 | 97.9% |' }); const sheet = await s.call('doc_save'); assert.match(read(sheet.data.file), /1월[\s\S]*수율/);
+  assert.match((await s.call('doc_start', { from: '수율.xlsx' })).data, /\[시트: 1월\]\n {3}\| A \| B \|\n1: \| 날짜 \| 수율 \|/);
+  const c = await s.call('doc_write', { changes: [{ cell: 'B2', value: '95.0%' }, { append: [['1/3', '=AVERAGE(B2:B3)']] }] }); assert.equal(c.ok, true, c.summary); const saved = await s.call('doc_save'); assert.match(saved.data.file, /수율\.xlsx$/); assert.match(read(saved.data.file), /95/);
+  await s.call('doc_start', { name: '발표.pptx', text: '# 진행 상황\n## 한 일\n- 노광 조정\n## 할 일\n- 점검' }); const deck = await s.call('doc_save'); assert.match(read(deck.data.file), /진행 상황[\s\S]*노광 조정[\s\S]*점검/);
+  assert.deepEqual(s.papers.view().blocks.map((b) => b.title), ['진행 상황', '한 일', '할 일']);
 });

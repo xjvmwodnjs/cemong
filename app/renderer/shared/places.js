@@ -45,7 +45,7 @@
 
   // "설정에서 …해 줘"라고 말하는 글이 어느 자리를 말하는지. 막힌 사람이 찾아다니지 않게 그 옆에 단추를 놓는다(ui.fixButton).
   // 자리 이름이 그대로 적혀 있으면 그 자리, 아니면 아래에서 먼저 맞는 것. Windows 설정 이야기는 아니다.
-  const TOPICS = [[/폴더 맡기기|폴더 권한|폴더를 골라/, 'folder'], [/권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
+  const TOPICS = [[/폴더 맡기기|폴더 권한|내 PC 폴더/, 'folder'], [/권한/, 'capabilities'], [/화면 대신/, 'computer'], [/캐릭터|친구|모자/, 'pet'], [/진단/, 'diagnose'], [/팀 (?:공유 )?폴더|공유 폴더/, 'team'],
     [/이 연결의|비밀값|비밀 칸/, 'connections'], [/메일/, 'mail'], [/AI|OpenCode|모델|API|연결 방식|어댑터/, 'llm']];
   function forProblem(text) {
     const s = String(text || '');

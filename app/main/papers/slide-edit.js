@@ -58,9 +58,9 @@ function saveNotes(zip, file, notes) {
 
 function insertSlides(zip, change, presentation) {
   const reference = presentation.list[Number(change.slideAfter) - 1];
-  if (!reference?.node) return { why: '그 장을 못 찾았어' };
+  if (!reference?.node) return { why: '그 쪽을 못 찾았어' };
   const layout = [...links(zip, reference.file).values()].find((x) => x.type === 'slideLayout');
-  if (!layout) return { why: '그 장에서 새 장에 쓸 레이아웃을 못 찾았어' };
+  if (!layout) return { why: '그 쪽에서 새 쪽에 쓸 모양을 못 찾았어' };
   const { width, height } = dimensions(presentation.tree);
   const added = pages(change.add, '', width, height);
   if (added.some((p) => p.notes.length) && !notesLink(zip)) return { why: '발표자 메모 틀을 못 찾았어' };
@@ -80,7 +80,7 @@ function insertSlides(zip, change, presentation) {
   const fresh = order(zip).tree;
   const anchor = each(fresh, 'p:sldId').find((n) => attr(n, 'id') === attr(reference.node, 'id'));
   zip.set(MAIN, patch(fresh.xml, [afterNode(anchor, nodes.join(''))]));
-  return { did: added.length + '장을 더했어' };
+  return { did: added.length + '쪽을 더했어' };
 }
 
 function addText(zip, presentation, selected, change) {
@@ -88,7 +88,7 @@ function addText(zip, presentation, selected, change) {
   const matches = change.end ? [] : scope.flatMap((part) => part.paras.filter((p) => p.text === change.after).map((p) => ({ part, p })));
   if (!change.end && matches.length !== 1) return { why: matches.length ? matches.length + '곳이라 어디인지 모르겠어' : '그 글을 못 찾았어' };
   const part = matches[0]?.part ?? scope.at(-1);
-  if (!part) return { why: '그 장을 못 찾았어' };
+  if (!part) return { why: '그 쪽을 못 찾았어' };
   const { tree, xml, name } = part;
   const blocks = markdown(change.add);
   const notes = blocks.filter((b) => b.type === 'note');
@@ -131,14 +131,14 @@ function addText(zip, presentation, selected, change) {
       zip.set(name, patch(xml, [place]));
     }
   }
-  return { did: '장에 글을 더했어' };
+  return { did: '그 쪽에 글을 더했어' };
 }
 
 function edit(zip, change, set) {
   const presentation = order(zip);
   if (Object.hasOwn(change, 'slideAfter') && typeof change.add === 'string') return insertSlides(zip, change, presentation);
   const selected = change.slide === undefined ? presentation.list : [presentation.list[Number(change.slide) - 1]].filter(Boolean);
-  if (!selected.length) return { why: '그 장을 못 찾았어' };
+  if (!selected.length) return { why: '그 쪽을 못 찾았어' };
   if (Object.hasOwn(change, 'find') || typeof change.remove === 'string') {
     const names = new Set(selected.flatMap(({ file }) => [file, ...notesOf(zip, file),
       ...[...links(zip, file).values()].filter((l) => l.type === 'comments').map((l) => l.file)]));

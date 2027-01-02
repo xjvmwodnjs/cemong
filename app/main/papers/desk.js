@@ -84,8 +84,14 @@ function createPaperDesk({ engine, find, placeFor, openSealed = null, hasSeal = 
     touch(j, r.did.at(-1) || '고칠 곳을 찾는 중'); return r;
   }
 
-  const bytesOf = (j) => (j.bytes && EDITS.has(j.kind) ? j.bytes : j.bytes ? Buffer.from(j.text, 'utf8') : engine.make(j.kind, j.text, { title: j.name.slice(0, -j.kind.length - 1) }));
-  const blocksOf = (j) => (j.bytes && EDITS.has(j.kind) ? engine.look(j.bytes, j.kind) : engine.blocksOf(j.text, j.kind));
+  // 새로 만든 문서에는 만든 시각이 들어간다. 다시 만들면 바이트가 달라지므로, 글이 그대로면 한 번 만든 것을 쓴다(카드에 보인 것 = 저장하는 것)
+  function made(j) {
+    const key = `${j.name}\n${j.text}`;
+    if (j.made?.key !== key) j.made = { key, bytes: engine.make(j.kind, j.text, { title: j.name.slice(0, -j.kind.length - 1) }) };
+    return j.made.bytes;
+  }
+  const bytesOf = (j) => (j.bytes && EDITS.has(j.kind) ? j.bytes : j.bytes ? Buffer.from(j.text, 'utf8') : made(j));
+  const blocksOf = (j, how) => (j.bytes && EDITS.has(j.kind) ? engine.look(j.bytes, j.kind, how) : engine.blocksOf(j.text, j.kind, how));
 
   /* 저장할 자리와 바이트를 정한다. 카드에 보인 것 그대로 저장한다.
      있던 문서는 원래 것을 두고 옆에 "(고친 것)"으로 만든다. 사용자가 원래 문서를 고쳐 달라고 했을 때만 덮어쓴다 */
@@ -122,7 +128,7 @@ function createPaperDesk({ engine, find, placeFor, openSealed = null, hasSeal = 
   const state = () => { const j = jobs.get(front); return j ? { on: true, id: j.id, name: j.name, kind: j.kind, step: j.step, running: j.running === true, dirty: j.dirty, saved: Boolean(j.saved), old: old(j), sealed: j.sealed === true } : { on: false }; };
   return {
     start, add, open, change, plan, keep, state,
-    job: jobOf, outline: (session) => blocksOf(need(session)),
+    job: jobOf, outline: (session) => blocksOf(need(session), { whole: true }), // AI가 읽는 것은 끝까지(쪽을 나눠 본다)
     view: () => { const j = jobs.get(front); if (!j) return { on: false }; let blocks = []; try { blocks = blocksOf(j); } catch { blocks = [{ type: 'p', text: '미리 보기를 그리지 못했어. 저장한 문서로 확인해 줘.' }]; } return { ...state(), did: j.did.slice(-30), blocks }; },
     // 답이 끝나면 줄의 "하는 중"을 거둔다
     settle(session) { const j = jobOf(session); if (j?.running) { j.running = false; onChange(); } },
