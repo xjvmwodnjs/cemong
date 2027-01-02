@@ -99,7 +99,8 @@ test('허락하지 않은 것은 있다는 말도 하지 않고 주인에게 전
   const wait = only(a.peers.find(r.item.id));
   assert.deepEqual([wait.state, wait.items], ['passed', []]);
   assert.equal(a.said.length, 0, '전해 뒀다는 것만으로는 말풍선을 띄우지 않는다');
-  assert.match(b.said[0].text, /설계 담당이 물어봤어/);
+  assert.equal(b.said[0].text, '동료가 물어봤어');
+  assert.deepEqual(b.said[0].actions.map((a) => a.id), ['open_peers:got:' + b.peers.got()[0].id]);
   const [g] = b.peers.got();
   assert.equal(b.peers.status().waiting, 1);
   assert.deepEqual(b.peers.share.suggest(g.q).map((x) => x.title), ['베타 원가'], '주인에게는 내 자료에서 찾아 보여 준다');
@@ -167,7 +168,7 @@ test('PC가 꺼져 있어도 알려 둔 것과 맡겨 둔 자료는 읽히고, �
   const back = office.pc('ub00000002', { alias: '공정 담당', secrets, file: path.join(home, 'cemong.db') });
   await back.tick(); await a.tick();
   assert.deepEqual([only(a.peers.find(none.item.id)).state, only(a.peers.find(r.item.id)).by], ['found', 'auto']);
-  assert.deepEqual(a.said.map((s) => s.text), ['공정 담당한테서 답이 왔어! "베타 일정 언제야?"'], '이미 본 것과 같은 답은 다시 알리지 않는다');
+  assert.deepEqual(a.said.map((s) => s.text), ['공정 담당한테서 답이 왔어!'], '이미 본 것과 같은 답은 다시 알리지 않는다');
   back.peers.share.dropTopic(back.peers.share.topics().find((x) => x.away).id);
   await back.tick();
   assert.deepEqual([office.shelves().length, back.peers.share.away()], [0, false], '주제를 지우면 맡겨 둔 것도 거둔다');

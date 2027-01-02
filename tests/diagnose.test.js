@@ -53,6 +53,7 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
       connections: undefined,
       log,
       isEncryptionAvailable: () => true,
+      drive: Promise.resolve({ status: 'warn', detail: 'Windows 드라이브 암호화가 꺼져 있어.', fix: 'IT 담당에게 드라이브 암호화를 켜 달라고 하세요.' }),
       userProfile: 'C:\\Users\\테스터'
     });
 
@@ -60,7 +61,7 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(result.ok, true);
     assert.equal(inspectCalls, 1);
     assert.equal(modelsCalls, 1);
-    assert.equal(result.items.length, 17);
+    assert.equal(result.items.length, 18);
     assert.equal(result.items.some((i) => i.status === 'fail'), false);
 
     const byId = Object.fromEntries(result.items.map((i) => [i.id, i]));
@@ -77,13 +78,14 @@ test('자가 진단: AI를 부르지 않고 모든 점검을 실행하며 실제
     assert.equal(byId.peers.status, 'skip');
     assert.equal(byId.powershell.status, 'skip');
     assert.equal(byId.safe_storage.status, 'ok');
+    assert.match(byId.drive_encryption.fix, /IT 담당에게 드라이브 암호화/);
     assert.equal(byId.privacy.status, 'ok');
     assert.equal(byId.connections.status, 'skip');
     assert.equal(byId.last_error.status, 'ok');
 
     // 공유용 보고서에 사용자 폴더 원문이 노출되지 않는다.
     assert.ok(!result.text.includes('테스터'));
-    assert.ok(result.text.includes('%USERPROFILE%'));
+    assert.match(result.text, /…\\opencode\.exe/);
     assert.ok(!byId.opencode_bin.detail.includes('테스터'));
 
     // 실제 DB 파일은 전혀 건드리지 않았고, 팀 폴더에 임시 파일도 남지 않았다.

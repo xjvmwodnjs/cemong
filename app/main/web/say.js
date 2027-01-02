@@ -3,6 +3,9 @@
 const { cleanPage } = require('../privacy/intake');
 const PART = 8500;
 const where = (url) => { try { const u = new URL(url); return `${u.host}${decodeURI(u.pathname).slice(0, 80)}`; } catch { return ''; } };
+const PRIVATE = '사적인 내용이라 읽지 않았다.';
+const blocked = (page) => Boolean(page && cleanPage(page).blocked);
+const pageAt = (page) => { try { return blocked(page) ? new URL(page.url).host : where(page.url); } catch { return ''; } };
 const SAID = { alert: '알림', confirm_yes: '확인 상자에 예라고 답함', confirm_no: '확인 상자가 떠서 아니오로 닫음', prompt: '글을 적으라는 상자가 떠서 닫음', file: '파일을 고르라는 창을 열려고 함' };
 
 function parts(lines) {
@@ -18,7 +21,11 @@ function find(lines, word) {
 }
 // before가 있으면 그때와 달라진 것만
 function tell(given, { before: was = null, part = 1, word = '' } = {}) {
-  const safe = (p) => p && { ...p, lines: cleanPage(p).lines }; const page = safe(given); const before = safe(was); // 급여, 인사, 건강 같은 사적인 내용은 AI에게 주지 않는다
+  const cleaned = cleanPage(given);
+  if (cleaned.blocked) return PRIVATE;
+  const page = { ...given, lines: cleaned.lines };
+  const old = was && cleanPage(was);
+  const before = old && !old.blocked ? { ...was, lines: old.lines } : null;
   const head = [`페이지: ${page.title || '(제목 없음)'} (${where(page.url)})`, ...page.said.map((s) => `${SAID[s.kind] || '페이지의 말'}${s.text ? `: "${s.text}"` : ''}`), page.status >= 400 && `이 페이지는 오류 ${page.status}를 돌려줬다.`].filter(Boolean);
   if (word) { const hit = find(page.lines, word); return [...head, hit.length ? `"${word}"이(가) 있는 곳:` : `"${word}"은(는) 이 페이지에 없다.`, ...parts(hit)[0]].join('\n'); }
   if (before && before.url === page.url) {
@@ -30,4 +37,4 @@ function tell(given, { before: was = null, part = 1, word = '' } = {}) {
   const all = parts(page.lines); const n = Math.min(Math.max(1, part), all.length);
   return [...head, ...all[n - 1], all.length > 1 && `(${n}/${all.length}쪽. 이어 보려면 read에 "${n < all.length ? n + 1 : 1}", 찾으려면 read에 찾을 말)`].filter(Boolean).join('\n');
 }
-module.exports = { tell, where };
+module.exports = { tell, where, pageAt, blocked, PRIVATE };

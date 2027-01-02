@@ -160,7 +160,7 @@
     entrySeen(boss) { S.entryBoss = boss; showTab(); },
     isOpen: () => S.open,
     async show() { S.open = true; if (!$('manage').querySelector('.og-page')) $('manage').replaceChildren(help('읽는 중이야.')); await draw(); },
-    hide() { S.open = false; }
+    hide() { S.open = false; L.manageEntry?.hideRanks(); }
   };
   void L.manageEntry?.update(false);
 })(window);

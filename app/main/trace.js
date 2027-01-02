@@ -23,7 +23,7 @@ function createTrace({ dir, now = Date.now } = {}) {
   let lines = null;
   let timer = null;
   const load = () => { if (!lines) { try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-MAX); } catch { lines = []; } } return lines; };
-  function flush() { clearTimeout(timer); timer = null; if (!file || !lines) return; try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, lines.length ? `${lines.join('\n')}\n` : ''); } catch { /* 흔적은 없어도 된다 */ } }
+  function flush() { clearTimeout(timer); timer = null; if (!file || !lines?.length) return; try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, lines.length ? `${lines.join('\n')}\n` : ''); } catch { /* 흔적은 없어도 된다 */ } }
   return {
     note(kind, data) {
       if (!WORD.test(kind)) return;
@@ -31,11 +31,12 @@ function createTrace({ dir, now = Date.now } = {}) {
       if (lines.length > MAX) lines = lines.slice(-MAX);
       if (!timer) { timer = setTimeout(flush, 3000); timer.unref?.(); }
     },
-    flush, clear() { lines = []; flush(); }, list: () => load().map((l) => JSON.parse(l))
+    flush, clear() { clearTimeout(timer); timer = null; lines = null; if (file) fs.rmSync(file, { force: true }); lines = []; }, list: () => load().map((l) => JSON.parse(l))
   };
 }
 // 앱에는 하나만 있다. 열기 전(시험, 도구)에는 아무 데도 적지 않는다.
 let current = null;
 const open = (options) => { current = createTrace(options); process.once('exit', () => current?.flush()); return current; };
 const note = (kind, data) => { try { current?.note(kind, data); } catch { /* 흔적 때문에 일이 멈추면 안 된다 */ } };
-module.exports = { createTrace, clean, open, note, WORD, MAX };
+const clearCurrent = () => current?.clear();
+module.exports = { clearCurrent, createTrace, clean, open, note, WORD, MAX };

@@ -11,13 +11,11 @@ const { createLeaving } = require('./leave');
 const { createOffers } = require('./offer');
 const { createBox } = require('../features/box');
 const { aliasOf } = require('../team/alias');
-const { josa } = require('../josa');
 const { only } = require('../integrations/ledgerCall');
 
 const EVERY = 10000; // 온 쪽지를 보는 사이. 저마다 조금씩 어긋나게 돈다
 const SLOWEST = 5 * 60000; // 끊겨 있을 때 가장 뜸한 사이
 const DIGEST = 30 * 60000; // 대신 알려 준 일은 이 사이에 한 번만 모아서 말한다
-const short = (v, n = 30) => { const s = [...String(v).replace(/\s+/g, ' ')]; return s.length > n ? `${s.slice(0, n).join('')}…` : s.join(''); };
 
 // secrets: 이 PC의 개인 열쇠를 두는 곳   power: { block(), release(id), onBattery() } 자리를 비운 동안 PC가 잠들지 않게 할 때 쓴다
 // ledger: 과제 장부(ledger/setup.js). 내가 적은 기록과 조직을 여기서 본다
@@ -75,17 +73,17 @@ function createPeersApp({ store, getConfig, policy = () => ({}), integrations, s
     if (answer.length) {
       const [a] = answer;
       notify({ event: 'news', ttlMs: 30000, actions: [{ id: `open_peers:sent:${a.id}`, label: '볼래' }],
-        text: answer.length > 1 ? `동료들한테서 답이 ${answer.length}개 왔어!` : `${a.alias}한테서 답이 왔어! "${short(a.q)}"` });
+        text: answer.length > 1 ? `동료들한테서 답이 ${answer.length}개 왔어!` : `${a.alias}한테서 답이 왔어!` });
     }
     if (ask.length) {
       const [g] = ask;
       notify({ event: 'news', ttlMs: 40000, actions: [{ id: `open_peers:got:${g.id}`, label: '답할래' }],
-        text: ask.length > 1 ? `동료 질문 ${ask.length}개가 너를 기다려.` : `${g.alias}${josa(g.alias, '이', '가')} 물어봤어. "${short(g.q)}"` });
+        text: '동료가 물어봤어' });
     }
     if (gave) { told = +now(); notify({ event: 'news', ttlMs: 12000, actions: [{ id: 'open_peers:got:', label: '볼래' }], text: `동료가 물어봐서 네가 허락해 둔 자료로 ${gave}번 답해 줬어.` }); }
   }
-  const onAnswer = (rec, t) => { held.answer.push({ id: rec.id, q: rec.q, alias: t.alias }); tell(); };
-  const onAsk = (g) => { held.ask.push(g); tell(); };
+  const onAnswer = (rec, t) => { held.answer.push({ id: rec.id, alias: t.alias }); tell(); };
+  const onAsk = (g) => { held.ask.push({ id: g.id }); tell(); };
   const onGave = () => { held.gave += 1; if (+now() - told > DIGEST) tell(); };
 
   function parts() {

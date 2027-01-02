@@ -3,6 +3,7 @@
    창은 화면 밖에 둔다. 창이 아예 없는 방식(headless)으로는 "보기"를 눌렀을 때 하던 페이지를 그대로 꺼내 보일 수 없어서다.
    조종하는 길은 프로세스끼리만 이어진 관(pipe)이다. 포트를 열지 않아 이 PC의 다른 프로그램이 끼어들 수 없다. */
 const fs = require('node:fs');
+const { prepareProfile, scrubProfile } = require('./profile');
 const path = require('node:path');
 const { spawn: spawnProcess } = require('node:child_process');
 
@@ -18,7 +19,7 @@ function locate(want = 'auto', { env = process.env, exists = fs.existsSync } = {
 /* --disable-sync: 엣지가 처음 켤 때 동기화를 묻는 창을 띄워 쓰던 창의 입력을 가로채는 것을 막는다.
    disable-backgrounding…, renderer…, CalculateNativeWinOcclusion: 화면 밖에 있어도 페이지가 멈추지 않게. 확장 프로그램은 끄지 않는다(회사 로그인을 이어 주는 것이 있다). */
 const FLAGS = ['--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--no-startup-window', '--disable-sync', '--hide-crash-restore-bubble', '--no-service-autorun', '--deny-permission-prompts',
-  '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,Translate,msEdgeTranslate'];
+  '--disable-breakpad', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion,Translate,msEdgeTranslate'];
 
 // 관으로 주고받는 말. 물음마다 번호가 있고, 번호 없는 것은 브라우저가 먼저 알려 주는 일이다
 function createWire(out, inn, { onEvent, onLost }) {
@@ -48,13 +49,19 @@ function createWire(out, inn, { onEvent, onLost }) {
 
 // tuck(pid, hide): 작업표시줄에서 감추거나 꺼내는 Windows 도우미. 없어도(막힌 PC) 창은 화면 밖에 있다
 async function openBrowser({ exe, kind, dir, tuck = async () => {}, spawn = spawnProcess, startMs = 15000 }) {
-  fs.mkdirSync(dir, { recursive: true });
+  await prepareProfile(dir);
   const listeners = new Set(); const gone = new Set();
   const child = spawn(exe, [`--user-data-dir=${dir}`, ...FLAGS], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: true });
   const wire = createWire(child.stdio[3], child.stdio[4], { onEvent: (...e) => { for (const f of [...listeners]) f(...e); }, onLost: () => { for (const f of gone) f(); } });
+  let closeTimer;
+  let closing;
+  const finished = new Promise((resolve) => child.once('close', resolve)).then(async () => {
+    clearTimeout(closeTimer);
+    await scrubProfile(dir);
+  });
   child.on('error', wire.close); child.on('exit', wire.close);
   const { send } = wire;
-  try { await send('Browser.getVersion', {}, '', startMs); } catch (e) { child.kill(); throw Object.assign(new Error(`${NAMES[kind]}를 뒤에서 켜지 못했어.`), { cause: e, refused: true }); }
+  try { await send('Browser.getVersion', {}, '', startMs); } catch (e) { child.kill(); await finished; throw Object.assign(new Error(`${NAMES[kind]}를 뒤에서 켜지 못했어.`), { cause: e, refused: true }); }
   await send('Target.setDiscoverTargets', { discover: true, filter: [{ type: 'page' }] }).catch(() => {});
   const bounds = async (targetId, b) => { const { windowId } = await send('Browser.getWindowForTarget', { targetId }); await send('Browser.setWindowBounds', { windowId, bounds: b }); };
   return {
@@ -71,7 +78,14 @@ async function openBrowser({ exe, kind, dir, tuck = async () => {}, spawn = spaw
     // 하던 페이지를 그대로 화면에 꺼낸다 / 다시 화면 밖으로
     async show(targetId, sessionId, box) { await bounds(targetId, { windowState: 'normal' }); await bounds(targetId, box); await send('Target.activateTarget', { targetId }); await tuck(child.pid, false).catch(() => {}); await send('Page.bringToFront', {}, sessionId).catch(() => {}); },
     async hide(targetId) { await bounds(targetId, { windowState: 'normal' }); await bounds(targetId, { left: AWAY, top: AWAY, ...SIZE }); await tuck(child.pid, true).catch(() => {}); },
-    async close() { await Promise.race([send('Browser.close', {}, '', 3000).catch(() => {}), new Promise((r) => { child.once('exit', r); })]); wire.close(); setTimeout(() => { if (child.exitCode === null) child.kill(); }, 1500).unref?.(); }
+    close() {
+      return (closing ||= (async () => {
+        closeTimer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); }, 4500);
+        void send('Browser.close', {}, '', 3000).catch(() => {});
+        await Promise.race([finished, new Promise((r) => { setTimeout(r, 8000).unref?.(); })]); // 끝났다는 소식이 안 와도 앱을 붙들지 않는다. 남은 흔적은 다음에 켤 때 지운다
+        clearTimeout(closeTimer);
+      })());
+    }
   };
 }
 

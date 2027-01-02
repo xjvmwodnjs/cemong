@@ -24,8 +24,8 @@ test('로그: 민감 정보·사용자 폴더·URL 쿼리를 가리고 객체 �
     const raw = `파일 C:\\Users\\홍길동\\docs\\a.txt 와 C:/Users/홍길동/b.txt 주소 https://example.com/path?token=abc&q=secret 이메일 user@test.com 내부 https://wiki.example.internal/a?k=1 키 Bearer abcdefgh1234567890`;
     const masked = maskText(raw, { userProfile: profile });
     assert.ok(!masked.includes('홍길동'));
-    assert.ok(masked.includes('%USERPROFILE%\\docs\\a.txt'));
-    assert.ok(masked.includes('%USERPROFILE%/b.txt'));
+    assert.ok(masked.includes('…\\a.txt'));
+    assert.ok(masked.includes('…\\b.txt'));
     assert.ok(masked.includes('https://example.com/path'));
     assert.ok(!masked.includes('token=abc'));
     assert.ok(!masked.includes('user@test.com'));

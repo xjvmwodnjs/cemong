@@ -16,7 +16,8 @@ def read_json(file):
 
 
 def write_json(file, value):
-    swap(file, (json.dumps(value, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))
+    """명단, 키, 관리자처럼 서버만 볼 것. 이 서버를 돌리는 계정만 읽게 둔다"""
+    swap(file, (json.dumps(value, indent=1, ensure_ascii=False) + '\n').encode('utf-8'), mine=True)
 
 
 class Watched:

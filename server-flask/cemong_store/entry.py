@@ -30,6 +30,7 @@ MAIL = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+-]{0,63}@[A-Za-z0-9.-]{1,190}')
 MOST = {'rows': 3000, 'waiting': 500, 'add': 300}
 CARRY_S, CODE_S = 600, 120  # 로그인 화면에서 머물러도 되는 시간, 앱이 출입증으로 바꿀 때까지의 시간
 MEMBERS_S = 300
+NO_DAYS, WAIT_DAYS, OUT_DAYS = 90, 30, 92  # 거절한 사람, 답을 못 받은 요청, 뺀 표시를 남기는 날. 출입증은 길어야 90일이라 그 뒤에는 뺀 표시가 없어도 못 들어온다
 LOOK_S = 8  # 한꺼번에 넣을 때 이름을 찾아보는 시간. 못 찾은 이름은 그 사람이 처음 들어올 때 채워진다
 COOKIE = 'cemong_entry'
 
@@ -53,6 +54,12 @@ def accounts_in(text):
 
 def b64(data):
     return base64.urlsafe_b64encode(data).decode().rstrip('=')
+# 요청에 적는 한마디에는 연락처가 필요 없다. 앱에서도 가리지만, 다른 길로 온 것도 여기서 한 번 더 뺀다
+CONTACT = re.compile(r'[^\s@]{1,64}\s?@\s?[\w-]{1,63}(?:\.[\w-]{1,63}){1,6}|\+?\d(?:[-. /]?\d){6,19}')
+
+
+def plain(text):
+    return CONTACT.sub('(가림)', text)
 
 
 class Site:
@@ -121,8 +128,33 @@ class Entry:
         with self.locks.hold('entry'):
             v = json.loads(json.dumps(self.data()))
             out = edit(v)
+            self._forget(v)
             write_json(self.file.file, dict(v, schema=1))
             return out
+
+    def _forget(self, v):
+        """들어오지 않는 사람의 정보를 오래 들고 있지 않는다. 쓰던 사이트의 명단에 아직 있는 사람은 막아 두어야 해서 아이디만 남긴다"""
+        gone = 0
+        for a, r in list(v['rows'].items()):
+            old = {'no': NO_DAYS, 'wait': WAIT_DAYS}.get(r.get('state'))
+            if not old or str(r.get('at') or '') > day(old):
+                continue
+            left = {k: r[k] for k in ('state', 'at') if k in r} if r['state'] == 'no' and self._listed(a) else None
+            if left != r:
+                gone += 1
+                v['rows'].pop(a)
+                if left:
+                    v['rows'][a] = left
+        for a, at in list(v['out'].items()):
+            if not isinstance(at, (int, float)) or at < time.time() - OUT_DAYS * 86400:
+                gone += 1
+                v['out'].pop(a)
+        return gone
+
+    def tidy(self):
+        """하루에 한 번. 지울 것이 있을 때만 적는다"""
+        if self.on and os.path.isfile(self.file.file) and self._forget(json.loads(json.dumps(self.data()))):
+            self._change(lambda v: None)
 
     def _listed(self, account):
         return bool(self.site) and account in self.site.members()
@@ -268,7 +300,7 @@ class Entry:
                 raise Fault(429, '오늘은 이미 답을 받았음. 관리자에게 직접 물어봐야 함')
             if sum(r.get('state') == 'wait' for r in v['rows'].values()) >= MOST['waiting'] and old.get('state') != 'wait':
                 raise Fault(429, '기다리는 요청이 너무 많음')
-            v['rows'][account] = dict(info, state='wait', at=day(), word=one_line(body['text'], 200), **({} if info.get('name') else {'name': one_line(body['name'], 40)}))
+            v['rows'][account] = dict(info, state='wait', at=day(), word=plain(one_line(body['text'], 200)), **({} if info.get('name') else {'name': one_line(body['name'], 40)}))
         self._change(edit)
         return {'ok': True, 'state': 'wait'}
 

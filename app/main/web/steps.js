@@ -1,6 +1,7 @@
 'use strict';
 // 열어 둔 페이지에서 한 걸음씩 한다. 걸음마다 규칙(rules.js)에 물어보고, 한 뒤에는 다시 읽어 됐는지 본다. 막히면 그 자리에서 멈춰 지금 화면을 돌려준다.
 const rules = require('./rules');
+const { blocked, PRIVATE } = require('./say');
 const { spot, sign } = require('./route');
 const { sleep } = require('./tab');
 
@@ -30,7 +31,7 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
 
   // 하기 전에 사용자에게 물어봐야 하는 걸음. 카드에 보여 줄 것을 돌려주고, 없으면 null
   function asks(list) {
-    const j = current(); if (!j?.page) return null;
+    const j = current(); if (!j?.page || blocked(j.page)) return null;
     for (const s of list || []) {
       let i = null; try { i = s.target === undefined ? null : pick(j.page, s.target); } catch { /* 여러 개라 번호로 다시 부르게 된다 */ }
       if (!i) continue;
@@ -64,8 +65,10 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
       const out = (more) => { j.page.said = said; return { lines, page: j.page, before, ...more }; };
       for (const s of list.slice(0, replay ? MOST.steps : MOST.batch)) {
         all.throwIfAborted();
+        if (blocked(j.page) && !['open', 'back', 'read'].includes(s.do)) return out({ ok: false, problem: PRIVATE });
         if ((j.count += 1) > MOST.steps) return out({ ok: false, over: true, problem: '한 번에 할 수 있는 만큼 했어.' });
         let r; try { r = await step(j, s, { signal: all, replay }); } catch (e) { if (all.aborted || !e.friendly) throw e; r = { problem: e.message }; }
+        if (blocked(j.page)) return out({ ok: false, problem: PRIVATE });
         said.push(...j.page.said); j.page.said = [];
         if (r.problem) return out({ ok: false, problem: r.problem, hand: r.hand === true, ask: r.ask === true });
         if (r.line) { lines.push(r.same ? `${r.line}(화면이 그대로임)` : r.line); stale = r.same === true; }
@@ -77,11 +80,11 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
   async function step(j, s, { signal, replay }) {
     const tab = tabOf(j);
     j.doing = { open: '페이지 여는 중', type: '적는 중', add: '적는 중', read: '읽는 중', wait: '기다리는 중' }[s.do] || '보는 중'; state();
-    if (s.do === 'open') { const ok = await tab.go(s.url, signal); await read(j); if (!ok) throw oops(broken(j.page)); if (locked(j.page)) await signIn(j, s.url, signal); push(j, s, null, true); return { line: '페이지 열기' }; }
+    if (s.do === 'open') { const ok = await tab.go(s.url, signal); await read(j); if (!ok) throw oops(broken(j.page)); if (blocked(j.page)) return {}; if (locked(j.page)) await signIn(j, s.url, signal); if (blocked(j.page)) return {}; push(j, s, null, true); return { line: '페이지 열기' }; }
     if (s.do === 'read') { await read(j); return {}; }
     if (s.do === 'back') {
       if (j.tabs.length > 1) await j.tabs.pop().close(); else if (!(await tab.back())) return { problem: '돌아갈 앞 페이지가 없어.' };
-      await tabOf(j).settle({ signal }); await read(j); push(j, s, null, true); return { line: '앞 페이지로' };
+      await tabOf(j).settle({ signal }); await read(j); if (!blocked(j.page)) push(j, s, null, true); return { line: '앞 페이지로' };
     }
     if (s.do === 'wait') {
       const want = flat(s.text);
@@ -97,7 +100,7 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
 
     const name = typeof s.target === 'object' ? s.target.name : String(s.target ?? '');
     let item = pick(j.page, s.target);
-    for (const end = Date.now() + (replay ? 8000 : 1500); !item && Date.now() < end;) { await sleep(250, signal); await read(j); item = pick(j.page, s.target); } // 늦게 그려지는 화면
+    for (const end = Date.now() + (replay ? 8000 : 1500); !item && Date.now() < end;) { await sleep(250, signal); await read(j); if (blocked(j.page)) return { problem: PRIVATE }; item = pick(j.page, s.target); } // 늦게 그려지는 화면
     if (!item) return { problem: `"${name}"을(를) 지금 화면에서 찾지 못했어.` };
     let live = await tab.item(item.id);
     if (!live || flat(live.name) !== flat(item.name)) { await read(j); item = pick(j.page, typeof s.target === 'object' ? s.target : item.name); live = item && await tab.item(item.id); if (!live) return { problem: `"${name}"이(가) 그사이 바뀌었어.` }; }
@@ -136,6 +139,7 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
     if (code === 'gone' || code === 'covered') { if (yes) await tab.saying(false); return { problem: code === 'gone' ? '그 자리가 그사이 없어졌어.' : '다른 것에 가려져서 누르지 못했어.' }; }
     const r = await after(j, yes ? { ...s, asked: true } : s, target, { signal, line: `${item.name} 누르기` });
     if (yes) { j.confirm = null; await tab.saying(false).catch(() => {}); }
+    if (blocked(j.page)) return { problem: PRIVATE };
     const asked = j.page.said.find((x) => x.kind === 'confirm_no');
     if (asked) { // 페이지가 되물었다. 허락받지 않은 누르기라 아니오로 닫혔다
       if (rules.confirmOf(asked.text) === 'hand') { need('press', `페이지가 "${asked.text.slice(0, 80)}"라고 물어. 직접 답해 줘. 창을 볼래?`, { id: item.id }); return { problem: `페이지가 "${asked.text}"라고 물어서 아니오로 닫았어. 이 답은 사람이 해야 해.`, hand: true }; }
@@ -149,19 +153,22 @@ function createSteps({ current, tabOf, read, may, signIn, need, hide, busy, stat
     const was = j.page; const count = j.tabs.length; const files = j.files.length;
     await sleep(80, signal); await tabOf(j).settle({ signal }); if (j.tabs.length !== count) await tabOf(j).settle({ signal });
     let page = await read(j); const away = (p) => p.url !== was.url && !rules.sameHome(p.url, was.url) && !may(p.url).ok;
+    if (blocked(page)) return { problem: PRIVATE };
     if (away(page)) {
       await sleep(1500, signal); await tabOf(j).settle({ signal }); page = await read(j); // 로그인 서버를 거쳐 돌아오는 길일 수 있다
+      if (blocked(page)) return { problem: PRIVATE };
       if (away(page) && !locked(page)) {
         const to = rules.hostOf(page.url); if (j.tabs.length > count) await j.tabs.pop().close(); else await tabOf(j).back().catch(() => {});
         await tabOf(j).settle({ signal }); await read(j); return { problem: `${line} 뒤에 다른 사이트(${to})로 넘어가서 돌아왔다. 꼭 가야 하면 web_open으로 그 주소를 열 것.` };
       }
     }
     if (locked(page) && !locked(was)) { await signIn(j, was.url, signal); page = j.page; }
-    for (let n = 0; n < 60 && j.files.slice(files).some((f) => f.state === 'going'); n += 1) await sleep(250, signal);
+    for (let n = 0; n < 60 && j.files.slice(files).some((f) => ['going', 'saving'].includes(f.state)); n += 1) await sleep(250, signal);
     const like = () => page.url === was.url && j.tabs.length === count && !page.said.length && page.lines.join('\n') === was.lines.join('\n');
     for (const end = Date.now() + (!['click', 'double', 'key'].includes(s.do) ? 0 : j.replay ? 3000 : 900); like() && j.files.length === files && Date.now() < end;) { await sleep(250, signal); page = await read(j); } // 누르고 한참 뒤에 바뀌는 화면
+    if (blocked(page)) return { problem: PRIVATE };
     const moved = page.url !== was.url || j.tabs.length !== count; push(j, s, target, moved);
-    const got = j.files.slice(files).map((f) => ({ done: `파일 받음(다운로드 폴더): ${f.name}`, refused: `"${f.name}"은(는) 실행되는 파일이라 받지 않음`, failed: `"${f.name}"을(를) 받지 못함`, going: `"${f.name}" 받는 중` })[f.state]);
+    const got = j.files.slice(files).map((f) => ({ done: `파일 받음(다운로드 폴더): ${f.name}`, private: '사적인 내용 같아 읽지 않았어. 파일은 다운로드 폴더에 있어.', refused: `"${f.name}"은(는) 실행되는 파일이라 받지 않음`, failed: `"${f.name}"을(를) 받지 못함`, going: '파일 받는 중', saving: '받은 파일 확인 중' })[f.state]);
     return { line: [line, ...got].join(', '), same: like() && !got.length };
   }
   return { run, asks, approve, written, push };

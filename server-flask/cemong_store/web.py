@@ -99,6 +99,7 @@ class Server:
         self.paces = {}
         self.pace_lock = threading.Lock()
         self.log_month = ''
+        self.tidied = ''
         self.routes = {
             'GET /segments': self._segments, 'GET /segment': self._segment, 'POST /segment/append': self._append,
             'POST /segment/replace': self._replace, 'GET /info': lambda who, body: {'text': self.store.read_info()},
@@ -111,6 +112,17 @@ class Server:
     def init(self):
         self.store.init()
         self.people.init()
+
+    def tidy(self):
+        """하루에 한 번, 남길 까닭이 없어진 명단을 지운다. 안 돼도 하던 일은 막지 않는다"""
+        now = time.strftime('%Y-%m-%d')
+        if self.tidied == now:
+            return
+        self.tidied = now
+        try:
+            self.entry.tidy()
+        except (OSError, Fault) as e:
+            log.error('[cemong] 명단 정리: %s', type(e).__name__)
 
     def look(self):
         """관리 화면의 점검표에 보일 서버의 사정"""
@@ -371,6 +383,7 @@ class Server:
                 if not (inside == '/board' and body.get('do') in ('list', 'read', 'about', 'part') or inside in ('/org', '/entry') and not name):
                     self.lease.take()  # 적는 일은 이 저장 폴더를 맡은 서버만 한다
                     self.keep.tick()  # 그날 처음 적기 바로 앞에 백업한다
+                    self.tidy()
             status, value = 200, known(who, body)
         except Fault as e:
             status, value = e.status, dict({'error': e.message}, **e.more)

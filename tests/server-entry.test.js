@@ -70,13 +70,13 @@ flask('처음 온 사람이 요청하고, 관리자가 허용하면 들어온다
   const s = await open(t);
   const boss = await bossOf(s);
   const kim = await enter(s, 'kim@mail.example.internal', { way: 'state' });
-  assert.equal((await post(s, '/entry', { do: 'ask', text: '2그룹 김담당이에요' }, kim)).state, 'wait');
+  assert.equal((await post(s, '/entry', { do: 'ask', text: '2그룹 김담당이에요 010-0000-0001 kim@mail.example.internal' }, kim)).state, 'wait');
   const mine = await post(s, '/entry', { do: 'me' }, kim);
   assert.deepEqual([mine.state, mine.name, mine.dept, mine.bosses], ['wait', '김담당', '2그룹', ['나관리']]);
   assert.doesNotMatch(JSON.stringify(mine), /책임|rank/);
   assert.equal((await post(s, '/entry', { do: 'me' }, boss)).waiting, 1);
   const [row] = (await post(s, '/entry', { do: 'list' }, boss)).items;
-  assert.deepEqual([row.id, row.name, row.rank, row.dept, row.state, row.word], ['kim', '김담당', '책임', '2그룹', 'wait', '2그룹 김담당이에요']);
+  assert.deepEqual([row.id, row.name, row.rank, row.dept, row.state, row.word], ['kim', '김담당', '책임', '2그룹', 'wait', '2그룹 김담당이에요 (가림) (가림)']);
   assert.equal((await post(s, '/entry', { do: 'answer', id: 'kim', text: 'yes' }, boss)).status, 200);
   assert.equal((await post(s, '/entry', { do: 'answer', id: 'kim', text: 'yes' }, boss)).status, 404);
   assert.equal((await get(s, '/segments', kim)).status, 200);
@@ -147,4 +147,21 @@ flask('서버 담당의 명령으로도 살피고 넣고 뺀다', async (t) => {
   assert.match(python(s.file, 'entry', 'list'), /kim {2}김담당/);
   python(s.file, 'entry', 'drop', 'kim');
   assert.doesNotMatch(python(s.file, 'entry', 'list'), /kim/);
+});
+
+flask('들어오지 않는 사람의 정보는 기한이 지나면 지우고, 오래된 사본과 전체 백업에는 직급과 부서를 남기지 않는다', async (t) => {
+  const { dir, onStop } = scene(t); fs.writeFileSync(path.join(dir, 'site_login.py'), SITE); const first = await startFlask(RAW, dir); let up = true; onStop(async () => { if (up) await first.close(); });
+  const s = { ...first, dir, base: `http://127.0.0.1:${first.port}/api/v1` }; const boss = await bossOf(s); const file = path.join(s.dir, 'data', 'entry.json'); const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  await post(s, '/entry', { do: 'add', text: 'kim' }, boss);
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10); const who = { name: '옛사람', rank: '책임', dept: '1그룹' }; const v = read(file);
+  Object.assign(v.rows, { refused: { ...who, state: 'no', at: day(91) }, lately: { ...who, state: 'no', at: day(10) }, waited: { ...who, state: 'wait', at: day(31), word: '부탁해요' }, old: { ...who, state: 'no', at: day(200) } });
+  Object.assign(v.out, { refused: Date.now() / 1000 - 93 * 86400, lately: Date.now() / 1000 - 86400 }); fs.writeFileSync(file, JSON.stringify(v));
+  const small = path.join(s.dir, 'data', 'backup'); for (let n = 1; n <= 40; n += 1) { fs.mkdirSync(path.join(small, day(n)), { recursive: true }); for (const f of ['entry.json', 'org.json']) fs.writeFileSync(path.join(small, day(n), f), '{}'); }
+  fs.rmSync(path.join(small, day(0)), { recursive: true, force: true }); const local = new Date(); fs.rmSync(path.join(small, `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`), { recursive: true, force: true });
+  up = false; await first.close(); const again = await startFlask(RAW, dir); onStop(again.close); const next = { ...again, base: `http://127.0.0.1:${again.port}/api/v1` };
+  assert.equal((await post(next, '/entry', { do: 'add', text: 'lee' }, boss)).status, 200);
+  const now = read(file); assert.deepEqual(Object.keys(now.rows).sort(), ['boss', 'kim', 'lately', 'lee', 'old']); assert.deepEqual(now.rows.old, { state: 'no', at: day(200) }, '쓰던 사이트의 명단에 있는 사람은 막아 두되 아이디만 남긴다'); assert.deepEqual(Object.keys(now.out), ['lately']);
+  const dates = fs.readdirSync(small).filter((d) => /^\d/.test(d)).sort().reverse(); assert.ok(dates.length > 30); for (const [i, d] of dates.entries()) assert.equal(fs.existsSync(path.join(small, d, 'entry.json')), i < 30, d);
+  const zips = path.join(s.dir, 'full'); python(s.file, 'backup', zips); const held = require('../app/main/ingest/zip').openZip(fs.readFileSync(path.join(zips, fs.readdirSync(zips)[0]))).text('entry.json');
+  assert.match(held, /김담당/); assert.doesNotMatch(held, /책임|2그룹|"rank"/);
 });

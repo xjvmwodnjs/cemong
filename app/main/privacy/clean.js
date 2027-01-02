@@ -2,17 +2,18 @@
 // 개인정보 빼기. 어디서 온 글이든 이 함수를 지나면 이름·연락처·번호·비밀값이 [이름], [전화번호]처럼 종류만 남는다.
 // 원래 값은 돌려주지도, 적어 두지도 않는다. 되돌릴 수 있는 것은 AI에게 보낼 때 쓰는 vault.js(메모리에만 있음)뿐이다.
 const { createHash } = require('node:crypto');
-const { RULES } = require('./rules');
+const { RULES, workNumbers } = require('./rules');
 const { findNames } = require('./names');
 const { findCells } = require('./layout');
 
-const MASKS = '이름|이메일|전화번호|비밀번호|토큰|주민번호|카드번호|운전면허|여권번호|계좌번호|생년월일|주소|사번|차량번호|보험번호|금액|메신저 아이디|내부 주소';
+const MASKS = '이름|이메일|전화번호|비밀번호|토큰|주민번호|카드번호|운전면허|여권번호|계좌번호|생년월일|주소|사번|차량번호|보험번호|금액|건강정보|메신저 아이디|내부 주소';
 const TOKEN = /\[(이름|이메일|전화번호) (\d{1,6})\]/g; // vault.js가 붙인 번호표
 const HAS_MASK = new RegExp(`\\[(?:나|이름[A-Z]?|(?:${MASKS})(?: \\d{1,6})?)\\]`);
 const PERSON_KEY = /^(?:who|from|sender|owner|people|person|names?|author|authorName|assignee|attendees|participants|contact|contacts|manager)$/i;
 // 칸 이름만으로 값이 무엇인지 아는 것. 숫자나 날짜로 적혀 있어도 값을 남기지 않는다.
 const KEYED = [
-  ['비밀번호', /^(?:password|passwd|pwd|비밀번호|패스워드)$/i], ['토큰', /^(?:secret|api_?key|access_?token|refresh_?token|client_?secret|authorization)$/i],
+  ['비밀번호', /^(?:password|passwd|pwd|pw|비밀번호|패스워드|비번|암호)$/i], ['토큰', /^(?:secret|api_?key|access_?token|refresh_?token|client_?secret|authorization)$/i],
+  ['건강정보', /^(?:진단명|알레르기|allerg(?:y|ies)|hba1c)$/i],
   ['전화번호', /^(?:phone|tel|mobile|cell|fax)(?:_?(?:no|number))?$|^(?:연락처|전화번호|휴대폰|휴대폰번호)$/i], ['생년월일', /^(?:birth_?(?:day|date)?|dob|date_?of_?birth|생년월일|생일)$/i],
   ['주민번호', /^(?:ssn|rrn|주민(?:등록)?번호)$/i], ['사번', /^(?:employee_?(?:id|no|number)|emp_?(?:id|no)|사번|사원번호)$/i], ['계좌번호', /^(?:bank_?)?account_?(?:no|number)$|^계좌번호$/i],
   ['여권번호', /^passport(?:_?(?:no|number))?$|^여권번호$/i], ['카드번호', /^card_?(?:no|number)$|^카드번호$/i], ['금액', /^(?:salary|annual_?salary|wage|급여|연봉|월급|성과급)$/i]
@@ -21,8 +22,8 @@ const SAFE = /^(?:[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[\da-f]{16,64}|\d{4}-
 const tag = (value) => createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
 
 // 눈에 안 보이는 글자를 끼우거나 전각 숫자로 적어 규칙을 비껴가지 못하게, 글자 수가 같은 보통 글자로 바꿔 놓고 찾는다.
-const PLAIN = { '＠': '@', '．': '.', '－': '-', '‐': '-', '‑': '-', '‒': '-', '–': '-', '—': '-', '−': '-', '（': '(', '）': ')', '：': ':', '\u00a0': ' ', '\u3000': ' ', '\u2002': ' ', '\u2003': ' ', '\u2009': ' ' };
-const flat = (text) => text.replace(/[＠．－‐‑‒–—−（）：\u00a0\u3000\u2002\u2003\u2009０-９]/g, (c) => PLAIN[c] ?? String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+const PLAIN = { '＠': '@', '．': '.', '／': '/', '－': '-', '‐': '-', '‑': '-', '‒': '-', '–': '-', '—': '-', '−': '-', '（': '(', '）': ')', '：': ':', '＝': '=', '\u00a0': ' ', '\u3000': ' ', '\u2002': ' ', '\u2003': ' ', '\u2009': ' ' };
+const flat = (text) => text.replace(/[＠．／－‐‑‒–—−（）：＝\u00a0\u3000\u2002\u2003\u2009０-９Ａ-Ｚａ-ｚ]/g, (c) => PLAIN[c] ?? String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
 // 글자만 남긴다. 그림·파일이 글로 바뀐 덩어리와 제어 문자는 버린다.
 const IN_URL = 3; // 주소 속 비밀번호가 있던 자리(taken)
@@ -70,14 +71,17 @@ function clean(value, { team = false, patterns = [], own = [], me = '', known = 
   }
   for (const m of view.matchAll(new RegExp(HAS_MASK.source, 'g'))) taken.fill(2, m.index, m.index + m[0].length);
   if (/[\d@=:]/.test(view)) {
+    const isWorkNumber = workNumbers(view);
     for (const rule of RULES) {
       if (rule.where === 'team' && !team) continue;
       const ok = (!team && rule.atHome) || rule.accepts;
       for (const m of view.matchAll(rule.pattern)) {
-        const raw = rule.tail ? m[1] : m[0];
+        const raw = rule.tail ? (m[1] ?? m[2] ?? m[3]) : m[0];
+        if (!raw) continue;
         if (rule.type === '이메일' && taken[m.index] === IN_URL) { let end = m.index; while (taken[end] === IN_URL) end += 1; if (view[end] === '@') continue; } // 주소 속 비밀번호 뒤의 @서버는 메일이 아니다
-        const at = rule.tail ? m.index + m[0].lastIndexOf(m[1]) : m.index;
-        if (raw && (!ok || ok(raw))) { mark(rule.type, at, raw); if (rule.inUrl) taken.fill(IN_URL, at, at + raw.length); }
+        const at = rule.tail ? m.index + m[0].lastIndexOf(raw) : m.index;
+        if (rule.work && isWorkNumber(at, raw, rule.work === 'expiry')) continue;
+        if (!ok || ok(raw)) { mark(rule.type, at, raw); if (rule.inUrl) taken.fill(IN_URL, at, at + raw.length); }
       }
     }
     // 긴 명령 결과의 뒤쪽처럼 머리글이 잘려 나간 개인 열쇠. 끝 표시에서 거꾸로 열쇠 모양의 줄을 따라 올라간다.

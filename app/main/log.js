@@ -55,13 +55,29 @@ function replaceUserProfile(text, userProfile) {
   return String(text).replace(new RegExp(pattern, 'gi'), '%USERPROFILE%');
 }
 
+
+function maskPaths(text) {
+  const hide = (raw) => {
+    let value = raw.replace(/^file:\/{2,3}(?=[a-z]:)/i, '').replace(/^file:\/\//i, '\\\\');
+    try { value = decodeURI(value); } catch { /* 인코딩이 깨졌으면 보이는 경로를 가린다 */ }
+    value = value.replace(/[\\/]+/g, '\\').replace(/^\\\?\\(?:UNC\\)?/i, '').replace(/\\+$/, '');
+    if (/^[a-z]:\\(?:Program Files(?: \(x86\))?|ProgramData|Windows)(?:\\|$)/i.test(value) && !/\\\.\.(?:\\|$)/.test(value)) return raw;
+    const ours = /\\(app\\(?:main|renderer)\\[\w.\\-]+)$/.exec(value); if (ours) return `…\\${ours[1]}`; // 우리 소스의 자리는 남겨야 어디서 난 오류인지 안다
+    const parts = value.split('\\').filter(Boolean);
+    return '…\\' + (parts.length > 1 ? parts.at(-1) : '');
+  };
+  // 따옴표 안의 경로는 이름에 공백이 있어도 한 덩어리로 읽는다.
+  return text.replace(/(["'])((?:file:\/\/|[a-z]:[\\/]|\\\\)[^"'\r\n]*?)\1|(?<![\w/\\])(?:file:\/\/(?:\/?[a-z]:[\\/]|\/)?|(?:\\\\\?\\)?[a-z]:[\\/]|\\\\(?:\?\\UNC\\)?)(?:[^\\/:*?"'<>\r\n|]+[\\/]+)*[^\\/:*?"'<>\s|,;()[\]]*/gi,
+    (all, quote, quoted) => quote ? quote + hide(quoted) + quote : hide(all));
+}
+
 // 로그와 진단 보고서 모두 같은 가리기 규칙을 거친다.
 function maskText(text, { userProfile = process.env.USERPROFILE || process.env.HOME || '', extraPatterns = [] } = {}) {
   try {
     let out = String(text ?? '');
     out = dropUrlQueries(out);
     out = maskSecretKeyValues(out);
-    out = replaceUserProfile(out, userProfile);
+    out = replaceUserProfile(maskPaths(out), userProfile);
     out = redact(out, { extraPatterns }).text;
     return out;
   } catch {
@@ -282,8 +298,7 @@ function createLog({
     currentBytes = 0;
     capped = false;
     prunedDay = '';
-    if (!dir) return;
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 무시 */ }
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
   }
 
   return {
