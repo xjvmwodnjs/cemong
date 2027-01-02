@@ -52,6 +52,19 @@
       </div>
     </form>
 
+    <form id="pinForm" class="login-form hidden" autocomplete="off" novalidate>
+      <div id="rowOld" class="login-row"><label id="pinOldLabel" for="pinOld">PIN</label><input id="pinOld" type="password" class="input" maxlength="64" spellcheck="false" autocomplete="off"></div>
+      <div id="rowNew" class="login-row"><label for="pinNew">새 PIN</label><input id="pinNew" type="password" class="input" maxlength="64" spellcheck="false" autocomplete="new-password"><p class="login-help">여섯 자 이상. 숫자만 써도 되지만 글자를 섞으면 더 안전해.</p></div>
+      <div id="rowSame" class="login-row"><label for="pinSame">한 번 더</label><input id="pinSame" type="password" class="input" maxlength="64" spellcheck="false" autocomplete="new-password"></div>
+      <p id="pinError" class="login-note is-error hidden" role="alert"></p>
+      <div class="login-actions">
+        <button id="btnPin" type="submit" class="btn btn-primary">확인</button>
+        <button id="btnType" type="button" class="btn">이번만 직접 적기</button>
+        <button id="btnForgot" type="button" class="btn">PIN을 잊었어</button>
+        <button id="btnPinCancel" type="button" class="btn btn-ghost">취소</button>
+      </div>
+    </form>
+
     <footer class="login-foot">
       <p id="loginPromise">기억해 두면 이 PC에만 잠가서 보관해. AI와 회사 서버에는 보내지 않고, 정해 둔 주소의 로그인 칸에만 적어. 한 번 적은 비밀번호는 다시 보여 주지 않아.</p>
     </footer>
@@ -59,6 +72,7 @@
   <script src="../shared/mock-login.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/zoom.js"></script>
+  <script src="login-pin.js"></script>
   <script src="login.js"></script>
 </body>
 </html>

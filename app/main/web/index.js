@@ -28,7 +28,7 @@ function broken(page) {
 
 /* dir: 브라우저 프로필을 둘 곳, tuck: 작업표시줄에서 감추는 도우미, electron: 엣지도 크롬도 없을 때 쓸 { BrowserWindow, session }
    saidBefore(host): 사용자가 전에 이 대화에서 말한 주소인가, onState: 화면의 상태 줄, onNeed: 사람이 봐야 할 때 */
-const NO_LOGINS = { at: () => null, offer: () => null, open: () => null, often: () => false, went() {}, wrong() {}, join: () => null, leave() {}, canKeep: () => false };
+const NO_LOGINS = { locked: () => false, at: () => null, offer: () => null, open: () => null, often: () => false, went() {}, wrong() {}, join: () => null, leave() {}, canKeep: () => false };
 function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electron = null, tuck, addFile = null, downloads, here = async () => '', saidBefore = () => false, logins = NO_LOGINS, asking = () => false, onHand, onPrivate, onState = () => {}, onNeed = () => {}, log = () => {}, find = locate, launch = openBrowser, inner = openInner, now = () => new Date(), idleMs = IDLE }) {
   const routes = createRoutes({ kv, mask, now });
   let host = null; let opening = null; let shutting = null; let job = null; let idle = null; let closed = false; let wiping = false; let chain = Promise.resolve();
@@ -100,7 +100,7 @@ function createWeb({ dir, kv, getConfig, mask = (v) => v, screen = null, electro
     const width = Math.min(1280, a.width - 60); const height = Math.min(880, a.height - 60);
     return { left: Math.round(a.x + (a.width - width) / 2), top: Math.round(a.y + (a.height - height) / 2), width, height };
   }
-  const view = () => (!job ? { on: false } : { on: true, title: blocked(job.page) ? PRIVATE : mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text, can: job.need.can === true, old: job.need.old === true, offer: job.need.offer?.name || '' }, browser: host?.name || '' });
+  const view = () => (!job ? { on: false } : { on: true, title: blocked(job.page) ? PRIVATE : mask(job.page?.title || '').slice(0, 60), host: rules.hostOf(job.page?.url || job.going), doing: job.doing, running: job.running, shown: tabOf()?.shown() === true, need: job.need && { why: job.need.why, text: job.need.text, can: job.need.can === true, old: job.need.old === true, pin: job.need.pin === true, offer: job.need.offer?.name || '' }, browser: host?.name || '' });
   const state = () => onState(view());
   function need(why, text, more = {}) { if (!job) return; job.need = { why, text: blocked(job.page) ? PRIVATE : text, ...more }; state(); onNeed(job.need, view()); }
   async function read(j = job) {

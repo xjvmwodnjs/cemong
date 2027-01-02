@@ -41,8 +41,10 @@
         box.appendChild(row(x.name + ' · ' + x.user, (x.wrong ? '지난번에 안 맞아서 쉬고 있어. ' : '') + where, ui.el('span', { className: 'web-row-more' }, edit, forget('지우기', async () => { await api.remove(x.id); draw(); }, '정말 지울래?'))));
       }
       if (!r.canKeep) return;
+      const lock = (text, what) => ui.el('button', { type: 'button', className: 'btn btn-sm', text: text, onClick: () => api.pin(what) });
       const have = r.items.map((x) => x.kind); const add = (text, kind) => ui.el('button', { type: 'button', className: 'btn btn-sm', text: text, onClick: () => api.keep({ kind: kind }) });
       box.appendChild(ui.el('div', { className: 'web-adds' }, have.includes('company') ? null : add('사내 계정 기억하기', 'company'), have.includes('portal') ? null : add('사내 포털 기억하기', 'portal'), add('다른 사이트 기억하기', 'site')));
+      box.appendChild(row(r.pin ? 'PIN 걸어 둠' : 'PIN 걸기(선택)', r.pin ? 'CE몽을 켜고 기억한 로그인을 처음 쓸 때 한 번만 물어봐.' : '걸어 두면 이 PC의 다른 프로그램이 기억한 비밀번호를 읽기 어려워져. CE몽을 켜고 처음 로그인할 때 한 번만 적으면 돼.', r.pin ? ui.el('span', { className: 'web-row-more' }, lock('바꾸기', 'set'), lock('끄기', 'off')) : lock('PIN 걸기', 'set')));
     }
     if (root.cemong.on) root.cemong.on('data:changed', (p) => { if (p && p.kind === 'logins') draw(); });
     draw();

@@ -88,3 +88,11 @@ test('다른 주소의 공용 로그인: 그 주소에만 적고, 한 번 기억
   assert.equal(w.logins.open(w.logins.list()[0].id, w.base), null); // 들어가려던 곳에는 내주지 않는다
   w.site.signOut(); sso.signOut(); await w.visit('/list').going; assert.match(w.text(), /E-101/); assert.equal(sso.tries.length, 2); assert.equal(w.site.tries.length, 0);
 });
+
+test('PIN을 걸어 두면 켜고 처음 한 번만 묻고, 풀면 기다리던 로그인으로 이어진다', opts, async (t) => {
+  const w = await start(t); const a = w.visit('/list'); await a.need(); await w.web.give({ ...ME, keep: true, kind: 'portal' }, w.base); await a.going;
+  await w.logins.pin.set('pine-tree-9'); w.logins.pin.lock(); w.site.signOut(); // 앱을 껐다 켠 것과 같다
+  const b = w.visit('/list'); const need = await b.need(); assert.equal(need.pin, true); assert.equal(need.can, true); assert.equal(w.web.view().need.pin, true); assert.match(need.text, /PIN을 적어 줘/);
+  await w.logins.pin.unlock('pine-tree-9'); assert.equal((await w.web.give({ unlocked: true }, w.base)).ok, true); await b.going; assert.match(w.text(), /E-101/);
+  w.site.signOut(); const n = w.needs.length; await w.visit('/list').going; assert.match(w.text(), /E-101/); assert.equal(w.needs.length, n);
+});

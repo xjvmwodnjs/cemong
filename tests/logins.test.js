@@ -107,6 +107,7 @@ test('화면이 부르는 길: 비밀번호는 어느 답에도 없고, 적은 �
   const list = await call('login:list'); assert.equal(list.items.length, 1); assert.doesNotMatch(JSON.stringify(list), /Blue-sky|ce001/);
   assert.equal((await call('login:keep', { kind: 'portal' })).ok, true); assert.equal((await call('login:info')).ok, false); assert.equal((await call('login:send', { user: 'a', password: 'b' })).ok, false);
   const me = { sender: w.windows.get('login').webContents }; assert.equal((await call('login:info', {}, me)).ok, true); assert.equal((await call('login:send', { user: 'me', password: 'portal-pw', kind: 'portal' }, me)).ok, true); assert.equal(a.logins.list().length, 2);
+  a.desk.close(); assert.equal((await call('login:pin', { what: 'set' })).ok, true); assert.equal(a.desk.info(w.windows.get('login').webContents).item.mode, 'pinset'); assert.equal((await call('login:list')).pin, false);
   await call('login:leave', { id: list.items[0].id, origin: SSO }); assert.equal(a.logins.at(SSO), null); await call('login:remove', { id: list.items[0].id }); assert.equal(a.logins.list().length, 1);
 });
 test('AI가 할 수 있는 것은 적는 창 띄우기뿐이다. 자리에 없을 때는 그것도 하지 않는다', async () => {
@@ -114,4 +115,38 @@ test('AI가 할 수 있는 것은 적는 창 띄우기뿐이다. 자리에 없�
   const r = await tool.run({ kind: 'site', to: '가게' }, { web, asked: '' }); assert.equal(r.ok, true); assert.deepEqual(asked, [{ kind: 'site', origin: SHOP }]);
   await tool.run({ kind: 'site', to: '모름' }, { web }); assert.equal(asked[1].origin, ''); assert.equal((await tool.run({ kind: 'company' }, { web, unattended: true })).ok, false); assert.equal(asked.length, 2);
   assert.doesNotMatch(JSON.stringify(tool.parameters.properties), /password|"user"/);
+});
+
+const PIN = 'pine-tree-9';
+test('PIN을 걸면 파일을 풀어도 아이디와 비밀번호가 없고, 켤 때마다 한 번 맞혀야 내준다. 적는 것은 PIN 없이도 된다', async (t) => {
+  const w = box(t); const e = w.logins.save({ kind: 'company', user: 'ce001', password: SECRET, origin: SSO }); const inside = () => w.safe.decryptString(fs.readFileSync(w.file));
+  assert.match(inside(), /Blue-sky-77/); for (const bad of ['12345', '111111', '123456', '654321']) await assert.rejects(w.logins.pin.set(bad), { friendly: true });
+  await w.logins.pin.set(PIN); assert.equal(w.logins.pin.on(), true); assert.equal(w.logins.locked(), false); assert.doesNotMatch(inside(), /Blue-sky|ce001|pine-tree/); assert.equal(w.logins.open(e.id, SSO).password, SECRET);
+  // 앱을 다시 켰다
+  const again = createLogins({ file: w.file, safe: w.safe, getConfig: () => w.config, hosts: () => ['portal.example.internal'] });
+  assert.equal(again.locked(), true); assert.equal(again.list()[0].user, 'ce•••'); assert.equal(again.at(SSO).id, e.id); assert.equal(again.open(e.id, SSO), null);
+  const p = again.save({ kind: 'portal', user: 'me002', password: 'portal-pw', origin: PORTAL }); again.save({ id: e.id, kind: 'company', user: '', password: 'Green-hill-5', origin: SSO }); assert.doesNotMatch(inside(), /portal-pw|me002|Green-hill/);
+  await assert.rejects(again.pin.unlock('pine-tree-8'), /맞지 않아/); assert.equal(again.locked(), true);
+  await again.pin.unlock(PIN); assert.deepEqual(again.open(e.id, SSO), { user: 'ce001', password: 'Green-hill-5' }); assert.deepEqual(again.open(p.id, PORTAL), { user: 'me002', password: 'portal-pw' }); assert.equal(again.open(p.id, SSO), null);
+  await assert.rejects(again.pin.set('river-moon-3', 'wrong-pin'), /맞지 않아/); await again.pin.set('river-moon-3', PIN); await assert.rejects(again.pin.off(PIN), /맞지 않아/);
+  await again.pin.off('river-moon-3'); assert.equal(again.pin.on(), false); assert.equal(again.open(p.id, PORTAL).user, 'me002'); assert.ok(Array.isArray(JSON.parse(inside())));
+});
+
+test('PIN을 자꾸 틀리면 쉬게 하고, 기억한 것을 다 지워도 PIN은 남고, 모두 지우기는 PIN도 없앤다', async (t) => {
+  const w = box(t); const e = w.logins.save({ kind: 'company', user: 'ce001', password: SECRET, origin: SSO }); await w.logins.pin.set(PIN);
+  for (let n = 0; n < 5; n += 1) await assert.rejects(w.logins.pin.unlock(`wrong-${n}-pin`), /맞지 않아/);
+  await assert.rejects(w.logins.pin.unlock(PIN), /쉬어야 해/); w.later(61000); await w.logins.pin.unlock(PIN);
+  w.logins.remove(e.id); assert.equal(w.logins.pin.on(), true); w.logins.clear(); assert.equal(w.logins.pin.on(), false); assert.equal(fs.existsSync(w.file), false);
+});
+
+test('적는 창: PIN을 풀면 기다리던 로그인으로 이어지고, 직접 적거나 새로 시작할 수도 있다', async (t) => {
+  const w = box(t); const e = w.logins.save({ kind: 'company', user: 'ce001', password: SECRET, origin: SSO }); await w.logins.pin.set(PIN);
+  const logins = createLogins({ file: w.file, safe: w.safe, getConfig: () => w.config, hosts: () => ['portal.example.internal'] }); const windows = screens(); const given = []; const desk = createDesk({ windows, logins, give: async (v, o) => { given.push([v, o]); return { ok: true }; } });
+  const me = () => windows.get('login').webContents;
+  // 기억해 둔 것으로 들어가기를 누르면 같은 창이 PIN을 묻는다
+  desk.open({ mode: 'now', origin: PORTAL, kind: 'portal' }); assert.deepEqual(await desk.send({ use: e.id }, me()), { ok: false, again: true }); assert.equal(desk.info(me()).item.mode, 'pin'); assert.equal(desk.waiting(), true); assert.equal(given.length, 0);
+  assert.match((await desk.send({ old: 'wrong-pin' }, me())).error, /맞지 않아/); assert.equal((await desk.send({ old: PIN }, { other: true })).ok, false);
+  assert.equal((await desk.send({ old: PIN }, me())).ok, true); assert.deepEqual(given, [[{ use: e.id }, PORTAL]]); assert.equal(windows.get('login'), null); assert.equal(logins.locked(), false);
+  desk.open({ mode: 'pin', origin: SSO }); await desk.send({ type: true }, me()); assert.equal(desk.info(me()).item.mode, 'now');
+  desk.open({ mode: 'pin' }); assert.equal((await desk.send({ forgot: true }, me())).ok, true); assert.deepEqual([logins.list().length, logins.pin.on()], [0, false]);
 });
