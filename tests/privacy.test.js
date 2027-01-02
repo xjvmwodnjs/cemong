@@ -127,6 +127,23 @@ test('규칙이 생기기 전에 쌓인 자료는 처음 열 때 한 번 청소�
   second.store.close();
 });
 
+test('규칙 3으로 저장된 글은 규칙 4로 다시 훑는다', (t) => {
+  const file = path.join(tempDir(t), 'cemong.db');
+  openStore(file).close();
+  const db = new DatabaseSync(file);
+  db.prepare('INSERT OR REPLACE INTO kv VALUES (?, ?)').run('privacy', JSON.stringify({ version: 3 }));
+  db.prepare('INSERT INTO kv VALUES (?, ?)').run('가상점검', JSON.stringify('PIN: 0427'));
+  db.close();
+
+  const store = openStore(file);
+  try {
+    assert.equal(store.privacy.state().version, 4);
+    assert.equal(store.kv.get('가상점검'), 'PIN: [비밀번호]');
+  } finally {
+    store.close();
+  }
+});
+
 test('AI로 나가는 글에는 번호표만 있고, 답에 온 번호표는 화면에서만 되돌린다', async (t) => {
   const s = await startFake(({ res }) => sse(res, [{ content: '[이름 1]에게 보낼게' }]));
   t.after(() => s.close());

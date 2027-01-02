@@ -152,6 +152,9 @@ function fromAddress(text, names) {
 
 // 대화록의 줄머리가 사람인가. "공정명:", "조치자:" 같은 이름표는 뺀다.
 const WHOLE = new RegExp(`^${NAME}$`);
+const SPACED = re(String.raw`(?<![가-힣])((?:(?:${TWO})|[${SURNAME}])[ \t]{1,3}[가-힣][ \t]{1,3}[가-힣])`);
+const DIRECT = re(String.raw`^[ \t]?(?:(?:${CLEAR})${AFTER}|(?:에게서?|한테서?|께서|께)(?:[은는도])?${END})`, '');
+const LOWER_NAME = /^[a-z][a-z'’-]{1,30}(?:[ \t]{1,3}[a-z][a-z'’-]{1,30}){1,3}$/;
 function isSpeaker(v, sure) {
   if (isWord(v, true) || /^(?:원인|결론|결과|참고|비고|내용)/.test(v)) return false;
   if (GIVEN_USUAL.has(v)) return true;
@@ -163,6 +166,12 @@ function findNames(text, { known = [], label = false, cells = [] } = {}) {
   const out = [];
   const add = (m) => out.push([m.indices[1][0], m[1]]);
   if (/[가-힣]/.test(text)) {
+    const learned = new Set(known);
+    for (const m of text.matchAll(SPACED)) {
+      const joined = m[1].replace(/[ \t]/g, '');
+      const after = text.slice(m.index + m[1].length, m.index + m[1].length + 30);
+      if ((learned.has(joined) && !/^[가-힣]/.test(after)) || (DIRECT.test(after) && isName(joined, 1))) add(m);
+    }
     for (const [pattern, level, min = level === 2 ? 3 : 2, strict = false] of KOREAN) for (const m of text.matchAll(pattern)) if (m[1].length >= min && isName(m[1], level) && !(strict && (isWord(m[1], true) || m[1].endsWith('들')))) add(m);
     for (const m of text.matchAll(ALONE)) if (isAlone(m[1], m[2])) add(m);
     for (const p of GIVEN_ONLY) for (const m of text.matchAll(p)) if (isGiven(m[1])) add(m);
@@ -192,7 +201,10 @@ function findNames(text, { known = [], label = false, cells = [] } = {}) {
   for (const m of text.matchAll(CAPITAL)) if (!ORG_EN.test(m[1])) add(m);
   for (const m of text.matchAll(LABEL)) inLabel(m[1], m.indices[1][0], out);
   if (label) for (const m of text.matchAll(/[^\n]+/g)) inLabel(m[0], m.index, out);
-  for (const c of cells) if (c.type === '이름') { if (c.sure && WHOLE.test(c.v) && !isWord(c.v, false)) out.push([c.at, c.v]); else inLabel(c.v, c.at, out); }
+  for (const c of cells) if (c.type === '이름') {
+    if ((c.sure && WHOLE.test(c.v) && !isWord(c.v, false)) || (LOWER_NAME.test(c.v) && !ORG_EN.test(c.v) && !NOT_EN.test(c.v))) out.push([c.at, c.v]);
+    else inLabel(c.v, c.at, out);
+  }
   const names = new Set([...known, ...out.map(([, v]) => v)]);
   fromAddress(text, names);
   spread(text, names, out);
